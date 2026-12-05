@@ -5,6 +5,7 @@ import SGStrings
 import SGAPIToken
 
 import SGItemListUI
+import PromptUI
 import Foundation
 import UIKit
 import Display
@@ -89,6 +90,8 @@ private enum SGBoolSetting: String {
     case showDC
     case showCreationDate
     case showRegDate
+    case exactPostViews
+    case showMutualContact
     case compactChatList
     case compactMessagePreview
     case compactFolderNames
@@ -127,6 +130,7 @@ private enum SGSliderSetting: String {
 private enum SGDisclosureLink: String {
     case contentSettings
     case languageSettings
+    case localProfileUsername
 }
 
 private struct PeerNameColorScreenState: Equatable {
@@ -140,7 +144,7 @@ private struct SGSettingsControllerState: Equatable {
 
 private typealias SGControllerEntry = SGItemListUIEntry<SGControllerSection, SGBoolSetting, SGSliderSetting, SGOneFromManySetting, SGDisclosureLink, AnyHashable>
 
-private func SGControllerEntries(presentationData: PresentationData, callListSettings: CallListSettings, experimentalUISettings: ExperimentalUISettings, appConfiguration: AppConfiguration, nameColors: PeerNameColors, state: SGSettingsControllerState) -> [SGControllerEntry] {
+private func SGControllerEntries(presentationData: PresentationData, callListSettings: CallListSettings, experimentalUISettings: ExperimentalUISettings, appConfiguration: AppConfiguration, nameColors: PeerNameColors, state: SGSettingsControllerState, informationOnly: Bool) -> [SGControllerEntry] {
     
     let lang = presentationData.strings.baseLanguageCode
     let strings = presentationData.strings
@@ -148,6 +152,20 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     var entries: [SGControllerEntry] = []
     
     let id = SGItemListCounter()
+
+    if informationOnly {
+        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showProfileId, value: SGSimpleSettings.shared.showProfileId, text: i18n("Settings.ShowProfileID", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showDC, value: SGSimpleSettings.shared.showDC, text: i18n("Settings.ShowDC", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .profiles, settingName: .secondsInMessages, value: SGSimpleSettings.shared.secondsInMessages, text: i18n("Settings.secondsInMessages", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .profiles, settingName: .exactPostViews, value: SGSimpleSettings.shared.exactPostViews, text: i18n("Settings.Info.ExactViews", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .profiles, settingName: .hidePhoneInSettings, value: SGSimpleSettings.shared.hidePhoneInSettings, text: i18n("Settings.HidePhoneInSettingsUI", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showCreationDate, value: SGSimpleSettings.shared.showCreationDate, text: i18n("Settings.ShowCreationDate", lang), enabled: true))
+        entries.append(.disclosure(id: id.count, section: .profiles, link: .localProfileUsername, text: i18n("Settings.Info.LocalUsername", lang)))
+        entries.append(.notice(id: id.count, section: .profiles, text: i18n("Settings.Info.LocalUsername.Info", lang)))
+        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showMutualContact, value: SGSimpleSettings.shared.showMutualContact, text: i18n("Settings.Info.MutualContact", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showRegDate, value: SGSimpleSettings.shared.showRegDate, text: i18n("Settings.ShowRegDate", lang), enabled: true))
+        return entries
+    }
     
     entries.append(.searchInput(id: id.count, section: .search, title: NSAttributedString(string: "🔍"), text: state.searchQuery ?? "", placeholder: strings.Common_Search))
     
@@ -332,7 +350,15 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     return filterSGItemListUIEntrires(entries: entries, by: state.searchQuery)
 }
 
-public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int? = nil*/) -> ViewController {
+public func sgSettingsController(context: AccountContext) -> ViewController {
+    return sgSettingsControllerImpl(context: context, informationOnly: false)
+}
+
+public func sgInformationSettingsController(context: AccountContext) -> ViewController {
+    return sgSettingsControllerImpl(context: context, informationOnly: true)
+}
+
+private func sgSettingsControllerImpl(context: AccountContext, informationOnly: Bool) -> ViewController {
     var presentControllerImpl: ((ViewController, ViewControllerPresentationArguments?) -> Void)?
     var pushControllerImpl: ((ViewController) -> Void)?
 //    var getRootControllerImpl: (() -> UIViewController?)?
@@ -474,6 +500,10 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
             SGSimpleSettings.shared.showDC = value
         case .showCreationDate:
             SGSimpleSettings.shared.showCreationDate = value
+        case .exactPostViews:
+            SGSimpleSettings.shared.exactPostViews = value
+        case .showMutualContact:
+            SGSimpleSettings.shared.showMutualContact = value
         case .showRegDate:
             SGSimpleSettings.shared.showRegDate = value
         case .compactChatList:
@@ -682,6 +712,16 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
         presentControllerImpl?(actionSheet, ViewControllerPresentationArguments(presentationAnimation: .modalSheet))
     }, openDisclosureLink: { link in
         switch (link) {
+            case .localProfileUsername:
+                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                let locale = presentationData.strings.baseLanguageCode
+                let accountId = context.account.peerId.id._internalGetInt64Value()
+                let value = SGSimpleSettings.shared.localProfileUsername(accountId: accountId)
+                presentControllerImpl?(promptController(context: context, text: i18n("Settings.Info.LocalUsername.Info", locale), value: value, placeholder: "username", characterLimit: 32, apply: { value in
+                    guard let value else { return }
+                    SGSimpleSettings.shared.setLocalProfileUsername(value, accountId: accountId)
+                    simplePromise.set(true)
+                }), nil)
             case .languageSettings:
                 pushControllerImpl?(context.sharedContext.makeLocalizationListController(context: context))
             case .contentSettings:
@@ -715,9 +755,9 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
         let callListSettings: CallListSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.callListSettings]?.get(CallListSettings.self) ?? CallListSettings.defaultSettings
         let experimentalUISettings: ExperimentalUISettings = sharedData.entries[ApplicationSpecificSharedDataKeys.experimentalUISettings]?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
         
-        let entries = SGControllerEntries(presentationData: presentationData, callListSettings: callListSettings, experimentalUISettings: experimentalUISettings, appConfiguration: appConfiguration, nameColors: PeerNameColors.with(availableReplyColors: availableReplyColors, availableProfileColors: availableProfileColors), state: state)
+        let entries = SGControllerEntries(presentationData: presentationData, callListSettings: callListSettings, experimentalUISettings: experimentalUISettings, appConfiguration: appConfiguration, nameColors: PeerNameColors.with(availableReplyColors: availableReplyColors, availableProfileColors: availableProfileColors), state: state, informationOnly: informationOnly)
         
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(i18n("Skygram.AdditionalSettings", presentationData.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(i18n(informationOnly ? "Settings.Info.Title" : "Skygram.AdditionalSettings", presentationData.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         
         // TODO(swiftgram): focusOnItemTag support
         /* var index = 0

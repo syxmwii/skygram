@@ -73,7 +73,7 @@ private enum AyuScreenToggle: Equatable {
 
 private enum AyuScreenLink: Equatable {
     case history, appearance, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
-    case additionalSettings, upstreamPro
+    case additionalSettings, upstreamPro, information, camera, glass
     case page(AyuScreenPage)
 }
 
@@ -214,6 +214,9 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
         entries.append(.link(id: 60 + index, section: .pages, link: .page(item.0), symbol: item.1, tint: item.2, title: s(item.0.titleKey), label: item.3))
     }
 
+    entries.append(.link(id: 66, section: .pages, link: .information, symbol: "info.circle.fill", tint: .blue, title: s("Settings.Info.Title"), label: ""))
+    entries.append(.link(id: 67, section: .pages, link: .camera, symbol: "camera.fill", tint: .gray, title: s("Skygram.Camera.Title"), label: ""))
+    entries.append(.link(id: 68, section: .pages, link: .glass, symbol: "sparkles", tint: .teal, title: s("Skygram.Glass.Title"), label: ""))
     entries.append(.link(id: 70, section: .pages, link: .additionalSettings, symbol: "slider.horizontal.3", tint: .blue, title: s("Skygram.AdditionalSettings"), label: ""))
     entries.append(.link(id: 71, section: .pages, link: .upstreamPro, symbol: "star.circle.fill", tint: .purple, title: "Skygram Pro · Swiftgram", label: ""))
 
@@ -427,6 +430,12 @@ func ayuGramHiddenChatsMenu(context: AccountContext, present: @escaping (ViewCon
 
 private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void) {
     switch link {
+    case .information:
+        push(sgInformationSettingsController(context: context))
+    case .camera:
+        push(ayuGramVideoSettingsController(context: context))
+    case .glass:
+        push(skygramGlassSettingsController(context: context))
     case .additionalSettings:
         push(sgSettingsController(context: context))
     case .upstreamPro:
@@ -750,7 +759,7 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
 ]
 
 private func ayuDeepTitle(_ key: String, locale: String) -> String {
-    return key.hasPrefix("Ayu.") ? i18n(key, locale) : key
+    return (key.hasPrefix("Ayu.") || key.hasPrefix("Skygram.") || key.hasPrefix("Settings.")) ? i18n(key, locale) : key
 }
 
 private func ayuDeepOpenCustomPost(context: AccountContext) {

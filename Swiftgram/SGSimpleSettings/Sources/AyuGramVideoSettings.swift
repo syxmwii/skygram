@@ -8,6 +8,11 @@ public struct AyuGramVideoSettings: Codable, Equatable {
     public var videoHighBitrate = false
     public var roundHEVC = false
     public var roundBitrateMbps: Int32 = 0
+    public var rememberRoundCamera = false
+    public var lastRoundCameraBack: Bool? = nil
+    public var overrideStoryCamera = false
+    public var storyFrontCamera = false
+    public var cameraPhotoHD = false
 
     public init() {}
 
@@ -21,6 +26,11 @@ public struct AyuGramVideoSettings: Codable, Equatable {
         self.videoHighBitrate = try container.decodeIfPresent(Bool.self, forKey: .videoHighBitrate) ?? defaults.videoHighBitrate
         self.roundHEVC = try container.decodeIfPresent(Bool.self, forKey: .roundHEVC) ?? defaults.roundHEVC
         self.roundBitrateMbps = try container.decodeIfPresent(Int32.self, forKey: .roundBitrateMbps) ?? defaults.roundBitrateMbps
+        self.rememberRoundCamera = try container.decodeIfPresent(Bool.self, forKey: .rememberRoundCamera) ?? false
+        self.lastRoundCameraBack = try container.decodeIfPresent(Bool.self, forKey: .lastRoundCameraBack)
+        self.overrideStoryCamera = try container.decodeIfPresent(Bool.self, forKey: .overrideStoryCamera) ?? false
+        self.storyFrontCamera = try container.decodeIfPresent(Bool.self, forKey: .storyFrontCamera) ?? false
+        self.cameraPhotoHD = try container.decodeIfPresent(Bool.self, forKey: .cameraPhotoHD) ?? false
     }
 
     public static let roundSides: [Int] = [480, 640]

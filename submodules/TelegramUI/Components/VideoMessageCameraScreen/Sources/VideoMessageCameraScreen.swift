@@ -453,6 +453,12 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                     guard let self else {
                         return
                     }
+                    if let controller = self.getController(), AyuGramSettings.shared.video.rememberRoundCamera {
+                        let isBack = controller.cameraState.position == .back
+                        if AyuGramSettings.shared.video.lastRoundCameraBack != isBack {
+                            AyuGramSettings.shared.updateVideo { $0.lastRoundCameraBack = isBack }
+                        }
+                    }
                     self.resultDisposable.set((camera.startRecording()
                     |> deliverOnMainQueue).startStrict(next: { [weak self] recordingData in
                         let duration = initialDuration + recordingData.duration
@@ -1034,7 +1040,10 @@ public class VideoMessageCameraScreen: ViewController {
                         
             let isDualCameraEnabled = cameraImpl.isDualCameraSupported(forRoundVideo: true)
             // MARK: Swiftgram
-            let isFrontPosition = !SGSimpleSettings.shared.startTelescopeWithRearCam
+            let videoSettings = AyuGramSettings.shared.video
+            let isFrontPosition = videoSettings.rememberRoundCamera
+                ? !(videoSettings.lastRoundCameraBack ?? SGSimpleSettings.shared.startTelescopeWithRearCam)
+                : !SGSimpleSettings.shared.startTelescopeWithRearCam
             
             self.mainPreviewView = cameraImpl.makeCameraSimplePreviewView(frame: .zero, main: true, roundVideo: true)
             self.additionalPreviewView = cameraImpl.makeCameraSimplePreviewView(frame: .zero, main: false, roundVideo: true)
@@ -1176,7 +1185,11 @@ public class VideoMessageCameraScreen: ViewController {
                 guard let self else {
                     return
                 }
+                let previousPosition = self.cameraState.position
                 self.cameraState = self.cameraState.updatedPosition(position).updatedFlashMode(flashMode)
+                if previousPosition != position && AyuGramSettings.shared.video.rememberRoundCamera {
+                    AyuGramSettings.shared.updateVideo { $0.lastRoundCameraBack = position == .back }
+                }
                 
                 if !self.cameraState.isDualCameraEnabled {
                     self.animatePositionChange()

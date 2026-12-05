@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import TelegramCore
@@ -285,7 +286,11 @@ private final class ChatMessageActionButtonNode: ASDisplayNode {
         case .success:
             glassTint = .color(theme.theme.list.freeTextSuccessColor.withMultipliedAlpha(chatMessageBubblelessGlassTintAlpha))
         case .none:
-            glassTint = .panel
+            if SkygramGlassSettings.inlineButtons && SkygramGlassSettings.inlineButtonsTint {
+                glassTint = .color(theme.theme.list.itemAccentColor.withMultipliedAlpha(chatMessageBubblelessGlassTintAlpha))
+            } else {
+                glassTint = .panel
+            }
         }
         glassView.update(size: capsuleFrame.size, cornerRadius: height * 0.5, isDark: theme.theme.overallDarkAppearance, tint: glassTint, updateFrame: { view, frame in
             animation.animator.updateFrame(layer: view.layer, frame: frame, completion: nil)
@@ -443,7 +448,7 @@ private final class ChatMessageActionButtonNode: ASDisplayNode {
             
             let messageTheme = incoming ? theme.theme.chat.message.incoming : theme.theme.chat.message.outgoing
             
-            let isGlass = !bubbleCorners.bubbleMode
+            let isGlass = !bubbleCorners.bubbleMode || SkygramGlassSettings.inlineButtons
             
             var titleColor = bubbleVariableColor(variableColor: messageTheme.actionButtonsTextColor, wallpaper: theme.wallpaper)
             if isGlass, let color = button.style?.color {
@@ -914,7 +919,7 @@ public final class ChatMessageActionButtonsNode: ASDisplayNode {
         
         return { context, theme, chatBubbleCorners, strings, backgroundNode, replyMarkup, customInfos, message, constrainedWidth in
             let buttonHeight: CGFloat = 42.0
-            let buttonSpacing: CGFloat = chatMessageActionButtonSpacing(bubbleMode: chatBubbleCorners.bubbleMode)
+            let buttonSpacing: CGFloat = chatMessageActionButtonSpacing(bubbleMode: chatBubbleCorners.bubbleMode && !SkygramGlassSettings.inlineButtons)
             
             var overallMinimumRowWidth: CGFloat = 0.0
             

@@ -1628,7 +1628,7 @@ func peerInfoScreenData(
             let _ = ayuGramProfileEntry(peerId: userPeerId)
             
             return combineLatest(
-                Signal<RegDate?, NoError>.single(nil) |> then (getRegDate(context: context, peerId: peerId.id._internalGetInt64Value())),
+                Signal<RegDate?, NoError>.single(nil),
                 context.account.viewTracker.peerView(peerId, updateData: true),
                 peerInfoAvailableMediaPanes(context: context, peerId: peerId, chatLocation: chatLocation, isMyProfile: isMyProfile, chatLocationContextHolder: chatLocationContextHolder, sharedMediaFromForumTopic: sharedMediaFromForumTopic),
                 context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()),
@@ -2100,7 +2100,13 @@ func peerInfoScreenData(
                     }
                     
                     return PeerInfoScreenData(
-                        channelCreationTimestamp: firstMessage?.timestamp,
+                        channelCreationTimestamp: firstMessage.flatMap { message in
+                            message.media.contains { media in
+                                guard let action = media as? TelegramMediaAction else { return false }
+                                if case .groupCreated = action.action { return true }
+                                return false
+                            } ? message.timestamp : nil
+                        },
                         peer: peerView.peers[peerId].flatMap(EnginePeer.init),
                         chatPeer: peerView.peers[peerId].flatMap(EnginePeer.init),
                         savedMessagesPeer: nil,
@@ -2453,19 +2459,12 @@ func peerInfoScreenData(
                 let appConfiguration: AppConfiguration = preferencesView?.get(AppConfiguration.self) ?? .defaultValue
               
                 // MARK: Swiftgram
-                var channelCreationTimestamp = firstMessage?.timestamp
-                if groupId.namespace == Namespaces.Peer.CloudChannel, let firstMessage {
-                    for media in firstMessage.media {
-                        if let action = media as? TelegramMediaAction {
-                            if case let .channelMigratedFromGroup(_, legacyGroupId) = action.action {
-                                if let legacyGroup = firstMessage.peers[legacyGroupId] as? TelegramGroup {
-                                    if legacyGroup.creationDate != 0 {
-                                        channelCreationTimestamp = legacyGroup.creationDate
-                                    }
-                                }
-                            }
-                        }
-                    }
+                let channelCreationTimestamp: Int32? = firstMessage.flatMap { message in
+                    message.media.contains { media in
+                        guard let action = media as? TelegramMediaAction else { return false }
+                        if case .groupCreated = action.action { return true }
+                        return false
+                    } ? message.timestamp : nil
                 }
   
                 let linkedCommunityData: Signal<PeerInfoLinkedCommunityData?, NoError>

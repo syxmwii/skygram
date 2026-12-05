@@ -3282,7 +3282,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     
                     var views: (icon: UIImage, iconOrigin: CGPoint, size: CGSize, origin: CGPoint, apply: () -> TextNode)?
                     if let viewCount = firstMessage.attributes.first(where: { $0 is ViewCountMessageAttribute }) as? ViewCountMessageAttribute {
-                        let viewsText = compactNumericCountString(viewCount.count, decimalSeparator: item.presentationData.dateTimeFormat.decimalSeparator)
+                        let viewsText = SGSimpleSettings.shared.exactPostViews ? String(viewCount.count) : compactNumericCountString(viewCount.count, decimalSeparator: item.presentationData.dateTimeFormat.decimalSeparator)
                         let viewsLayout = bubblelessHeaderViewsLayout ?? TextNode.asyncLayout(nil)
                         let viewsSizeAndApply = viewsLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: viewsText, font: dateFont, textColor: messageTheme.secondaryTextColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
                         let viewsIcon = PresentationResourcesChat.principalGraphics(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper, bubbleCorners: item.presentationData.chatBubbleCorners).incomingDateAndStatusImpressionIcon

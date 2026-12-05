@@ -1005,3 +1005,19 @@
 "Ayu.AIServerHelpOffVoice" = "Расшифровка голоса со своим ключом работает только с Groq. Включи помощь сервера Skygram или выбери Groq.";
 
 "Skygram.AdditionalSettings" = "Дополнительные настройки";
+
+"Settings.Info.Title" = "Информация";
+
+"Skygram.Camera.Title" = "Камера";
+
+"Settings.Info.ExactViews" = "Точное число просмотров";
+
+"Settings.Info.MutualContact" = "Взаимные контакты";
+
+"Settings.Info.PhotoDC" = "DC фотографии: %@";
+
+"Skygram.Glass.Title" = "Liquid Glass";
+
+"Settings.Info.LocalUsername" = "Локальный юзернейм";
+
+"Settings.Info.LocalUsername.Info" = "Показывается только в вашем профиле на этом устройстве. Настоящий юзернейм и ссылка Telegram не меняются. Оставьте поле пустым, чтобы вернуть настоящий юзернейм.";

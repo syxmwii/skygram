@@ -1010,3 +1010,19 @@
 "Ayu.AIServerHelpOffVoice" = "Voice transcription with your own key works only with Groq. Turn on Skygram server help or pick Groq.";
 
 "Skygram.AdditionalSettings" = "More settings";
+
+"Settings.Info.Title" = "Information";
+
+"Skygram.Camera.Title" = "Camera";
+
+"Settings.Info.ExactViews" = "Exact view counts";
+
+"Settings.Info.MutualContact" = "Mutual contacts";
+
+"Settings.Info.PhotoDC" = "Photo DC: %@";
+
+"Skygram.Glass.Title" = "Liquid Glass";
+
+"Settings.Info.LocalUsername" = "Local username";
+
+"Settings.Info.LocalUsername.Info" = "Shown only in your profile on this device. Your real Telegram username and link do not change. Leave empty to show the real username.";

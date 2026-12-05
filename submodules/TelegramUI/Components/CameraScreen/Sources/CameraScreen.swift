@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -3084,6 +3085,10 @@ public class CameraScreenImpl: ViewController, CameraScreen {
             var cameraFrontPosition = false
             if let cameraFrontPositionValue = UserDefaults.standard.object(forKey: "TelegramStoryCameraUseFrontPosition") as? NSNumber, cameraFrontPositionValue.boolValue {
                 cameraFrontPosition = true
+            }
+            let videoSettings = AyuGramSettings.shared.video
+            if controller.mode.kind == .story && videoSettings.overrideStoryCamera {
+                cameraFrontPosition = videoSettings.storyFrontCamera
             }
             if let chatParams = controller.mode.chatParams {
                 cameraFrontPosition = chatCameraInitialFrontPosition(storedFront: cameraFrontPosition, prefersFront: chatParams.prefersFrontCamera, fixesPosition: chatParams.fixesCameraPosition)

@@ -11,11 +11,11 @@ import SGSimpleSettings
 import SGStrings
 
 private enum AyuVideoSection: Int32 {
-    case round, video
+    case camera, round, video
 }
 
 private enum AyuVideoToggle: Equatable {
-    case roundFromGallery, roundHEVC, bestQuality, highBitrate
+    case roundFromGallery, roundHEVC, bestQuality, highBitrate, roundRearCamera, rememberRoundCamera, overrideStoryCamera, storyFrontCamera, cameraPhotoHD
 }
 
 private enum AyuVideoPicker: Equatable {
@@ -34,7 +34,7 @@ private final class AyuVideoArguments {
 
 private enum AyuVideoEntry: ItemListNodeEntry {
     case header(id: Int, section: AyuVideoSection, text: String)
-    case toggle(id: Int, section: AyuVideoSection, key: AyuVideoToggle, symbol: String, color: UIColor, title: String, subtitle: String?, value: Bool)
+    case toggle(id: Int, section: AyuVideoSection, key: AyuVideoToggle, symbol: String, color: UIColor, title: String, subtitle: String?, value: Bool, enabled: Bool)
     case picker(id: Int, section: AyuVideoSection, key: AyuVideoPicker, symbol: String, color: UIColor, title: String, label: String)
     case footer(id: Int, section: AyuVideoSection, text: String)
 
@@ -42,7 +42,7 @@ private enum AyuVideoEntry: ItemListNodeEntry {
         switch self {
         case let .header(_, section, _), let .footer(_, section, _):
             return section.rawValue
-        case let .toggle(_, section, _, _, _, _, _, _):
+        case let .toggle(_, section, _, _, _, _, _, _, _):
             return section.rawValue
         case let .picker(_, section, _, _, _, _, _):
             return section.rawValue
@@ -53,7 +53,7 @@ private enum AyuVideoEntry: ItemListNodeEntry {
         switch self {
         case let .header(id, _, _), let .footer(id, _, _):
             return id
-        case let .toggle(id, _, _, _, _, _, _, _):
+        case let .toggle(id, _, _, _, _, _, _, _, _):
             return id
         case let .picker(id, _, _, _, _, _, _):
             return id
@@ -64,8 +64,8 @@ private enum AyuVideoEntry: ItemListNodeEntry {
         switch (lhs, rhs) {
         case let (.header(lid, _, ltext), .header(rid, _, rtext)), let (.footer(lid, _, ltext), .footer(rid, _, rtext)):
             return lid == rid && ltext == rtext
-        case let (.toggle(lid, _, _, _, _, ltitle, lsubtitle, lvalue), .toggle(rid, _, _, _, _, rtitle, rsubtitle, rvalue)):
-            return lid == rid && ltitle == rtitle && lsubtitle == rsubtitle && lvalue == rvalue
+        case let (.toggle(lid, _, _, _, _, ltitle, lsubtitle, lvalue, lenabled), .toggle(rid, _, _, _, _, rtitle, rsubtitle, rvalue, renabled)):
+            return lid == rid && ltitle == rtitle && lsubtitle == rsubtitle && lvalue == rvalue && lenabled == renabled
         case let (.picker(lid, _, _, _, _, ltitle, llabel), .picker(rid, _, _, _, _, rtitle, rlabel)):
             return lid == rid && ltitle == rtitle && llabel == rlabel
         default:
@@ -82,8 +82,8 @@ private enum AyuVideoEntry: ItemListNodeEntry {
         switch self {
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
-        case let .toggle(_, _, key, symbol, color, title, subtitle, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: color), title: title, text: subtitle, value: value, enabled: true, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+        case let .toggle(_, _, key, symbol, color, title, subtitle, value, enabled):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: color), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggle(key, value)
             })
         case let .picker(_, _, key, symbol, color, title, label):
@@ -122,17 +122,24 @@ private func ayuVideoEntries(data: PresentationData, video: AyuGramVideoSettings
         return i18n(key, locale)
     }
     var entries: [AyuVideoEntry] = []
+    let isRussian = locale.lowercased().hasPrefix("ru")
+    entries.append(.header(id: 1, section: .camera, text: isRussian ? "КАМЕРА" : "CAMERA"))
+    entries.append(.toggle(id: 2, section: .camera, key: .roundRearCamera, symbol: "camera.rotate.fill", color: AyuGramRowColor.blue, title: isRussian ? "Задняя камера для кружков" : "Rear camera for video messages", subtitle: isRussian ? "Используется, если не выбрана последняя камера." : "Used when no remembered camera is available.", value: SGSimpleSettings.shared.startTelescopeWithRearCam, enabled: true))
+    entries.append(.toggle(id: 3, section: .camera, key: .rememberRoundCamera, symbol: "clock.arrow.circlepath", color: AyuGramRowColor.purple, title: isRussian ? "Запоминать камеру кружка" : "Remember video message camera", subtitle: nil, value: video.rememberRoundCamera, enabled: true))
+    entries.append(.toggle(id: 4, section: .camera, key: .overrideStoryCamera, symbol: "camera.fill", color: AyuGramRowColor.orange, title: isRussian ? "Камера историй по умолчанию" : "Choose default story camera", subtitle: isRussian ? "Выключено: стандартное поведение приложения." : "When off, the app uses its standard behavior.", value: video.overrideStoryCamera, enabled: true))
+    entries.append(.toggle(id: 5, section: .camera, key: .storyFrontCamera, symbol: "person.crop.square", color: AyuGramRowColor.orange, title: isRussian ? "Фронтальная камера историй" : "Front camera for stories", subtitle: isRussian ? "Выключено: задняя камера." : "When off, use the rear camera.", value: video.storyFrontCamera, enabled: video.overrideStoryCamera))
+    entries.append(.toggle(id: 6, section: .camera, key: .cameraPhotoHD, symbol: "photo", color: AyuGramRowColor.green, title: isRussian ? "HD для фото по умолчанию" : "HD photos by default", subtitle: isRussian ? "Для камеры чата; можно изменить перед отправкой." : "For the chat camera; can be changed before sending.", value: video.cameraPhotoHD, enabled: true))
     entries.append(.header(id: 10, section: .round, text: s("Ayu.Video.RoundSection")))
     entries.append(.picker(id: 20, section: .round, key: .roundQuality, symbol: "circle.circle.fill", color: AyuGramRowColor.purple, title: s("Ayu.Video.RoundQuality"), label: ayuVideoQualityTitle(video.roundQualityIndex, locale: locale)))
     entries.append(.picker(id: 30, section: .round, key: .roundFrameRate, symbol: "speedometer", color: AyuGramRowColor.orange, title: s("Ayu.Video.RoundFrameRate"), label: ayuVideoFrameRateTitle(Int32(video.roundFps))))
     entries.append(.picker(id: 32, section: .round, key: .roundBitrate, symbol: "gauge", color: AyuGramRowColor.red, title: s("Ayu.Video.RoundBitrate"), label: ayuVideoBitrateTitle(video.roundBitrateOverride == nil ? 0 : video.roundBitrateMbps, locale: locale)))
-    entries.append(.toggle(id: 34, section: .round, key: .roundHEVC, symbol: "cpu", color: AyuGramRowColor.indigo, title: s("Ayu.Video.RoundHEVC"), subtitle: s("Ayu.Video.RoundHEVCInfo"), value: video.roundHEVC))
-    entries.append(.toggle(id: 40, section: .round, key: .roundFromGallery, symbol: "photo.on.rectangle.angled", color: AyuGramRowColor.blue, title: s("Ayu.Video.RoundFromGallery"), subtitle: s("Ayu.Video.RoundFromGalleryInfo"), value: video.roundFromGallery))
+    entries.append(.toggle(id: 34, section: .round, key: .roundHEVC, symbol: "cpu", color: AyuGramRowColor.indigo, title: s("Ayu.Video.RoundHEVC"), subtitle: s("Ayu.Video.RoundHEVCInfo"), value: video.roundHEVC, enabled: true))
+    entries.append(.toggle(id: 40, section: .round, key: .roundFromGallery, symbol: "photo.on.rectangle.angled", color: AyuGramRowColor.blue, title: s("Ayu.Video.RoundFromGallery"), subtitle: s("Ayu.Video.RoundFromGalleryInfo"), value: video.roundFromGallery, enabled: true))
     entries.append(.footer(id: 50, section: .round, text: s("Ayu.Video.RoundFooter")))
 
     entries.append(.header(id: 100, section: .video, text: s("Ayu.Video.VideoSection")))
-    entries.append(.toggle(id: 110, section: .video, key: .bestQuality, symbol: "film.fill", color: AyuGramRowColor.teal, title: s("Ayu.Video.BestQuality"), subtitle: s("Ayu.Video.BestQualityInfo"), value: video.videoBestQuality))
-    entries.append(.toggle(id: 120, section: .video, key: .highBitrate, symbol: "waveform.path.ecg", color: AyuGramRowColor.green, title: s("Ayu.Video.HighBitrate"), subtitle: s("Ayu.Video.HighBitrateInfo"), value: video.videoHighBitrate))
+    entries.append(.toggle(id: 110, section: .video, key: .bestQuality, symbol: "film.fill", color: AyuGramRowColor.teal, title: s("Ayu.Video.BestQuality"), subtitle: s("Ayu.Video.BestQualityInfo"), value: video.videoBestQuality, enabled: true))
+    entries.append(.toggle(id: 120, section: .video, key: .highBitrate, symbol: "waveform.path.ecg", color: AyuGramRowColor.green, title: s("Ayu.Video.HighBitrate"), subtitle: s("Ayu.Video.HighBitrateInfo"), value: video.videoHighBitrate, enabled: true))
     entries.append(.footer(id: 130, section: .video, text: s("Ayu.Video.VideoFooter")))
     return entries
 }
@@ -151,6 +158,16 @@ public func ayuGramVideoSettingsController(context: AccountContext) -> ViewContr
     let arguments = AyuVideoArguments(toggle: { key, value in
         AyuGramSettings.shared.updateVideo { video in
             switch key {
+            case .roundRearCamera:
+                SGSimpleSettings.shared.startTelescopeWithRearCam = value
+            case .rememberRoundCamera:
+                video.rememberRoundCamera = value
+            case .overrideStoryCamera:
+                video.overrideStoryCamera = value
+            case .storyFrontCamera:
+                video.storyFrontCamera = value
+            case .cameraPhotoHD:
+                video.cameraPhotoHD = value
             case .roundFromGallery:
                 video.roundFromGallery = value
             case .roundHEVC:

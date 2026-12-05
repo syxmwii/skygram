@@ -9,6 +9,20 @@ public class SGSimpleSettings {
     public static let shared = SGSimpleSettings()
     public let ayuGram = AyuGramSettings(shared: UserDefaults(suiteName: APP_GROUP_IDENTIFIER))
     
+    public func localProfileUsername(accountId: Int64) -> String {
+        return UserDefaults.standard.string(forKey: "skygram.localProfileUsername.\(accountId)") ?? ""
+    }
+
+    public func setLocalProfileUsername(_ value: String, accountId: Int64) {
+        let key = "skygram.localProfileUsername.\(accountId)"
+        let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        if cleaned.isEmpty {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            UserDefaults.standard.set(String(cleaned.prefix(32)), forKey: key)
+        }
+    }
+
     private init() {
         setDefaultValues()
         migrate()
@@ -140,6 +154,8 @@ public class SGSimpleSettings {
         case showDC
         case showCreationDate
         case showRegDate
+        case exactPostViews
+        case showMutualContact
         case regDateCache
         case compactChatList
         case chatListLines
@@ -253,7 +269,7 @@ public class SGSimpleSettings {
     }
     
     public static let defaultValues: [String: Any] = [
-        Keys.hidePhoneInSettings.rawValue: true,
+        Keys.hidePhoneInSettings.rawValue: false,
         Keys.showTabNames.rawValue: true,
         Keys.startTelescopeWithRearCam.rawValue: false,
         Keys.accountColorsSaturation.rawValue: 100,
@@ -296,8 +312,10 @@ public class SGSimpleSettings {
         Keys.hideRecordingButton.rawValue: false,
         Keys.hideTabBar.rawValue: false,
         Keys.showDC.rawValue: false,
-        Keys.showCreationDate.rawValue: true,
-        Keys.showRegDate.rawValue: true,
+        Keys.showCreationDate.rawValue: false,
+        Keys.showRegDate.rawValue: false,
+        Keys.exactPostViews.rawValue: false,
+        Keys.showMutualContact.rawValue: false,
         Keys.regDateCache.rawValue: [:],
         Keys.compactChatList.rawValue: false,
         Keys.chatListLines.rawValue: ChatListLines.defaultValue.rawValue,
@@ -328,7 +346,7 @@ public class SGSimpleSettings {
         Keys.tabBarSearchEnabled.rawValue: true,
         Keys.hideStories.rawValue: false,
         Keys.warnOnStoriesOpen.rawValue: false,
-        Keys.showProfileId.rawValue: true,
+        Keys.showProfileId.rawValue: false,
         Keys.sendWithReturnKey.rawValue: false
     ]
     
@@ -491,6 +509,12 @@ public class SGSimpleSettings {
 
     @UserDefault(key: Keys.showRegDate.rawValue)
     public var showRegDate: Bool
+
+    @UserDefault(key: Keys.exactPostViews.rawValue)
+    public var exactPostViews: Bool
+
+    @UserDefault(key: Keys.showMutualContact.rawValue)
+    public var showMutualContact: Bool
 
     public var regDateCache = UserDefaultsBackedDictionary<String, Data>(userDefaultsKey: Keys.regDateCache.rawValue, threadSafe: false)
     

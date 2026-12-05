@@ -224,7 +224,12 @@ func infoItems(
         let ayuFakeUsernames: [String] = (ayuGramProfileEntry(peerId: user.id)?.usernames ?? []).filter { name in
             return !user.usernames.contains(where: { $0.username.lowercased() == name })
         }
-        if let mainUsername = user.addressName {
+        let localUsername = isMyProfile && user.id == context.account.peerId ? SGSimpleSettings.shared.localProfileUsername(accountId: user.id.id._internalGetInt64Value()) : ""
+        if !localUsername.isEmpty {
+            items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: ItemUsername, label: i18n("Settings.Info.LocalUsername", presentationData.strings.baseLanguageCode), text: "@\(localUsername)", textColor: .primary, action: nil, longTapAction: nil, requestLayout: { animated in
+                interaction.requestLayout(animated)
+            }))
+        } else if let mainUsername = user.addressName {
             var additionalUsernames: String?
             let usernames = user.usernames.filter { $0.isActive && $0.username != mainUsername }
             let shownUsernames = usernames.map { "@\($0.username)" } + ayuFakeUsernames.map { "@\($0)" }
@@ -1072,7 +1077,7 @@ func infoItems(
         }
         
         if let dcId = dcId {
-            dcLabel = "dc: \(dcId)"
+            dcLabel = i18n("Settings.Info.PhotoDC", presentationData.strings.baseLanguageCode, "\(dcId)")
             if phoneCountryText.isEmpty {
 //                if !dcLocation.isEmpty {
 //                    dcLabel += " \(dcLocation)"
@@ -1121,21 +1126,10 @@ func infoItems(
         var regDateString = ""
         if let cachedData = data.cachedData as? CachedUserData, let registrationDate = cachedData.peerStatusSettings?.registrationDate {
             let components = registrationDate.components(separatedBy: ".")
-            if components.count == 2, let first = Int32(components[0]), let second = Int32(components[1]) {
+            if components.count == 2, let first = Int32(components[0]), (1 ... 12).contains(first), let second = Int32(components[1]), (2000 ... 2100).contains(second) {
                 let month = first - 1
                 let year = second - 1900
                 regDateString = stringForMonth(strings: presentationData.strings, month: month, ofYear: year)
-            }
-        }
-        if let regDate = data.regDate, regDateString.isEmpty {
-            let regTimestamp = Int32((regDate.from + regDate.to) / 2)
-            switch (context.currentAppConfiguration.with { $0 }.sgWebSettings.global.regdateFormat) {
-                case "year":
-                    regDateString = stringForDateWithoutDayAndMonth(date: Date(timeIntervalSince1970: Double(regTimestamp)), strings: presentationData.strings)
-                case "month":
-                    regDateString = stringForDateWithoutDay(date: Date(timeIntervalSince1970: Double(regTimestamp)), strings: presentationData.strings)
-                default:
-                    regDateString = stringForDate(timestamp: regTimestamp, strings: presentationData.strings)
             }
         }
         if !regDateString.isEmpty {
@@ -1147,7 +1141,7 @@ func infoItems(
             sgItemId += 1
         }
     }
-    if isMutualContact {
+    if isMutualContact && SGSimpleSettings.shared.showMutualContact {
         items[.swiftgram]!.append(PeerInfoScreenLabeledValueItem(id: sgItemId, label: i18n("MutualContact.Label", presentationData.strings.baseLanguageCode), text: "", action: nil, longTapAction: { _ in }, requestLayout: { _ in
             interaction.requestLayout(false)
         }))

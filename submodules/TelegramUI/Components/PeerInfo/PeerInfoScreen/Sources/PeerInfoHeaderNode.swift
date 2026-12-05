@@ -1603,7 +1603,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
             // MARK: Swiftgram
             if title.isEmpty {
-                if case let .user(user) = peer, let phone = user.phone, !self.hidePhoneInSettings {
+                if case let .user(user) = peer, let phone = user.phone, !(self.isMyProfile ? SGSimpleSettings.shared.hidePhoneInSettings : self.hidePhoneInSettings) {
                     title = formatPhoneNumber(context: self.context, number: phone)
                 } else if let addressName = peer.addressName {
                     title = "@\(addressName)"

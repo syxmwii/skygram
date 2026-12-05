@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import Display
 import SwiftSignalKit
@@ -177,6 +178,9 @@ final class ChatCameraFlow {
         self.output = output
 
         let editingContext = TGMediaEditingContext()
+        if AyuGramSettings.shared.video.cameraPhotoHD {
+            editingContext.setHighQualityPhoto(true)
+        }
         editingContext.sendPaidMessageStars = parameters.sendPaidMessageStars
         if parameters.initialCaption.length > 0 {
             editingContext.setForcedCaption(parameters.initialCaption)
