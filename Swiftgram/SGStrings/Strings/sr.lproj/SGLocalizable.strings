@@ -2,7 +2,7 @@
 "Ayu.SupportSection" = "Подршка";
 "Ayu.SupportChannel" = "Канал са ажурирањима";
 "Ayu.SupportDeveloper" = "Контактирај програмера";
-"Ayu.SessionLog" = "AyuGram log";
+"Ayu.SessionLog" = "Skygram log";
 "Ayu.SessionLogEmpty" = "The log is empty so far.";
 "Ayu.SecuritySection" = "Security";
 "Ayu.BuildStatus" = "Build";
@@ -36,13 +36,13 @@
 "Ayu.UpdateNoticeText" = "Tap to update";
 "Ayu.UpdateQuestion" = "Update AyuGram?";
 "Ayu.UpdateQuestionInfo" = "Version %@ will be downloaded and installed.";
-"Ayu.LiveContainerUpdate" = "Да бисте ажурирали, покрените AyuGram у Multitask режиму (притисните и држите апликацију у LiveContainer-у) и покушајте поново.";
+"Ayu.LiveContainerUpdate" = "Да бисте ажурирали, покрените Skygram у Multitask режиму (притисните и држите апликацију у LiveContainer-у) и покушајте поново.";
 "Ayu.NotificationsSection" = "Обавештења";
 "Ayu.BarkSetUp" = "Подеси Bark обавештења";
 "Ayu.BarkConnected" = "Bark обавештења: укључена";
 "Ayu.BarkFooter" = "Апликација инсталирана преко sideload-а не добија обавештења од Apple-а. Инсталирајте Bark из App Store-а, копирајте у њему свој кључ и налепите га овде. Нове поруке ће стизати преко AyuGram релеја као Bark обавештења.";
 "Ayu.BarkPrompt" = "Налепите Bark кључ или линк из апликације Bark. Оставите празно да искључите обавештења.";
-"Ayu.BarkEnabled" = "Готово. Нове поруке ће стизати као Bark обавештења док је AyuGram затворен.";
+"Ayu.BarkEnabled" = "Готово. Нове поруке ће стизати као Bark обавештења док је Skygram затворен.";
 "Ayu.BarkDisabled" = "Bark обавештења су искључена.";
 "Ayu.BarkInvalid" = "Ово није Bark кључ. Копирајте кључ или линк из апликације Bark.";
 "Ayu.BarkFailed" = "Telegram није прихватио претплату: %@";
@@ -61,12 +61,12 @@
 "Ayu.ExportChatEmpty" = "Нема порука за извоз.";
 "Ayu.ChatTransferSection" = "Пренос ћаскања";
 "Ayu.ImportChat" = "Увези ћаскање";
-"Ayu.ImportChatFooter" = "Увезите у једно од својих ћаскања ћаскање извезено из WhatsApp-а, LINE-а, KakaoTalk-а или помоћу „Извези ћаскање“ у AyuGram-у (ZIP или TXT фајл).";
+"Ayu.ImportChatFooter" = "Увезите у једно од својих ћаскања ћаскање извезено из WhatsApp-а, LINE-а, KakaoTalk-а или помоћу „Извези ћаскање“ у Skygram-у (ZIP или TXT фајл).";
 "Ayu.ImportChatInvalid" = "Овај фајл није подржани извоз ћаскања.";
 "Ayu.HistorySaveAudio" = "Сачувај звук";
 "Ayu.HistoryDeleteEntry" = "Обриши из историје";
 "Ayu.DeletedChats" = "Обрисана ћаскања";
-"Ayu.DeletedChatsInfo" = "Ћаскања чија је цела историја обрисана. Оно што је AyuGram сачувао никада се не брише аутоматски.";
+"Ayu.DeletedChatsInfo" = "Ћаскања чија је цела историја обрисана. Оно што је Skygram сачувао никада се не брише аутоматски.";
 "Ayu.DeletedChatSave" = "Сачувај као архиву";
 "Ayu.DeletedChatRemove" = "Уклони са листе";
 "Ayu.DeletedChatDelete" = "Обриши сачуване поруке";
@@ -211,7 +211,7 @@
 "ContextMenu.SelectFromUser" = "Изабери од аутора";
 
 "Settings.ContextMenu" = "КОНТЕКСТ МЕНИ";
-"Settings.ContextMenu.Notice" = "Онемогућени уноси ће бити доступни у 'Swiftgram' подменују.";
+"Settings.ContextMenu.Notice" = "Онемогућени уноси ће бити доступни у 'Skygram' подменују.";
 
 
 "Settings.ChatSwipeOptions" = "Опције превлачења списка разговора";
@@ -252,7 +252,7 @@
 "Settings.hideChannelBottomButton" = "Сакриј донји панел канала";
 
 "Settings.CallConfirmation" = "Потврда позива";
-"Settings.CallConfirmation.Notice" = "Swiftgram ће затражити вашу потврду пре него што направи позив.";
+"Settings.CallConfirmation.Notice" = "Skygram ће затражити вашу потврду пре него што направи позив.";
 
 /* Confirmation before making a Call */
 "CallConfirmation.Audio.Title" = "Направити позив?";
@@ -326,10 +326,10 @@
 "Ayu.ViewDeletedInfo" = "Ћаскања са обрисаним порукама сачуваним на овом уређају. Отвори једно да прочиташ обрисане поруке или цело ћаскање.";
 "Ayu.ViewDeletedEmpty" = "Још нема обрисаних порука.";
 "Ayu.ConfirmReadReceipt" = "Потврђуј слање потврде о читању";
-"Ayu.BannedTitle" = "AyuGram is blocked";
+"Ayu.BannedTitle" = "Skygram is blocked";
 "Ayu.BannedText" = "Users reported that you scam people using AyuGram, so AyuGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
-"Ayu.WarnText" = "Users reported that you scam people using AyuGram. If this goes on, AyuGram will be blocked for you.";
+"Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
 "Ayu.ReportAttachInfo" = "Add screenshots or videos as proof? Up to 5 files, videos up to 20 MB.";
 "Ayu.ReportAttach" = "Add photos or videos";
@@ -353,7 +353,7 @@
 "Ayu.Guard.DangerOpen" = "Open anyway";
 "Ayu.Guard.DangerCancel" = "Don't open";
 "Ayu.Guard.NoticeTitle" = "Your iOS is vulnerable";
-"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then AyuGram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
+"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then Skygram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
 "Ayu.Guard.SessionTitle" = "Someone may be using your session";
 "Ayu.Guard.SessionText" = "Telegram sees this session active from %@ (%@), but you are in %@.\n\nIf you are not using a VPN, your session key may have been stolen. Log out and back in to make a new key: the stolen one stops working.";
 "Ayu.Guard.SessionReset" = "Log out and make a new key";

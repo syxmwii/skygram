@@ -483,7 +483,7 @@ private final class AyuGramSupporterView: UIView {
         case let .granted(badge):
             showsIntro = false
             if self.editor == nil {
-                let editor = AyuGramBadgeView(theme: self.theme, locale: self.locale, name: self.name.isEmpty ? "AyuGram" : self.name, badge: badge, changed: { [weak self] updated in
+                let editor = AyuGramBadgeView(theme: self.theme, locale: self.locale, name: self.name.isEmpty ? "Skygram" : self.name, badge: badge, changed: { [weak self] updated in
                     self?.schedule(updated)
                 })
                 self.editor = editor

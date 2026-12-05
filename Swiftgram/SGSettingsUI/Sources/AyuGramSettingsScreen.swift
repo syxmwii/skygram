@@ -695,7 +695,7 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
     ("sessionlog", .link(.sessionLog), "Ayu.SessionLog", false),
     ("checkupdates", .link(.checkUpdates), "Ayu.CheckUpdates", false),
     ("donate", .link(.donate), "Ayu.Donate", false),
-    ("swiftgram", .swiftgram, "Swiftgram", false),
+    ("swiftgram", .swiftgram, "Skygram.AdditionalSettings", false),
     ("links", .links, "Ayu.DeepLink.Title", false)
 ]
 

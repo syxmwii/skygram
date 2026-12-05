@@ -2,7 +2,7 @@
 "Ayu.SupportSection" = "サポート";
 "Ayu.SupportChannel" = "アップデートチャンネル";
 "Ayu.SupportDeveloper" = "開発者に連絡";
-"Ayu.SessionLog" = "AyuGram log";
+"Ayu.SessionLog" = "Skygram log";
 "Ayu.SessionLogEmpty" = "The log is empty so far.";
 "Ayu.SecuritySection" = "Security";
 "Ayu.BuildStatus" = "Build";
@@ -36,13 +36,13 @@
 "Ayu.UpdateNoticeText" = "Tap to update";
 "Ayu.UpdateQuestion" = "Update AyuGram?";
 "Ayu.UpdateQuestionInfo" = "Version %@ will be downloaded and installed.";
-"Ayu.LiveContainerUpdate" = "アップデートするには、LiveContainer 内でアプリを長押しして AyuGram を Multitask モードで起動し、もう一度お試しください。";
+"Ayu.LiveContainerUpdate" = "アップデートするには、LiveContainer 内でアプリを長押しして Skygram を Multitask モードで起動し、もう一度お試しください。";
 "Ayu.NotificationsSection" = "通知";
 "Ayu.BarkSetUp" = "Bark通知を設定";
 "Ayu.BarkConnected" = "Bark通知：オン";
 "Ayu.BarkFooter" = "サイドロードしたアプリはAppleから通知を受け取れません。App StoreからBarkをインストールし、そこでキーをコピーしてここに貼り付けてください。新着メッセージはAyuGramリレー経由でBark通知として届きます。";
 "Ayu.BarkPrompt" = "BarkのキーまたはBarkアプリのリンクを貼り付けてください。空にすると通知がオフになります。";
-"Ayu.BarkEnabled" = "完了しました。AyuGramを閉じている間、新着メッセージはBark通知として届きます。";
+"Ayu.BarkEnabled" = "完了しました。Skygramを閉じている間、新着メッセージはBark通知として届きます。";
 "Ayu.BarkDisabled" = "Bark通知はオフです。";
 "Ayu.BarkInvalid" = "Barkのキーではありません。Barkアプリからキーまたはリンクをコピーしてください。";
 "Ayu.BarkFailed" = "Telegramが購読を受け付けませんでした：%@";
@@ -61,12 +61,12 @@
 "Ayu.ExportChatEmpty" = "エクスポートするメッセージがありません。";
 "Ayu.ChatTransferSection" = "チャットの移行";
 "Ayu.ImportChat" = "チャットをインポート";
-"Ayu.ImportChatFooter" = "WhatsApp、LINE、KakaoTalk、またはAyuGramの「チャットをエクスポート」で書き出したチャット（ZIPまたはTXTファイル）を、自分のチャットにインポートします。";
+"Ayu.ImportChatFooter" = "WhatsApp、LINE、KakaoTalk、またはSkygramの「チャットをエクスポート」で書き出したチャット（ZIPまたはTXTファイル）を、自分のチャットにインポートします。";
 "Ayu.ImportChatInvalid" = "このファイルは対応しているチャットのエクスポートではありません。";
 "Ayu.HistorySaveAudio" = "音声を保存";
 "Ayu.HistoryDeleteEntry" = "履歴から削除";
 "Ayu.DeletedChats" = "削除されたチャット";
-"Ayu.DeletedChatsInfo" = "履歴がすべて削除されたチャットです。AyuGramが保存した内容は自動的に削除されません。";
+"Ayu.DeletedChatsInfo" = "履歴がすべて削除されたチャットです。Skygramが保存した内容は自動的に削除されません。";
 "Ayu.DeletedChatSave" = "アーカイブとして保存";
 "Ayu.DeletedChatRemove" = "リストから外す";
 "Ayu.DeletedChatDelete" = "保存したメッセージを削除";
@@ -129,7 +129,7 @@
 /* Example: Hide "All Chats" */
 "Settings.Folders.AllChatsHidden" = "\"%@\"を非表示";
 "Settings.Folders.RememberLast" = "最後に開いたフォルダを開く";
-"Settings.Folders.RememberLast.Notice" = "Swiftgramは再起動またはアカウント切替後に最後に使用したフォルダを開きます";
+"Settings.Folders.RememberLast.Notice" = "Skygramは再起動またはアカウント切替後に最後に使用したフォルダを開きます";
 
 "Settings.Folders.CompactNames" = "より小さい間隔";
 "Settings.Folders.AllChatsTitle" = "「すべてのチャット」タイトル";
@@ -213,7 +213,7 @@
 "ContextMenu.SelectFromUser" = "全て選択";
 
 "Settings.ContextMenu" = "コンテキスト メニュー";
-"Settings.ContextMenu.Notice" = "無効化されたエントリは、「Swiftgram」サブメニューから利用できます。";
+"Settings.ContextMenu.Notice" = "無効化されたエントリは、「Skygram」サブメニューから利用できます。";
 
 
 "Settings.ChatSwipeOptions" = "チャットリストのスワイプ設定";
@@ -257,7 +257,7 @@
 "Settings.secondsInMessages" = "メッセージ内の秒数";
 
 "Settings.CallConfirmation" = "コール確認";
-"Settings.CallConfirmation.Notice" = "Swiftgram は、通話を行う前にあなたの確認を求めます。";
+"Settings.CallConfirmation.Notice" = "Skygram は、通話を行う前にあなたの確認を求めます。";
 
 /* Confirmation before making a Call */
 "CallConfirmation.Audio.Title" = "通話をかけますか？";
@@ -282,11 +282,11 @@
 "SessionBackup.LoggedIn" = "ログイン中";
 "SessionBackup.LoggedOut" = "ログアウトしました";
 "SessionBackup.DeleteAll.Title" = "すべてのセッションを削除しますか？";
-"SessionBackup.DeleteAll.Text" = "すべてのセッションがキーチェーンから削除されます。\n\nアカウントはSwiftgramからログアウトされません。";
+"SessionBackup.DeleteAll.Text" = "すべてのセッションがキーチェーンから削除されます。\n\nアカウントはSkygramからログアウトされません。";
 "SessionBackup.DeleteSingle.Title" = "1つのセッションを削除しますか？";
-"SessionBackup.DeleteSingle.Text" = "%@のセッションがキーチェーンから削除されます。\n\nアカウントはSwiftgramからログアウトされません。";
+"SessionBackup.DeleteSingle.Text" = "%@のセッションがキーチェーンから削除されます。\n\nアカウントはSkygramからログアウトされません。";
 "SessionBackup.RemoveFromApp.Title" = "アプリからアカウントを削除しますか？";
-"SessionBackup.RemoveFromApp.Text" = "%@のセッションがSwiftgramから削除されます！セッションはアクティブなままなので、後で復元できます。";
+"SessionBackup.RemoveFromApp.Text" = "%@のセッションがSkygramから削除されます！セッションはアクティブなままなので、後で復元できます。";
 "SessionBackup.Notice" = "セッションは暗号化され、デバイスのキーチェーンに保存されます。セッションはあなたのデバイスを離れることはありません。\n\n重要: 新しいデバイスまたはOSのリセット後にセッションを復元するには、暗号化されたバックアップを有効にする必要があります。さもなければキーチェーンは移行されません。\n\n注意: セッションはTelegramや他のデバイスからも取り消される可能性があります。";
 
 "MessageFilter.Title" = "メッセージフィルター";
@@ -420,10 +420,10 @@
 "Ayu.ViewDeletedInfo" = "削除されたメッセージがこのデバイスに保存されているチャットです。開くと削除されたメッセージやチャット全体を読めます。";
 "Ayu.ViewDeletedEmpty" = "削除されたメッセージはまだありません。";
 "Ayu.ConfirmReadReceipt" = "既読の送信前に確認";
-"Ayu.BannedTitle" = "AyuGram is blocked";
+"Ayu.BannedTitle" = "Skygram is blocked";
 "Ayu.BannedText" = "Users reported that you scam people using AyuGram, so AyuGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
-"Ayu.WarnText" = "Users reported that you scam people using AyuGram. If this goes on, AyuGram will be blocked for you.";
+"Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
 "Ayu.ReportAttachInfo" = "Add screenshots or videos as proof? Up to 5 files, videos up to 20 MB.";
 "Ayu.ReportAttach" = "Add photos or videos";
@@ -447,7 +447,7 @@
 "Ayu.Guard.DangerOpen" = "Open anyway";
 "Ayu.Guard.DangerCancel" = "Don't open";
 "Ayu.Guard.NoticeTitle" = "Your iOS is vulnerable";
-"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then AyuGram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
+"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then Skygram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
 "Ayu.Guard.SessionTitle" = "Someone may be using your session";
 "Ayu.Guard.SessionText" = "Telegram sees this session active from %@ (%@), but you are in %@.\n\nIf you are not using a VPN, your session key may have been stolen. Log out and back in to make a new key: the stolen one stops working.";
 "Ayu.Guard.SessionReset" = "Log out and make a new key";

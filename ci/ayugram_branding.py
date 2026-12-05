@@ -24,8 +24,7 @@ def prepare_branding(source: Path):
         contents = base64.b64decode(encoded, validate=True)
         if len(contents) > 1024 * 1024 or not contents.startswith(b'\xff\xd8'):
             raise ValueError('Invalid source icon')
-        image = temporary / (name + '.jpg')
-        image.write_bytes(contents)
+        image = source / 'Swiftgram/AyuBranding/skygram.png'
         alternate = source / 'Telegram/Telegram-iOS' / (name + '.alticon')
         for scale, size in [(2, 120), (3, 180)]:
             png(image, alternate / (name + '@' + str(scale) + 'x.png'), size)
@@ -43,7 +42,7 @@ def prepare_branding(source: Path):
     for group in template['groups']:
         for layer in group['layers']:
             layer['image-name'] = 'AyuClassic.png'
-            layer['name'] = 'AyuGram'
+            layer['name'] = 'Skygram'
             layer['glass'] = False
             layer['opacity-specializations'] = [{'value': 1}]
         group['translucency'] = {'enabled': False, 'value': 0}

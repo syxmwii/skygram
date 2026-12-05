@@ -3,10 +3,8 @@ import UIKit
 
 private func ayuPlane(_ rect: CGRect, foreground: UIColor, secondary: UIColor) {
     let shapes: [([(CGFloat, CGFloat)], UIColor)] = [
-        ([(0.02, 0.65), (0.43, 0.02), (0.45, 0.02), (0.31, 0.65)], foreground),
-        ([(0.36, 0.69), (0.46, 0.30), (0.48, 0.28), (0.48, 0.98)], foreground),
-        ([(0.56, 0.02), (0.59, 0.02), (0.99, 0.65), (0.72, 0.65)], secondary),
-        ([(0.54, 0.28), (0.57, 0.31), (0.68, 0.69), (0.54, 0.98)], secondary)
+        ([(0.02, 0.02), (0.48, 0.12), (0.50, 0.98)], foreground),
+        ([(0.98, 0.02), (0.52, 0.12), (0.50, 0.98)], secondary)
     ]
     for (points, color) in shapes {
         let path = UIBezierPath()
@@ -154,7 +152,7 @@ public func ayuGramAppBadgeImage(style: String, scale: CGFloat) -> UIImage {
         context.restoreGState()
         ayuPlane(CGRect(x: 7, y: 3, width: 17, height: 17), foreground: style.foreground, secondary: style.secondary)
         let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: style.text]
-        let text = "AYUGRAM" as NSString
+        let text = "SKYGRAM" as NSString
         let textSize = text.size(withAttributes: attributes)
         text.draw(at: CGPoint(x: 28, y: (base.height - textSize.height) / 2), withAttributes: attributes)
     }
@@ -164,21 +162,32 @@ func ayuGramAppBadgeImage() -> UIImage {
     return ayuGramAppBadgeImage(style: UserDefaults.standard.string(forKey: "customAppBadge") ?? "", scale: 0)
 }
 
-public func ayuGramSettingsIcon() -> UIImage {
-    return UIGraphicsImageRenderer(size: CGSize(width: 29, height: 29)).image { _ in
-        UIColor(red: 0.19, green: 0.15, blue: 0.28, alpha: 1).setFill()
-        UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: 29, height: 29), cornerRadius: 7).fill()
-        ayuPlane(CGRect(x: 5, y: 5, width: 19, height: 19), foreground: .white, secondary: UIColor(red: 0.76, green: 0.65, blue: 1, alpha: 1))
-    }
+private func skygramMark(in rect: CGRect) {
+    UIColor.white.setFill()
+    let left = UIBezierPath()
+    left.move(to: CGPoint(x: rect.minX + rect.width * 0.26, y: rect.minY + rect.height * 0.28))
+    left.addLine(to: CGPoint(x: rect.minX + rect.width * 0.49, y: rect.minY + rect.height * 0.33))
+    left.addLine(to: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.76))
+    left.close()
+    left.fill()
+    let right = UIBezierPath()
+    right.move(to: CGPoint(x: rect.minX + rect.width * 0.74, y: rect.minY + rect.height * 0.28))
+    right.addLine(to: CGPoint(x: rect.minX + rect.width * 0.51, y: rect.minY + rect.height * 0.33))
+    right.addLine(to: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.76))
+    right.close()
+    right.fill()
 }
 
-/// Sharp, larger variant of the settings icon for headers.
+public func ayuGramSettingsIcon() -> UIImage {
+    return ayuGramLargeIcon(size: 29)
+}
+
 public func ayuGramLargeIcon(size: CGFloat) -> UIImage {
     return UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
-        UIColor(red: 0.19, green: 0.15, blue: 0.28, alpha: 1).setFill()
-        UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: size, height: size), cornerRadius: size * 0.24).fill()
-        let inset = size * 5.0 / 29.0
-        ayuPlane(CGRect(x: inset, y: inset, width: size - inset * 2.0, height: size - inset * 2.0), foreground: .white, secondary: UIColor(red: 0.76, green: 0.65, blue: 1, alpha: 1))
+        UIColor.black.setFill()
+        let rect = CGRect(x: 0, y: 0, width: size, height: size)
+        UIBezierPath(roundedRect: rect, cornerRadius: size * 0.24).fill()
+        skygramMark(in: rect)
     }
 }
 

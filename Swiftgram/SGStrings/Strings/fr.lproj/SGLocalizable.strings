@@ -2,7 +2,7 @@
 "Ayu.SupportSection" = "Assistance";
 "Ayu.SupportChannel" = "Canal des mises à jour";
 "Ayu.SupportDeveloper" = "Contacter le développeur";
-"Ayu.SessionLog" = "AyuGram log";
+"Ayu.SessionLog" = "Skygram log";
 "Ayu.SessionLogEmpty" = "The log is empty so far.";
 "Ayu.SecuritySection" = "Security";
 "Ayu.BuildStatus" = "Build";
@@ -36,13 +36,13 @@
 "Ayu.UpdateNoticeText" = "Touchez pour mettre à jour";
 "Ayu.UpdateQuestion" = "Mettre à jour AyuGram ?";
 "Ayu.UpdateQuestionInfo" = "La version %@ sera téléchargée et installée.";
-"Ayu.LiveContainerUpdate" = "Pour mettre à jour, lancez AyuGram en mode Multitask (appui long sur l'app dans LiveContainer) puis réessayez.";
+"Ayu.LiveContainerUpdate" = "Pour mettre à jour, lancez Skygram en mode Multitask (appui long sur l'app dans LiveContainer) puis réessayez.";
 "Ayu.NotificationsSection" = "Notifications";
 "Ayu.BarkSetUp" = "Configurer les notifications Bark";
 "Ayu.BarkConnected" = "Notifications Bark : activées";
 "Ayu.BarkFooter" = "Une app installée par sideload ne reçoit pas de notifications d’Apple. Installez Bark depuis l’App Store, copiez-y votre clé et collez-la ici. Les nouveaux messages arriveront alors via le relais AyuGram sous forme de notifications Bark.";
 "Ayu.BarkPrompt" = "Collez votre clé Bark ou le lien de l’app Bark. Laissez vide pour désactiver les notifications.";
-"Ayu.BarkEnabled" = "C’est fait. Les nouveaux messages arriveront en notifications Bark lorsque AyuGram est fermé.";
+"Ayu.BarkEnabled" = "C’est fait. Les nouveaux messages arriveront en notifications Bark lorsque Skygram est fermé.";
 "Ayu.BarkDisabled" = "Les notifications Bark sont désactivées.";
 "Ayu.BarkInvalid" = "Ce n’est pas une clé Bark. Copiez la clé ou un lien depuis l’app Bark.";
 "Ayu.BarkFailed" = "Telegram a refusé l’abonnement : %@";
@@ -61,12 +61,12 @@
 "Ayu.ExportChatEmpty" = "Aucun message à exporter.";
 "Ayu.ChatTransferSection" = "Transfert de discussions";
 "Ayu.ImportChat" = "Importer une discussion";
-"Ayu.ImportChatFooter" = "Importez dans l’une de vos discussions une discussion exportée depuis WhatsApp, LINE, KakaoTalk ou avec « Exporter la discussion » dans AyuGram (fichier ZIP ou TXT).";
+"Ayu.ImportChatFooter" = "Importez dans l’une de vos discussions une discussion exportée depuis WhatsApp, LINE, KakaoTalk ou avec « Exporter la discussion » dans Skygram (fichier ZIP ou TXT).";
 "Ayu.ImportChatInvalid" = "Ce fichier n’est pas un export de discussion pris en charge.";
 "Ayu.HistorySaveAudio" = "Enregistrer l’audio";
 "Ayu.HistoryDeleteEntry" = "Supprimer de l’historique";
 "Ayu.DeletedChats" = "Discussions supprimées";
-"Ayu.DeletedChatsInfo" = "Discussions dont tout l’historique a été supprimé. Ce qu’AyuGram en a gardé n’est jamais effacé automatiquement.";
+"Ayu.DeletedChatsInfo" = "Discussions dont tout l’historique a été supprimé. Ce qu’Skygram en a gardé n’est jamais effacé automatiquement.";
 "Ayu.DeletedChatSave" = "Enregistrer en archive";
 "Ayu.DeletedChatRemove" = "Retirer de la liste";
 "Ayu.DeletedChatDelete" = "Supprimer les messages gardés";
@@ -129,7 +129,7 @@
 /* Example: Hide "All Chats" */
 "Settings.Folders.AllChatsHidden" = "Masquer \"%@\"";
 "Settings.Folders.RememberLast" = "Ouvrir le dernier dossier";
-"Settings.Folders.RememberLast.Notice" = "Swiftgram ouvrira le dernier dossier utilisé après le redémarrage ou changement de compte";
+"Settings.Folders.RememberLast.Notice" = "Skygram ouvrira le dernier dossier utilisé après le redémarrage ou changement de compte";
 
 "Settings.Folders.CompactNames" = "Espacement plus petit";
 "Settings.Folders.AllChatsTitle" = "Titre \"Tous les Chats\"";
@@ -196,7 +196,7 @@
 "Common.RestartRequired" = "Redémarrage nécessaire";
 "Common.RestartNow" = "Redémarrer maintenant";
 "Common.OpenTelegram" = "Ouvrir Telegram";
-"Common.UseTelegramForPremium" = "Veuillez noter que pour obtenir Telegram Premium, vous devez utiliser l'application Telegram officielle. Une fois que vous avez obtenu Telegram Premium, toutes ses fonctionnalités seront disponibles dans Swiftgram.";
+"Common.UseTelegramForPremium" = "Veuillez noter que pour obtenir Telegram Premium, vous devez utiliser l'application Telegram officielle. Une fois que vous avez obtenu Telegram Premium, toutes ses fonctionnalités seront disponibles dans Skygram.";
 
 "Message.HoldToShowOrReport" = "Maintenir pour afficher ou rapporter.";
 
@@ -210,7 +210,7 @@
 "ContextMenu.SelectFromUser" = "Sélectionner de l'Auteur";
 
 "Settings.ContextMenu" = "MENU CONTEXTUEL";
-"Settings.ContextMenu.Notice" = "Les entrées désactivées seront disponibles dans le sous-menu 'Swiftgram'.";
+"Settings.ContextMenu.Notice" = "Les entrées désactivées seront disponibles dans le sous-menu 'Skygram'.";
 
 
 "Settings.ChatSwipeOptions" = "Options de balayage de la liste de chat";
@@ -311,10 +311,10 @@
 "Ayu.ViewDeletedInfo" = "Discussions dont les messages supprimés sont conservés sur cet appareil. Ouvrez-en une pour lire ses messages supprimés ou toute la discussion.";
 "Ayu.ViewDeletedEmpty" = "Aucun message supprimé pour l'instant.";
 "Ayu.ConfirmReadReceipt" = "Confirmer les accusés de lecture";
-"Ayu.BannedTitle" = "AyuGram is blocked";
+"Ayu.BannedTitle" = "Skygram is blocked";
 "Ayu.BannedText" = "Users reported that you scam people using AyuGram, so AyuGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
-"Ayu.WarnText" = "Users reported that you scam people using AyuGram. If this goes on, AyuGram will be blocked for you.";
+"Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
 "Ayu.ReportAttachInfo" = "Add screenshots or videos as proof? Up to 5 files, videos up to 20 MB.";
 "Ayu.ReportAttach" = "Add photos or videos";
@@ -338,7 +338,7 @@
 "Ayu.Guard.DangerOpen" = "Open anyway";
 "Ayu.Guard.DangerCancel" = "Don't open";
 "Ayu.Guard.NoticeTitle" = "Your iOS is vulnerable";
-"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then AyuGram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
+"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then Skygram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
 "Ayu.Guard.SessionTitle" = "Someone may be using your session";
 "Ayu.Guard.SessionText" = "Telegram sees this session active from %@ (%@), but you are in %@.\n\nIf you are not using a VPN, your session key may have been stolen. Log out and back in to make a new key: the stolen one stops working.";
 "Ayu.Guard.SessionReset" = "Log out and make a new key";

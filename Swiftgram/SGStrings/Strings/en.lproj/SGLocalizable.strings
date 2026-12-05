@@ -2,7 +2,7 @@
 "Ayu.SupportSection" = "Support";
 "Ayu.SupportChannel" = "Updates channel";
 "Ayu.SupportDeveloper" = "Contact the developer";
-"Ayu.SessionLog" = "AyuGram log";
+"Ayu.SessionLog" = "Skygram log";
 "Ayu.SessionLogEmpty" = "The log is empty so far.";
 "Ayu.SecuritySection" = "Security";
 "Ayu.BuildStatus" = "Build";
@@ -36,13 +36,13 @@
 "Ayu.UpdateNoticeText" = "Tap to update";
 "Ayu.UpdateQuestion" = "Update AyuGram?";
 "Ayu.UpdateQuestionInfo" = "Version %@ will be downloaded and installed.";
-"Ayu.LiveContainerUpdate" = "To update, launch AyuGram in Multitask mode (press and hold the app inside LiveContainer) and try again.";
+"Ayu.LiveContainerUpdate" = "To update, launch Skygram in Multitask mode (press and hold the app inside LiveContainer) and try again.";
 "Ayu.NotificationsSection" = "Notifications";
 "Ayu.BarkSetUp" = "Set Up Bark Notifications";
 "Ayu.BarkConnected" = "Bark Notifications: On";
 "Ayu.BarkFooter" = "A sideloaded app gets no notifications from Apple. Install Bark from the App Store, copy your key from it and paste it here. New messages then arrive through the AyuGram relay as Bark notifications.";
 "Ayu.BarkPrompt" = "Paste your Bark key or the link from the Bark app. Leave it empty to turn notifications off.";
-"Ayu.BarkEnabled" = "Done. New messages will arrive as Bark notifications while AyuGram is closed.";
+"Ayu.BarkEnabled" = "Done. New messages will arrive as Bark notifications while Skygram is closed.";
 "Ayu.BarkDisabled" = "Bark notifications are off.";
 "Ayu.BarkInvalid" = "This is not a Bark key. In Bark, copy the address https://api.day.app/… from its main screen, not the Device Token.";
 "Ayu.BarkFailed" = "Telegram did not accept the subscription: %@";
@@ -61,12 +61,12 @@
 "Ayu.ExportChatEmpty" = "There are no messages to export.";
 "Ayu.ChatTransferSection" = "Chat Transfer";
 "Ayu.ImportChat" = "Import Chat";
-"Ayu.ImportChatFooter" = "Import a chat exported from WhatsApp, LINE, KakaoTalk or with “Export Chat” in AyuGram (ZIP or TXT file) into one of your chats.";
+"Ayu.ImportChatFooter" = "Import a chat exported from WhatsApp, LINE, KakaoTalk or with “Export Chat” in Skygram (ZIP or TXT file) into one of your chats.";
 "Ayu.ImportChatInvalid" = "This file is not a supported chat export.";
 "Ayu.HistorySaveAudio" = "Save audio";
 "Ayu.HistoryDeleteEntry" = "Delete from history";
 "Ayu.DeletedChats" = "Deleted Chats";
-"Ayu.DeletedChatsInfo" = "Chats whose whole history was deleted. What AyuGram kept of them is never removed automatically.";
+"Ayu.DeletedChatsInfo" = "Chats whose whole history was deleted. What Skygram kept of them is never removed automatically.";
 "Ayu.DeletedChatSave" = "Save as Archive";
 "Ayu.DeletedChatRemove" = "Remove from List";
 "Ayu.DeletedChatDelete" = "Delete Kept Messages";
@@ -132,7 +132,7 @@
 /* Example: Hide "All Chats" */
 "Settings.Folders.AllChatsHidden" = "Hide \"%@\"";
 "Settings.Folders.RememberLast" = "Open Last Folder";
-"Settings.Folders.RememberLast.Notice" = "Swiftgram will open the last used folder when you restart the app or switch accounts.";
+"Settings.Folders.RememberLast.Notice" = "Skygram will open the last used folder when you restart the app or switch accounts.";
 
 "Settings.Folders.CompactNames" = "Smaller spacing";
 "Settings.Folders.AllChatsTitle" = "\"All Chats\" title";
@@ -163,7 +163,7 @@
 /* Do not translate */
 "Settings.Translation.Backend.gtranslate" = "GTranslate";
 "Settings.Translation.Backend.system" = "System";
-"Settings.Translation.Backend.Notice" = "Swiftgram will fallback to %@ if selected translation service is not available.";
+"Settings.Translation.Backend.Notice" = "Skygram will fallback to %@ if selected translation service is not available.";
 
 "Settings.Transcription.Header" = "VOICE-TO-TEXT";
 "Settings.Transcription.Backend" = "Service";
@@ -171,7 +171,7 @@
 "Settings.Transcription.Backend.default" = "Telegram";
 /* Do not translate */
 "Settings.Transcription.Backend.apple" = "Apple";
-"Settings.Transcription.Backend.Notice" = "Swiftgram will fallback to %@ if selected transcription service is not available.";
+"Settings.Transcription.Backend.Notice" = "Skygram will fallback to %@ if selected transcription service is not available.";
 
 "Stories.Warning.Author" = "Author";
 "Stories.Warning.ViewStory" = "View Story?";
@@ -220,7 +220,7 @@
 "Common.RestartRequired" = "Restart required";
 "Common.RestartNow" = "Restart Now";
 "Common.OpenTelegram" = "Open Telegram";
-"Common.UseTelegramForPremium" = "Please note that to get Telegram Premium, you must use the official Telegram app. Once you have obtained Telegram Premium, all its features will become available in Swiftgram.";
+"Common.UseTelegramForPremium" = "Please note that to get Telegram Premium, you must use the official Telegram app. Once you have obtained Telegram Premium, all its features will become available in Skygram.";
 "Common.UpdateOS" = "iOS update required";
 "Common.KnowWhatYouDo" = "Please, change these settings only if you know what they do.";
 
@@ -236,7 +236,7 @@
 "ContextMenu.SelectFromUser" = "Select from Author";
 
 "Settings.ContextMenu" = "CONTEXT MENU";
-"Settings.ContextMenu.Notice" = "Disabled entries will be available in \"Swiftgram\" sub-menu.";
+"Settings.ContextMenu.Notice" = "Disabled entries will be available in \"Skygram\" sub-menu.";
 
 
 "Settings.ChatSwipeOptions" = "Chat List Swipe Options";
@@ -280,7 +280,7 @@
 "Settings.secondsInMessages" = "Seconds in Messages";
 
 "Settings.CallConfirmation" = "Call Confirmation";
-"Settings.CallConfirmation.Notice" = "Swiftgram will ask for your confirmation before making a call.";
+"Settings.CallConfirmation.Notice" = "Skygram will ask for your confirmation before making a call.";
 
 /* Confirmation before making a Call */
 "CallConfirmation.Audio.Title" = "Make a Call?";
@@ -305,11 +305,11 @@
 "SessionBackup.LoggedIn" = "Logged In";
 "SessionBackup.LoggedOut" = "Logged Out";
 "SessionBackup.DeleteAll.Title" = "Delete All Sessions?";
-"SessionBackup.DeleteAll.Text" = "All sessions will be removed from Keychain.\n\nAccounts will not be logged out from Swiftgram.";
+"SessionBackup.DeleteAll.Text" = "All sessions will be removed from Keychain.\n\nAccounts will not be logged out from Skygram.";
 "SessionBackup.DeleteSingle.Title" = "Delete 1 (one) Session?";
-"SessionBackup.DeleteSingle.Text" = "%@ session will be removed from Keychain.\n\nAccount will not be logged out from Swiftgram.";
+"SessionBackup.DeleteSingle.Text" = "%@ session will be removed from Keychain.\n\nAccount will not be logged out from Skygram.";
 "SessionBackup.RemoveFromApp.Title" = "Remove account from App?";
-"SessionBackup.RemoveFromApp.Text" = "%@ session WILL BE REMOVED from Swiftgram! Session will remain active, so you can restore it later.";
+"SessionBackup.RemoveFromApp.Text" = "%@ session WILL BE REMOVED from Skygram! Session will remain active, so you can restore it later.";
 "SessionBackup.Notice" = "Sessions are encrypted and stored in the device Keychain. Sessions never leave your device.\n\nIMPORTANT: To restore sessions on a new device or after an OS reset, you MUST enable encrypted backups, otherwise Keychain won't be transfered.\n\nNOTE: Sessions may still be revoked by Telegram or from another device.";
 
 "MessageFilter.Title" = "Message Filter";
@@ -454,10 +454,10 @@
 "Ayu.ViewDeletedInfo" = "Chats with deleted messages kept on this device. Open one to read its deleted messages or the whole chat.";
 "Ayu.ViewDeletedEmpty" = "No deleted messages yet.";
 "Ayu.ConfirmReadReceipt" = "Confirm read receipts";
-"Ayu.BannedTitle" = "AyuGram is blocked";
+"Ayu.BannedTitle" = "Skygram is blocked";
 "Ayu.BannedText" = "Users reported that you scam people using AyuGram, so AyuGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
-"Ayu.WarnText" = "Users reported that you scam people using AyuGram. If this goes on, AyuGram will be blocked for you.";
+"Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
 "Ayu.ReportAttachInfo" = "Add screenshots or videos as proof? Up to 5 files, videos up to 20 MB.";
 "Ayu.ReportAttach" = "Add photos or videos";
@@ -481,15 +481,15 @@
 "Ayu.KeepAliveOff" = "Off";
 "Ayu.KeepAliveAlways" = "Always";
 "Ayu.KeepAliveMinutes" = "%@ min after leaving";
-"Ayu.KeepAliveFooter" = "Keeps AyuGram running in the background with silent audio and shows notifications for new messages without Apple push. Uses more battery. Music and calls are not affected; after a call it resumes by itself. Not needed with Bark.";
-"Ayu.TerminatedNotice" = "AyuGram was closed and notifications are paused. Open it to turn them back on.";
+"Ayu.KeepAliveFooter" = "Keeps Skygram running in the background with silent audio and shows notifications for new messages without Apple push. Uses more battery. Music and calls are not affected; after a call it resumes by itself. Not needed with Bark.";
+"Ayu.TerminatedNotice" = "Skygram was closed and notifications are paused. Open it to turn them back on.";
 "Ayu.BackgroundMode.Header" = "BACKGROUND MODE";
 "Ayu.BackgroundMode" = "Keep alive";
 "Ayu.BackgroundMode.Audio" = "Silent audio";
 "Ayu.BackgroundMode.Location" = "Location";
 "Ayu.BackgroundMode.AudioLocation" = "Audio + location";
 "Ayu.BackgroundMode.Off" = "Off";
-"Ayu.BackgroundMode.Notice" = "How AyuGram stays connected in the background. All accounts stay online; rendering stops and only incoming messages are processed. Location uses the lowest accuracy and needs location access (\"Always\" is best).";
+"Ayu.BackgroundMode.Notice" = "How Skygram stays connected in the background. All accounts stay online; rendering stops and only incoming messages are processed. Location uses the lowest accuracy and needs location access (\"Always\" is best).";
 "Ayu.NotificationPicture" = "Download picture";
 "Ayu.AISection" = "Search and AI";
 "Ayu.SearchEngine" = "Search engine";
@@ -498,11 +498,11 @@
 "Ayu.AIKey" = "API key";
 "Ayu.AIKeyNone" = "Not set";
 "Ayu.AIModel" = "Model";
-"Ayu.AIFooter" = "The search engine is used for the web search row in chat search. The assistant talks to the selected provider directly from your device. AyuGram and Pollinations work without a key; Groq, Gemini and OpenRouter give free keys on their sites.";
+"Ayu.AIFooter" = "The search engine is used for the web search row in chat search. The assistant talks to the selected provider directly from your device. Skygram and Pollinations work without a key; Groq, Gemini and OpenRouter give free keys on their sites.";
 "Ayu.AIPlaceholder" = "Ask anything";
 "Ayu.AIClear" = "Clear";
 "Ayu.AIError" = "Error";
-"Ayu.AINeedKey" = "This provider needs an API key. Add it in AyuGram settings.";
+"Ayu.AINeedKey" = "This provider needs an API key. Add it in Skygram settings.";
 "Ayu.AIEmpty" = "Ask a question to start.";
 "Ayu.AICopy" = "Copy";
 "Ayu.AIChats" = "Chats";
@@ -562,14 +562,14 @@
 "Ayu.AISuggest3" = "Translate a text";
 "Ayu.DisableLiquidGlass" = "Disable Liquid Glass";
 "Ayu.DisableLiquidGlassInfo" = "Brings back the classic Telegram interface from iOS 18: full-width bars, the classic tab bar, input panel, menus and settings lists. Applies after restart.";
-"Ayu.RestartToApply" = "Restart AyuGram to switch the interface.";
+"Ayu.RestartToApply" = "Restart Skygram to switch the interface.";
 "Ayu.RestartPending" = "Will apply after restart";
 "Ayu.Later" = "Later";
 "Ayu.LegacyUICrashGuard" = "Classic interface was turned off after repeated crashes.";
 "Ayu.DonateSection" = "Support the project";
 "Ayu.Donate" = "Donate";
-"Ayu.DonateFooter" = "AyuGram is free and has no ads. Donations keep it going.";
-"Ayu.DonateIntro" = "Thanks for supporting AyuGram. Scan a code or open the link.";
+"Ayu.DonateFooter" = "Skygram is free and has no ads. Donations keep it going.";
+"Ayu.DonateIntro" = "Thanks for supporting Skygram. Scan a code or open the link.";
 "Ayu.DonateBotInfo" = "Any coin, paid from the bot balance.";
 "Ayu.DonateWallet" = "TON wallet";
 "Ayu.DonateWalletInfo" = "TON, USDT and other tokens on the TON network.";
@@ -758,7 +758,7 @@
 "Ayu.Plugins.NoPermissions" = "It asks for no permissions.";
 "Ayu.Plugins.Requests" = "It asks for:";
 "Ayu.Plugins.Domains" = "Internet access to:";
-"Ayu.Plugins.Warning" = "Install plugins only from people you trust: a plugin runs inside AyuGram with the permissions above.";
+"Ayu.Plugins.Warning" = "Install plugins only from people you trust: a plugin runs inside Skygram with the permissions above.";
 "Ayu.Plugins.UpdateTitle" = "Update plugin?";
 "Ayu.Plugins.InstallTitle" = "Install plugin?";
 "Ayu.Plugins.Update" = "Update";
@@ -870,7 +870,7 @@
 "Ayu.DeepLink.Footer" = "Tap a row to copy its link. Paste a link in any chat or ask the AI assistant to send one: tapping it opens the screen. Switch links ask before changing anything; replace /on with /off to turn a switch off. Features marked Custom open the post with the Custom build in the standard version.";
 "Ayu.DeepLink.Effects" = "Effects";
 "Ayu.DeepLink.GeminiKey" = "Your Gemini API key";
-"Ayu.DeepLink.GeminiKeyInfo" = "A free key from Google AI Studio gives the assistant its own limits: answers and pictures go through your key, with the same AyuGram instructions. Get a key, copy it and tap Paste key.";
+"Ayu.DeepLink.GeminiKeyInfo" = "A free key from Google AI Studio gives the assistant its own limits: answers and pictures go through your key, with the same Skygram instructions. Get a key, copy it and tap Paste key.";
 "Ayu.DeepLink.GeminiGet" = "Get a free key";
 "Ayu.DeepLink.GeminiPaste" = "Paste key";
 "Ayu.AIOverloaded" = "API key overloaded. Get your free Gemini API key at https://aistudio.google.com/apikey and paste it here: ayugram://geminikey";
@@ -880,7 +880,7 @@
 "Ayu.ProfileStyle.Plate" = "Plate color";
 "Ayu.ProfileStyle.Auto" = "Auto";
 "Ayu.ProfileStyle.Reset" = "Reset style";
-"Ayu.ProfileStyle.Info" = "Colors of the buttons under your name and of the plates with usernames, bio and other info. AyuGram users see them on your profile.";
+"Ayu.ProfileStyle.Info" = "Colors of the buttons under your name and of the plates with usernames, bio and other info. Skygram users see them on your profile.";
 "Ayu.ProfileStyle.Opacity" = "Plate opacity";
 "Ayu.ProfileStyle.ListSection" = "Background under plates";
 "Ayu.ProfileStyle.ListNone" = "Regular";
@@ -931,7 +931,7 @@
 "Ayu.Guard.DangerOpen" = "Open anyway";
 "Ayu.Guard.DangerCancel" = "Don't open";
 "Ayu.Guard.NoticeTitle" = "Your iOS is vulnerable";
-"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then AyuGram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
+"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then Skygram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
 "Ayu.Guard.SessionTitle" = "Someone may be using your session";
 "Ayu.Guard.SessionText" = "Telegram sees this session active from %@ (%@), but you are in %@.\n\nIf you are not using a VPN, your session key may have been stolen. Log out and back in to make a new key: the stolen one stops working.";
 "Ayu.Guard.SessionReset" = "Log out and make a new key";
@@ -977,8 +977,8 @@
 "Ayu.Hidden.Conceal" = "Hide secret chats";
 "Ayu.Hidden.Info" = "Hidden chats disappear from the chat list, folders, search and notifications. To show them, type your secret phrase in chat search. Each phrase has its own set of chats. They hide again when the app goes to the background. Everything is stored only on this device.";
 "Ayu.Power.Cap60" = "Limit to 60 Hz";
-"Ayu.Power.Cap60Info" = "AyuGram animations and list scrolling run at 60 frames instead of 120. Less heat and battery use on ProMotion screens.";
-"Ayu.TerminatedNoticeToggle" = "Notify when AyuGram is closed";
+"Ayu.Power.Cap60Info" = "Skygram animations and list scrolling run at 60 frames instead of 120. Less heat and battery use on ProMotion screens.";
+"Ayu.TerminatedNoticeToggle" = "Notify when Skygram is closed";
 "Ayu.Page.Privacy" = "Ghost & privacy";
 "Ayu.Page.Chats" = "Chats & messages";
 "Ayu.AIStyleSamples" = "Messages collected for learning: %@";
@@ -1003,7 +1003,7 @@
 "Ayu.RoundStudio.Save" = "Save to gallery";
 "Ayu.RoundStudio.Saved" = "Round video saved to gallery";
 "Ayu.RoundStudio.Failed" = "Could not save the video";
-"Ayu.RoundStudio.NoAccess" = "Allow AyuGram to add photos in iPhone Settings";
+"Ayu.RoundStudio.NoAccess" = "Allow Skygram to add photos in iPhone Settings";
 "Ayu.AIServerHelp" = "AyuGram server help";
 "Ayu.AIServerHelpInfo" = "With your own key: questions about recent events, drawing after your key fails and voice transcription (except Groq) go through the AyuGram server. Turn off to use only your key.";
 "Ayu.AIServerHelpOffImage" = "Your key could not draw the picture and AyuGram server help is off.";

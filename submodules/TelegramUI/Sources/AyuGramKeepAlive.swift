@@ -519,7 +519,7 @@ final class AyuGramBackgroundNotifier {
         }
         let locale = self.presentationData()?.strings.baseLanguageCode ?? "en"
         let content = UNMutableNotificationContent()
-        content.title = "AyuGram"
+        content.title = "Skygram"
         content.body = i18n("Ayu.TerminatedNotice", locale)
         content.sound = .default
         let semaphore = DispatchSemaphore(value: 0)
