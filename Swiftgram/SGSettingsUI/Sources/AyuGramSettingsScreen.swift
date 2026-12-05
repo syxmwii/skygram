@@ -215,7 +215,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     }
 
     entries.append(.link(id: 70, section: .pages, link: .additionalSettings, symbol: "slider.horizontal.3", tint: .blue, title: s("Skygram.AdditionalSettings"), label: ""))
-    entries.append(.link(id: 71, section: .pages, link: .upstreamPro, symbol: "star.circle.fill", tint: .purple, title: "Swiftgram Pro", label: ""))
+    entries.append(.link(id: 71, section: .pages, link: .upstreamPro, symbol: "star.circle.fill", tint: .purple, title: "Skygram Pro · Swiftgram", label: ""))
 
     entries.append(.header(id: 100, section: .ghost, text: s("Ayu.Ghost")))
     entries.append(.toggle(id: 110, section: .ghost, key: .ghost, symbol: "eye.slash.fill", tint: .purple, title: s("Ayu.Ghost"), subtitle: s("Ayu.GhostSubtitle"), value: ghost, enabled: true))

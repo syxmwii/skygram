@@ -21,7 +21,7 @@
 "Ayu.ReportScamSent" = "Thanks! The report has been sent.";
 "Ayu.ReportScamFailed" = "Could not send the report. Try again later.";
 "Ayu.AnonymousStats" = "Anonymous statistics";
-"Ayu.AnonymousStatsInfo" = "Once a day AyuGram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of AyuGram and scammers.";
+"Ayu.AnonymousStatsInfo" = "Once a day Skygram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of Skygram and scammers.";
 "Ayu.ScamTitle" = "Scam copy of Skygram";
 "Ayu.ScamText" = "This copy of AyuGram is spread by scammers, for example through someone else's Apple ID. Sign out of that Apple ID in iPhone Settings, delete this app and download AyuGram only from @ayugramiosupdates.";
 "Ayu.ScamChannel" = "Official channel";
@@ -34,13 +34,13 @@
 "Ayu.UpdateOpen" = "更新";
 "Ayu.UpdateNoticeTitle" = "Available update! 🆕";
 "Ayu.UpdateNoticeText" = "Tap to update";
-"Ayu.UpdateQuestion" = "Update AyuGram?";
+"Ayu.UpdateQuestion" = "Update Skygram?";
 "Ayu.UpdateQuestionInfo" = "Version %@ will be downloaded and installed.";
 "Ayu.LiveContainerUpdate" = "要更新，请在 LiveContainer 中长按应用，以 Multitask 模式启动 Skygram，然后重试。";
 "Ayu.NotificationsSection" = "通知";
 "Ayu.BarkSetUp" = "设置 Bark 通知";
 "Ayu.BarkConnected" = "Bark 通知：已开启";
-"Ayu.BarkFooter" = "侧载安装的应用无法收到 Apple 的通知。请从 App Store 安装 Bark，复制其中的密钥并粘贴到这里。新消息将通过 AyuGram 中继以 Bark 通知送达。";
+"Ayu.BarkFooter" = "侧载安装的应用无法收到 Apple 的通知。请从 App Store 安装 Bark，复制其中的密钥并粘贴到这里。新消息将通过 Skygram 中继以 Bark 通知送达。";
 "Ayu.BarkPrompt" = "粘贴你的 Bark 密钥或 Bark 应用中的链接。留空即可关闭通知。";
 "Ayu.BarkEnabled" = "完成。Skygram 关闭时，新消息将以 Bark 通知送达。";
 "Ayu.BarkDisabled" = "Bark 通知已关闭。";
@@ -330,7 +330,7 @@
 "PayWall.AppIcons.Title" = "独特的应用图标";
 "PayWall.AppIcons.Notice" = "自定义 Skygram 在主屏幕上的外观。";
 
-"PayWall.About.Title" = "关于 Swiftgram Pro";
+"PayWall.About.Title" = "关于 Skygram Pro";
 "PayWall.About.Notice" = "Swiftgram 的免费版本提供超过 Telegram 应用的多个功能和改进。创新并保持 Swiftgram 与每月的 Telegram 更新同步是一项庞大的工作，需要耗费大量的时间和昂贵的硬件。\n\nSwiftgram 是一个开源应用，尊重您的隐私，并且不打扰您广告。订阅 Swiftgram Pro，您将获得独享特性并支持独立开发者。\n\n- @Kylmakalle";
 /* DO NOT TRANSLATE */
 "PayWall.About.Signature" = "@Kylmakalle";
@@ -424,7 +424,7 @@
 "Ayu.ViewDeletedEmpty" = "还没有已删除的消息。";
 "Ayu.ConfirmReadReceipt" = "发送已读回执前确认";
 "Ayu.BannedTitle" = "Skygram is blocked";
-"Ayu.BannedText" = "Users reported that you scam people using AyuGram, so AyuGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
+"Ayu.BannedText" = "Users reported that you scam people using Skygram, so Skygram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
 "Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
@@ -461,7 +461,7 @@
 "Ayu.Guard.ResetConfirm" = "Log out";
 "Ayu.Py.InstallKind" = "exteraGram plugin (Python)";
 "Ayu.Py.InstallAccess" = "Python plugins can read and send messages and use the network.";
-"Ayu.Py.Compat.Full" = "Compatible with AyuGram.";
+"Ayu.Py.Compat.Full" = "Compatible with Skygram.";
 "Ayu.Py.Compat.Partial" = "Partly compatible. These parts only work on Android and will be skipped:";
 "Ayu.Py.Compat.Unsupported" = "Needs libraries Skygram does not have: %@. It will most likely not work.";
 "Ayu.Py.Compat.hooks" = "changes to the Android app code";

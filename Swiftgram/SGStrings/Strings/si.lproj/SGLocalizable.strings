@@ -21,7 +21,7 @@
 "Ayu.ReportScamSent" = "Thanks! The report has been sent.";
 "Ayu.ReportScamFailed" = "Could not send the report. Try again later.";
 "Ayu.AnonymousStats" = "Anonymous statistics";
-"Ayu.AnonymousStatsInfo" = "Once a day AyuGram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of AyuGram and scammers.";
+"Ayu.AnonymousStatsInfo" = "Once a day Skygram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of Skygram and scammers.";
 "Ayu.ScamTitle" = "Scam copy of Skygram";
 "Ayu.ScamText" = "This copy of AyuGram is spread by scammers, for example through someone else's Apple ID. Sign out of that Apple ID in iPhone Settings, delete this app and download AyuGram only from @ayugramiosupdates.";
 "Ayu.ScamChannel" = "Official channel";
@@ -34,13 +34,13 @@
 "Ayu.UpdateOpen" = "යාවත්කාලීන කරන්න";
 "Ayu.UpdateNoticeTitle" = "Available update! 🆕";
 "Ayu.UpdateNoticeText" = "Tap to update";
-"Ayu.UpdateQuestion" = "Update AyuGram?";
+"Ayu.UpdateQuestion" = "Update Skygram?";
 "Ayu.UpdateQuestionInfo" = "Version %@ will be downloaded and installed.";
 "Ayu.LiveContainerUpdate" = "යාවත්කාලීන කිරීමට, Skygram Multitask ප්‍රකාරයෙන් විවෘත කරන්න (LiveContainer තුළ යෙදුම තද කර අල්ලාගෙන සිටින්න) සහ නැවත උත්සාහ කරන්න.";
 "Ayu.NotificationsSection" = "දැනුම්දීම්";
 "Ayu.BarkSetUp" = "Bark දැනුම්දීම් සකසන්න";
 "Ayu.BarkConnected" = "Bark දැනුම්දීම්: සක්‍රියයි";
-"Ayu.BarkFooter" = "Sideload මඟින් ස්ථාපනය කළ යෙදුමකට Apple වෙතින් දැනුම්දීම් නොලැබේ. App Store වෙතින් Bark ස්ථාපනය කර, එහි ඔබගේ යතුර පිටපත් කර මෙහි අලවන්න. නව පණිවිඩ AyuGram relay හරහා Bark දැනුම්දීම් ලෙස ලැබේ.";
+"Ayu.BarkFooter" = "Sideload මඟින් ස්ථාපනය කළ යෙදුමකට Apple වෙතින් දැනුම්දීම් නොලැබේ. App Store වෙතින් Bark ස්ථාපනය කර, එහි ඔබගේ යතුර පිටපත් කර මෙහි අලවන්න. නව පණිවිඩ Skygram relay හරහා Bark දැනුම්දීම් ලෙස ලැබේ.";
 "Ayu.BarkPrompt" = "ඔබගේ Bark යතුර හෝ Bark යෙදුමේ සබැඳිය අලවන්න. දැනුම්දීම් අක්‍රිය කිරීමට හිස්ව තබන්න.";
 "Ayu.BarkEnabled" = "හරි. Skygram වසා ඇති විට නව පණිවිඩ Bark දැනුම්දීම් ලෙස ලැබේ.";
 "Ayu.BarkDisabled" = "Bark දැනුම්දීම් අක්‍රියයි.";
@@ -177,7 +177,7 @@
 "Ayu.ViewDeletedEmpty" = "තවම මකා දැමූ පණිවිඩ නැත.";
 "Ayu.ConfirmReadReceipt" = "කියවූ බව යැවීම තහවුරු කරන්න";
 "Ayu.BannedTitle" = "Skygram is blocked";
-"Ayu.BannedText" = "Users reported that you scam people using AyuGram, so AyuGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
+"Ayu.BannedText" = "Users reported that you scam people using Skygram, so Skygram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
 "Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
@@ -214,7 +214,7 @@
 "Ayu.Guard.ResetConfirm" = "Log out";
 "Ayu.Py.InstallKind" = "exteraGram plugin (Python)";
 "Ayu.Py.InstallAccess" = "Python plugins can read and send messages and use the network.";
-"Ayu.Py.Compat.Full" = "Compatible with AyuGram.";
+"Ayu.Py.Compat.Full" = "Compatible with Skygram.";
 "Ayu.Py.Compat.Partial" = "Partly compatible. These parts only work on Android and will be skipped:";
 "Ayu.Py.Compat.Unsupported" = "Needs libraries Skygram does not have: %@. It will most likely not work.";
 "Ayu.Py.Compat.hooks" = "changes to the Android app code";

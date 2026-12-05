@@ -21,7 +21,7 @@
 "Ayu.ReportScamSent" = "Thanks! The report has been sent.";
 "Ayu.ReportScamFailed" = "Could not send the report. Try again later.";
 "Ayu.AnonymousStats" = "Anonymous statistics";
-"Ayu.AnonymousStatsInfo" = "Once a day AyuGram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of AyuGram and scammers.";
+"Ayu.AnonymousStatsInfo" = "Once a day Skygram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of Skygram and scammers.";
 "Ayu.ScamTitle" = "Scam copy of Skygram";
 "Ayu.ScamText" = "This copy of AyuGram is spread by scammers, for example through someone else's Apple ID. Sign out of that Apple ID in iPhone Settings, delete this app and download AyuGram only from @ayugramiosupdates.";
 "Ayu.ScamChannel" = "Official channel";
@@ -34,13 +34,13 @@
 "Ayu.UpdateOpen" = "Opdater";
 "Ayu.UpdateNoticeTitle" = "Available update! 🆕";
 "Ayu.UpdateNoticeText" = "Tap to update";
-"Ayu.UpdateQuestion" = "Update AyuGram?";
+"Ayu.UpdateQuestion" = "Update Skygram?";
 "Ayu.UpdateQuestionInfo" = "Version %@ will be downloaded and installed.";
 "Ayu.LiveContainerUpdate" = "For at opdatere skal du starte Skygram i Multitask-tilstand (tryk og hold på appen i LiveContainer) og prøve igen.";
 "Ayu.NotificationsSection" = "Notifikationer";
 "Ayu.BarkSetUp" = "Konfigurer Bark-notifikationer";
 "Ayu.BarkConnected" = "Bark-notifikationer: til";
-"Ayu.BarkFooter" = "En app installeret via sideload får ingen notifikationer fra Apple. Installer Bark fra App Store, kopier din nøgle der og indsæt den her. Nye beskeder kommer så gennem AyuGram-relæet som Bark-notifikationer.";
+"Ayu.BarkFooter" = "En app installeret via sideload får ingen notifikationer fra Apple. Installer Bark fra App Store, kopier din nøgle der og indsæt den her. Nye beskeder kommer så gennem Skygram-relæet som Bark-notifikationer.";
 "Ayu.BarkPrompt" = "Indsæt din Bark-nøgle eller linket fra Bark-appen. Lad feltet være tomt for at slå notifikationer fra.";
 "Ayu.BarkEnabled" = "Færdig. Nye beskeder kommer som Bark-notifikationer, mens Skygram er lukket.";
 "Ayu.BarkDisabled" = "Bark-notifikationer er slået fra.";
@@ -327,7 +327,7 @@
 "Ayu.ViewDeletedEmpty" = "Ingen slettede beskeder endnu.";
 "Ayu.ConfirmReadReceipt" = "Bekræft læsekvitteringer";
 "Ayu.BannedTitle" = "Skygram is blocked";
-"Ayu.BannedText" = "Users reported that you scam people using AyuGram, so AyuGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
+"Ayu.BannedText" = "Users reported that you scam people using Skygram, so Skygram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
 "Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
@@ -364,7 +364,7 @@
 "Ayu.Guard.ResetConfirm" = "Log out";
 "Ayu.Py.InstallKind" = "exteraGram plugin (Python)";
 "Ayu.Py.InstallAccess" = "Python plugins can read and send messages and use the network.";
-"Ayu.Py.Compat.Full" = "Compatible with AyuGram.";
+"Ayu.Py.Compat.Full" = "Compatible with Skygram.";
 "Ayu.Py.Compat.Partial" = "Partly compatible. These parts only work on Android and will be skipped:";
 "Ayu.Py.Compat.Unsupported" = "Needs libraries Skygram does not have: %@. It will most likely not work.";
 "Ayu.Py.Compat.hooks" = "changes to the Android app code";

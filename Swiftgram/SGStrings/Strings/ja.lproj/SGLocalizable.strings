@@ -21,7 +21,7 @@
 "Ayu.ReportScamSent" = "Thanks! The report has been sent.";
 "Ayu.ReportScamFailed" = "Could not send the report. Try again later.";
 "Ayu.AnonymousStats" = "Anonymous statistics";
-"Ayu.AnonymousStatsInfo" = "Once a day AyuGram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of AyuGram and scammers.";
+"Ayu.AnonymousStatsInfo" = "Once a day Skygram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of Skygram and scammers.";
 "Ayu.ScamTitle" = "Scam copy of Skygram";
 "Ayu.ScamText" = "This copy of AyuGram is spread by scammers, for example through someone else's Apple ID. Sign out of that Apple ID in iPhone Settings, delete this app and download AyuGram only from @ayugramiosupdates.";
 "Ayu.ScamChannel" = "Official channel";
@@ -34,13 +34,13 @@
 "Ayu.UpdateOpen" = "アップデート";
 "Ayu.UpdateNoticeTitle" = "Available update! 🆕";
 "Ayu.UpdateNoticeText" = "Tap to update";
-"Ayu.UpdateQuestion" = "Update AyuGram?";
+"Ayu.UpdateQuestion" = "Update Skygram?";
 "Ayu.UpdateQuestionInfo" = "Version %@ will be downloaded and installed.";
 "Ayu.LiveContainerUpdate" = "アップデートするには、LiveContainer 内でアプリを長押しして Skygram を Multitask モードで起動し、もう一度お試しください。";
 "Ayu.NotificationsSection" = "通知";
 "Ayu.BarkSetUp" = "Bark通知を設定";
 "Ayu.BarkConnected" = "Bark通知：オン";
-"Ayu.BarkFooter" = "サイドロードしたアプリはAppleから通知を受け取れません。App StoreからBarkをインストールし、そこでキーをコピーしてここに貼り付けてください。新着メッセージはAyuGramリレー経由でBark通知として届きます。";
+"Ayu.BarkFooter" = "サイドロードしたアプリはAppleから通知を受け取れません。App StoreからBarkをインストールし、そこでキーをコピーしてここに貼り付けてください。新着メッセージはSkygramリレー経由でBark通知として届きます。";
 "Ayu.BarkPrompt" = "BarkのキーまたはBarkアプリのリンクを貼り付けてください。空にすると通知がオフになります。";
 "Ayu.BarkEnabled" = "完了しました。Skygramを閉じている間、新着メッセージはBark通知として届きます。";
 "Ayu.BarkDisabled" = "Bark通知はオフです。";
@@ -198,7 +198,7 @@
 "Common.RestartNow" = "今すぐ再実行";
 "Common.OpenTelegram" = "Telegram を開く";
 "Common.UseTelegramForPremium" = "Telegram Premiumを登録するには、公式のTelegramアプリが必要です。
-登録すると、Swiftgram等の非公式アプリ含め、Telegram Premiumをサポートする全てのアプリでプレミアムメソッドを利用できます。";
+登録すると、Skygram等の非公式アプリ含め、Telegram Premiumをサポートする全てのアプリでプレミアムメソッドを利用できます。";
 "Common.UpdateOS" = "iOSの更新が必要です";
 
 "Message.HoldToShowOrReport" = "表示または報告するために押し続ける。";
@@ -327,7 +327,7 @@
 "PayWall.AppIcons.Title" = "ユニークなアプリアイコン";
 "PayWall.AppIcons.Notice" = "ホーム画面でSkygramの外観をカスタマイズします。";
 
-"PayWall.About.Title" = "Swiftgram Proについて";
+"PayWall.About.Title" = "Skygram Proについて";
 "PayWall.About.Notice" = "Swiftgramの無料版は、Telegramアプリ上で数十の機能と改善を提供します。 毎月のTelegramのアップデートとSwiftgramの同期を革新し、維持することは多くの時間と高価なハードウェアを必要とする膨大な努力です。\n\nSwiftgramはプライバシーを尊重し、広告を気にしないオープンソースのアプリです。 Swiftgram Proに登録すると、排他的な機能にアクセスでき、独立した開発者をサポートできます。";
 /* DO NOT TRANSLATE */
 "PayWall.About.Signature" = "@Kylmakalle";
@@ -421,7 +421,7 @@
 "Ayu.ViewDeletedEmpty" = "削除されたメッセージはまだありません。";
 "Ayu.ConfirmReadReceipt" = "既読の送信前に確認";
 "Ayu.BannedTitle" = "Skygram is blocked";
-"Ayu.BannedText" = "Users reported that you scam people using AyuGram, so AyuGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
+"Ayu.BannedText" = "Users reported that you scam people using Skygram, so Skygram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
 "Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
@@ -458,7 +458,7 @@
 "Ayu.Guard.ResetConfirm" = "Log out";
 "Ayu.Py.InstallKind" = "exteraGram plugin (Python)";
 "Ayu.Py.InstallAccess" = "Python plugins can read and send messages and use the network.";
-"Ayu.Py.Compat.Full" = "Compatible with AyuGram.";
+"Ayu.Py.Compat.Full" = "Compatible with Skygram.";
 "Ayu.Py.Compat.Partial" = "Partly compatible. These parts only work on Android and will be skipped:";
 "Ayu.Py.Compat.Unsupported" = "Needs libraries Skygram does not have: %@. It will most likely not work.";
 "Ayu.Py.Compat.hooks" = "changes to the Android app code";

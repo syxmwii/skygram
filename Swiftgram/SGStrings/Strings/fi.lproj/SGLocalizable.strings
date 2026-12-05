@@ -21,7 +21,7 @@
 "Ayu.ReportScamSent" = "Thanks! The report has been sent.";
 "Ayu.ReportScamFailed" = "Could not send the report. Try again later.";
 "Ayu.AnonymousStats" = "Anonymous statistics";
-"Ayu.AnonymousStatsInfo" = "Once a day AyuGram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of AyuGram and scammers.";
+"Ayu.AnonymousStatsInfo" = "Once a day Skygram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of Skygram and scammers.";
 "Ayu.ScamTitle" = "Scam copy of Skygram";
 "Ayu.ScamText" = "This copy of AyuGram is spread by scammers, for example through someone else's Apple ID. Sign out of that Apple ID in iPhone Settings, delete this app and download AyuGram only from @ayugramiosupdates.";
 "Ayu.ScamChannel" = "Official channel";
@@ -34,13 +34,13 @@
 "Ayu.UpdateOpen" = "Päivitä";
 "Ayu.UpdateNoticeTitle" = "Available update! 🆕";
 "Ayu.UpdateNoticeText" = "Tap to update";
-"Ayu.UpdateQuestion" = "Update AyuGram?";
+"Ayu.UpdateQuestion" = "Update Skygram?";
 "Ayu.UpdateQuestionInfo" = "Version %@ will be downloaded and installed.";
 "Ayu.LiveContainerUpdate" = "Päivitä käynnistämällä Skygram Multitask-tilassa (paina sovellusta pitkään LiveContainerissa) ja yritä uudelleen.";
 "Ayu.NotificationsSection" = "Ilmoitukset";
 "Ayu.BarkSetUp" = "Ota Bark-ilmoitukset käyttöön";
 "Ayu.BarkConnected" = "Bark-ilmoitukset: päällä";
-"Ayu.BarkFooter" = "Sivulatauksella asennettu sovellus ei saa ilmoituksia Applelta. Asenna Bark App Storesta, kopioi avaimesi sieltä ja liitä se tähän. Uudet viestit saapuvat AyuGram-välittimen kautta Bark-ilmoituksina.";
+"Ayu.BarkFooter" = "Sivulatauksella asennettu sovellus ei saa ilmoituksia Applelta. Asenna Bark App Storesta, kopioi avaimesi sieltä ja liitä se tähän. Uudet viestit saapuvat Skygram-välittimen kautta Bark-ilmoituksina.";
 "Ayu.BarkPrompt" = "Liitä Bark-avaimesi tai linkki Bark-sovelluksesta. Jätä tyhjäksi poistaaksesi ilmoitukset käytöstä.";
 "Ayu.BarkEnabled" = "Valmis. Uudet viestit saapuvat Bark-ilmoituksina, kun Skygram on suljettu.";
 "Ayu.BarkDisabled" = "Bark-ilmoitukset ovat pois päältä.";
@@ -320,7 +320,7 @@
 "PayWall.AppIcons.Title" = "Ainutlaatuiset sovelluskuvakkeet";
 "PayWall.AppIcons.Notice" = "Mukauta Skygramin ulkoasu aloitusnäytölläsi.";
 
-"PayWall.About.Title" = "Tietoja Swiftgram Prosta";
+"PayWall.About.Title" = "Tietoja Skygram Prosta";
 "PayWall.About.Notice" = "Swiftgramin ilmainen versio tarjoaa kymmeniä ominaisuuksia ja parannuksia Telegram-sovellukseen verrattuna. Innovointi ja Swiftgramin synkronointi kuukausittaisiin Telegram-päivityksiin vaatii valtavasti aikaa ja kallista laitteistoa.\n\nSwiftgram on avoimen lähdekoodin sovellus, joka kunnioittaa yksityisyyttäsi eikä vaivaa sinua mainoksilla. Tilatessasi Swiftgram Prota saat pääsyn eksklusiivisiin ominaisuuksiin ja tuet itsenäistä kehittäjää.\n\n- @Kylmakalle";
 
 "PayWall.RestorePurchases" = "Palauta ostot";
@@ -405,7 +405,7 @@
 "Ayu.ViewDeletedEmpty" = "Ei vielä poistettuja viestejä.";
 "Ayu.ConfirmReadReceipt" = "Vahvista lukukuittaukset";
 "Ayu.BannedTitle" = "Skygram is blocked";
-"Ayu.BannedText" = "Users reported that you scam people using AyuGram, so AyuGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
+"Ayu.BannedText" = "Users reported that you scam people using Skygram, so Skygram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
 "Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
@@ -442,7 +442,7 @@
 "Ayu.Guard.ResetConfirm" = "Log out";
 "Ayu.Py.InstallKind" = "exteraGram plugin (Python)";
 "Ayu.Py.InstallAccess" = "Python plugins can read and send messages and use the network.";
-"Ayu.Py.Compat.Full" = "Compatible with AyuGram.";
+"Ayu.Py.Compat.Full" = "Compatible with Skygram.";
 "Ayu.Py.Compat.Partial" = "Partly compatible. These parts only work on Android and will be skipped:";
 "Ayu.Py.Compat.Unsupported" = "Needs libraries Skygram does not have: %@. It will most likely not work.";
 "Ayu.Py.Compat.hooks" = "changes to the Android app code";
