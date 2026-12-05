@@ -8,8 +8,7 @@ public struct AyuGramUpdateInfo: Equatable {
     public var ipa: [String: String] = [:]
 }
 
-/// Checks the published update manifest. Only the manifest is downloaded; nothing
-/// about the user or the device is sent. The manifest also carries the block list.
+/// Legacy update-manifest model. Skygram does not fetch the AyuGram update feed.
 public final class AyuGramUpdates {
     public static let shared = AyuGramUpdates()
     public static let didChange = Notification.Name("AyuGram.Updates.didChange")
@@ -46,25 +45,13 @@ public final class AyuGramUpdates {
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
-    /// Parses the manifest; only https links are accepted.
-    private static let customPostKey = "ayugram.updates.customPost"
-
+    /// Opens the upstream channel without fetching an update manifest.
     public static func customPost(completion: @escaping (String) -> Void) {
-        let cached = UserDefaults.standard.string(forKey: customPostKey)
-        var request = URLRequest(url: Self.manifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-        request.httpMethod = "GET"
-        URLSession.shared.dataTask(with: request, completionHandler: { data, _, _ in
-            var result = cached ?? Self.channelURL
-            if let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let post = object["customPost"] as? String, post.hasPrefix("https://t.me/") {
-                UserDefaults.standard.set(post, forKey: customPostKey)
-                result = post
-            }
-            DispatchQueue.main.async {
-                completion(result)
-            }
-        }).resume()
+        // No update manifest is fetched for Skygram.
+        DispatchQueue.main.async { completion(Self.channelURL) }
     }
 
+    /// Parses a supplied manifest; only https links are accepted.
     public static func parse(_ data: Data, currentBuild: Int) -> AyuGramUpdateInfo? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let build = (object["build"] as? Int) ?? (object["build"] as? String).flatMap(Int.init),
@@ -79,28 +66,7 @@ public final class AyuGramUpdates {
     }
 
     public func check(completion: @escaping (AyuGramUpdateInfo?) -> Void) {
-        var request = URLRequest(url: Self.manifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        request.httpMethod = "GET"
-        let session = URLSession(configuration: .ephemeral)
-        let current = currentBuild
-        session.dataTask(with: request) { [weak self] data, response, _ in
-            var info: AyuGramUpdateInfo?
-            if let data, data.count <= 16384, (response as? HTTPURLResponse)?.statusCode == 200 {
-                info = Self.parse(data, currentBuild: current)
-                Self.manifestObserver?(data)
-            }
-            session.finishTasksAndInvalidate()
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.lock.lock()
-                let changed = self.available != info
-                self.available = info
-                self.lock.unlock()
-                if changed {
-                    NotificationCenter.default.post(name: Self.didChange, object: self)
-                }
-                completion(info)
-            }
-        }.resume()
+        // Skygram releases are not connected to an update feed yet.
+        DispatchQueue.main.async { completion(nil) }
     }
 }

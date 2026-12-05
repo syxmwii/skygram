@@ -150,13 +150,6 @@ func ayuGramUpdateAlert(context: AccountContext, info: AyuGramUpdateInfo) -> Vie
 /// list then announces; tapping the notice opens the update dialog.
 public func ayuGramPresentUpdateIfNeeded(context: AccountContext) {
     ayuGramStartSecurity(context: context)
-    AyuGramUpdates.presentUpdate = { [weak context] in
-        guard let context, let info = AyuGramUpdates.shared.availableUpdate else {
-            return
-        }
-        context.sharedContext.mainWindow?.present(ayuGramUpdateAlert(context: context, info: info), on: .root)
-    }
-    AyuGramUpdates.shared.check { _ in }
     AyuGramPushRelay.renew(context: context)
     AyuGramPluginManager.shared.start(context: context)
     ayuGramBarkSetupHook = { context, present in

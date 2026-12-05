@@ -14,7 +14,7 @@ import SGSimpleSettings
 import SGStrings
 
 private enum AyuScreenSection: Int32 {
-    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, update, security, support, assistant, donate, pages
+    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, security, support, assistant, donate, pages
 }
 
 private enum AyuScreenPage: Equatable {
@@ -23,7 +23,7 @@ private enum AyuScreenPage: Equatable {
     var sections: [AyuScreenSection] {
         switch self {
         case .main:
-            return [.hero, .update, .pages]
+            return [.hero, .pages]
         case .privacy:
             return [.ghost, .hide, .behavior, .content]
         case .chats:
@@ -72,7 +72,7 @@ private enum AyuScreenToggle: Equatable {
 }
 
 private enum AyuScreenLink: Equatable {
-    case history, appearance, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
+    case history, appearance, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
     case additionalSettings, upstreamPro, information, camera, glass
     case page(AyuScreenPage)
 }
@@ -143,8 +143,8 @@ private enum AyuScreenEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! AyuScreenArguments
         switch self {
-        case let .hero(_, title, status, detail, active):
-            return AyuGramSettingsHeroItem(data: presentationData, title: title, status: status, detail: detail, isActive: active, sectionId: self.section)
+        case let .hero(_, title, _, _, _):
+            return AyuGramSettingsHeroItem(data: presentationData, title: title, sectionId: self.section)
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .toggle(_, _, key, symbol, tint, title, subtitle, value, enabled):
@@ -162,8 +162,8 @@ private enum AyuScreenEntry: ItemListNodeEntry {
     }
 }
 
-private func ayuScreenEntries(page: AyuScreenPage, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
-    let all = ayuScreenAllEntries(data: data, privacy: privacy, extra: extra, client: client, hasAppearance: hasAppearance, update: update)
+private func ayuScreenEntries(page: AyuScreenPage, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool) -> [AyuScreenEntry] {
+    let all = ayuScreenAllEntries(data: data, privacy: privacy, extra: extra, client: client, hasAppearance: hasAppearance)
     let sections = Set(page.sections.map { $0.rawValue })
     return all.filter { sections.contains($0.section) }
 }
@@ -171,7 +171,7 @@ private func ayuScreenEntries(page: AyuScreenPage, data: PresentationData, priva
 private func ayuScreenPage(for key: AyuScreenToggle, context: AccountContext) -> AyuScreenPage {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let settings = AyuGramSettings.shared
-    let all = ayuScreenAllEntries(data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
+    let all = ayuScreenAllEntries(data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry)
     for page in AyuScreenPage.subpages {
         let sections = Set(page.sections.map { $0.rawValue })
         let contains = all.contains(where: { entry in
@@ -187,23 +187,18 @@ private func ayuScreenPage(for key: AyuScreenToggle, context: AccountContext) ->
     return .main
 }
 
-private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
+private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool) -> [AyuScreenEntry] {
     let locale = data.strings.baseLanguageCode
     func s(_ key: String) -> String {
         return i18n(key, locale)
     }
-    let hidden = [privacy.suppressRead, privacy.suppressOnline, privacy.suppressTyping, privacy.suppressRecording, privacy.suppressUploading, privacy.suppressStoryViews]
-    let hiddenCount = hidden.filter { $0 }.count
     let ghost = privacy.ghostMode
     var entries: [AyuScreenEntry] = []
 
-    entries.append(.hero(id: 0, title: "Skygram", status: s(ghost ? "Ayu.HeroGhostOn" : "Ayu.HeroGhostOff"), detail: i18n("Ayu.HeroHidden", locale, "\(hiddenCount)", "\(hidden.count)"), active: ghost || hiddenCount > 0))
-    if let update {
-        entries.append(.link(id: 50, section: .update, link: .update, symbol: "arrow.down.circle.fill", tint: .green, title: s("Ayu.UpdateAvailable") + " · " + update.version, label: ""))
-    }
+    entries.append(.hero(id: 0, title: "Skygram", status: "", detail: "", active: false))
 
     let pageItems: [(AyuScreenPage, String, AyuScreenTint, String)] = [
-        (.privacy, "eye.slash.fill", .purple, ghost ? s("Ayu.HeroGhostOn") : (hiddenCount > 0 ? "\(hiddenCount)/\(hidden.count)" : "")),
+        (.privacy, "eye.slash.fill", .purple, ""),
         (.chats, "bubble.left.and.bubble.right.fill", .blue, ""),
         (.ai, "sparkles", .pink, ""),
         (.client, "paintbrush.fill", .orange, ""),
@@ -317,7 +312,6 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 720, section: .support, link: .developer, symbol: "person.crop.circle.fill", tint: .purple, title: s("Ayu.SupportDeveloper"), label: ""))
     entries.append(.link(id: 730, section: .support, link: .sessionLog, symbol: "doc.text.fill", tint: .gray, title: s("Ayu.SessionLog"), label: ""))
     entries.append(.link(id: 735, section: .support, link: .deepLinks, symbol: "link.circle.fill", tint: .teal, title: s("Ayu.DeepLink.Title"), label: ""))
-    entries.append(.link(id: 740, section: .support, link: .checkUpdates, symbol: "arrow.triangle.2.circlepath", tint: .gray, title: s("Ayu.CheckUpdates"), label: ""))
 
     entries.append(.header(id: 800, section: .donate, text: s("Ayu.DonateSection")))
     entries.append(.link(id: 810, section: .donate, link: .donate, symbol: "heart.fill", tint: .pink, title: s("Ayu.Donate"), label: ""))
@@ -478,19 +472,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
                 NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
             }
         }))
-    case .update:
-        if let info = AyuGramUpdates.shared.availableUpdate {
-            present(ayuGramUpdateAlert(context: context, info: info))
-        }
-    case .checkUpdates:
-        AyuGramUpdates.shared.check { info in
-            if let info {
-                present(ayuGramUpdateAlert(context: context, info: info))
-            } else {
-                let data = context.sharedContext.currentPresentationData.with { $0 }
-                present(textAlertController(context: context, title: nil, text: i18n("Ayu.UpToDate", data.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
-            }
-        }
     case .channel:
         ayuGramOpenLink(context: context, url: AyuGramUpdates.channelURL)
     case .donate:
@@ -624,15 +605,11 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
         let observer = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
-        let updateObserver = NotificationCenter.default.addObserver(forName: AyuGramUpdates.didChange, object: nil, queue: .main) { _ in
-            subscriber.putNext(0)
-        }
         let securityObserver = NotificationCenter.default.addObserver(forName: AyuGramSecurity.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
-            NotificationCenter.default.removeObserver(updateObserver)
             NotificationCenter.default.removeObserver(securityObserver)
         }
     }
@@ -646,7 +623,7 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
     |> deliverOnMainQueue
     |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, AyuScreenArguments)) in
         let settings = AyuGramSettings.shared
-        let entries = ayuScreenEntries(page: page, data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
+        let entries = ayuScreenEntries(page: page, data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance)
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(page == .main ? "Skygram" : i18n(page.titleKey, data.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
         return (state, (listState, arguments))
@@ -702,7 +679,6 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
     ("channel", .link(.channel), "Ayu.SupportChannel", false),
     ("developer", .link(.developer), "Ayu.SupportDeveloper", false),
     ("sessionlog", .link(.sessionLog), "Ayu.SessionLog", false),
-    ("checkupdates", .link(.checkUpdates), "Ayu.CheckUpdates", false),
     ("donate", .link(.donate), "Ayu.Donate", false),
     ("swiftgram", .swiftgram, "Skygram.AdditionalSettings", false),
     ("links", .links, "Ayu.DeepLink.Title", false)
