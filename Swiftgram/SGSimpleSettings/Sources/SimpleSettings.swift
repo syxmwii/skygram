@@ -193,6 +193,9 @@ public class SGSimpleSettings {
         case warnOnStoriesOpen
         case showProfileId
         case sendWithReturnKey
+        case videoControlsInFooter
+        case combinedMediaViewer
+        case hideAccountInNotifications
     }
     
     public enum DownloadSpeedBoostValues: String, CaseIterable {
@@ -347,7 +350,9 @@ public class SGSimpleSettings {
         Keys.hideStories.rawValue: false,
         Keys.warnOnStoriesOpen.rawValue: false,
         Keys.showProfileId.rawValue: false,
-        Keys.sendWithReturnKey.rawValue: false
+        Keys.sendWithReturnKey.rawValue: false,
+        Keys.videoControlsInFooter.rawValue: false,
+        Keys.combinedMediaViewer.rawValue: false
     ]
     
     public static let groupDefaultValues: [String: Any] = [
@@ -356,6 +361,7 @@ public class SGSimpleSettings {
         Keys.mentionsAndRepliesNotifications.rawValue: MentionsAndRepliesNotificationsSettings.default.rawValue,
         Keys.status.rawValue: 2,
         Keys.showRepostToStoryV2.rawValue: true,
+        Keys.hideAccountInNotifications.rawValue: false,
     ]
     
     @UserDefault(key: Keys.hidePhoneInSettings.rawValue)
@@ -581,6 +587,15 @@ public class SGSimpleSettings {
 
     @UserDefault(key: Keys.sendWithReturnKey.rawValue)
     public var sendWithReturnKey: Bool
+
+    @UserDefault(key: Keys.videoControlsInFooter.rawValue)
+    public var videoControlsInFooter: Bool
+
+    @UserDefault(key: Keys.combinedMediaViewer.rawValue)
+    public var combinedMediaViewer: Bool
+
+    @UserDefault(key: Keys.hideAccountInNotifications.rawValue, userDefaults: UserDefaults(suiteName: APP_GROUP_IDENTIFIER) ?? .standard)
+    public var hideAccountInNotifications: Bool
     
     @UserDefault(key: Keys.pinnedMessageNotifications.rawValue, userDefaults: UserDefaults(suiteName: APP_GROUP_IDENTIFIER) ?? .standard)
     public var pinnedMessageNotifications: String

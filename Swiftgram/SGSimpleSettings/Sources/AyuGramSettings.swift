@@ -163,6 +163,7 @@ public extension AyuGramSettings {
 public struct AyuGramExtraSettings: Codable, Equatable {
     /// Save, copy, share and forward content of protected chats.
     public var ignoreCopyProtection = true
+    public var ignoreIOSRestrictions = true
     /// Screenshots and screen recordings of protected and secret content.
     public var allowScreenshots = true
     /// While online status is hidden, report offline after each sent message.
@@ -187,6 +188,12 @@ public struct AyuGramExtraSettings: Codable, Equatable {
     /// Daily anonymous ping with the build, install source and signing certificate.
     public var anonymousStats = true
     public var chatCopilot = true
+    public var profileV2 = true
+    public var chatListV2 = false
+    public var legacyPlayer = false
+    public var lyricsRomanization = true
+    public var musicLinkCards = true
+    public var musicIsland = true
     /// Keeps the app running in the background with silent audio and posts local notifications: 0 off, -1 always, else minutes after leaving the app.
 
     public var sendsSilently: Bool {
@@ -199,6 +206,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = AyuGramExtraSettings()
         self.ignoreCopyProtection = try container.decodeIfPresent(Bool.self, forKey: .ignoreCopyProtection) ?? defaults.ignoreCopyProtection
+        self.ignoreIOSRestrictions = try container.decodeIfPresent(Bool.self, forKey: .ignoreIOSRestrictions) ?? defaults.ignoreIOSRestrictions
         self.allowScreenshots = try container.decodeIfPresent(Bool.self, forKey: .allowScreenshots) ?? defaults.allowScreenshots
         self.offlineAfterSending = try container.decodeIfPresent(Bool.self, forKey: .offlineAfterSending) ?? defaults.offlineAfterSending
         self.readOnSend = try container.decodeIfPresent(Bool.self, forKey: .readOnSend) ?? defaults.readOnSend
@@ -218,6 +226,12 @@ public struct AyuGramExtraSettings: Codable, Equatable {
         self.confirmReadReceipt = try container.decodeIfPresent(Bool.self, forKey: .confirmReadReceipt) ?? defaults.confirmReadReceipt
         self.anonymousStats = try container.decodeIfPresent(Bool.self, forKey: .anonymousStats) ?? defaults.anonymousStats
         self.chatCopilot = try container.decodeIfPresent(Bool.self, forKey: .chatCopilot) ?? defaults.chatCopilot
+        self.profileV2 = try container.decodeIfPresent(Bool.self, forKey: .profileV2) ?? defaults.profileV2
+        self.chatListV2 = try container.decodeIfPresent(Bool.self, forKey: .chatListV2) ?? defaults.chatListV2
+        self.legacyPlayer = try container.decodeIfPresent(Bool.self, forKey: .legacyPlayer) ?? defaults.legacyPlayer
+        self.lyricsRomanization = try container.decodeIfPresent(Bool.self, forKey: .lyricsRomanization) ?? defaults.lyricsRomanization
+        self.musicLinkCards = try container.decodeIfPresent(Bool.self, forKey: .musicLinkCards) ?? defaults.musicLinkCards
+        self.musicIsland = try container.decodeIfPresent(Bool.self, forKey: .musicIsland) ?? defaults.musicIsland
     }
 }
 
@@ -253,4 +267,6 @@ public extension AyuGramSettings {
     func setGhostMode(_ enabled: Bool) {
         update { $0.ghostMode = enabled }
     }
+
+    static let chatListV2AtLaunch: Bool = AyuGramSettings.shared.extra.chatListV2
 }
