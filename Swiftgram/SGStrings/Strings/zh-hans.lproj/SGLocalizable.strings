@@ -474,3 +474,5 @@
 "Ayu.Py.Custom" = "Open";
 "Ayu.Py.SettingsEmpty" = "This plugin has no settings.";
 "Ayu.Py.SettingsUnavailable" = "Turn the plugin on to change its settings.";
+
+"Skygram.AdditionalSettings" = "More settings";

@@ -917,3 +917,5 @@
 "Ayu.Py.Custom" = "Відкрити";
 "Ayu.Py.SettingsEmpty" = "Цей плагін не має налаштувань.";
 "Ayu.Py.SettingsUnavailable" = "Увімкни плагін, щоб змінювати його налаштування.";
+
+"Skygram.AdditionalSettings" = "More settings";

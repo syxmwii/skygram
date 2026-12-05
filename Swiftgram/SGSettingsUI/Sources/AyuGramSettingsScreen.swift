@@ -42,7 +42,7 @@ private enum AyuScreenPage: Equatable {
     var titleKey: String {
         switch self {
         case .main:
-            return "AyuGram"
+            return "Skygram"
         case .privacy:
             return "Ayu.Page.Privacy"
         case .chats:
@@ -73,6 +73,7 @@ private enum AyuScreenToggle: Equatable {
 
 private enum AyuScreenLink: Equatable {
     case history, appearance, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
+    case additionalSettings, upstreamPro
     case page(AyuScreenPage)
 }
 
@@ -196,7 +197,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     let ghost = privacy.ghostMode
     var entries: [AyuScreenEntry] = []
 
-    entries.append(.hero(id: 0, title: "AyuGram", status: s(ghost ? "Ayu.HeroGhostOn" : "Ayu.HeroGhostOff"), detail: i18n("Ayu.HeroHidden", locale, "\(hiddenCount)", "\(hidden.count)"), active: ghost || hiddenCount > 0))
+    entries.append(.hero(id: 0, title: "Skygram", status: s(ghost ? "Ayu.HeroGhostOn" : "Ayu.HeroGhostOff"), detail: i18n("Ayu.HeroHidden", locale, "\(hiddenCount)", "\(hidden.count)"), active: ghost || hiddenCount > 0))
     if let update {
         entries.append(.link(id: 50, section: .update, link: .update, symbol: "arrow.down.circle.fill", tint: .green, title: s("Ayu.UpdateAvailable") + " · " + update.version, label: ""))
     }
@@ -212,6 +213,9 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     for (index, item) in pageItems.enumerated() {
         entries.append(.link(id: 60 + index, section: .pages, link: .page(item.0), symbol: item.1, tint: item.2, title: s(item.0.titleKey), label: item.3))
     }
+
+    entries.append(.link(id: 70, section: .pages, link: .additionalSettings, symbol: "slider.horizontal.3", tint: .blue, title: s("Skygram.AdditionalSettings"), label: ""))
+    entries.append(.link(id: 71, section: .pages, link: .upstreamPro, symbol: "star.circle.fill", tint: .purple, title: "Swiftgram Pro", label: ""))
 
     entries.append(.header(id: 100, section: .ghost, text: s("Ayu.Ghost")))
     entries.append(.toggle(id: 110, section: .ghost, key: .ghost, symbol: "eye.slash.fill", tint: .purple, title: s("Ayu.Ghost"), subtitle: s("Ayu.GhostSubtitle"), value: ghost, enabled: true))
@@ -423,6 +427,16 @@ func ayuGramHiddenChatsMenu(context: AccountContext, present: @escaping (ViewCon
 
 private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void) {
     switch link {
+    case .additionalSettings:
+        push(sgSettingsController(context: context))
+    case .upstreamPro:
+        if context.sharedContext.immediateSGStatus.status > 1 {
+            push(context.sharedContext.makeSGProController(context: context))
+        } else if let controller = context.sharedContext.makeSGPayWallController(context: context) {
+            present(controller)
+        } else {
+            present(context.sharedContext.makeSGUpdateIOSController())
+        }
     case .hiddenChats:
         ayuGramHiddenChatsMenu(context: context, present: present)
     case .deepLinks:
@@ -624,7 +638,7 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
     |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, AyuScreenArguments)) in
         let settings = AyuGramSettings.shared
         let entries = ayuScreenEntries(page: page, data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
-        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(page == .main ? "AyuGram" : i18n(page.titleKey, data.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
+        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(page == .main ? "Skygram" : i18n(page.titleKey, data.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
         return (state, (listState, arguments))
     }
@@ -651,7 +665,7 @@ private enum AyuDeepTarget {
 }
 
 private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
-    ("settings", .main, "AyuGram", false),
+    ("settings", .main, "Skygram", false),
     ("history", .link(.history), "Ayu.ViewDeleted", false),
     ("deletedchats", .deletedChats, "Ayu.DeepLink.DeletedChats", false),
     ("appearancesettings", .link(.appearance), "Ayu.DeepLink.Appearance", true),
