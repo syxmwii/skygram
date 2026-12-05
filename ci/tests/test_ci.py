@@ -12,20 +12,21 @@ spec.loader.exec_module(ci)
 
 class ConfigurationTests(unittest.TestCase):
     def setUp(self):
-        self.env = dict(TELEGRAM_API_ID='12345', TELEGRAM_API_HASH='a' * 32,
-                        APPLE_TEAM_ID='ABCDE12345', APP_BUNDLE_ID='org.example.ayu')
+        self.env = dict(TELEGRAM_API_ID='12345', TELEGRAM_API_HASH='a' * 32)
 
     def test_preserves_required_swiftgram_configuration_types(self):
         config = ci.build_configuration(self.env)
         self.assertEqual(config['api_id'], '12345')
+        self.assertEqual(config['team_id'], '0000000000')
+        self.assertEqual(config['bundle_id'], 'org.skygram.ios')
         self.assertIs(config['enable_siri'], False)
         self.assertIs(config['enable_icloud'], False)
         self.assertEqual(config['sg_config'], '')
         self.assertEqual(config['is_internal_build'], 'true')
 
     def test_missing_secrets_fail_without_echoing_values(self):
-        del self.env['APPLE_TEAM_ID']
-        with self.assertRaisesRegex(ValueError, 'APPLE_TEAM_ID') as error:
+        del self.env['TELEGRAM_API_ID']
+        with self.assertRaisesRegex(ValueError, 'TELEGRAM_API_ID') as error:
             ci.build_configuration(self.env)
         self.assertNotIn(self.env['TELEGRAM_API_HASH'], str(error.exception))
 

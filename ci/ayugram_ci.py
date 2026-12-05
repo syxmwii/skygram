@@ -61,7 +61,7 @@ def run_build(args, cwd=None):
 
 
 def build_configuration(env):
-    required = ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH', 'APPLE_TEAM_ID', 'APP_BUNDLE_ID']
+    required = ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH']
     missing = [key for key in required if not env.get(key, '').strip()]
     if missing:
         raise ValueError('Missing GitHub Secrets: ' + ', '.join(missing))
@@ -69,8 +69,6 @@ def build_configuration(env):
     checks = {
         'TELEGRAM_API_ID': r'[1-9][0-9]{0,9}',
         'TELEGRAM_API_HASH': r'[0-9a-fA-F]{32}',
-        'APPLE_TEAM_ID': r'[A-Z0-9]{10}',
-        'APP_BUNDLE_ID': r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+',
     }
     for name, pattern in checks.items():
         if not re.fullmatch(pattern, values[name]):
@@ -78,10 +76,10 @@ def build_configuration(env):
     if int(values['TELEGRAM_API_ID']) > 2147483647:
         raise ValueError('TELEGRAM_API_ID exceeds Int32')
     return {
-        'bundle_id': values['APP_BUNDLE_ID'],
+        'bundle_id': 'org.skygram.ios',
         'api_id': values['TELEGRAM_API_ID'],
         'api_hash': values['TELEGRAM_API_HASH'],
-        'team_id': values['APPLE_TEAM_ID'],
+        'team_id': '0000000000',
         'app_center_id': '0', 'is_internal_build': 'true',
         'is_appstore_build': 'false', 'appstore_id': '0',
         'app_specific_url_scheme': 'tg', 'premium_iap_product_id': '',
@@ -153,7 +151,7 @@ def build(source, ci, output, env):
     # Builds from this repository start above every earlier build so update checks compare correctly.
     number = 200000 + int(env.get('GITHUB_RUN_NUMBER', '1')) * 100 + int(env.get('GITHUB_RUN_ATTEMPT', '1'))
     manifest = {'upstream': UPSTREAM, 'source_commit': head,
-                'configuration': configuration, 'signing': 'ad-hoc with app group entitlements; requires re-signing to install',
+                'configuration': configuration, 'signing': 'ad-hoc with placeholder team ID and app group entitlements; requires re-signing to install',
                 'variant': variant, 'xcode': xcode, 'versions': versions, 'build_number': number,
                 'status': 'running'}
     manifest_path = output / 'build-manifest.json'

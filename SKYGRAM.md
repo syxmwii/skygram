@@ -4,13 +4,11 @@ Skygram — форк [AyuGram-iOS](https://github.com/mapix3/AyuGram-iOS). В э
 
 ## Сборка
 
-В разделе **Actions → Skygram iOS → Run workflow** выберите конфигурацию устройства. Успешная сборка сохраняет неподписанный `Skygram-standard-unsigned.ipa` в артефактах Actions. Перед установкой IPA необходимо подписать собственным сертификатом и provisioning profile с подходящими правами для приложения и расширений.
+В разделе **Actions → Skygram iOS → Run workflow** выберите конфигурацию устройства. Успешная сборка сохраняет неподписанный `Skygram-standard-unsigned.ipa` в артефактах Actions. Сборка не требует сертификата Apple или личного Team ID: внутри используются технические значения `0000000000` и `org.skygram.ios`. IPA содержит ad-hoc подписи с правами группы приложений; перед установкой инструмент сайдлоадинга должен заменить их действительными подписями и подходящими правами для приложения и расширений.
 
 Перед запуском добавьте в **Settings → Secrets and variables → Actions → Secrets**:
 
 - `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` — данные вашего Telegram API-приложения;
-- `APPLE_TEAM_ID` — идентификатор команды Apple (10 символов);
-- `APP_BUNDLE_ID` — уникальный bundle identifier приложения.
 
 Проект закреплён на версиях Xcode и Bazel из `versions.json`. Унаследованный workflow по умолчанию использует метку runner `xcode-27`; если она недоступна, задайте переменную репозитория `AYUGRAM_RUNNER` с меткой macOS runner, на котором установлена нужная версия Xcode. Для сборки требуется много свободного дискового пространства. Workflow устанавливает Metal toolchain при необходимости.
 

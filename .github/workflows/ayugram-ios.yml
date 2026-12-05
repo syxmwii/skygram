@@ -96,8 +96,6 @@ jobs:
           AYUGRAM_BAZEL_CACHE: /Users/runner/telegram-bazel-cache
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_BUNDLE_ID: ${{ secrets.APP_BUNDLE_ID }}
           AYUGRAM_VARIANT: standard
           AYUGRAM_CONFIGURATION: ${{ inputs.configuration }}
         run: python -u ci/ayugram_ci.py --source . --ci ci --output artifacts
