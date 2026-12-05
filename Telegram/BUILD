@@ -469,6 +469,7 @@ plist_fragment(
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>sg</string>
+                <string>skygram</string>
                 <string>ayugram</string>
             </array>
         </dict>

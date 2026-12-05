@@ -2843,7 +2843,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         |> deliverOnMainQueue).start(next: { sharedContext, context, authContext in
             // AyuGram: Bark notifications open the app with this scheme; ayugram://chat?user=ID
             // (or chat=ID, channel=ID) also opens that chat.
-            if url.scheme?.lowercased() == "ayugram" {
+            if let scheme = url.scheme?.lowercased(), ["skygram", "ayugram"].contains(scheme) {
                 if url.host != "chat", let context {
                     if ayuGramHandleDeepLink(context: context.context, url: url, navigationController: context.rootController) {
                         return

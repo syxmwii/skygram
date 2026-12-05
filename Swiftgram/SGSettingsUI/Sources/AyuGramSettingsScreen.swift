@@ -700,7 +700,7 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
 ]
 
 private let ayuDeepAliases: [String: String] = [
-    "ayugram": "settings", "main": "settings", "appearance": "appearancesettings", "messagehistory": "history",
+    "ayugram": "settings", "skygram": "settings", "main": "settings", "appearance": "appearancesettings", "messagehistory": "history",
     "market": "marketplace", "profile": "profileextras", "ai": "assistant", "aisettings": "aiprovider", "settingsai": "aiprovider", "ghostmode": "ghost", "updates": "checkupdates",
     "log": "sessionlog", "build": "buildinfo", "import": "importchat", "badge": "supporter",
     "stars": "larpstars", "ton": "larpton", "videosettings": "video", "sgsettings": "swiftgram",
@@ -760,7 +760,7 @@ private func ayuDeepOpenCustomPost(context: AccountContext) {
 }
 
 public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationController: NavigationController) -> Bool {
-    guard url.scheme?.lowercased() == "ayugram" else {
+    guard let scheme = url.scheme?.lowercased(), ["skygram", "ayugram"].contains(scheme) else {
         return false
     }
     var parts = [(url.host ?? "").lowercased()] + url.pathComponents.filter { $0 != "/" }.map { $0.lowercased() }
@@ -768,7 +768,7 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
     guard var name = parts.first else {
         return false
     }
-    if (name == "settings" || name == "ayugram") && parts.count >= 2 {
+    if (name == "settings" || name == "ayugram" || name == "skygram") && parts.count >= 2 {
         parts.removeFirst()
         name = ayuDeepSettingsAliases[parts[0]] ?? parts[0]
     }
@@ -927,11 +927,11 @@ public func ayuGramDeepLinksController(context: AccountContext) -> ViewControlle
         var entries: [AyuDeepLinksEntry] = []
         entries.append(.header(0, 0, i18n("Ayu.DeepLink.Screens", locale)))
         for (index, target) in ayuDeepTargets.enumerated() {
-            entries.append(.item(10 + index, 0, ayuDeepTitle(target.2, locale: locale) + (target.3 ? " · Custom" : ""), "ayugram://" + target.0))
+            entries.append(.item(10 + index, 0, ayuDeepTitle(target.2, locale: locale) + (target.3 ? " · Custom" : ""), "skygram://" + target.0))
         }
         entries.append(.header(500, 1, i18n("Ayu.DeepLink.Toggles", locale)))
         for (index, toggle) in ayuDeepToggles.enumerated() {
-            entries.append(.item(510 + index, 1, ayuDeepTitle(toggle.2, locale: locale) + (toggle.3 ? " · Custom" : ""), "ayugram://set/" + toggle.0 + "/on"))
+            entries.append(.item(510 + index, 1, ayuDeepTitle(toggle.2, locale: locale) + (toggle.3 ? " · Custom" : ""), "skygram://set/" + toggle.0 + "/on"))
         }
         entries.append(.footer(900, 1, i18n("Ayu.DeepLink.Footer", locale)))
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(i18n("Ayu.DeepLink.Title", locale)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))

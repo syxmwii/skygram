@@ -868,7 +868,7 @@
 "Ayu.DeepLink.GeminiKeyInfo" = "Бесплатный ключ из Google AI Studio даёт ассистенту собственные лимиты: ответы и картинки пойдут через ваш ключ, с теми же инструкциями Skygram. Получите ключ, скопируйте его и нажмите «Вставить ключ».";
 "Ayu.DeepLink.GeminiGet" = "Получить бесплатный ключ";
 "Ayu.DeepLink.GeminiPaste" = "Вставить ключ";
-"Ayu.AIOverloaded" = "API-ключ перегружен. Получите бесплатный ключ Gemini на https://aistudio.google.com/apikey и вставьте его сюда: ayugram://geminikey";
+"Ayu.AIOverloaded" = "API-ключ перегружен. Получите бесплатный ключ Gemini на https://aistudio.google.com/apikey и вставьте его сюда: skygram://geminikey";
 "Ayu.AIModelChanged" = "Модель сменилась на «%@». Не устраивает? Нажмите, чтобы получить бесплатный ключ Gemini";
 "Ayu.ProfileStyle.Section" = "Стиль профиля";
 "Ayu.ProfileStyle.Accent" = "Цвет кнопок и текста";

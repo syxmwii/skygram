@@ -72,8 +72,7 @@ public func urlEncodedStringFromString(_ string: String) -> String {
 public let ayuGramDeepLinkBridgeBase = "https://marketplace.mapixdev.com/go/"
 
 public func ayuGramBridgedDeepLink(_ url: String) -> String {
-    let scheme = "ayugram://"
-    guard url.lowercased().hasPrefix(scheme) else {
+    guard let scheme = ["skygram://", "ayugram://"].first(where: { url.lowercased().hasPrefix($0) }) else {
         return url
     }
     let rest = String(url.dropFirst(scheme.count))
@@ -84,7 +83,7 @@ public func ayuGramBridgedDeepLink(_ url: String) -> String {
 }
 
 public func ayuGramDeepLinkFromBridge(_ url: String) -> String? {
-    if url.lowercased().hasPrefix("ayugram://") {
+    if ["skygram://", "ayugram://"].contains(where: { url.lowercased().hasPrefix($0) }) {
         return url
     }
     guard let components = URLComponents(string: url), let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http", let host = components.host?.lowercased() else {

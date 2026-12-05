@@ -586,7 +586,7 @@ private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale
     } else if !AyuGramAssistantGuide.shared.deepLinks.isEmpty {
         system += "\n\nSkygram in-app links, use them only when the user asks about the app or for a link:\n" + AyuGramAssistantGuide.shared.deepLinks
     }
-    system += "\n\nWhen the user asks where a Skygram feature is, how to turn it on or off, or asks for a link to it, always give the exact ayugram:// link from the reference as a plain link or as a Markdown link; these links are safe and open inside the app. Never refuse to give them and never invent link names that are not in the reference."
+    system += "\n\nWhen the user asks where a Skygram feature is, how to turn it on or off, or asks for a link to it, always give the exact skygram:// link from the reference as a plain link or as a Markdown link; these links are safe and open inside the app. Never refuse to give them and never invent link names that are not in the reference."
     var payload: [[String: Any]] = [["role": "system", "content": system]]
     for (index, message) in history.enumerated() {
         let role = message.outgoing ? "user" : "assistant"
@@ -872,7 +872,7 @@ private func ayuGramAssistantInline(_ line: String, font: UIFont, color: UIColor
             flush()
             let label = String(chars[index + 1 ..< middle])
             let target = String(chars[(middle + 2) ..< end]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if let url = URL(string: target), let scheme = url.scheme?.lowercased(), ["ayugram", "tg", "http", "https"].contains(scheme) {
+            if let url = URL(string: target), let scheme = url.scheme?.lowercased(), ["skygram", "ayugram", "tg", "http", "https"].contains(scheme) {
                 result.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: UIColor.systemBlue, .underlineStyle: NSUnderlineStyle.single.rawValue, ayuGramAssistantLinkKey: url]))
             } else {
                 result.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: color, .underlineStyle: NSUnderlineStyle.single.rawValue]))
@@ -969,7 +969,7 @@ func ayuGramAssistantFormatted(_ text: String, color: UIColor) -> NSAttributedSt
 
 let ayuGramAssistantLinkKey = NSAttributedString.Key("AyuGramAssistantLink")
 
-private let ayuGramAssistantLinkPattern = try? NSRegularExpression(pattern: "(?:ayugram|tg|https?)://[^\\s<>\"'«»()\\[\\]]+", options: [.caseInsensitive])
+private let ayuGramAssistantLinkPattern = try? NSRegularExpression(pattern: "(?:skygram|ayugram|tg|https?)://[^\\s<>\"'«»()\\[\\]]+", options: [.caseInsensitive])
 
 func ayuGramAssistantMarkLinks(_ text: NSMutableAttributedString) {
     guard let pattern = ayuGramAssistantLinkPattern else {
@@ -2270,7 +2270,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     @objc private func modelPillPressed() {
         self.hideModelPill()
-        if let url = URL(string: "ayugram://geminikey") {
+        if let url = URL(string: "skygram://geminikey") {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
     }
