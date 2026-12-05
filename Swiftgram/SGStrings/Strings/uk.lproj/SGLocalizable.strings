@@ -17,12 +17,12 @@
 "Ayu.SourceSideload" = "Власний сертифікат (SideStore)";
 "Ayu.SourceEnterprise" = "Корпоративний сертифікат";
 "Ayu.ReportScam" = "Повідомити про скам";
-"Ayu.ReportScamInfo" = "Напиши юзернейм або посилання шахрая і як він пропонував тобі AyuGram. Повідомлення анонімне.";
+"Ayu.ReportScamInfo" = "Напиши юзернейм або посилання шахрая і як він пропонував тобі Skygram. Повідомлення анонімне.";
 "Ayu.ReportScamSent" = "Дякую! Повідомлення надіслано.";
 "Ayu.ReportScamFailed" = "Не вдалося надіслати. Спробуй пізніше.";
 "Ayu.AnonymousStats" = "Анонімна статистика";
 "Ayu.AnonymousStatsInfo" = "Раз на день AyuGram надсилає номер збірки, спосіб встановлення та країну, а для змінених або чужих копій ще й сертифікат підпису. ID акаунта надсилається лише як незворотний хеш: його можна звірити тільки з шахраєм, на якого поскаржилися. Номер телефону й листування ніколи не надсилаються. Це допомагає знаходити шахрайські копії AyuGram і шахраїв.";
-"Ayu.ScamTitle" = "Шахрайська копія AyuGram";
+"Ayu.ScamTitle" = "Шахрайська копія Skygram";
 "Ayu.ScamText" = "Цю копію AyuGram поширюють шахраї, наприклад через чужий Apple ID. Вийди з чужого Apple ID у налаштуваннях iPhone, видали цю програму й завантаж AyuGram лише з каналу @ayugramiosupdates.";
 "Ayu.ScamChannel" = "Офіційний канал";
 "Ayu.Block.Developer" = "Написати розробнику";
@@ -309,11 +309,11 @@
 
 "PayWall.SessionBackup.Title" = "Резервне копіювання сесії";
 "PayWall.SessionBackup.Notice" = "Вхід до облікових записів без коду, навіть після перевстановлення. Безпечне сховище з Ключарем пристрою.";
-"PayWall.SessionBackup.Description" = "Зміна пристрою або видалення Swiftgram більше не проблема. Відновити всі сеанси, які досі активні на серверах Telegram.";
+"PayWall.SessionBackup.Description" = "Зміна пристрою або видалення Skygram більше не проблема. Відновити всі сеанси, які досі активні на серверах Telegram.";
 
 "PayWall.MessageFilter.Title" = "Фільтр повідомлень";
 "PayWall.MessageFilter.Notice" = "Зменшити видимість СПАМу, реклам та набридливих повідомлень.";
-"PayWall.MessageFilter.Description" = "Створити список ключових слів, які ви не хочете бачити часто, а Swiftgram зменшить відволікання.";
+"PayWall.MessageFilter.Description" = "Створити список ключових слів, які ви не хочете бачити часто, а Skygram зменшить відволікання.";
 
 "PayWall.Notifications.Title" = "Вимкнути @згадки та відповіді";
 "PayWall.Notifications.Notice" = "Сховати або приглушити непотрібні сповіщення.";
@@ -324,7 +324,7 @@
 "PayWall.InputToolbar.Description" = "Застосувати і очистити форматування або вставити нові лінії, як Pro.";
 
 "PayWall.AppIcons.Title" = "Унікальні значки додатків";
-"PayWall.AppIcons.Notice" = "Налаштуйте вигляд Swiftgram на вашому домашньому екрані.";
+"PayWall.AppIcons.Notice" = "Налаштуйте вигляд Skygram на вашому домашньому екрані.";
 
 "PayWall.About.Title" = "Про Swiftgram Pro";
 "PayWall.About.Notice" = "Безкоштовна версія Swiftgram надає десятки функцій та покращень у порівнянні з додатком Telegram. Інновації та підтримка Swiftgram в актуальному стані з місячними оновленнями Telegram потребує величезних зусиль, що вимагають багато часу та дорогого обладнання.\n\nSwiftgram — це додаток з відкритим кодом, який поважає вашу конфіденційність і не турбує вас рекламою. Підписуючись на Swiftgram Pro, ви отримуєте доступ до ексклюзивних функцій і підтримуєте незалежного розробника.\n\n- @Kylmakalle";
@@ -872,7 +872,7 @@
 "Ayu.ProfileStyle.Color.Wine" = "Винний";
 "Ayu.ProfileStyle.Color.Navy" = "Темно-синій";
 "Ayu.ProfileStyle.Color.Forest" = "Хвойний";
-"Ayu.Prerelease.Title" = "Це бета-збірка AyuGram для розробки, у вас немає до неї доступу";
+"Ayu.Prerelease.Title" = "Це бета-збірка Skygram для розробки, у вас немає до неї доступу";
 "Ayu.Prerelease.Text" = "Перейдіть на останню випущену збірку AyuGram у t.me/ayugramiosupdates";
 "Ayu.Prerelease.Open" = "Відкрити t.me/ayugramiosupdates";
 "Ayu.Guard.CheckLinks" = "Перевіряти посилання";
@@ -906,7 +906,7 @@
 "Ayu.Py.InstallAccess" = "Python-плагіни можуть читати й надсилати повідомлення та виходити в мережу.";
 "Ayu.Py.Compat.Full" = "Сумісний з AyuGram.";
 "Ayu.Py.Compat.Partial" = "Сумісний частково. Ці частини працюють лише на Android і будуть пропущені:";
-"Ayu.Py.Compat.Unsupported" = "Потрібні бібліотеки, яких немає в AyuGram: %@. Найімовірніше, не запрацює.";
+"Ayu.Py.Compat.Unsupported" = "Потрібні бібліотеки, яких немає в Skygram: %@. Найімовірніше, не запрацює.";
 "Ayu.Py.Compat.hooks" = "зміна коду Android-застосунку";
 "Ayu.Py.Compat.ui" = "власні екрани Android";
 "Ayu.Py.Compat.requests" = "прямі запити до API Telegram";
