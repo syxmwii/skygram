@@ -39,7 +39,7 @@ def prepare_branding(source: Path):
 
     composer = source / 'Telegram/Telegram-iOS/AyuGram.icon'
     template = json.loads((source / 'Telegram/Telegram-iOS/Swiftgram.icon/icon.json').read_text())
-    template['fill']['linear-gradient'] = ['srgb:0.19,0.15,0.28,1.0', 'srgb:0.19,0.15,0.28,1.0']
+    template['fill']['linear-gradient'] = ['srgb:0,0,0,1.0', 'srgb:0,0,0,1.0']
     for group in template['groups']:
         for layer in group['layers']:
             layer['image-name'] = 'AyuClassic.png'
@@ -47,7 +47,7 @@ def prepare_branding(source: Path):
             layer['glass'] = False
             layer['opacity-specializations'] = [{'value': 1}]
         group['translucency'] = {'enabled': False, 'value': 0}
-    png(temporary / 'AyuClassic.jpg', composer / 'Assets/AyuClassic.png', 1024)
+    png(source / 'Swiftgram/AyuBranding/skygram.png', composer / 'Assets/AyuClassic.png', 1024)
     (composer / 'icon.json').write_text(json.dumps(template, indent=2))
 
 
@@ -62,7 +62,7 @@ def verify_branding_ipa(path):
         if len(mains) != 1:
             raise ValueError('Missing main app plist')
         info = plistlib.loads(archive.read(mains[0]))
-        if info.get('CFBundleDisplayName') != 'AyuGram':
+        if info.get('CFBundleDisplayName') != 'Skygram':
             raise ValueError('Unexpected app display name')
         alternates = info.get('CFBundleIcons', {}).get('CFBundleAlternateIcons', {})
         if not {'AyuClassic', 'AyuPurple', 'AyuRed'}.issubset(alternates):

@@ -1,13 +1,8 @@
-name: AyuGram iOS
+name: Skygram iOS
 
 on:
   workflow_dispatch:
     inputs:
-      variant:
-        description: 'Versions to build (Standard from the selected branch, Custom from its custom branch)'
-        type: choice
-        options: [custom, both, standard]
-        default: custom
       configuration:
         description: 'Device build configuration'
         type: choice
@@ -18,17 +13,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ayugram-ios-${{ inputs.variant }}
+  group: skygram-ios-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: AyuGram ${{ matrix.variant }}
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        variant: ${{ fromJSON(inputs.variant == 'custom' && '["custom"]' || inputs.variant == 'standard' && '["standard"]' || '["standard","custom"]') }}
+    name: Build Skygram
     # Set repository variable AYUGRAM_RUNNER to a larger macOS runner label if needed.
     runs-on: ${{ vars.AYUGRAM_RUNNER || 'xcode-27' }}
     timeout-minutes: 360
@@ -39,9 +29,6 @@ jobs:
       - name: Checkout source with submodules
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          # Run from standard: Standard builds standard and Custom builds custom. Run from another
-          # branch: Standard builds it and Custom builds <branch>-custom.
-          ref: ${{ matrix.variant == 'custom' && (github.ref_name == 'standard' && 'custom' || format('{0}-custom', github.ref_name)) || github.ref_name }}
           submodules: recursive
           fetch-depth: 1
           persist-credentials: false
@@ -69,28 +56,6 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           df -h .
-
-      # The xcode-27 image ships other Xcodes, simulator runtimes and SDKs the build never uses.
-      # Without the space, the runner died about an hour into the Telegram 13.1 build, logs and all.
-      - name: Free disk space
-        run: |
-          set -uo pipefail
-          df -h /
-          # The pinned Xcode may be a symlink to another name: keep its real path too.
-          KEEP="$(cd "${DEVELOPER_DIR%/Contents/Developer}" && pwd -P)"
-          [[ -n "$KEEP" && -x "$KEEP/Contents/Developer/usr/bin/xcodebuild" ]] || { echo "::error::Pinned Xcode not found"; exit 1; }
-          for app in /Applications/Xcode*.app; do
-            if [[ ! -L "$app" && "$(cd "$app" && pwd -P)" != "$KEEP" ]]; then
-              sudo rm -rf "$app" &
-            fi
-          done
-          xcrun simctl shutdown all 2>/dev/null || true
-          xcrun simctl delete all 2>/dev/null || true
-          xcrun simctl runtime delete all 2>/dev/null || true
-          sudo rm -rf ~/Library/Android /usr/local/share/dotnet ~/.dotnet ~/Library/Developer/CoreSimulator/Caches &
-          wait || true
-          df -h /
-          sysctl -n hw.memsize hw.ncpu || true
 
       # Xcode 26 and later ship the Metal compiler as a separate download; the shaders need it.
       - name: Install the Metal toolchain
@@ -133,13 +98,13 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_BUNDLE_ID: ${{ secrets.APP_BUNDLE_ID }}
-          AYUGRAM_VARIANT: ${{ matrix.variant }}
+          AYUGRAM_VARIANT: standard
           AYUGRAM_CONFIGURATION: ${{ inputs.configuration }}
         run: python -u ci/ayugram_ci.py --source . --ci ci --output artifacts
 
-      # Both variants share one cache; Standard saves it, even after a failed build, so the next run reuses every target that compiled.
+      # Preserve compiled targets for the next run, including after a failed build.
       - name: Save Bazel cache
-        if: ${{ always() && matrix.variant == 'standard' }}
+        if: ${{ always() }}
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -161,7 +126,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: ayugram-${{ matrix.variant }}-${{ steps.manifest.outputs.build_number }}
+          name: skygram-${{ steps.manifest.outputs.build_number }}
           path: |
             artifacts/*.ipa
             artifacts/build-manifest.json

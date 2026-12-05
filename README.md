@@ -1,3 +1,5 @@
+> **Skygram** — форк AyuGram-iOS. Инструкция по сборке: [SKYGRAM.md](SKYGRAM.md).
+
 # AyuGram for iOS
 
 Unofficial, open-source Telegram client for iOS built on [Swiftgram](https://github.com/Swiftgram/Telegram-iOS), which is itself based on [Telegram for iOS](https://github.com/TelegramMessenger/Telegram-iOS).

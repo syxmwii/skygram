@@ -246,7 +246,7 @@ def build(source, ci, output, env):
             raise FileNotFoundError('Make.py succeeded but Swiftgram.ipa is missing')
         verify_ipa(ipa, config['bundle_id'])
         verify_branding_ipa(ipa)
-        target = output / ('AyuGram-' + variant + '-unsigned.ipa')
+        target = output / ('Skygram-' + variant + '-unsigned.ipa')
         shutil.copyfile(ipa, target)
         target.chmod(0o644)
         # Sideloading tools read the app group from the binaries; embed it for the app and every extension.
