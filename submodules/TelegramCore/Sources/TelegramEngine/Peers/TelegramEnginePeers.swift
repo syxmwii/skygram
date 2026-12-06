@@ -1064,6 +1064,11 @@ public extension TelegramEngine {
         public func addSavedMusic(file: FileMediaReference, afterFile: FileMediaReference? = nil) -> Signal<Never, AddSavedMusicError> {
             return _internal_addSavedMusic(account: self.account, file: file, afterFile: afterFile)
         }
+
+        /// Upload a local audio file before adding the resulting cloud file to saved music.
+        public func uploadSavedMusic(file: TelegramMediaFile) -> Signal<StandaloneUploadMediaEvent, StandaloneUploadMediaError> {
+            return standaloneUploadedFile(postbox: self.account.postbox, network: self.account.network, peerId: self.account.peerId, text: "", source: .resource(.media(media: .standalone(media: file), resource: file.resource)), thumbnailData: file.immediateThumbnailData, mimeType: file.mimeType, attributes: file.attributes, hintFileIsLarge: false)
+        }
         
         public func removeSavedMusic(file: FileMediaReference) -> Signal<Never, NoError> {
             return _internal_removeSavedMusic(account: self.account, file: file)

@@ -487,7 +487,7 @@ final class SkygramVMusicService: NSObject {
             let attributes: [TelegramMediaFileAttribute] = [.FileName(fileName: "music.\(url.pathExtension)"), .Audio(isVoice: false, duration: duration, title: track.title, performer: track.artist, waveform: nil)]
             let size = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.int64Value
             let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: size, attributes: attributes, alternativeRepresentations: [])
-            let upload = standaloneUploadedFile(postbox: self.context.account.postbox, network: self.context.account.network, peerId: self.context.account.peerId, text: "", source: .resource(.media(media: .standalone(media: file), resource: resource)), thumbnailData: nil, mimeType: mime, attributes: attributes, hintFileIsLarge: false)
+            let upload = self.context.engine.peers.uploadSavedMusic(file: file)
             self.uploadDisposables.add((upload |> deliverOnMainQueue).start(next: { [weak self] event in
                 guard let self, case let .result(result) = event, case let .media(reference) = result, let uploaded = reference.media as? TelegramMediaFile, self.isFavorite(track) else { return }
                 self.uploadDisposables.add((self.context.engine.peers.addSavedMusic(file: .standalone(media: uploaded)) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.downloadError = true; self?.changed() }))

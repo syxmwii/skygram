@@ -229,6 +229,8 @@ def build(source, ci, output, env):
             check_ui_regressions(source)
         from ayugram_history_checks import check_history
         check_history(source)
+        from ayugram_style_checks import check_style_specs
+        check_style_specs(source)
         from ayugram_ghost_checks import check_ghost_and_content
         check_ghost_and_content(source, variant)
         from ayugram_branding import prepare_branding, verify_branding_ipa

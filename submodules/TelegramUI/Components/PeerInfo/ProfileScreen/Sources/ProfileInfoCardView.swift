@@ -146,6 +146,7 @@ final class ProfileInfoCardView: UIView {
         switch SkygramVisualStyle.atLaunch {
         case .material: return 22.0
         case .nothing: return 7.0
+        case .iMessage: return 18.0
         default: return 26.0
         }
     }

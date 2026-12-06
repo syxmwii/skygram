@@ -18,9 +18,10 @@ private extension CGRect {
 private let separatorHeight: CGFloat = 1.0 / UIScreen.main.scale
 private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: UIColor, tintColor: UIColor, horizontal: Bool, imageMode: Bool, centered: Bool = false) -> (UIImage, CGFloat) {
     let style = SkygramVisualStyle.atLaunch
+    let spec = SkygramStyleSpecs.current(dark: false)
     let font: UIFont
-    if style == .nothing {
-        font = Font.with(size: horizontal ? 12.0 : 10.0, design: .monospace, weight: .medium)
+    if spec.monospacedTitles {
+        font = Font.with(size: horizontal ? 12.0 : 10.0, design: .monospace, weight: spec.titleWeight.displayWeight)
     } else if style == .material {
         font = Font.medium(horizontal ? 13.0 : 11.0)
     } else {
@@ -562,8 +563,9 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 node.contentWidth = max(contentWidth, imageContentWidth)
                 node.isSelected = false
             }
-            let customStyle = SkygramVisualStyle.atLaunch == .material || SkygramVisualStyle.atLaunch == .nothing
-            node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(SkygramVisualStyle.atLaunch == .nothing ? 1.0 : 0.16)
+            let spec = SkygramStyleSpecs.current(dark: false)
+            let customStyle = spec.tabIndicator != .none
+            node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(spec.tabIndicator == .underline ? 1.0 : 0.16)
             node.selectionBackgroundNode.isHidden = !node.isSelected || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
             container.badgeBackgroundNode.image = self.badgeImage
             node.extractedContainerNode.contentNode.addSubnode(container.badgeContainerNode)
@@ -665,8 +667,9 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             
             let updatedImageSize = node.imageNode.image?.size ?? CGSize()
             let updatedTextImageSize = node.textImageNode.image?.size ?? CGSize()
-            let customStyle = SkygramVisualStyle.atLaunch == .material || SkygramVisualStyle.atLaunch == .nothing
-            node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(SkygramVisualStyle.atLaunch == .nothing ? 1.0 : 0.16)
+            let spec = SkygramStyleSpecs.current(dark: false)
+            let customStyle = spec.tabIndicator != .none
+            node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(spec.tabIndicator == .underline ? 1.0 : 0.16)
             node.selectionBackgroundNode.isHidden = !node.isSelected || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
             
             if previousImageSize != updatedImageSize || previousTextImageSize != updatedTextImageSize {
@@ -748,11 +751,11 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 let horizontalHitTestInset = distanceBetweenNodes / 2.0 - nodeSize.width / 2.0
                 let nodeFrame = CGRect(origin: CGPoint(x: originX, y: 3.0), size: nodeSize)
                 transition.updateFrame(node: node, frame: nodeFrame)
-                let style = SkygramVisualStyle.atLaunch
+                let spec = SkygramStyleSpecs.current(dark: false)
                 let selectionWidth: CGFloat
                 let selectionHeight: CGFloat
                 let selectionY: CGFloat
-                if style == .nothing {
+                if spec.tabIndicator == .underline {
                     selectionWidth = min(18.0, max(0.0, distanceBetweenNodes - 8.0))
                     selectionHeight = 3.0
                     selectionY = nodeSize.height - selectionHeight
@@ -766,7 +769,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                     selectionY = floorToScreenPixels((nodeSize.height - selectionHeight) / 2.0)
                 }
                 node.selectionBackgroundNode.frame = CGRect(x: floorToScreenPixels((nodeSize.width - selectionWidth) / 2.0), y: selectionY, width: selectionWidth, height: selectionHeight)
-                node.selectionBackgroundNode.cornerRadius = style == .nothing ? 0.0 : selectionHeight / 2.0
+                node.selectionBackgroundNode.cornerRadius = spec.tabIndicator == .underline ? 0.0 : selectionHeight / 2.0
                 node.extractedContainerNode.frame = CGRect(origin: CGPoint(), size: nodeFrame.size)
                 node.extractedContainerNode.contentNode.frame = node.extractedContainerNode.bounds
                 node.extractedContainerNode.contentRect = node.extractedContainerNode.bounds

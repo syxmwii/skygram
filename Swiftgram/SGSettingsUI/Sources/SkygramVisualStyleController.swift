@@ -14,6 +14,7 @@ private func styleTitle(_ style: SkygramVisualStyle, russian: Bool) -> String {
     case .material: return "Material Expressive"
     case .nothing: return "Nothing"
     case .classic: return russian ? "Классический Telegram" : "Classic Telegram"
+    case .iMessage: return "iMessage"
     }
 }
 
@@ -39,7 +40,7 @@ private enum StyleEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId { return 0 }
     var stableId: Int {
-        switch self { case .preview: return 0; case let .option(id, _, _, _): return id; case .previewMode: return 5; case let .accent(index, _, _): return 6 + index; case let .adjustmentLabel(id, _), let .adjustment(id, _, _): return id; case let .shape(index, _, _, _): return 30 + index; case .footer: return 40 }
+        switch self { case .preview: return 0; case let .option(id, _, _, _): return id; case .previewMode: return 10; case let .accent(index, _, _): return 11 + index; case let .adjustmentLabel(id, _), let .adjustment(id, _, _): return id; case let .shape(index, _, _, _): return 30 + index; case .footer: return 40 }
     }
     static func < (lhs: StyleEntry, rhs: StyleEntry) -> Bool { return lhs.stableId < rhs.stableId }
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
@@ -112,7 +113,7 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
             entries.append(.shape(index, option, shapeNames[index], option == shape))
         }
         let pending = selected != SkygramVisualStyle.atLaunch || (selected == .classic) != AyuLegacyUILaunch.isEnabled || ((selected == .material || selected == .nothing) && accent != SkygramVisualStyle.accentAtLaunch) || shape != SkygramVisualStyle.bubbleShapeAtLaunch || (selected == .material && (brightness != SkygramVisualStyle.materialBrightnessAtLaunch || saturation != SkygramVisualStyle.materialSaturationAtLaunch))
-        let footer = russian ? "Предпросмотр приблизительный. Стиль, панель вкладок и форма сообщений применяются после перезапуска; форма действует при включённых пузырях. Системные и отдельные встроенные экраны могут отличаться." : "Preview is illustrative. The style, tab bar and message shapes apply after restarting; the shape applies when bubbles are enabled. System and some built-in screens may differ."
+        let footer = russian ? "Предпросмотр приблизительный. Стиль применяется после перезапуска. В iMessage фон и пузыри меняются временно; ваши настройки сохраняются. Системные и отдельные встроенные экраны могут отличаться." : "Preview is illustrative. The style applies after restarting. iMessage temporarily changes the wallpaper and bubbles; your settings are preserved. System and some built-in screens may differ."
         entries.append(.footer(pending ? (russian ? "Перезапустите Skygram, чтобы применить стиль.\n\n" : "Restart Skygram to apply the style.\n\n") + footer : footer))
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(russian ? "Стиль интерфейса" : "Interface style"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true), arguments))
@@ -189,28 +190,30 @@ private final class StylePreviewNode: ListViewItemNode {
     }
     func update(_ item: StylePreviewItem, params: ListViewItemLayoutParams) -> ListViewItemNodeLayout {
         let dark = item.dark
-        let isMaterial = item.style == .material
-        let isNothing = item.style == .nothing
-        let palette = skygramMaterialPalette(index: item.accent, dark: dark, brightness: item.brightness, saturation: item.saturation)
-        let background = isMaterial ? palette.background : UIColor(rgb: isNothing ? (dark ? 0x101010 : 0xf4f4f4) : (dark ? 0x263442 : 0xddeaf5))
-        let surface = isMaterial ? palette.surface : UIColor(rgb: dark ? 0x252525 : 0xffffff)
-        let accentColors: [UInt32] = dark ? [0xff6b61, 0xffffff, 0xffc257] : [0xc52e24, 0x222222, 0x8c5300]
-        let accent = isMaterial ? palette.accent : UIColor(rgb: isNothing ? accentColors[max(0, min(2, item.accent))] : 0x2481cc)
-        let text = UIColor(rgb: dark ? 0xf4f1f5 : 0x1b1b1d)
-        let sent = isMaterial ? palette.outgoing : UIColor(rgb: isNothing ? (dark ? 0x373737 : 0xe3e3e3) : (dark ? 0x3f657e : 0xd0edc2))
+        let style = item.style
+        let isCustom = style == .material || style == .nothing || style == .iMessage
+        let spec = SkygramStyleSpecs.spec(for: style, dark: dark, accent: item.accent, brightness: item.brightness, saturation: item.saturation)
+        let background = isCustom ? spec.background : UIColor(rgb: dark ? 0x263442 : 0xddeaf5)
+        let surface = isCustom ? spec.surface : UIColor(rgb: dark ? 0x252525 : 0xffffff)
+        let accent = isCustom ? spec.accent : UIColor(rgb: 0x2481cc)
+        let text = isCustom ? spec.foreground : UIColor(rgb: dark ? 0xf4f1f5 : 0x1b1b1d)
+        let incomingText = isCustom ? spec.incomingText : text
+        let outgoingText = isCustom ? spec.outgoingText : text
+        let incomingFill = isCustom ? spec.incomingFill : surface
+        let outgoingFill = isCustom ? spec.outgoingFill : UIColor(rgb: dark ? 0x3f657e : 0xd0edc2)
         panel.backgroundColor = background
         bar.backgroundColor = surface
         avatar.backgroundColor = accent
         label.textColor = text
-        incoming.textColor = text
-        outgoing.textColor = text
-        incoming.backgroundColor = surface
-        outgoing.backgroundColor = sent
+        incoming.textColor = incomingText
+        outgoing.textColor = outgoingText
+        incoming.backgroundColor = incomingFill
+        outgoing.backgroundColor = outgoingFill
         tabBar.backgroundColor = surface
-        tabSelection.backgroundColor = accent.withAlphaComponent(isNothing ? 1.0 : 0.16)
-        label.font = isNothing ? .monospacedSystemFont(ofSize: 14.0, weight: .medium) : .systemFont(ofSize: 14.0, weight: .semibold)
-        avatar.layer.cornerRadius = isNothing ? 4.0 : 12.0
-        incoming.layer.cornerRadius = item.shape == .rounded ? 16.0 : (item.shape == .square ? 6.0 : (isNothing ? 6.0 : (isMaterial ? 16.0 : 14.0)))
+        tabSelection.backgroundColor = accent.withAlphaComponent(spec.tabIndicator == .underline ? 1.0 : 0.16)
+        label.font = spec.monospacedTitles ? .monospacedSystemFont(ofSize: 14.0, weight: spec.titleWeight.uiFontWeight) : .systemFont(ofSize: 14.0, weight: spec.titleWeight.uiFontWeight)
+        avatar.layer.cornerRadius = spec.monospacedTitles ? 4.0 : 12.0
+        incoming.layer.cornerRadius = item.shape == .rounded ? 16.0 : (item.shape == .square ? 6.0 : (isCustom ? min(16.0, spec.bubbleCorner) : 14.0))
         outgoing.layer.cornerRadius = incoming.layer.cornerRadius
         let width = max(1.0, params.width - params.leftInset - params.rightInset - 32.0)
         panel.frame = CGRect(x: params.leftInset + 16.0, y: 8.0, width: width, height: 190.0)
@@ -226,10 +229,12 @@ private final class StylePreviewNode: ListViewItemNode {
             icon.frame = CGRect(x: tabWidth * CGFloat(index) + floor((tabWidth - 20.0) / 2.0), y: 10.0, width: 20.0, height: 20.0)
             icon.tintColor = index == 1 ? accent : text.withAlphaComponent(0.55)
         }
-        let indicatorWidth = min(tabWidth - 4.0, isNothing ? 18.0 : 50.0)
-        let indicatorHeight: CGFloat = isNothing ? 3.0 : 30.0
-        tabSelection.frame = CGRect(x: tabWidth + floor((tabWidth - indicatorWidth) / 2.0), y: isNothing ? 37.0 : 5.0, width: max(0.0, indicatorWidth), height: indicatorHeight)
-        tabSelection.layer.cornerRadius = isNothing ? 0.0 : indicatorHeight / 2.0
+        let underline = spec.tabIndicator == .underline
+        let indicatorWidth = min(tabWidth - 4.0, underline ? 18.0 : 50.0)
+        let indicatorHeight: CGFloat = underline ? 3.0 : 30.0
+        tabSelection.frame = CGRect(x: tabWidth + floor((tabWidth - indicatorWidth) / 2.0), y: underline ? 37.0 : 5.0, width: max(0.0, indicatorWidth), height: indicatorHeight)
+        tabSelection.layer.cornerRadius = underline ? 0.0 : indicatorHeight / 2.0
+        tabSelection.isHidden = spec.tabIndicator == .none
         return ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: 206.0), insets: .zero)
     }
 }

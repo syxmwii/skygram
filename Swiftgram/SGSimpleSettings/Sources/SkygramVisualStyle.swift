@@ -5,7 +5,7 @@ public enum SkygramBubbleShape: String, CaseIterable {
 }
 
 public enum SkygramVisualStyle: String, CaseIterable {
-    case skygram, material, nothing, classic
+    case skygram, material, nothing, classic, iMessage
 
     private static let key = "skygram.visualStyle.v1"
     private static let accentKey = "skygram.visualStyle.accent.v1"

@@ -2322,7 +2322,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             // MARK: Swiftgram
+            let sgStyle = SkygramStyleSpecs.current(dark: item.presentationData.theme.overallDarkAppearance)
             var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0)) / sgAvatarScaleDivisor
+            if let limit = sgStyle.avatarDiameter, !item.interaction.isSideListMode {
+                avatarDiameter = min(limit, avatarDiameter)
+            }
             
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
                 avatarDiameter = 40.0
@@ -2342,7 +2346,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 avatarClipStyle = .bubble
             } else if isForumAvatar {
                 avatarClipStyle = .roundedRect
-            } else if SkygramVisualStyle.atLaunch == .nothing {
+            } else if sgStyle.monospacedTitles {
                 avatarClipStyle = .roundedRect
             } else {
                 avatarClipStyle = .round
@@ -2353,7 +2357,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             } else if avatarPeer.smallProfileImage != nil && overrideImage == nil {
                 self.avatarNode.setPeerV2(context: item.context, theme: item.presentationData.theme, peer: avatarPeer, overrideImage: overrideImage, emptyColor: item.presentationData.theme.list.mediaPlaceholderColor, clipStyle: avatarClipStyle, synchronousLoad: synchronousLoads, displayDimensions: CGSize(width: avatarDiameter, height: avatarDiameter))
             } else {
-                self.avatarNode.setPeer(context: item.context, theme: item.baseTheme ?? item.presentationData.theme, peer: avatarPeer, overrideImage: overrideImage, emptyColor: item.presentationData.theme.list.mediaPlaceholderColor, clipStyle: avatarClipStyle, synchronousLoad: synchronousLoads, displayDimensions: CGSize(width: 60.0, height: 60.0))
+                let fallbackDiameter: CGFloat = sgStyle.avatarDiameter == nil ? 60.0 : avatarDiameter
+                self.avatarNode.setPeer(context: item.context, theme: item.baseTheme ?? item.presentationData.theme, peer: avatarPeer, overrideImage: overrideImage, emptyColor: item.presentationData.theme.list.mediaPlaceholderColor, clipStyle: avatarClipStyle, synchronousLoad: synchronousLoads, displayDimensions: CGSize(width: fallbackDiameter, height: fallbackDiameter))
             }
             
             if peer.isPremium && peer.id != item.context.account.peerId {
@@ -2638,7 +2643,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         
         return { [weak self] item, params, first, last, firstWithHeader, nextIsPinned, nextHasActiveRevealControls in
             let titleSize = floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0)
-            let titleFont = SkygramVisualStyle.atLaunch == .nothing ? Font.with(size: titleSize, design: .monospace, weight: .medium) : Font.medium(titleSize)
+            let sgTitleSpec = SkygramStyleSpecs.current(dark: item.presentationData.theme.overallDarkAppearance)
+            let titleFont = Font.with(size: titleSize, design: sgTitleSpec.monospacedTitles ? .monospace : .regular, weight: sgTitleSpec.titleWeight.displayWeight)
             let textFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
             let italicTextFont = Font.italic(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
             let dateFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 14.0 / 17.0))
