@@ -1,0 +1,48 @@
+"""Exercise portable preference and registration models without building the iOS app."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SWIFT = shutil.which('swift')
+
+
+@unittest.skipUnless(SWIFT, 'Swift interpreter is unavailable')
+class SkygramPreferenceTests(unittest.TestCase):
+    def run_swift(self, source, checks):
+        with tempfile.TemporaryDirectory() as temporary:
+            script = Path(temporary) / 'check.swift'
+            script.write_text(source + '\n' + checks, encoding='utf-8')
+            subprocess.run([SWIFT, str(script)], check=True, capture_output=True, text=True, timeout=30)
+
+    def test_registration_estimate_boundaries(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramRegistrationEstimate.swift').read_text()
+        self.run_swift(source, '''
+precondition(SkygramRegistrationEstimate.month(for: 0) == nil)
+precondition(SkygramRegistrationEstimate.month(for: 2_500_000_000) == nil)
+precondition(SkygramRegistrationEstimate.month(for: 7_900_000_000) == nil)
+let first = SkygramRegistrationEstimate.month(for: 1)!
+precondition(first.year == 2013 && first.month == 8)
+let modern = SkygramRegistrationEstimate.month(for: 5_000_000_000)!
+precondition(modern.year == 2021 && modern.month == 12)
+''')
+
+    def test_video_settings_decode_legacy_and_roundtrip(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/AyuGramVideoSettings.swift').read_text()
+        source = source.split('public final class AyuGramVideoSettingsStore', 1)[0]
+        self.run_swift(source, '''
+let decoder = JSONDecoder()
+let old = try decoder.decode(AyuGramVideoSettings.self, from: Data("{}".utf8))
+precondition(old.cameraJPEGQuality == 93 && !old.roundUltraWide && old.standardCameraSettings)
+var changed = old
+changed.cameraJPEGQuality = 75
+changed.roundUltraWide = true
+changed.standardCameraSettings = false
+changed.backVideoWidth = 3840
+changed.backVideoFPS = 60
+let restored = try decoder.decode(AyuGramVideoSettings.self, from: JSONEncoder().encode(changed))
+precondition(restored.cameraJPEGQuality == 75 && restored.roundUltraWide)
+precondition(!restored.standardCameraSettings && restored.backVideoWidth == 3840 && restored.backVideoFPS == 60)
+''')

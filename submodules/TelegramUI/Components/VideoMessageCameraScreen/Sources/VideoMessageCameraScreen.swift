@@ -1103,14 +1103,15 @@ public class VideoMessageCameraScreen: ViewController {
             AyuGramRoundVideoQuality.side = ayuVideo.roundSide
             AyuGramRoundVideoQuality.requestedFrameRate = ayuVideo.roundFps
             AyuGramRoundVideoQuality.prefersHEVC = ayuVideo.roundHEVC
+            AyuGramRoundVideoQuality.preferUltraWide = ayuVideo.roundUltraWide
             AyuGramRoundVideoQuality.bitrateOverride = ayuVideo.roundBitrateOverride
             let ayuRoundVideoOverridden = AyuGramRoundVideoQuality.isOverridden
             let ayuRoundVideoMode: NeoCameraImpl.RoundVideoMode = AyuGramRoundVideoQuality.requestedFrameRate > AyuGramRoundVideoQuality.standardFrameRate ? .hdBilinear : .hdLanczos
-            let useModernVideoMessagePipeline = (experimentalSettings.useModernVideoMessagePipeline ?? false) || ayuRoundVideoOverridden
+            let useModernVideoMessagePipeline = (experimentalSettings.useModernVideoMessagePipeline ?? false) || ayuRoundVideoOverridden || ayuVideo.roundUltraWide
             let mode: NeoCameraImpl.RoundVideoMode?
             switch useModernVideoMessagePipeline ? experimentalSettings.videoMessageCameraMode : .legacy {
             case .legacy:
-                mode = ayuRoundVideoOverridden ? ayuRoundVideoMode : nil
+                mode = (ayuRoundVideoOverridden || ayuVideo.roundUltraWide) ? ayuRoundVideoMode : nil
             case .vga:
                 mode = ayuRoundVideoOverridden ? ayuRoundVideoMode : .vga
             case .hdBilinear:
@@ -1125,7 +1126,7 @@ public class VideoMessageCameraScreen: ViewController {
             } else {
                 self.cameraImpl = LegacyCameraImpl.shared
             }
-            self.usesAyuGramRoundVideoCamera = ayuRoundVideoOverridden && mode != nil
+            self.usesAyuGramRoundVideoCamera = (ayuRoundVideoOverridden || ayuVideo.roundUltraWide) && mode != nil
             self.updateState = ActionSlot<CameraState>()
             
             self.presentationData = controller.updatedPresentationData?.initial ?? self.context.sharedContext.currentPresentationData.with { $0 }

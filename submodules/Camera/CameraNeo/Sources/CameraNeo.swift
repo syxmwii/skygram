@@ -1003,7 +1003,8 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
             }
             let neutralZoomFactor = roundVideoNeutralZoomFactor(device: device)
             if neutralZoomFactor > 1.0 {
-                device.videoZoomFactor = self.clampedZoom(neutralZoomFactor, device: device)
+                let zoom = AyuGramRoundVideoQuality.preferUltraWide && device.position == .back ? 1.0 : neutralZoomFactor
+                device.videoZoomFactor = self.clampedZoom(zoom, device: device)
             }
             return true
         } catch {
@@ -1017,7 +1018,8 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
             return
         }
         self.withLockedDevice(device) { device in
-            device.videoZoomFactor = self.clampedZoom(neutralZoomFactor, device: device)
+            let zoom = AyuGramRoundVideoQuality.preferUltraWide && device.position == .back ? 1.0 : neutralZoomFactor
+            device.videoZoomFactor = self.clampedZoom(zoom, device: device)
         }
     }
 

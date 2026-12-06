@@ -10,6 +10,8 @@ public final class StaticGlassBackgroundView: UIView {
     public let contentView: UIView
     private let imageView: UIImageView
     private var legacyBackgroundView: UIView?
+    private var systemGlassView: UIVisualEffectView?
+    private var systemGlassTint: UIColor?
 
     override public init(frame: CGRect) {
         self.imageView = UIImageView()
@@ -28,12 +30,44 @@ public final class StaticGlassBackgroundView: UIView {
 
     /// `updateFrame` sets the frames of the image and the content as the caller animates this view's own frame (they
     /// are set at once without it). `animateImageChange` crossfades to a new image (a tint chosen or cleared).
-    public func update(size: CGSize, cornerRadius: CGFloat, isDark: Bool, tint: StaticGlassTint, animateImageChange: Bool = false, updateFrame: ((UIView, CGRect) -> Void)? = nil) {
+    public func update(size: CGSize, cornerRadius: CGFloat, isDark: Bool, tint: StaticGlassTint, animateImageChange: Bool = false, useSystemGlass: Bool = false, updateFrame: ((UIView, CGRect) -> Void)? = nil) {
         let setFrame: (UIView, CGRect) -> Void = updateFrame ?? { view, frame in
             view.frame = frame
         }
         setFrame(self.contentView, CGRect(origin: CGPoint(), size: size))
-        if AyuLegacyUILaunch.isEnabled {
+        if #available(iOS 26.0, *), useSystemGlass && !AyuLegacyUILaunch.isEnabled && !UIAccessibility.isReduceTransparencyEnabled {
+            let view: UIVisualEffectView
+            if let current = self.systemGlassView {
+                view = current
+            } else {
+                view = UIVisualEffectView(effect: nil)
+                view.isUserInteractionEnabled = false
+                view.clipsToBounds = true
+                self.insertSubview(view, belowSubview: self.contentView)
+                self.systemGlassView = view
+            }
+            let color: UIColor?
+            if case let .color(value) = tint { color = value } else { color = nil }
+            if view.effect == nil || self.systemGlassTint != color {
+                let effect = UIGlassEffect(style: .regular)
+                effect.tintColor = color
+                view.effect = effect
+                self.systemGlassTint = color
+            }
+            view.overrideUserInterfaceStyle = isDark ? .dark : .light
+            view.layer.cornerRadius = min(cornerRadius, min(size.width, size.height) * 0.5)
+            setFrame(view, CGRect(origin: .zero, size: size))
+            self.imageView.isHidden = true
+            self.legacyBackgroundView?.isHidden = true
+            return
+        }
+        self.systemGlassView?.removeFromSuperview()
+        self.systemGlassView = nil
+        self.systemGlassTint = nil
+        self.imageView.isHidden = false
+        let opaqueFallback = useSystemGlass && UIAccessibility.isReduceTransparencyEnabled
+        self.legacyBackgroundView?.isHidden = !(AyuLegacyUILaunch.isEnabled || opaqueFallback)
+        if AyuLegacyUILaunch.isEnabled || opaqueFallback {
             let legacyBackgroundView: UIView
             if let current = self.legacyBackgroundView {
                 legacyBackgroundView = current
@@ -48,11 +82,11 @@ public final class StaticGlassBackgroundView: UIView {
             let fillColor: UIColor
             switch tint {
             case .panel:
-                fillColor = isDark ? UIColor(white: 1.0, alpha: 0.1) : UIColor(white: 0.0, alpha: 0.06)
+                fillColor = opaqueFallback ? UIColor(white: isDark ? 0.18 : 0.93, alpha: 1.0) : (isDark ? UIColor(white: 1.0, alpha: 0.1) : UIColor(white: 0.0, alpha: 0.06))
             case let .color(color):
-                fillColor = color
+                fillColor = opaqueFallback ? color.withAlphaComponent(1.0) : color
             case .media:
-                fillColor = UIColor(white: 0.0, alpha: 0.3)
+                fillColor = UIColor(white: 0.0, alpha: opaqueFallback ? 1.0 : 0.3)
             }
             legacyBackgroundView.backgroundColor = fillColor
             legacyBackgroundView.layer.cornerRadius = min(cornerRadius, min(size.width, size.height) * 0.5)

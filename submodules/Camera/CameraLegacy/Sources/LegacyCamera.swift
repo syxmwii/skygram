@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import SwiftSignalKit
 import AVFoundation
@@ -85,7 +86,11 @@ final class CameraDeviceContext {
                 
         let ultraWide = self.isRoundVideo && !self.exclusive && !self.additional && self.allowsUltraWide && session.hasMultiCam
         self.device.configure(for: session, position: position, dual: !self.exclusive || self.additional, switchAudio: switchAudio, ultraWide: ultraWide, lockLens: self.isRoundVideo)
-        self.device.configureDeviceFormat(maxDimensions: self.maxDimensions(additional: self.additional, preferWide: preferWide), maxFramerate: self.preferredMaxFrameRate(useLower: preferLowerFramerate), captureMode: captureMode)
+        let videoSettings = AyuGramSettings.shared.video
+        let manualVideo = captureMode == .video && !videoSettings.standardCameraSettings
+        let requestedWidth = position == .back ? videoSettings.backVideoWidth : videoSettings.frontVideoWidth
+        let requestedFPS = position == .back ? videoSettings.backVideoFPS : videoSettings.frontVideoFPS
+        self.device.configureDeviceFormat(maxDimensions: self.maxDimensions(additional: self.additional, preferWide: preferWide), maxFramerate: self.preferredMaxFrameRate(useLower: preferLowerFramerate), captureMode: captureMode, manualVideoWidth: manualVideo ? requestedWidth : nil, manualVideoFPS: manualVideo ? requestedFPS : nil)
         if ultraWide && self.device.isVirtualDevice && !self.device.activeFormatSupportsMultiCam {
             self.allowsUltraWide = false
             self.device.configure(for: session, position: position, dual: !self.exclusive || self.additional, switchAudio: switchAudio, ultraWide: false, lockLens: self.isRoundVideo)

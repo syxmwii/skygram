@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import ImageIO
 import SwiftSignalKit
@@ -175,7 +176,8 @@ public final class CameraBatch {
                 }
                 let uniqueId = UUID().uuidString
                 let path = CameraBatch.makeTemporaryPath(uniqueId: uniqueId, fileExtension: "jpg")
-                guard let data = image.jpegData(compressionQuality: 0.93), (try? data.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil else {
+                let jpegQuality = CGFloat(max(1, min(100, AyuGramSettings.shared.video.cameraJPEGQuality))) / 100.0
+                guard let data = image.jpegData(compressionQuality: jpegQuality), (try? data.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil else {
                     CameraBatch.deliverOnMain(item: nil, path: nil, cancelled: cancelled, subscriber: subscriber)
                     return
                 }

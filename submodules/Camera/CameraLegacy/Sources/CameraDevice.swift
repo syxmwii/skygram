@@ -94,7 +94,7 @@ final class CameraDevice {
         return device.activeFormat.isMultiCamSupported
     }
     
-    func configureDeviceFormat(maxDimensions: CMVideoDimensions, maxFramerate: Double, captureMode: CameraCaptureMode? = nil) {
+    func configureDeviceFormat(maxDimensions: CMVideoDimensions, maxFramerate: Double, captureMode: CameraCaptureMode? = nil, manualVideoWidth: Int32? = nil, manualVideoFPS: Int32? = nil) {
         guard let device = self.videoDevice else {
             return
         }
@@ -111,7 +111,16 @@ final class CameraDevice {
             }
             
             let rule = cameraFormatRule(captureMode: captureMode, legacyMaxDimensions: CameraFormatDescriptor.Dimensions(width: maxDimensions.width, height: maxDimensions.height))
-            if let bestDescriptor = cameraPreferredFormat(formats: descriptors, rule: rule, maxFramerate: maxFramerate) {
+            var requestedFPS: Double?
+            var manualDescriptor: CameraFormatDescriptor?
+            if captureMode == .video, let width = manualVideoWidth, [Int32(1280), 1920, 3840].contains(width), let fps = manualVideoFPS, [Int32(30), 60].contains(fps) {
+                manualDescriptor = descriptors.first { descriptor in
+                    let dimensions = descriptor.dimensions
+                    return descriptor.isVideoRange420 && dimensions.width == width && dimensions.height == width * 9 / 16 && formats[descriptor.index].videoSupportedFrameRateRanges.contains { $0.minFrameRate <= Double(fps) && $0.maxFrameRate >= Double(fps) }
+                }
+                if manualDescriptor != nil { requestedFPS = Double(fps) }
+            }
+            if let bestDescriptor = manualDescriptor ?? cameraPreferredFormat(formats: descriptors, rule: rule, maxFramerate: maxFramerate) {
                 let bestFormat = formats[bestDescriptor.index]
                 device.activeFormat = bestFormat
                 
@@ -132,7 +141,12 @@ final class CameraDevice {
             }
             #endif
             
-            if let targetFPS = device.actualFPS(maxFramerate) {
+            if let requestedFPS {
+                // The selected format was checked above; avoid actualFPS's first-range fallback.
+                let duration = CMTime(value: 1, timescale: Int32(requestedFPS))
+                device.activeVideoMinFrameDuration = duration
+                device.activeVideoMaxFrameDuration = duration
+            } else if let targetFPS = device.actualFPS(maxFramerate) {
                 device.activeVideoMinFrameDuration = targetFPS.duration
                 device.activeVideoMaxFrameDuration = targetFPS.duration
             }

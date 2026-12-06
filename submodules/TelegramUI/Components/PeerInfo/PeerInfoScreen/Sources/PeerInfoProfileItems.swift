@@ -1154,6 +1154,11 @@ func infoItems(
                 regDateString = stringForMonth(strings: presentationData.strings, month: month, ofYear: year)
             }
         }
+        if regDateString.isEmpty, let peer = data.peer, case let .user(user) = peer, user.botInfo == nil,
+           let estimate = SkygramRegistrationEstimate.month(for: user.id.id._internalGetInt64Value()) {
+            let month = stringForMonth(strings: presentationData.strings, month: Int32(estimate.month - 1), ofYear: Int32(estimate.year - 1900))
+            regDateString = i18n("Settings.Info.Approximate", presentationData.strings.baseLanguageCode, month)
+        }
         if !regDateString.isEmpty {
             items[.swiftgram]!.append(PeerInfoScreenLabeledValueItem(id: sgItemId, label: i18n("Chat.RegDate", presentationData.strings.baseLanguageCode), text: regDateString, action: nil, longTapAction: { sourceNode in
                 interaction.openPeerInfoContextMenu(.copy(regDateString), sourceNode, nil)

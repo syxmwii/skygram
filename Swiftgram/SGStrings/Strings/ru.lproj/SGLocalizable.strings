@@ -1277,3 +1277,5 @@
 "Ayu.MusicCard.Episode" = "Эпизод";
 "Ayu.MusicCard.Artist" = "Исполнитель";
 "Ayu.MusicCard.OpenIn" = "Открыть в %@";
+
+"Settings.Info.Approximate" = "примерно %@";

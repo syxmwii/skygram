@@ -1282,3 +1282,5 @@
 "Ayu.MusicCard.Episode" = "Episode";
 "Ayu.MusicCard.Artist" = "Artist";
 "Ayu.MusicCard.OpenIn" = "Open in %@";
+
+"Settings.Info.Approximate" = "approximately %@";
