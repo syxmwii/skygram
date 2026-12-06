@@ -19,26 +19,28 @@ private func styleTitle(_ style: SkygramVisualStyle, russian: Bool) -> String {
 private final class StyleArguments {
     let select: (SkygramVisualStyle) -> Void
     let selectAccent: (Int) -> Void
+    let selectShape: (SkygramBubbleShape) -> Void
     let togglePreview: () -> Void
-    init(select: @escaping (SkygramVisualStyle) -> Void, selectAccent: @escaping (Int) -> Void, togglePreview: @escaping () -> Void) { self.select = select; self.selectAccent = selectAccent; self.togglePreview = togglePreview }
+    init(select: @escaping (SkygramVisualStyle) -> Void, selectAccent: @escaping (Int) -> Void, selectShape: @escaping (SkygramBubbleShape) -> Void, togglePreview: @escaping () -> Void) { self.select = select; self.selectAccent = selectAccent; self.selectShape = selectShape; self.togglePreview = togglePreview }
 }
 
 private enum StyleEntry: ItemListNodeEntry {
-    case preview(SkygramVisualStyle, Bool, Int)
+    case preview(SkygramVisualStyle, Bool, Int, SkygramBubbleShape)
     case option(Int, SkygramVisualStyle, String, Bool)
     case previewMode(String)
     case accent(Int, String, Bool)
+    case shape(Int, SkygramBubbleShape, String, Bool)
     case footer(String)
 
     var section: ItemListSectionId { return 0 }
     var stableId: Int {
-        switch self { case .preview: return 0; case let .option(id, _, _, _): return id; case .previewMode: return 5; case let .accent(index, _, _): return 6 + index; case .footer: return 10 }
+        switch self { case .preview: return 0; case let .option(id, _, _, _): return id; case .previewMode: return 5; case let .accent(index, _, _): return 6 + index; case let .shape(index, _, _, _): return 10 + index; case .footer: return 15 }
     }
     static func < (lhs: StyleEntry, rhs: StyleEntry) -> Bool { return lhs.stableId < rhs.stableId }
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         switch self {
-        case let .preview(style, dark, accent):
-            return StylePreviewItem(style: style, dark: dark, accent: accent, sectionId: section)
+        case let .preview(style, dark, accent, shape):
+            return StylePreviewItem(style: style, dark: dark, accent: accent, shape: shape, sectionId: section)
         case let .option(_, style, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.select(style) })
@@ -48,6 +50,9 @@ private enum StyleEntry: ItemListNodeEntry {
         case let .accent(index, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.selectAccent(index) })
+        case let .shape(_, shape, title, selected):
+            let arguments = arguments as! StyleArguments
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.selectShape(shape) })
         case let .footer(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: section)
         }
@@ -62,7 +67,7 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
     }
     var previewDarkValue = context.sharedContext.currentPresentationData.with { $0.theme.overallDarkAppearance }
     let previewDark = ValuePromise<Bool>(previewDarkValue, ignoreRepeated: true)
-    let arguments = StyleArguments(select: { SkygramVisualStyle.select($0) }, selectAccent: { SkygramVisualStyle.selectAccent($0) }, togglePreview: {
+    let arguments = StyleArguments(select: { SkygramVisualStyle.select($0) }, selectAccent: { SkygramVisualStyle.selectAccent($0) }, selectShape: { SkygramVisualStyle.selectBubbleShape($0) }, togglePreview: {
         previewDarkValue.toggle()
         previewDark.set(previewDarkValue)
     })
@@ -72,7 +77,8 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         let selected = SkygramVisualStyle.selected
         let accent = SkygramVisualStyle.accent
-        var entries: [StyleEntry] = [.preview(selected, isPreviewDark, accent)]
+        let shape = SkygramVisualStyle.bubbleShape
+        var entries: [StyleEntry] = [.preview(selected, isPreviewDark, accent, shape)]
         for (index, style) in SkygramVisualStyle.allCases.enumerated() {
             entries.append(.option(index + 1, style, styleTitle(style, russian: russian), selected == style))
         }
@@ -83,8 +89,12 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
                 entries.append(.accent(index, (russian ? "Акцент: " : "Accent: ") + name, index == accent))
             }
         }
-        let pending = selected != SkygramVisualStyle.atLaunch || (selected == .classic) != AyuLegacyUILaunch.isEnabled || ((selected == .material || selected == .nothing) && accent != SkygramVisualStyle.accentAtLaunch)
-        let footer = russian ? "Предпросмотр приблизительный. Цвета и форма сообщений применяются после перезапуска. Системные и отдельные встроенные экраны могут отличаться." : "Preview is illustrative. Colors and message shapes apply after restarting. System and some built-in screens may differ."
+        let shapeNames = russian ? ["Форма сообщений: как в стиле", "Форма сообщений: округлая", "Форма сообщений: прямоугольная"] : ["Message shape: style default", "Message shape: rounded", "Message shape: rectangular"]
+        for (index, option) in SkygramBubbleShape.allCases.enumerated() {
+            entries.append(.shape(index, option, shapeNames[index], option == shape))
+        }
+        let pending = selected != SkygramVisualStyle.atLaunch || (selected == .classic) != AyuLegacyUILaunch.isEnabled || ((selected == .material || selected == .nothing) && accent != SkygramVisualStyle.accentAtLaunch) || shape != SkygramVisualStyle.bubbleShapeAtLaunch
+        let footer = russian ? "Предпросмотр приблизительный. Цвета и форма сообщений применяются после перезапуска; форма действует при включённых пузырях. Системные и отдельные встроенные экраны могут отличаться." : "Preview is illustrative. Colors and message shapes apply after restarting; the shape applies when bubbles are enabled. System and some built-in screens may differ."
         entries.append(.footer(pending ? (russian ? "Перезапустите Skygram, чтобы применить стиль.\n\n" : "Restart Skygram to apply the style.\n\n") + footer : footer))
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(russian ? "Стиль интерфейса" : "Interface style"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true), arguments))
@@ -96,9 +106,10 @@ private final class StylePreviewItem: ListViewItem, ItemListItem {
     let style: SkygramVisualStyle
     let dark: Bool
     let accent: Int
+    let shape: SkygramBubbleShape
     let sectionId: ItemListSectionId
     var isAlwaysPlain: Bool { return true }
-    init(style: SkygramVisualStyle, dark: Bool, accent: Int, sectionId: ItemListSectionId) { self.style = style; self.dark = dark; self.accent = accent; self.sectionId = sectionId }
+    init(style: SkygramVisualStyle, dark: Bool, accent: Int, shape: SkygramBubbleShape, sectionId: ItemListSectionId) { self.style = style; self.dark = dark; self.accent = accent; self.shape = shape; self.sectionId = sectionId }
     func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
         Queue.mainQueue().async {
             let node = StylePreviewNode()
@@ -165,7 +176,7 @@ private final class StylePreviewNode: ListViewItemNode {
         outgoing.textColor = text
         incoming.backgroundColor = surface
         outgoing.backgroundColor = sent
-        incoming.layer.cornerRadius = isNothing ? 6.0 : (isMaterial ? 21.0 : 14.0)
+        incoming.layer.cornerRadius = item.shape == .rounded ? 16.0 : (item.shape == .square ? 6.0 : (isNothing ? 6.0 : (isMaterial ? 16.0 : 14.0)))
         outgoing.layer.cornerRadius = incoming.layer.cornerRadius
         let width = max(1.0, params.width - params.leftInset - params.rightInset - 32.0)
         panel.frame = CGRect(x: params.leftInset + 16.0, y: 8.0, width: width, height: 146.0)

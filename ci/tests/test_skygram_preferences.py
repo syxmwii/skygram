@@ -44,6 +44,9 @@ final class AyuGramSettings {
         self.run_swift(source, '''
 precondition(SkygramVisualStyle.selected == .skygram)
 precondition(SkygramVisualStyle.atLaunch == .skygram)
+precondition(SkygramVisualStyle.bubbleShape == .style && SkygramVisualStyle.bubbleShapeAtLaunch == .style)
+SkygramVisualStyle.selectBubbleShape(.square)
+precondition(SkygramVisualStyle.bubbleShape == .square && SkygramVisualStyle.bubbleShapeAtLaunch == .style)
 SkygramVisualStyle.select(.material)
 precondition(SkygramVisualStyle.selected == .material && !AyuGramSettings.shared.extra.disableLiquidGlass)
 precondition(SkygramVisualStyle.atLaunch == .skygram)

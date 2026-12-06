@@ -5,17 +5,15 @@ import SGSimpleSettings
 func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> PresentationChatBubbleCorners {
     guard corners.bubbleMode else { return corners }
     var result = corners
-    switch SkygramVisualStyle.atLaunch {
-    case .material:
+    let shape = SkygramVisualStyle.bubbleShapeAtLaunch
+    if shape == .rounded || (shape == .style && SkygramVisualStyle.atLaunch == .material) {
         result.mainRadius = 21.0
         result.auxiliaryRadius = 8.0
         result.hasTails = false
-    case .nothing:
+    } else if shape == .square || (shape == .style && SkygramVisualStyle.atLaunch == .nothing) {
         result.mainRadius = 6.0
         result.auxiliaryRadius = 3.0
         result.hasTails = false
-    case .skygram, .classic:
-        break
     }
     return result
 }
