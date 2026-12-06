@@ -19,18 +19,20 @@ private func styleTitle(_ style: SkygramVisualStyle, russian: Bool) -> String {
 private final class StyleArguments {
     let select: (SkygramVisualStyle) -> Void
     let selectAccent: (Int) -> Void
-    init(select: @escaping (SkygramVisualStyle) -> Void, selectAccent: @escaping (Int) -> Void) { self.select = select; self.selectAccent = selectAccent }
+    let togglePreview: () -> Void
+    init(select: @escaping (SkygramVisualStyle) -> Void, selectAccent: @escaping (Int) -> Void, togglePreview: @escaping () -> Void) { self.select = select; self.selectAccent = selectAccent; self.togglePreview = togglePreview }
 }
 
 private enum StyleEntry: ItemListNodeEntry {
     case preview(SkygramVisualStyle, Bool, Int)
     case option(Int, SkygramVisualStyle, String, Bool)
+    case previewMode(String)
     case accent(Int, String, Bool)
     case footer(String)
 
     var section: ItemListSectionId { return 0 }
     var stableId: Int {
-        switch self { case .preview: return 0; case let .option(id, _, _, _): return id; case let .accent(index, _, _): return 6 + index; case .footer: return 10 }
+        switch self { case .preview: return 0; case let .option(id, _, _, _): return id; case .previewMode: return 5; case let .accent(index, _, _): return 6 + index; case .footer: return 10 }
     }
     static func < (lhs: StyleEntry, rhs: StyleEntry) -> Bool { return lhs.stableId < rhs.stableId }
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
@@ -40,6 +42,9 @@ private enum StyleEntry: ItemListNodeEntry {
         case let .option(_, style, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.select(style) })
+        case let .previewMode(title):
+            let arguments = arguments as! StyleArguments
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .generic, alignment: .natural, sectionId: section, style: .blocks, action: arguments.togglePreview)
         case let .accent(index, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.selectAccent(index) })
@@ -55,17 +60,23 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
         let observer = NotificationCenter.default.addObserver(forName: SkygramVisualStyle.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
         return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
     }
-    let arguments = StyleArguments(select: { SkygramVisualStyle.select($0) }, selectAccent: { SkygramVisualStyle.selectAccent($0) })
-    let signal = combineLatest(context.sharedContext.presentationData, changes)
+    var previewDarkValue = context.sharedContext.currentPresentationData.with { $0.theme.overallDarkAppearance }
+    let previewDark = ValuePromise<Bool>(previewDarkValue, ignoreRepeated: true)
+    let arguments = StyleArguments(select: { SkygramVisualStyle.select($0) }, selectAccent: { SkygramVisualStyle.selectAccent($0) }, togglePreview: {
+        previewDarkValue.toggle()
+        previewDark.set(previewDarkValue)
+    })
+    let signal = combineLatest(context.sharedContext.presentationData, changes, previewDark.get())
     |> deliverOnMainQueue
-    |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, StyleArguments)) in
+    |> map { data, _, isPreviewDark -> (ItemListControllerState, (ItemListNodeState, StyleArguments)) in
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         let selected = SkygramVisualStyle.selected
         let accent = SkygramVisualStyle.accent
-        var entries: [StyleEntry] = [.preview(selected, data.theme.overallDarkAppearance, accent)]
+        var entries: [StyleEntry] = [.preview(selected, isPreviewDark, accent)]
         for (index, style) in SkygramVisualStyle.allCases.enumerated() {
             entries.append(.option(index + 1, style, styleTitle(style, russian: russian), selected == style))
         }
+        entries.append(.previewMode(russian ? (isPreviewDark ? "Превью: тёмное · переключить" : "Превью: светлое · переключить") : (isPreviewDark ? "Preview: dark · switch" : "Preview: light · switch")))
         if selected == .material || selected == .nothing {
             let names = selected == .material ? (russian ? ["Фиолетовый", "Синий", "Зелёный"] : ["Purple", "Blue", "Green"]) : (russian ? ["Красный", "Монохромный", "Янтарный"] : ["Red", "Monochrome", "Amber"])
             for (index, name) in names.enumerated() {
