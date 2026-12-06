@@ -19,8 +19,10 @@ private enum AyuVideoSection: Int32 {
 
 private enum AyuVideoToggle: Equatable {
     case alwaysHD
-    case roundFromGallery, roundHEVC, bestQuality, highBitrate, roundRearCamera, rememberRoundCamera, overrideStoryCamera, storyFrontCamera, cameraPhotoHD, roundUltraWide, roundKeepZoom, roundBuiltInMicrophone, askRoundCamera, standardCameraSettings
+    case roundFromGallery, roundHEVC, bestQuality, highBitrate, roundRearCamera, rememberRoundCamera, overrideStoryCamera, storyFrontCamera, cameraPhotoHD, sendLargePhotos, roundUltraWide, roundKeepZoom, roundBuiltInMicrophone, preferredBuiltInMicrophone, askRoundCamera, standardCameraSettings
 }
+
+private enum AyuVideoSlider: Equatable { case cameraJPEG, outgoingPhoto }
 
 private enum AyuVideoPicker: Equatable {
     case cameraControls, roundQuality, roundFrameRate, roundBitrate, backResolution, backFPS, frontResolution, frontFPS
@@ -30,11 +32,13 @@ private final class AyuVideoArguments {
     let toggle: (AyuVideoToggle, Bool) -> Void
     let pick: (AyuVideoPicker) -> Void
     let jpegQuality: (Int32) -> Void
+    let outgoingPhotoQuality: (Int32) -> Void
 
-    init(toggle: @escaping (AyuVideoToggle, Bool) -> Void, pick: @escaping (AyuVideoPicker) -> Void, jpegQuality: @escaping (Int32) -> Void) {
+    init(toggle: @escaping (AyuVideoToggle, Bool) -> Void, pick: @escaping (AyuVideoPicker) -> Void, jpegQuality: @escaping (Int32) -> Void, outgoingPhotoQuality: @escaping (Int32) -> Void) {
         self.toggle = toggle
         self.pick = pick
         self.jpegQuality = jpegQuality
+        self.outgoingPhotoQuality = outgoingPhotoQuality
     }
 }
 
@@ -42,7 +46,7 @@ private enum AyuVideoEntry: ItemListNodeEntry {
     case header(id: Int, section: AyuVideoSection, text: String)
     case toggle(id: Int, section: AyuVideoSection, key: AyuVideoToggle, symbol: String, color: UIColor, title: String, subtitle: String?, value: Bool, enabled: Bool)
     case picker(id: Int, section: AyuVideoSection, key: AyuVideoPicker, symbol: String, color: UIColor, title: String, label: String, enabled: Bool)
-    case slider(id: Int, section: AyuVideoSection, value: Int32)
+    case slider(id: Int, section: AyuVideoSection, key: AyuVideoSlider, value: Int32)
     case footer(id: Int, section: AyuVideoSection, text: String)
 
     var section: ItemListSectionId {
@@ -51,7 +55,7 @@ private enum AyuVideoEntry: ItemListNodeEntry {
             return section.rawValue
         case let .toggle(_, section, _, _, _, _, _, _, _):
             return section.rawValue
-        case let .picker(_, section, _, _, _, _, _, _), let .slider(_, section, _):
+        case let .picker(_, section, _, _, _, _, _, _), let .slider(_, section, _, _):
             return section.rawValue
         }
     }
@@ -62,7 +66,7 @@ private enum AyuVideoEntry: ItemListNodeEntry {
             return id
         case let .toggle(id, _, _, _, _, _, _, _, _):
             return id
-        case let .picker(id, _, _, _, _, _, _, _), let .slider(id, _, _):
+        case let .picker(id, _, _, _, _, _, _, _), let .slider(id, _, _, _):
             return id
         }
     }
@@ -73,8 +77,8 @@ private enum AyuVideoEntry: ItemListNodeEntry {
             return lid == rid && ltext == rtext
         case let (.toggle(lid, _, _, _, _, ltitle, lsubtitle, lvalue, lenabled), .toggle(rid, _, _, _, _, rtitle, rsubtitle, rvalue, renabled)):
             return lid == rid && ltitle == rtitle && lsubtitle == rsubtitle && lvalue == rvalue && lenabled == renabled
-        case let (.slider(lid, _, lvalue), .slider(rid, _, rvalue)):
-            return lid == rid && lvalue == rvalue
+        case let (.slider(lid, _, lkey, lvalue), .slider(rid, _, rkey, rvalue)):
+            return lid == rid && lkey == rkey && lvalue == rvalue
         case let (.picker(lid, _, _, _, _, ltitle, llabel, lenabled), .picker(rid, _, _, _, _, rtitle, rlabel, renabled)):
             return lid == rid && ltitle == rtitle && llabel == rlabel && lenabled == renabled
         default:
@@ -99,8 +103,8 @@ private enum AyuVideoEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: color), title: title, enabled: enabled, label: label, sectionId: self.section, style: .blocks, action: {
                 if enabled { arguments.pick(key) }
             })
-        case let .slider(_, _, value):
-            return SliderPercentageItem(theme: presentationData.theme, strings: presentationData.strings, value: value, sectionId: self.section, systemStyle: .glass, updated: arguments.jpegQuality)
+        case let .slider(_, _, key, value):
+            return SliderPercentageItem(theme: presentationData.theme, strings: presentationData.strings, value: value, sectionId: self.section, systemStyle: .glass, updated: key == .cameraJPEG ? arguments.jpegQuality : arguments.outgoingPhotoQuality)
         case let .footer(_, _, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }
@@ -209,15 +213,21 @@ private func ayuVideoEntries(data: PresentationData, video: AyuGramVideoSettings
     entries.append(.header(id: 1, section: .camera, text: isRussian ? "КАМЕРА" : "CAMERA"))
     entries.append(.toggle(id: 2, section: .camera, key: .roundRearCamera, symbol: "camera.rotate.fill", color: AyuGramRowColor.blue, title: isRussian ? "Задняя камера для кружков" : "Rear camera for video messages", subtitle: isRussian ? "Используется, если не выбрана последняя камера." : "Used when no remembered camera is available.", value: SGSimpleSettings.shared.startTelescopeWithRearCam, enabled: true))
     entries.append(.toggle(id: 3, section: .camera, key: .rememberRoundCamera, symbol: "clock.arrow.circlepath", color: AyuGramRowColor.purple, title: isRussian ? "Запоминать камеру кружка" : "Remember video message camera", subtitle: nil, value: video.rememberRoundCamera, enabled: true))
-    entries.append(.toggle(id: 4, section: .camera, key: .overrideStoryCamera, symbol: "camera.fill", color: AyuGramRowColor.orange, title: isRussian ? "Камера историй по умолчанию" : "Choose default story camera", subtitle: isRussian ? "Выключено: стандартное поведение приложения." : "When off, the app uses its standard behavior.", value: video.overrideStoryCamera, enabled: true))
-    entries.append(.toggle(id: 5, section: .camera, key: .storyFrontCamera, symbol: "person.crop.square", color: AyuGramRowColor.orange, title: isRussian ? "Фронтальная камера историй" : "Front camera for stories", subtitle: isRussian ? "Выключено: задняя камера." : "When off, use the rear camera.", value: video.storyFrontCamera, enabled: video.overrideStoryCamera))
-    entries.append(.toggle(id: 6, section: .camera, key: .cameraPhotoHD, symbol: "photo", color: AyuGramRowColor.green, title: isRussian ? "HD для фото по умолчанию" : "HD photos by default", subtitle: isRussian ? "Для камеры чата; можно изменить перед отправкой." : "For the chat camera; can be changed before sending.", value: video.cameraPhotoHD, enabled: true))
-    entries.append(.header(id: 7, section: .camera, text: isRussian ? "КАЧЕСТВО JPEG КАМЕРЫ" : "CAMERA JPEG QUALITY"))
-    entries.append(.slider(id: 8, section: .camera, value: max(1, min(100, video.cameraJPEGQuality))))
-    entries.append(.footer(id: 9, section: .camera, text: isRussian ? "Качество исходного фото новой камеры чата; при отправке приложение может перекодировать его." : "Quality of the original photo from the new chat camera; sending may re-encode it."))
-    entries.append(.toggle(id: 10, section: .camera, key: .roundKeepZoom, symbol: "magnifyingglass", color: AyuGramRowColor.blue, title: isRussian ? "Сохранять зум кружка" : "Keep video message zoom", subtitle: isRussian ? "При переключении камер масштаб ограничивается возможностями объектива." : "Zoom is clamped to the capabilities of each camera.", value: video.roundKeepZoom, enabled: true))
-    entries.append(.toggle(id: 11, section: .camera, key: .askRoundCamera, symbol: "camera.rotate", color: AyuGramRowColor.purple, title: isRussian ? "Спрашивать камеру кружка" : "Choose video message camera", subtitle: isRussian ? "После выбора ещё раз удерживайте кнопку записи." : "After choosing, hold the recording button again.", value: video.askRoundCamera, enabled: true))
-    entries.append(.toggle(id: 12, section: .camera, key: .roundBuiltInMicrophone, symbol: "mic.fill", color: AyuGramRowColor.orange, title: isRussian ? "Встроенный микрофон для кружков" : "Built-in microphone for video messages", subtitle: isRussian ? "Запись отменяется, если встроенный микрофон недоступен или меняется вход." : "Recording is cancelled if the built-in microphone is unavailable or the input changes.", value: video.roundBuiltInMicrophone, enabled: true))
+    entries.append(.toggle(id: 7, section: .camera, key: .overrideStoryCamera, symbol: "camera.fill", color: AyuGramRowColor.orange, title: isRussian ? "Камера историй по умолчанию" : "Choose default story camera", subtitle: isRussian ? "Выключено: стандартное поведение приложения." : "When off, the app uses its standard behavior.", value: video.overrideStoryCamera, enabled: true))
+    entries.append(.toggle(id: 8, section: .camera, key: .storyFrontCamera, symbol: "person.crop.square", color: AyuGramRowColor.orange, title: isRussian ? "Фронтальная камера историй" : "Front camera for stories", subtitle: isRussian ? "Выключено: задняя камера." : "When off, use the rear camera.", value: video.storyFrontCamera, enabled: video.overrideStoryCamera))
+    entries.append(.toggle(id: 13, section: .camera, key: .cameraPhotoHD, symbol: "photo", color: AyuGramRowColor.green, title: isRussian ? "HD для фото по умолчанию" : "HD photos by default", subtitle: isRussian ? "Для камеры чата; можно изменить перед отправкой." : "For the chat camera; can be changed before sending.", value: video.cameraPhotoHD, enabled: true))
+    entries.append(.header(id: 14, section: .camera, text: isRussian ? "КАЧЕСТВО JPEG КАМЕРЫ" : "CAMERA JPEG QUALITY"))
+    entries.append(.slider(id: 15, section: .camera, key: .cameraJPEG, value: max(1, min(100, video.cameraJPEGQuality))))
+    entries.append(.footer(id: 16, section: .camera, text: isRussian ? "Качество исходного фото новой камеры чата; при отправке приложение может перекодировать его." : "Quality of the original photo from the new chat camera; sending may re-encode it."))
+    entries.append(.header(id: 17, section: .camera, text: isRussian ? "КАЧЕСТВО ОТПРАВКИ ФОТО" : "SENT PHOTO QUALITY"))
+    entries.append(.slider(id: 18, section: .camera, key: .outgoingPhoto, value: SGSimpleSettings.shared.outgoingPhotoQuality))
+    entries.append(.footer(id: 19, section: .camera, text: s("Settings.Photo.Quality.Notice")))
+    entries.append(.toggle(id: 22, section: .camera, key: .sendLargePhotos, symbol: "photo", color: AyuGramRowColor.green, title: s("Settings.Photo.SendLarge"), subtitle: s("Settings.Photo.SendLarge.Notice"), value: SGSimpleSettings.shared.sendLargePhotos, enabled: true))
+    entries.append(.toggle(id: 5, section: .camera, key: .roundKeepZoom, symbol: "magnifyingglass", color: AyuGramRowColor.blue, title: isRussian ? "Сохранять зум кружка" : "Keep video message zoom", subtitle: isRussian ? "При переключении камер масштаб ограничивается возможностями объектива." : "Zoom is clamped to the capabilities of each camera.", value: video.roundKeepZoom, enabled: true))
+    entries.append(.toggle(id: 4, section: .camera, key: .askRoundCamera, symbol: "camera.rotate", color: AyuGramRowColor.purple, title: isRussian ? "Спрашивать камеру кружка" : "Choose video message camera", subtitle: isRussian ? "После выбора ещё раз удерживайте кнопку записи." : "After choosing, hold the recording button again.", value: video.askRoundCamera, enabled: true))
+    entries.append(.header(id: 29, section: .camera, text: isRussian ? "МИКРОФОН" : "MICROPHONE"))
+    entries.append(.toggle(id: 30, section: .camera, key: .roundBuiltInMicrophone, symbol: "mic.fill", color: AyuGramRowColor.orange, title: isRussian ? "Встроенный микрофон для кружков" : "Built-in microphone for video messages", subtitle: isRussian ? "Запись отменяется, если встроенный микрофон недоступен или меняется вход." : "Recording is cancelled if the built-in microphone is unavailable or the input changes.", value: video.roundBuiltInMicrophone, enabled: true))
+    entries.append(.toggle(id: 31, section: .camera, key: .preferredBuiltInMicrophone, symbol: "mic", color: AyuGramRowColor.orange, title: isRussian ? "Предпочитать микрофон устройства" : "Prefer the built-in microphone", subtitle: isRussian ? "Для совместимых аудиосессий; системный выбор входа может иметь приоритет." : "For supported audio sessions; the system input choice may take precedence.", value: SGSimpleSettings.shared.forceBuiltInMic, enabled: true))
     entries.append(.picker(id: 89, section: .camera, key: .cameraControls, symbol: "slider.horizontal.3", color: AyuGramRowColor.gray, title: isRussian ? "Управление камерой" : "Camera controls", label: "", enabled: true))
     entries.append(.header(id: 90, section: .camera, text: isRussian ? "УПРАВЛЕНИЕ КАМЕРОЙ" : "CAMERA CONTROLS"))
     entries.append(.toggle(id: 91, section: .camera, key: .standardCameraSettings, symbol: "gearshape", color: AyuGramRowColor.gray, title: isRussian ? "Стандартные настройки" : "Standard settings", subtitle: isRussian ? "Ручной выбор применяется к видео новой камеры чата после повторного открытия." : "Manual settings apply to video in the new chat camera; reopen the camera to apply.", value: video.standardCameraSettings, enabled: true))
@@ -250,7 +260,7 @@ private func ayuVideoEntries(data: PresentationData, video: AyuGramVideoSettings
     entries.append(.toggle(id: 210, section: .video, key: .bestQuality, symbol: "film.fill", color: AyuGramRowColor.teal, title: s("Ayu.Video.BestQuality"), subtitle: s("Ayu.Video.BestQualityInfo"), value: video.videoBestQuality, enabled: true))
     entries.append(.toggle(id: 220, section: .video, key: .highBitrate, symbol: "waveform.path.ecg", color: AyuGramRowColor.green, title: s("Ayu.Video.HighBitrate"), subtitle: s("Ayu.Video.HighBitrateInfo"), value: video.videoHighBitrate, enabled: true))
     entries.append(.footer(id: 230, section: .video, text: s("Ayu.Video.VideoFooter")))
-    return entries
+    return entries.sorted()
 }
 
 public func ayuGramVideoSettingsController(context: AccountContext) -> ViewController {
@@ -288,12 +298,16 @@ private func ayuVideoSettingsController(context: AccountContext, controlsOnly: B
                 video.storyFrontCamera = value
             case .cameraPhotoHD:
                 video.cameraPhotoHD = value
+            case .sendLargePhotos:
+                SGSimpleSettings.shared.sendLargePhotos = value
             case .roundUltraWide:
                 video.roundUltraWide = value
             case .roundKeepZoom:
                 video.roundKeepZoom = value
             case .roundBuiltInMicrophone:
                 video.roundBuiltInMicrophone = value
+            case .preferredBuiltInMicrophone:
+                SGSimpleSettings.shared.forceBuiltInMic = value
             case .askRoundCamera:
                 video.askRoundCamera = value
                 if !value { SkygramRoundCameraChoice.nextIsBack = nil }
@@ -391,6 +405,11 @@ private func ayuVideoSettingsController(context: AccountContext, controlsOnly: B
         let clamped = max(1, min(100, value))
         if AyuGramSettings.shared.video.cameraJPEGQuality != clamped {
             AyuGramSettings.shared.updateVideo { $0.cameraJPEGQuality = clamped }
+        }
+    }, outgoingPhotoQuality: { value in
+        if SGSimpleSettings.shared.outgoingPhotoQuality != value {
+            SGSimpleSettings.shared.outgoingPhotoQuality = value
+            NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
         }
     })
     let signal = combineLatest(context.sharedContext.presentationData, changes)

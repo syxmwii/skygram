@@ -15,7 +15,7 @@ import SGStrings
 import AyuSpotify
 
 private enum AyuScreenSection: Int32 {
-    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, power, security, support, assistant, donate, pages
+    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, music, power, security, support, assistant, donate, pages
 }
 
 private enum AyuScreenPage: Equatable {
@@ -35,7 +35,7 @@ private enum AyuScreenPage: Equatable {
         case .ai:
             return [.assistant]
         case .client:
-            return [.client, .power]
+            return [.client, .music, .power]
         case .security:
             return [.security]
         case .support:
@@ -77,7 +77,7 @@ private enum AyuScreenToggle: Equatable {
 
 private enum AyuScreenLink: Equatable {
     case history, appearance, effects, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
-    case additionalSettings, upstreamPro, information, camera, glass
+    case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings
     case page(AyuScreenPage)
     case profileDesigner
     case spotify
@@ -222,6 +222,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 66, section: .pages, link: .information, symbol: "info.circle.fill", tint: .blue, title: s("Settings.Info.Title"), label: ""))
     entries.append(.link(id: 67, section: .pages, link: .camera, symbol: "camera.fill", tint: .gray, title: s("Skygram.Camera.Title"), label: ""))
     entries.append(.link(id: 68, section: .pages, link: .glass, symbol: "sparkles", tint: .teal, title: s("Skygram.Glass.Title"), label: ""))
+    entries.append(.link(id: 69, section: .pages, link: .interfaceSettings, symbol: "rectangle.3.group.fill", tint: .purple, title: locale.lowercased().hasPrefix("ru") ? "Интерфейс и список чатов" : "Interface and chat list", label: ""))
     entries.append(.link(id: 70, section: .pages, link: .additionalSettings, symbol: "slider.horizontal.3", tint: .blue, title: s("Skygram.AdditionalSettings"), label: ""))
     entries.append(.link(id: 71, section: .pages, link: .upstreamPro, symbol: "star.circle.fill", tint: .purple, title: "Skygram Pro · Swiftgram", label: ""))
 
@@ -314,15 +315,17 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 635, section: .client, key: .legacyLayout, symbol: "list.bullet.rectangle.fill", tint: .gray, title: s("Ayu.LegacyLayout"), subtitle: s("Ayu.LegacyLayoutInfo") + (AyuGramLegacySettingsLayout.isEnabledOnNextLaunch != AyuGramLegacySettingsLayout.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: AyuGramLegacySettingsLayout.isEnabledOnNextLaunch, enabled: true))
     entries.append(.toggle(id: 636, section: .client, key: .profileV2, symbol: "person.crop.rectangle.fill", tint: .blue, title: s("Ayu.ProfileV2"), subtitle: s("Ayu.ProfileV2Info"), value: extra.profileV2, enabled: true))
     entries.append(.toggle(id: 637, section: .client, key: .chatListV2, symbol: "bubble.left.and.text.bubble.right.fill", tint: .indigo, title: s("Ayu.ChatListV2"), subtitle: s("Ayu.ChatListV2Info") + (extra.chatListV2 != AyuGramSettings.chatListV2AtLaunch ? "\n" + s("Ayu.RestartPending") : ""), value: extra.chatListV2, enabled: true))
+    entries.append(.footer(id: 638, section: .client, text: s("Ayu.LocalOnly")))
+    entries.append(.header(id: 639, section: .music, text: locale.lowercased().hasPrefix("ru") ? "МУЗЫКА" : "MUSIC"))
+    entries.append(.toggle(id: 640, section: .music, key: .legacyPlayer, symbol: "music.note", tint: .pink, title: s("Ayu.LegacyPlayer"), subtitle: s("Ayu.LegacyPlayerInfo"), value: extra.legacyPlayer, enabled: true))
     if AyuSpotify.shared.isAvailable {
-        entries.append(.link(id: 639, section: .client, link: .spotify, symbol: "dot.radiowaves.left.and.right", tint: .green, title: s("Ayu.Spotify.Title"), label: ayuGramSpotifyStatusText(locale: data.strings.baseLanguageCode)))
-        entries.append(.toggle(id: 642, section: .client, key: .appleMusic, symbol: "music.note.list", tint: .red, title: s("Ayu.AppleMusic"), subtitle: s(AyuSpotify.shared.isAppleMusicDenied ? "Ayu.AppleMusicDenied" : "Ayu.AppleMusicInfo"), value: AyuSpotify.shared.isAppleMusicEnabled && !AyuSpotify.shared.isAppleMusicDenied, enabled: true))
+        entries.append(.link(id: 641, section: .music, link: .spotify, symbol: "dot.radiowaves.left.and.right", tint: .green, title: s("Ayu.Spotify.Title"), label: ayuGramSpotifyStatusText(locale: locale)))
+        entries.append(.toggle(id: 642, section: .music, key: .appleMusic, symbol: "music.note.list", tint: .red, title: s("Ayu.AppleMusic"), subtitle: s(AyuSpotify.shared.isAppleMusicDenied ? "Ayu.AppleMusicDenied" : "Ayu.AppleMusicInfo"), value: AyuSpotify.shared.isAppleMusicEnabled && !AyuSpotify.shared.isAppleMusicDenied, enabled: true))
     }
-    entries.append(.toggle(id: 638, section: .client, key: .legacyPlayer, symbol: "music.note", tint: .pink, title: s("Ayu.LegacyPlayer"), subtitle: s("Ayu.LegacyPlayerInfo"), value: extra.legacyPlayer, enabled: true))
-    entries.append(.toggle(id: 641, section: .client, key: .lyricsRomanization, symbol: "character.textbox", tint: .purple, title: s("Ayu.LyricsRomanization"), subtitle: s("Ayu.LyricsRomanizationInfo"), value: extra.lyricsRomanization, enabled: true))
-    entries.append(.toggle(id: 643, section: .client, key: .musicLinkCards, symbol: "music.note.list", tint: .pink, title: s("Ayu.MusicLinkCards"), subtitle: s("Ayu.MusicLinkCardsInfo"), value: extra.musicLinkCards, enabled: true))
-    entries.append(.toggle(id: 644, section: .client, key: .musicIsland, symbol: "waveform.circle.fill", tint: .indigo, title: s("Ayu.MusicIsland"), subtitle: s("Ayu.MusicIslandInfo"), value: extra.musicIsland, enabled: true))
-    entries.append(.footer(id: 650, section: .client, text: s("Ayu.LocalOnly")))
+    entries.append(.toggle(id: 643, section: .music, key: .lyricsRomanization, symbol: "character.textbox", tint: .purple, title: s("Ayu.LyricsRomanization"), subtitle: s("Ayu.LyricsRomanizationInfo"), value: extra.lyricsRomanization, enabled: true))
+    entries.append(.toggle(id: 644, section: .music, key: .musicLinkCards, symbol: "music.note.list", tint: .pink, title: s("Ayu.MusicLinkCards"), subtitle: s("Ayu.MusicLinkCardsInfo"), value: extra.musicLinkCards, enabled: true))
+    entries.append(.toggle(id: 645, section: .music, key: .musicIsland, symbol: "waveform.circle.fill", tint: .indigo, title: s("Ayu.MusicIsland"), subtitle: s("Ayu.MusicIslandInfo"), value: extra.musicIsland, enabled: true))
+    entries.append(.footer(id: 650, section: .music, text: s("Ayu.LocalOnly")))
     entries.append(.header(id: 651, section: .power, text: s("Ayu.Power.Section")))
     if UIScreen.main.maximumFramesPerSecond > 60 {
         entries.append(.toggle(id: 652, section: .power, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
@@ -515,6 +518,8 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         push(ayuGramVideoSettingsController(context: context))
     case .glass:
         push(skygramGlassSettingsController(context: context))
+    case .interfaceSettings:
+        push(sgInterfaceSettingsController(context: context))
     case .additionalSettings:
         push(sgSettingsController(context: context))
     case .upstreamPro:

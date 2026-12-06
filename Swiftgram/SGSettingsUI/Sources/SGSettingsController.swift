@@ -44,6 +44,9 @@ private enum SGControllerSection: Int32, SGItemListSection {
     case contextMenu
     case accountColors
     case other
+    case infoProfile
+    case infoMessages
+    case infoAccount
 }
 
 private enum SGBoolSetting: String {
@@ -136,6 +139,9 @@ private enum SGDisclosureLink: String {
     case contentSettings
     case languageSettings
     case localProfileUsername
+    case informationSettings
+    case cameraSettings
+    case interfaceSettings
 }
 
 private struct PeerNameColorScreenState: Equatable {
@@ -159,16 +165,23 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     let id = SGItemListCounter()
 
     if informationOnly {
-        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showProfileId, value: SGSimpleSettings.shared.showProfileId, text: i18n("Settings.ShowProfileID", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showDC, value: SGSimpleSettings.shared.showDC, text: i18n("Settings.ShowDC", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .profiles, settingName: .secondsInMessages, value: SGSimpleSettings.shared.secondsInMessages, text: i18n("Settings.secondsInMessages", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .profiles, settingName: .exactPostViews, value: SGSimpleSettings.shared.exactPostViews, text: i18n("Settings.Info.ExactViews", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .profiles, settingName: .hidePhoneInSettings, value: SGSimpleSettings.shared.hidePhoneInSettings, text: i18n("Settings.HidePhoneInSettingsUI", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showCreationDate, value: SGSimpleSettings.shared.showCreationDate, text: i18n("Settings.ShowCreationDate", lang), enabled: true))
-        entries.append(.disclosure(id: id.count, section: .profiles, link: .localProfileUsername, text: i18n("Settings.Info.LocalUsername", lang)))
-        entries.append(.notice(id: id.count, section: .profiles, text: i18n("Settings.Info.LocalUsername.Info", lang)))
-        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showMutualContact, value: SGSimpleSettings.shared.showMutualContact, text: i18n("Settings.Info.MutualContact", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .profiles, settingName: .showRegDate, value: SGSimpleSettings.shared.showRegDate, text: i18n("Settings.ShowRegDate", lang), enabled: true))
+        let russian = lang.lowercased().hasPrefix("ru")
+        entries.append(.header(id: id.count, section: .infoProfile, text: russian ? "ПРОФИЛЬ" : "PROFILE", badge: nil))
+        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showProfileId, value: SGSimpleSettings.shared.showProfileId, text: i18n("Settings.ShowProfileID", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showDC, value: SGSimpleSettings.shared.showDC, text: i18n("Settings.ShowDC", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showMutualContact, value: SGSimpleSettings.shared.showMutualContact, text: i18n("Settings.Info.MutualContact", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showRegDate, value: SGSimpleSettings.shared.showRegDate, text: i18n("Settings.ShowRegDate", lang), enabled: true))
+        entries.append(.notice(id: id.count, section: .infoProfile, text: i18n("Settings.ShowRegDate.Notice", lang)))
+        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showCreationDate, value: SGSimpleSettings.shared.showCreationDate, text: i18n("Settings.ShowCreationDate", lang), enabled: true))
+        entries.append(.notice(id: id.count, section: .infoProfile, text: i18n("Settings.ShowCreationDate.Notice", lang)))
+        entries.append(.header(id: id.count, section: .infoMessages, text: russian ? "СООБЩЕНИЯ" : "MESSAGES", badge: nil))
+        entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .secondsInMessages, value: SGSimpleSettings.shared.secondsInMessages, text: i18n("Settings.secondsInMessages", lang), enabled: true))
+        entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .exactPostViews, value: SGSimpleSettings.shared.exactPostViews, text: i18n("Settings.Info.ExactViews", lang), enabled: true))
+        entries.append(.header(id: id.count, section: .infoAccount, text: russian ? "МОЙ АККАУНТ" : "MY ACCOUNT", badge: nil))
+        entries.append(.toggle(id: id.count, section: .infoAccount, settingName: .hidePhoneInSettings, value: SGSimpleSettings.shared.hidePhoneInSettings, text: i18n("Settings.HidePhoneInSettingsUI", lang), enabled: true))
+        entries.append(.notice(id: id.count, section: .infoAccount, text: i18n("Settings.HidePhoneInSettingsUI.Notice", lang)))
+        entries.append(.disclosure(id: id.count, section: .infoAccount, link: .localProfileUsername, text: i18n("Settings.Info.LocalUsername", lang)))
+        entries.append(.notice(id: id.count, section: .infoAccount, text: i18n("Settings.Info.LocalUsername.Info", lang)))
         return entries
     }
     
@@ -219,12 +232,7 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .chatList, settingName: .disableDeleteChatSwipeOption, value: !SGSimpleSettings.shared.disableDeleteChatSwipeOption, text: i18n("Settings.DeleteChatSwipeOption", lang), enabled: !SGSimpleSettings.shared.disableChatSwipeOptions))
     
     entries.append(.header(id: id.count, section: .profiles, text: i18n("Settings.Profiles.Header", lang), badge: nil))
-    entries.append(.toggle(id: id.count, section: .profiles, settingName: .showProfileId, value: SGSimpleSettings.shared.showProfileId, text: i18n("Settings.ShowProfileID", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .profiles, settingName: .showDC, value: SGSimpleSettings.shared.showDC, text: i18n("Settings.ShowDC", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .profiles, settingName: .showRegDate, value: SGSimpleSettings.shared.showRegDate, text: i18n("Settings.ShowRegDate", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .profiles, text: i18n("Settings.ShowRegDate.Notice", lang)))
-    entries.append(.toggle(id: id.count, section: .profiles, settingName: .showCreationDate, value: SGSimpleSettings.shared.showCreationDate, text: i18n("Settings.ShowCreationDate", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .profiles, text: i18n("Settings.ShowCreationDate.Notice", lang)))
+    entries.append(.disclosure(id: id.count, section: .profiles, link: .informationSettings, text: i18n("Settings.Info.Title", lang)))
     entries.append(.toggle(id: id.count, section: .profiles, settingName: .confirmCalls, value: SGSimpleSettings.shared.confirmCalls, text: i18n("Settings.CallConfirmation", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .profiles, text: i18n("Settings.CallConfirmation.Notice", lang)))
     
@@ -260,19 +268,14 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
         id.increment(1)
     }
     entries.append(.header(id: id.count, section: .voiceMessages, text: strings.Privacy_VoiceMessages.uppercased(), badge: nil))
-    entries.append(.toggle(id: id.count, section: .voiceMessages, settingName: .forceBuiltInMic, value: SGSimpleSettings.shared.forceBuiltInMic, text: i18n("Settings.forceBuiltInMic", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .voiceMessages, text: i18n("Settings.forceBuiltInMic.Notice", lang)))
+    entries.append(.disclosure(id: id.count, section: .voiceMessages, link: .cameraSettings, text: i18n("Skygram.Camera.Title", lang)))
 
     entries.append(.header(id: id.count, section: .calls, text: strings.Calls_TabTitle.uppercased(), badge: nil))
     entries.append(.toggle(id: id.count, section: .calls, settingName: .enableVoipTcp, value: experimentalUISettings.enableVoipTcp, text: "Force TCP", enabled: true))
     entries.append(.notice(id: id.count, section: .calls, text: "Common.KnowWhatYouDo".i18n(lang)))
     
     entries.append(.header(id: id.count, section: .photo, text: strings.NetworkUsageSettings_MediaImageDataSection, badge: nil))
-    entries.append(.header(id: id.count, section: .photo, text: strings.PhotoEditor_QualityTool.uppercased(), badge: nil))
-    entries.append(.percentageSlider(id: id.count, section: .photo, settingName: .outgoingPhotoQuality, value: SGSimpleSettings.shared.outgoingPhotoQuality))
-    entries.append(.notice(id: id.count, section: .photo, text: i18n("Settings.Photo.Quality.Notice", lang)))
-    entries.append(.toggle(id: id.count, section: .photo, settingName: .sendLargePhotos, value: SGSimpleSettings.shared.sendLargePhotos, text: i18n("Settings.Photo.SendLarge", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .photo, text: i18n("Settings.Photo.SendLarge.Notice", lang)))
+    entries.append(.disclosure(id: id.count, section: .photo, link: .cameraSettings, text: i18n("Skygram.Camera.Title", lang)))
     
     entries.append(.header(id: id.count, section: .stickers, text: strings.StickerPacksSettings_Title.uppercased(), badge: nil))
     entries.append(.header(id: id.count, section: .stickers, text: i18n("Settings.Stickers.Size", lang), badge: nil))
@@ -281,7 +284,7 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     
     
     entries.append(.header(id: id.count, section: .videoNotes, text: i18n("Settings.VideoNotes.Header", lang), badge: nil))
-    entries.append(.toggle(id: id.count, section: .videoNotes, settingName: .startTelescopeWithRearCam, value: SGSimpleSettings.shared.startTelescopeWithRearCam, text: i18n("Settings.VideoNotes.StartWithRearCam", lang), enabled: true))
+    entries.append(.disclosure(id: id.count, section: .videoNotes, link: .cameraSettings, text: i18n("Skygram.Camera.Title", lang)))
     
     entries.append(.header(id: id.count, section: .contextMenu, text: i18n("Settings.ContextMenu", lang), badge: nil))
     entries.append(.notice(id: id.count, section: .contextMenu, text: i18n("Settings.ContextMenu.Notice", lang)))
@@ -337,7 +340,6 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.swipeForVideoPIP.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .other, settingName: .hideChannelBottomButton, value: !SGSimpleSettings.shared.hideChannelBottomButton, text: i18n("Settings.showChannelBottomButton", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .other, settingName: .wideChannelPosts, value: SGSimpleSettings.shared.wideChannelPosts, text: i18n("Settings.wideChannelPosts", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .secondsInMessages, value: SGSimpleSettings.shared.secondsInMessages, text: i18n("Settings.secondsInMessages", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .other, settingName: .messageDoubleTapActionOutgoingEdit, value: SGSimpleSettings.shared.messageDoubleTapActionOutgoing == SGSimpleSettings.MessageDoubleTapAction.edit.rawValue, text: i18n("Settings.messageDoubleTapActionOutgoingEdit", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .other, settingName: .hideRecordingButton, value: !SGSimpleSettings.shared.hideRecordingButton, text: i18n("Settings.RecordingButton", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .other, settingName: .disableSnapDeletionEffect, value: !SGSimpleSettings.shared.disableSnapDeletionEffect, text: i18n("Settings.SnapDeletionEffect", lang), enabled: true))
@@ -354,22 +356,24 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .other, settingName: .forceEmojiTab, value: SGSimpleSettings.shared.forceEmojiTab, text: i18n("Settings.ForceEmojiTab", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .other, settingName: .defaultEmojisFirst, value: SGSimpleSettings.shared.defaultEmojisFirst, text: i18n("Settings.DefaultEmojisFirst", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.DefaultEmojisFirst.Notice", lang)))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .hidePhoneInSettings, value: SGSimpleSettings.shared.hidePhoneInSettings, text: i18n("Settings.HidePhoneInSettingsUI", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.HidePhoneInSettingsUI.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .other, settingName: .hideAccountInNotifications, value: SGSimpleSettings.shared.hideAccountInNotifications, text: i18n("Settings.HideAccountInNotifications", lang), enabled: true))
     
     return filterSGItemListUIEntrires(entries: entries, by: state.searchQuery)
 }
 
 public func sgSettingsController(context: AccountContext) -> ViewController {
-    return sgSettingsControllerImpl(context: context, informationOnly: false)
+    return sgSettingsControllerImpl(context: context, informationOnly: false, interfaceOnly: false)
 }
 
 public func sgInformationSettingsController(context: AccountContext) -> ViewController {
-    return sgSettingsControllerImpl(context: context, informationOnly: true)
+    return sgSettingsControllerImpl(context: context, informationOnly: true, interfaceOnly: false)
 }
 
-private func sgSettingsControllerImpl(context: AccountContext, informationOnly: Bool) -> ViewController {
+public func sgInterfaceSettingsController(context: AccountContext) -> ViewController {
+    return sgSettingsControllerImpl(context: context, informationOnly: false, interfaceOnly: true)
+}
+
+private func sgSettingsControllerImpl(context: AccountContext, informationOnly: Bool, interfaceOnly: Bool) -> ViewController {
     var presentControllerImpl: ((ViewController, ViewControllerPresentationArguments?) -> Void)?
     var pushControllerImpl: ((ViewController) -> Void)?
 //    var getRootControllerImpl: (() -> UIViewController?)?
@@ -749,6 +753,12 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
                 }), nil)
             case .languageSettings:
                 pushControllerImpl?(context.sharedContext.makeLocalizationListController(context: context))
+            case .informationSettings:
+                pushControllerImpl?(sgInformationSettingsController(context: context))
+            case .cameraSettings:
+                pushControllerImpl?(ayuGramVideoSettingsController(context: context))
+            case .interfaceSettings:
+                pushControllerImpl?(sgInterfaceSettingsController(context: context))
             case .contentSettings:
                 let _ = (getSGSettingsURL(context: context) |> deliverOnMainQueue).start(next: { url in
                     context.sharedContext.applicationBindings.openUrl(url)
@@ -780,9 +790,25 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
         let callListSettings: CallListSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.callListSettings]?.get(CallListSettings.self) ?? CallListSettings.defaultSettings
         let experimentalUISettings: ExperimentalUISettings = sharedData.entries[ApplicationSpecificSharedDataKeys.experimentalUISettings]?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
         
-        let entries = SGControllerEntries(presentationData: presentationData, callListSettings: callListSettings, experimentalUISettings: experimentalUISettings, appConfiguration: appConfiguration, nameColors: PeerNameColors.with(availableReplyColors: availableReplyColors, availableProfileColors: availableProfileColors), state: state, informationOnly: informationOnly)
+        let allEntries = SGControllerEntries(presentationData: presentationData, callListSettings: callListSettings, experimentalUISettings: experimentalUISettings, appConfiguration: appConfiguration, nameColors: PeerNameColors.with(availableReplyColors: availableReplyColors, availableProfileColors: availableProfileColors), state: state, informationOnly: informationOnly)
+        let interfaceSections = [SGControllerSection.tabs.rawValue, SGControllerSection.folders.rawValue, SGControllerSection.chatList.rawValue]
+        let entries: [SGControllerEntry]
+        if interfaceOnly {
+            entries = allEntries.filter { interfaceSections.contains($0.section) }
+        } else if !informationOnly && (state.searchQuery ?? "").isEmpty {
+            let russian = presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+            entries = allEntries.compactMap { entry in
+                if case let .header(id, section, _, _) = entry, section == .tabs {
+                    return .disclosure(id: id, section: .tabs, link: .interfaceSettings, text: russian ? "Интерфейс и список чатов" : "Interface and chat list")
+                }
+                return interfaceSections.contains(entry.section) ? nil : entry
+            }
+        } else {
+            entries = allEntries
+        }
         
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(i18n(informationOnly ? "Settings.Info.Title" : "Skygram.AdditionalSettings", presentationData.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let title = interfaceOnly ? (presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Интерфейс и список чатов" : "Interface and chat list") : i18n(informationOnly ? "Settings.Info.Title" : "Skygram.AdditionalSettings", presentationData.strings.baseLanguageCode)
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         
         // TODO(swiftgram): focusOnItemTag support
         /* var index = 0
