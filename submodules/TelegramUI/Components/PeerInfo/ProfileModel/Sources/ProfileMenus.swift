@@ -13,6 +13,7 @@ public enum ProfileMenuItemKind: Equatable {
     /// `PeerInfo_TopicNotificationExceptions(count)`: a forum root's topic exceptions.
     case topicNotificationExceptions(count: Int)
     case changeWallpaper
+    case exportChat
     /// A bot's: `UserInfo_ShareBot`, `UserInfo_BotPrivacy`, `UserInfo_BotSettings`, `UserInfo_BotHelp`.
     case shareBot
     case botPrivacy
@@ -366,6 +367,9 @@ private func profileBotMenuEntries(_ bot: ProfileBotMenuFacts) -> [ProfileMenuEn
 public func profileUserMoreMenu(_ input: ProfileMoreMenuInput) -> [ProfileMenuEntry] {
     let isBot = input.bot != nil
     var leading: [ProfileMenuEntry] = []
+    if !isBot && !input.isDeleted {
+        leading.append(entry(.exportChat, .exportChat))
+    }
     if !isBot && !input.hasEncryptionKey && !input.isDeleted {
         leading.append(entry(.changeWallpaper, .changeWallpaper))
     }

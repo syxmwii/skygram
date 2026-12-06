@@ -149,7 +149,7 @@ final class TabBarControllerNode: ASDisplayNode {
         self.disabledPressed = disabledPressed
         self.activateSearch = activateSearch
         self.deactivateSearch = deactivateSearch
-        if AyuLegacyUI.isEnabled {
+        if AyuLegacyUI.isEnabled || SkygramVisualStyle.atLaunch == .material || SkygramVisualStyle.atLaunch == .nothing {
             self.legacyTabBarNode = TabBarNode(theme: theme, itemSelected: itemSelected, contextAction: contextAction, swipeAction: swipeAction)
         } else {
             self.legacyTabBarNode = nil

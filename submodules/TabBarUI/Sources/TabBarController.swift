@@ -970,10 +970,10 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     // Along the bottom unless its layout places it at a side. A bar hidden for a moment (search, selection) still counts,
     // so that what lines up with it does not move meanwhile.
     override open var showsBottomTabBar: Bool {
-        if AyuLegacyUI.isEnabled {
+        guard let layout = self.validLayout else {
             return false
         }
-        guard let layout = self.validLayout else {
+        if self.tabBarControllerNode.legacyTabBarHeight(layout: layout) != nil {
             return false
         }
         return self.tabBarControllerNode.sidePlacement(for: layout) == nil

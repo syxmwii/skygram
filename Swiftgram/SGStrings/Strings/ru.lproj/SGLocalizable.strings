@@ -1319,3 +1319,9 @@
 "Skygram.LocalFolders.Color" = "Выбрать цвет";
 "Skygram.LocalFolders.Delete" = "Удалить папку";
 "Skygram.LocalFolders.DeleteConfirm" = "Удалить локальную папку? Сами чаты останутся.";
+"Skygram.SettingsSearch.Title" = "Поиск настроек Skygram";
+"Skygram.SettingsSearch.Placeholder" = "Название функции";
+"Skygram.SettingsSearch.Empty" = "Ничего не найдено.";
+"Skygram.TapSounds.Custom" = "Свой звук";
+"Skygram.TapSounds.Choose" = "Выбрать аудиофайл…";
+"Skygram.TapSounds.Invalid" = "Не удалось открыть звук. Выберите WAV, AIFF или CAF в PCM или IMA4 длительностью до 30 секунд.";

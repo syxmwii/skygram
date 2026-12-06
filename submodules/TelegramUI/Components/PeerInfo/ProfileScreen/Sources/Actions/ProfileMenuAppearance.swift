@@ -5,6 +5,7 @@ import TelegramPresentationData
 import ContextUI
 import AppBundle
 import ProfileModel
+import SGStrings
 
 /// How a menu item looks: today's title, icon and text style for each kind (report I §2–§4).
 struct ProfileMenuItemAppearance {
@@ -91,6 +92,8 @@ func profileMenuItemAppearance(_ item: ProfileMenuItem, strings: PresentationStr
         return ProfileMenuItemAppearance(text: strings.PeerInfo_MuteForever, icon: contextIcon("Muted", destructive: true), dismissesWithoutContent: false)
     case .changeWallpaper:
         return ProfileMenuItemAppearance(text: strings.UserInfo_ChangeWallpaper, icon: contextIcon("ApplyTheme"))
+    case .exportChat:
+        return ProfileMenuItemAppearance(text: i18n("Ayu.ExportChat", strings.baseLanguageCode), icon: contextIcon("Share"), actsAfterDismissal: true)
     case .shareBot:
         return ProfileMenuItemAppearance(text: strings.UserInfo_ShareBot, icon: contextIcon("Forward"))
     case .botPrivacy:

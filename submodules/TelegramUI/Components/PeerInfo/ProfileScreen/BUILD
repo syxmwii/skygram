@@ -156,6 +156,7 @@ swift_library(
         "//Swiftgram/AyuGramProfileExtras:AyuGramProfileExtras",
         "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
         "//Swiftgram/SGStrings:SGStrings",
+        "//Swiftgram/SGSettingsUI:SGSettingsUI",
         "//Swiftgram/SGRegDateScheme:SGRegDateScheme",
         "//submodules/CountrySelectionUI",
         "//submodules/TelegramUI/Components/PeerInfo/ProfileMusicAnalysis",

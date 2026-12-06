@@ -1324,3 +1324,9 @@
 "Skygram.LocalFolders.Color" = "Choose color";
 "Skygram.LocalFolders.Delete" = "Delete folder";
 "Skygram.LocalFolders.DeleteConfirm" = "Delete this local folder? Its chats will remain.";
+"Skygram.SettingsSearch.Title" = "Search Skygram settings";
+"Skygram.SettingsSearch.Placeholder" = "Feature name";
+"Skygram.SettingsSearch.Empty" = "No results found.";
+"Skygram.TapSounds.Custom" = "Custom sound";
+"Skygram.TapSounds.Choose" = "Choose an audio file…";
+"Skygram.TapSounds.Invalid" = "Could not open this sound. Choose a WAV, AIFF, or CAF in PCM or IMA4 format, up to 30 seconds long.";

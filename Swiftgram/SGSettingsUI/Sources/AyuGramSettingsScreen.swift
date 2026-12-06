@@ -154,18 +154,21 @@ private enum AyuScreenEntry: ItemListNodeEntry {
 
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! AyuScreenArguments
+        let visualStyle = SkygramVisualStyle.atLaunch
+        let systemStyle: ItemListSystemStyle = visualStyle == .nothing ? .legacy : .glass
+        let rowStyle: ItemListStyle = visualStyle == .nothing ? .plain : .blocks
         switch self {
         case let .hero(_, title, _, _, _):
             return AyuGramSettingsHeroItem(data: presentationData, title: title, sectionId: self.section)
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .toggle(_, _, key, symbol, tint, title, subtitle, value, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: tint.color), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: systemStyle, icon: ayuGramRowIcon(symbol, color: tint.color), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: rowStyle, updated: { value in
                 arguments.toggle(key, value)
             })
         case let .link(_, _, link, symbol, tint, title, label):
             let icon = (link == .channel ? ayuGramRowImage("SkygramIcon") : nil) ?? ayuGramRowIcon(symbol, color: tint.color)
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: icon, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: systemStyle, icon: icon, title: title, titleFont: visualStyle == .material ? .bold : .regular, label: label, sectionId: self.section, style: rowStyle, action: {
                 arguments.open(link)
             })
         case let .footer(_, _, text):
@@ -315,7 +318,8 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 621, section: .appearance, link: .glass, symbol: "sparkles", tint: .teal, title: s("Skygram.Glass.Title"), label: ""))
     entries.append(.link(id: 622, section: .appearance, link: .interfaceSettings, symbol: "rectangle.3.group.fill", tint: .purple, title: locale.lowercased().hasPrefix("ru") ? "Интерфейс и список чатов" : "Interface and chat list", label: ""))
     entries.append(.link(id: 623, section: .appearance, link: .effects, symbol: "sparkles", tint: .purple, title: s("Ayu.Effects.Title"), label: ""))
-    entries.append(.link(id: 624, section: .appearance, link: .tapSounds, symbol: "speaker.wave.2.fill", tint: .blue, title: s("Skygram.TapSounds.Title"), label: ""))
+    let tapSoundKeys = ["Skygram.TapSounds.Off", "Skygram.TapSounds.Soft", "Skygram.TapSounds.Glass", "Skygram.TapSounds.Pop", "Skygram.TapSounds.Custom"]
+    entries.append(.link(id: 624, section: .appearance, link: .tapSounds, symbol: "speaker.wave.2.fill", tint: .blue, title: s("Skygram.TapSounds.Title"), label: s(tapSoundKeys[SkygramTapSound.preset])))
     if hasAppearance {
         entries.append(.toggle(id: 630, section: .appearance, key: .disableLiquidGlass, symbol: "drop.fill", tint: .teal, title: s("Ayu.DisableLiquidGlass"), subtitle: s("Ayu.DisableLiquidGlassInfo") + (extra.disableLiquidGlass != AyuLegacyUI.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: extra.disableLiquidGlass, enabled: true))
     }
@@ -575,13 +579,26 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let sheet = ActionSheetController(presentationData: data)
         let keys = ["Skygram.TapSounds.Off", "Skygram.TapSounds.Soft", "Skygram.TapSounds.Glass", "Skygram.TapSounds.Pop"]
-        let items: [ActionSheetItem] = keys.enumerated().map { index, key in
+        var items: [ActionSheetItem] = keys.enumerated().map { index, key in
             ActionSheetButtonItem(title: (SkygramTapSound.preset == index ? "✓ " : "") + i18n(key, data.strings.baseLanguageCode), color: .accent, action: { [weak sheet] in
                 SkygramTapSound.preset = index
                 SkygramTapSound.play()
+                NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
                 sheet?.dismissAnimated()
             })
         }
+        if SkygramTapSound.hasCustomSound {
+            items.append(ActionSheetButtonItem(title: (SkygramTapSound.preset == 4 ? "✓ " : "") + i18n("Skygram.TapSounds.Custom", data.strings.baseLanguageCode), color: .accent, action: { [weak sheet] in
+                SkygramTapSound.preset = 4
+                SkygramTapSound.play()
+                NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+                sheet?.dismissAnimated()
+            }))
+        }
+        items.append(ActionSheetButtonItem(title: i18n("Skygram.TapSounds.Choose", data.strings.baseLanguageCode), color: .accent, action: { [weak sheet] in
+            sheet?.dismissAnimated()
+            SkygramTapSoundPicker.show(context: context, present: present)
+        }))
         sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])])
         present(sheet)
     case .snippets:
@@ -833,6 +850,47 @@ public func ayuGramSettingsScreen(context: AccountContext) -> ViewController {
     return ayuGramSettingsScreen(context: context, page: .main)
 }
 
+private func skygramSearchSettings(context: AccountContext, open: @escaping (AyuScreenLink) -> Void, present: @escaping (ViewController) -> Void) {
+    let data = context.sharedContext.currentPresentationData.with { $0 }
+    let locale = data.strings.baseLanguageCode
+    present(promptController(context: context, text: i18n("Skygram.SettingsSearch.Title", locale), value: "", placeholder: i18n("Skygram.SettingsSearch.Placeholder", locale), characterLimit: 80, apply: { query in
+        guard let query = query?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty else { return }
+        let settings = AyuGramSettings.shared
+        let entries = ayuScreenAllEntries(data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry)
+        let sheet = ActionSheetController(presentationData: data)
+        var matches: [ActionSheetItem] = []
+        for entry in entries {
+            let title: String
+            let destination: AyuScreenLink
+            let searchText: String
+            switch entry {
+            case let .toggle(_, section, _, _, _, name, subtitle, _, _):
+                title = name
+                searchText = name + " " + (subtitle ?? "")
+                guard let page = AyuScreenPage.subpages.first(where: { $0.sections.contains(section) }) else { continue }
+                destination = .page(page)
+            case let .link(_, _, link, _, _, name, _):
+                title = name
+                searchText = name
+                destination = link
+            default:
+                continue
+            }
+            guard searchText.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { continue }
+            matches.append(ActionSheetButtonItem(title: title, color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                open(destination)
+            }))
+        }
+        if matches.isEmpty {
+            present(textAlertController(context: context, title: nil, text: i18n("Skygram.SettingsSearch.Empty", locale), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
+        } else {
+            sheet.setItemGroups([ActionSheetItemGroup(items: matches), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])])
+            present(sheet)
+        }
+    }))
+}
+
 private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage) -> ViewController {
     var dismissModal: (() -> Void)?
     var pushController: ((ViewController) -> Void)?
@@ -862,7 +920,12 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
         let settings = AyuGramSettings.shared
         let entries = ayuScreenEntries(page: page, data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance)
         let closeButton: ItemListNavigationButton? = page == .ai ? ItemListNavigationButton(content: .text(data.strings.Common_Close), style: .regular, enabled: true, action: { dismissModal?() }) : nil
-        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(page == .main ? "Skygram" : i18n(page.titleKey, data.strings.baseLanguageCode)), leftNavigationButton: closeButton, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
+        let searchButton = ItemListNavigationButton(content: .icon(.search), style: .regular, enabled: true, action: {
+            skygramSearchSettings(context: context, open: { link in
+                ayuScreenOpenLink(context: context, link: link, push: { pushController?($0) }, present: { presentController?($0) })
+            }, present: { presentController?($0) })
+        })
+        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(page == .main ? "Skygram" : i18n(page.titleKey, data.strings.baseLanguageCode)), leftNavigationButton: closeButton, rightNavigationButton: searchButton, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
         return (state, (listState, arguments))
     }

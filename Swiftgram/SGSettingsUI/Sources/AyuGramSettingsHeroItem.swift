@@ -4,14 +4,17 @@ import Display
 import SwiftSignalKit
 import ItemListUI
 import AppBundle
+import SGSimpleSettings
 
 /// Rounded, Settings-style icon with a white SF Symbol (iOS 13+).
 func ayuGramRowIcon(_ symbol: String, color: UIColor) -> UIImage {
     let size = CGSize(width: 29.0, height: 29.0)
     return UIGraphicsImageRenderer(size: size).image { _ in
-        color.setFill()
-        UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 7.0).fill()
-        let configuration = UIImage.SymbolConfiguration(pointSize: 14.0, weight: .semibold)
+        let style = SkygramVisualStyle.atLaunch
+        (style == .nothing ? UIColor(white: 0.18, alpha: 1.0) : color).setFill()
+        let radius: CGFloat = style == .material ? 14.5 : (style == .nothing ? 3.0 : 7.0)
+        UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: radius).fill()
+        let configuration = UIImage.SymbolConfiguration(pointSize: 14.0, weight: style == .nothing ? .regular : .semibold)
         guard let glyph = UIImage(systemName: symbol, withConfiguration: configuration)?.withTintColor(.white, renderingMode: .alwaysOriginal) else {
             return
         }

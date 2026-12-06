@@ -82,8 +82,8 @@ final class ProfileBotMenuTests: XCTestCase {
         XCTAssertEqual(action(.deleteForMe, in: submenu), [.clearHistory(forEveryone: false)])
     }
 
-    func test_userMenu_unchanged() {
+    func test_userMenu_includesExport() {
         let menu = profileUserMoreMenu(input(bot: nil))
-        XCTAssertEqual(kinds(menu), [.changeWallpaper, .startSecretChat, .sendGift, .sendMoney, nil, .autoDelete(current: nil), .disableSharing, .report, .clearMessages])
+        XCTAssertEqual(kinds(menu), [.exportChat, .changeWallpaper, .startSecretChat, .sendGift, .sendMoney, nil, .autoDelete(current: nil), .disableSharing, .report, .clearMessages])
     }
 }

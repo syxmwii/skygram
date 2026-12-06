@@ -112,7 +112,7 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
             entries.append(.shape(index, option, shapeNames[index], option == shape))
         }
         let pending = selected != SkygramVisualStyle.atLaunch || (selected == .classic) != AyuLegacyUILaunch.isEnabled || ((selected == .material || selected == .nothing) && accent != SkygramVisualStyle.accentAtLaunch) || shape != SkygramVisualStyle.bubbleShapeAtLaunch || (selected == .material && (brightness != SkygramVisualStyle.materialBrightnessAtLaunch || saturation != SkygramVisualStyle.materialSaturationAtLaunch))
-        let footer = russian ? "Предпросмотр приблизительный. Цвета и форма сообщений применяются после перезапуска; форма действует при включённых пузырях. Системные и отдельные встроенные экраны могут отличаться." : "Preview is illustrative. Colors and message shapes apply after restarting; the shape applies when bubbles are enabled. System and some built-in screens may differ."
+        let footer = russian ? "Предпросмотр приблизительный. Стиль, панель вкладок и форма сообщений применяются после перезапуска; форма действует при включённых пузырях. Системные и отдельные встроенные экраны могут отличаться." : "Preview is illustrative. The style, tab bar and message shapes apply after restarting; the shape applies when bubbles are enabled. System and some built-in screens may differ."
         entries.append(.footer(pending ? (russian ? "Перезапустите Skygram, чтобы применить стиль.\n\n" : "Restart Skygram to apply the style.\n\n") + footer : footer))
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(russian ? "Стиль интерфейса" : "Interface style"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true), arguments))
@@ -154,6 +154,9 @@ private final class StylePreviewNode: ListViewItemNode {
     private let label = UILabel()
     private let incoming = UILabel()
     private let outgoing = UILabel()
+    private let tabBar = UIView()
+    private let tabSelection = UIView()
+    private let tabIcons: [UIImageView] = ["person.2", "bubble.left.and.bubble.right", "music.note", "gearshape"].map { UIImageView(image: UIImage(systemName: $0)) }
     init() {
         super.init(layerBacked: false)
         panel.clipsToBounds = true
@@ -175,6 +178,12 @@ private final class StylePreviewNode: ListViewItemNode {
         bar.addSubview(label)
         panel.addSubview(incoming)
         panel.addSubview(outgoing)
+        panel.addSubview(tabBar)
+        tabBar.addSubview(tabSelection)
+        for icon in tabIcons {
+            icon.contentMode = .scaleAspectFit
+            tabBar.addSubview(icon)
+        }
         panel.isAccessibilityElement = true
         panel.accessibilityLabel = "Skygram · preview"
     }
@@ -197,16 +206,30 @@ private final class StylePreviewNode: ListViewItemNode {
         outgoing.textColor = text
         incoming.backgroundColor = surface
         outgoing.backgroundColor = sent
+        tabBar.backgroundColor = surface
+        tabSelection.backgroundColor = accent.withAlphaComponent(isNothing ? 1.0 : 0.16)
+        label.font = isNothing ? .monospacedSystemFont(ofSize: 14.0, weight: .medium) : .systemFont(ofSize: 14.0, weight: .semibold)
+        avatar.layer.cornerRadius = isNothing ? 4.0 : 12.0
         incoming.layer.cornerRadius = item.shape == .rounded ? 16.0 : (item.shape == .square ? 6.0 : (isNothing ? 6.0 : (isMaterial ? 16.0 : 14.0)))
         outgoing.layer.cornerRadius = incoming.layer.cornerRadius
         let width = max(1.0, params.width - params.leftInset - params.rightInset - 32.0)
-        panel.frame = CGRect(x: params.leftInset + 16.0, y: 8.0, width: width, height: 146.0)
+        panel.frame = CGRect(x: params.leftInset + 16.0, y: 8.0, width: width, height: 190.0)
         bar.frame = CGRect(x: 0.0, y: 0.0, width: width, height: 45.0)
         avatar.frame = CGRect(x: 13.0, y: 10.0, width: 24.0, height: 24.0)
         label.frame = CGRect(x: 46.0, y: 0.0, width: max(1.0, width - 58.0), height: 45.0)
         let bubbleWidth = min(130.0, max(1.0, width - 24.0))
         incoming.frame = CGRect(x: 12.0, y: 57.0, width: bubbleWidth, height: 32.0)
         outgoing.frame = CGRect(x: max(12.0, width - bubbleWidth - 12.0), y: 101.0, width: bubbleWidth, height: 32.0)
-        return ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: 162.0), insets: .zero)
+        tabBar.frame = CGRect(x: 0.0, y: 146.0, width: width, height: 44.0)
+        let tabWidth = width / CGFloat(tabIcons.count)
+        for (index, icon) in tabIcons.enumerated() {
+            icon.frame = CGRect(x: tabWidth * CGFloat(index) + floor((tabWidth - 20.0) / 2.0), y: 10.0, width: 20.0, height: 20.0)
+            icon.tintColor = index == 1 ? accent : text.withAlphaComponent(0.55)
+        }
+        let indicatorWidth = min(tabWidth - 4.0, isNothing ? 18.0 : 50.0)
+        let indicatorHeight: CGFloat = isNothing ? 3.0 : 30.0
+        tabSelection.frame = CGRect(x: tabWidth + floor((tabWidth - indicatorWidth) / 2.0), y: isNothing ? 37.0 : 5.0, width: max(0.0, indicatorWidth), height: indicatorHeight)
+        tabSelection.layer.cornerRadius = isNothing ? 0.0 : indicatorHeight / 2.0
+        return ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: 206.0), insets: .zero)
     }
 }

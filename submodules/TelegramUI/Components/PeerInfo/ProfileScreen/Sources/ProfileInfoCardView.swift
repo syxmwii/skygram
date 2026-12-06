@@ -9,6 +9,7 @@ import TextFormat
 import MultilineTextWithEntitiesComponent
 import ButtonComponent
 import ProfileModel
+import SGSimpleSettings
 
 /// One rounded card of rows (F §2.9): the info card (a label over a value) or the actions card below it. Over a coloured
 /// page the card is the backdrop under it darkened (`ProfileCardStyle`), so it is drawn as a vertical gradient of
@@ -141,7 +142,13 @@ final class ProfileInfoCardView: UIView {
     }
 
     /// F §2.9, Info.swift:71-111.
-    static let cornerRadius: CGFloat = 26.0
+    static var cornerRadius: CGFloat {
+        switch SkygramVisualStyle.atLaunch {
+        case .material: return 22.0
+        case .nothing: return 7.0
+        default: return 26.0
+        }
+    }
     static let oneLineRowHeight: CGFloat = 64.0
     static let horizontalInset: CGFloat = 16.0
     static let qrTrailingInset: CGFloat = 12.0

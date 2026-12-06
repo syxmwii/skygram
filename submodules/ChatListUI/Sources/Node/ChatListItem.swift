@@ -1590,14 +1590,22 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         if case let .peer(peerData) = item.content, peerData.customMessageListData != nil {
             backgroundNode.backgroundColor = item.selected ? theme.itemSelectedBackgroundColor : .clear
         } else if AyuGramAppearance.shared.showsChatList {
-            // The backdrop applies the row shade to the whole screen; rows stay transparent.
-            backgroundNode.backgroundColor = item.selected ? theme.itemSelectedBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity)) : .clear
+            // Material cards keep the chosen row opacity over the custom backdrop.
+            if item.selected {
+                backgroundNode.backgroundColor = theme.itemSelectedBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity))
+            } else if SkygramVisualStyle.atLaunch == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
+                backgroundNode.backgroundColor = theme.itemBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity))
+            } else {
+                backgroundNode.backgroundColor = .clear
+            }
         } else if item.selected {
             backgroundNode.backgroundColor = theme.itemSelectedBackgroundColor
         } else if item.isPinned {
             if case let .groupReference(data) = item.content, data.hiddenByDefault {
                 backgroundNode.backgroundColor = data.appearsPinned ? theme.pinnedItemBackgroundColor : theme.itemBackgroundColor
             } else { backgroundNode.backgroundColor = theme.pinnedItemBackgroundColor }
+        } else if SkygramVisualStyle.atLaunch == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
+            backgroundNode.backgroundColor = theme.itemBackgroundColor
         } else { backgroundNode.backgroundColor = .clear }
     }
     public private(set) var item: ChatListItem?
@@ -2334,6 +2342,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 avatarClipStyle = .bubble
             } else if isForumAvatar {
                 avatarClipStyle = .roundedRect
+            } else if SkygramVisualStyle.atLaunch == .nothing {
+                avatarClipStyle = .roundedRect
             } else {
                 avatarClipStyle = .round
             }
@@ -2627,7 +2637,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         let sgAvatarScaleDivisor: CGFloat = SGCompactMessagePreviewLayout.avatarScaleDivisor(compactChatList: sgCompactChatList, compactMessagePreview: sgCompactMessagePreview)
         
         return { [weak self] item, params, first, last, firstWithHeader, nextIsPinned, nextHasActiveRevealControls in
-            let titleFont = Font.medium(floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0))
+            let titleSize = floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0)
+            let titleFont = SkygramVisualStyle.atLaunch == .nothing ? Font.with(size: titleSize, design: .monospace, weight: .medium) : Font.medium(titleSize)
             let textFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
             let italicTextFont = Font.italic(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
             let dateFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 14.0 / 17.0))
@@ -6052,10 +6063,19 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         // The side list ends without a closing separator.
                         strongSelf.separatorNode.isHidden = true
                     }
+                    let skygramCard: Bool
+                    if case let .peer(peerData) = item.content {
+                        skygramCard = SkygramVisualStyle.atLaunch == .material && peerData.customMessageListData == nil && !item.interaction.isSideListMode && !item.interaction.isSearchMode
+                    } else {
+                        skygramCard = false
+                    }
+                    if skygramCard { strongSelf.separatorNode.isHidden = true }
                     strongSelf.separatorBaseIsHidden = strongSelf.separatorNode.isHidden
                     strongSelf.updateSideListSeparatorVisibility()
                     
-                    transition.updateFrame(node: strongSelf.backgroundNode, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight)))
+                    let backgroundFrame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight))
+                    transition.updateFrame(node: strongSelf.backgroundNode, frame: skygramCard ? backgroundFrame.insetBy(dx: 8.0, dy: 2.0) : backgroundFrame)
+                    strongSelf.backgroundNode.cornerRadius = skygramCard ? 20.0 : 0.0
                     var backgroundColor: UIColor
                     let highlightedBackgroundColor: UIColor
                     if item.selected {
@@ -6078,6 +6098,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                         highlightedBackgroundColor = theme.itemHighlightedBackgroundColor
                     }
+                    if skygramCard && !item.selected && !isPinned { backgroundColor = theme.itemBackgroundColor }
                     
                     var usesCustomBackdrop = AyuGramAppearance.shared.showsChatList
                     if case let .peer(peerData) = item.content, peerData.customMessageListData != nil {
@@ -6085,7 +6106,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         if !item.selected { backgroundColor = .clear }
                     }
                     if usesCustomBackdrop {
-                        backgroundColor = item.selected ? theme.itemSelectedBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity)) : .clear
+                        backgroundColor = item.selected ? theme.itemSelectedBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity)) : (skygramCard ? theme.itemBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity)) : .clear)
                     }
                     if animated {
                         transition.updateBackgroundColor(node: strongSelf.backgroundNode, color: backgroundColor)
@@ -6103,7 +6124,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     strongSelf.highlightedBackgroundNode.backgroundColor = item.interaction.isSideListMode ? item.presentationData.theme.rootController.navigationSearchBar.inputFillColor : highlightedBackgroundColor
                     let topNegativeInset: CGFloat = 0.0
                     var highlightedBackgroundFrame = CGRect(origin: CGPoint(x: params.leftInset, y: layoutOffset - separatorHeight - topNegativeInset), size: CGSize(width: layout.contentSize.width - params.leftInset - params.rightInset, height: layout.contentSize.height + separatorHeight + topNegativeInset))
-                    if item.interaction.isSideListMode {
+                    if skygramCard {
+                        highlightedBackgroundFrame = highlightedBackgroundFrame.insetBy(dx: 8.0, dy: 2.0)
+                        strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = 20.0
+                    } else if item.interaction.isSideListMode {
                         // The side list highlights a row as an inset rounded plate. Its search's list is inset itself.
                         if !item.interaction.isSearchMode {
                             highlightedBackgroundFrame = highlightedBackgroundFrame.insetBy(dx: 8.0, dy: 0.0)
