@@ -771,7 +771,12 @@ open class ItemListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     /// The list's side margins: as wide as today's, and on a side with a side strip (iPhone Duo) at least
     /// 16pt clear of the strip.
     private func listSideMargins(layout: ContainerViewLayout) -> (left: CGFloat, right: CGFloat) {
-        let base: CGFloat = layout.size.width >= (AyuLegacyUI.isEnabled ? 375.0 : 320.0) ? max(16.0, floor((layout.size.width - 674.0) / 2.0)) : 0.0
+        let base: CGFloat
+        if AyuLegacyUI.isEnabled && layout.size.width < 375.0 {
+            base = 12.0
+        } else {
+            base = layout.size.width >= 320.0 ? max(16.0, floor((layout.size.width - 674.0) / 2.0)) : 0.0
+        }
         return layout.listSideMargins(base: base)
     }
     

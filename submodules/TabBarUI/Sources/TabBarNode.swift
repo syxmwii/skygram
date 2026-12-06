@@ -90,6 +90,7 @@ private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: 
 private let badgeFont = Font.regular(13.0)
 
 private final class TabBarItemNode: ASDisplayNode {
+    let selectionBackgroundNode: ASDisplayNode
     let extractedContainerNode: ContextExtractedContentContainingNode
     let contextSourceView: ContextExtractedContentContainingView
     let containerNode: ContextControllerSourceNode
@@ -119,6 +120,10 @@ private final class TabBarItemNode: ASDisplayNode {
     
 
     override init() {
+        self.selectionBackgroundNode = ASDisplayNode()
+        self.selectionBackgroundNode.isLayerBacked = true
+        self.selectionBackgroundNode.isUserInteractionEnabled = false
+        self.selectionBackgroundNode.isHidden = true
         self.extractedContainerNode = ContextExtractedContentContainingNode()
         self.contextSourceView = ContextExtractedContentContainingView()
         self.contextSourceView.isUserInteractionEnabled = false
@@ -163,6 +168,7 @@ private final class TabBarItemNode: ASDisplayNode {
         super.init()
         
         self.isAccessibilityElement = true
+        self.addSubnode(self.selectionBackgroundNode)
         
         self.extractedContainerNode.contentNode.addSubnode(self.ringImageNode)
         self.extractedContainerNode.contentNode.addSubnode(self.textImageNode)
@@ -555,6 +561,8 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 node.contentWidth = max(contentWidth, imageContentWidth)
                 node.isSelected = false
             }
+            node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(0.10)
+            node.selectionBackgroundNode.isHidden = !node.isSelected
             container.badgeBackgroundNode.image = self.badgeImage
             node.extractedContainerNode.contentNode.addSubnode(container.badgeContainerNode)
             tabBarNodeContainers.append(container)
@@ -655,6 +663,8 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             
             let updatedImageSize = node.imageNode.image?.size ?? CGSize()
             let updatedTextImageSize = node.textImageNode.image?.size ?? CGSize()
+            node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(0.10)
+            node.selectionBackgroundNode.isHidden = !node.isSelected
             
             if previousImageSize != updatedImageSize || previousTextImageSize != updatedTextImageSize {
                 if let validLayout = self.validLayout, layout {
@@ -735,6 +745,10 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 let horizontalHitTestInset = distanceBetweenNodes / 2.0 - nodeSize.width / 2.0
                 let nodeFrame = CGRect(origin: CGPoint(x: originX, y: 3.0), size: nodeSize)
                 transition.updateFrame(node: node, frame: nodeFrame)
+                let selectionWidth = max(0.0, min(distanceBetweenNodes - 8.0, max(48.0, nodeSize.width + 14.0)))
+                let selectionHeight: CGFloat = horizontal ? 30.0 : 42.0
+                node.selectionBackgroundNode.frame = CGRect(x: floorToScreenPixels((nodeSize.width - selectionWidth) / 2.0), y: floorToScreenPixels((nodeSize.height - selectionHeight) / 2.0), width: selectionWidth, height: selectionHeight)
+                node.selectionBackgroundNode.cornerRadius = selectionHeight / 2.0
                 node.extractedContainerNode.frame = CGRect(origin: CGPoint(), size: nodeFrame.size)
                 node.extractedContainerNode.contentNode.frame = node.extractedContainerNode.bounds
                 node.extractedContainerNode.contentRect = node.extractedContainerNode.bounds

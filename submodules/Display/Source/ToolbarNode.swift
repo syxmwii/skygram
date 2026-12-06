@@ -121,6 +121,7 @@ public final class ToolbarNode: ASDisplayNode {
     }
     
     public func updateTheme(_ theme: ToolbarTheme) {
+        self.theme = theme
         self.separatorNode.backgroundColor = theme.barSeparatorColor
         self.backgroundNode.updateColor(color: theme.barBackgroundColor, transition: .immediate)
     }
@@ -194,7 +195,7 @@ public final class ToolbarNode: ASDisplayNode {
         
         self.leftButton.frame = CGRect(origin: CGPoint(x: leftInset, y: 0.0), size: CGSize(width: leftSize.width + sideInset * 2.0, height: size.height - bottomInset))
         self.rightButton.frame = CGRect(origin: CGPoint(x: size.width - rightInset - sideInset * 2.0 - rightSize.width, y: 0.0), size: CGSize(width: rightSize.width + sideInset * 2.0, height: size.height - bottomInset))
-        self.middleButton.frame = CGRect(origin: CGPoint(x: floor((size.width - middleSize.width) / 2.0), y: 0.0), size: CGSize(width: middleSize.width + sideInset * 2.0, height: size.height - bottomInset))
+        self.middleButton.frame = CGRect(origin: CGPoint(x: floor((size.width - middleSize.width) / 2.0) - sideInset, y: 0.0), size: CGSize(width: middleSize.width + sideInset * 2.0, height: size.height - bottomInset))
     }
     
     @objc private func leftPressed() {
