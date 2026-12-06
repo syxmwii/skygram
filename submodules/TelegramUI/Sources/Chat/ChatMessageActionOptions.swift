@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -268,6 +269,7 @@ private func chatForwardOptions(selfController: ChatControllerImpl, sourceView: 
                         updated.hideNames = true
                         updated.unhideNamesOnCaptionChange = false
                     }
+                    SkygramForwardPreferences.save(hideNames: updated.hideNames, hideCaptions: updated.hideCaptions)
                     return updated
                 })
             })))
@@ -298,6 +300,7 @@ private func chatForwardOptions(selfController: ChatControllerImpl, sourceView: 
                             }
                         }
                     }
+                    SkygramForwardPreferences.save(hideNames: updated.hideNames, hideCaptions: updated.hideCaptions)
                     return updated
                 })
             })))

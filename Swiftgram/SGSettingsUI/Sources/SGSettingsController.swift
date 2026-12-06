@@ -49,6 +49,7 @@ private enum SGControllerSection: Int32, SGItemListSection {
 private enum SGBoolSetting: String {
     case hidePhoneInSettings
     case showTabNames
+    case classicTabHighlight
     case showContactsTab
     case showCallsTab
     case wideTabBar
@@ -73,6 +74,7 @@ private enum SGBoolSetting: String {
     case contextShowSelectFromUser
     case contextShowSaveToCloud
     case contextShowHideForwardName
+    case rememberForwardOptions
     case contextShowRestrict
     case contextShowReport
     case contextShowReply
@@ -194,6 +196,7 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .tabs, settingName: .showContactsTab, value: callListSettings.showContactsTab, text: i18n("Settings.Tabs.ShowContacts", lang), enabled: !SGSimpleSettings.shared.hideTabBar))
     entries.append(.toggle(id: id.count, section: .tabs, settingName: .showCallsTab, value: callListSettings.showTab, text: strings.CallSettings_TabIcon, enabled: !SGSimpleSettings.shared.hideTabBar))
     entries.append(.toggle(id: id.count, section: .tabs, settingName: .showTabNames, value: SGSimpleSettings.shared.showTabNames, text: i18n("Settings.Tabs.ShowNames", lang), enabled: !SGSimpleSettings.shared.hideTabBar))
+    entries.append(.toggle(id: id.count, section: .tabs, settingName: .classicTabHighlight, value: SkygramInterfacePreferences.classicTabHighlight, text: lang.lowercased().hasPrefix("ru") ? "Выделять активную вкладку в классическом интерфейсе" : "Highlight the active tab in classic interface", enabled: !SGSimpleSettings.shared.hideTabBar))
     entries.append(.toggle(id: id.count, section: .tabs, settingName: .tabBarSearchEnabled, value: SGSimpleSettings.shared.tabBarSearchEnabled, text: i18n("Settings.Tabs.SearchButton", lang), enabled: !SGSimpleSettings.shared.hideTabBar))
     entries.append(.toggle(id: id.count, section: .tabs, settingName: .wideTabBar, value: SGSimpleSettings.shared.wideTabBar, text: i18n("Settings.Tabs.WideTabBar", lang), enabled: !SGSimpleSettings.shared.hideTabBar))
     entries.append(.notice(id: id.count, section: .tabs, text: i18n("Settings.Tabs.WideTabBar.Notice", lang)))
@@ -284,6 +287,7 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.notice(id: id.count, section: .contextMenu, text: i18n("Settings.ContextMenu.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowSaveToCloud, value: SGSimpleSettings.shared.contextShowSaveToCloud, text: i18n("ContextMenu.SaveToCloud", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowHideForwardName, value: SGSimpleSettings.shared.contextShowHideForwardName, text: strings.Conversation_ForwardOptions_HideSendersNames, enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .rememberForwardOptions, value: SkygramForwardPreferences.remember, text: lang.lowercased().hasPrefix("ru") ? "Запоминать настройки пересылки" : "Remember forwarding options", enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowSelectFromUser, value: SGSimpleSettings.shared.contextShowSelectFromUser, text: i18n("ContextMenu.SelectFromUser", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowRestrict, value: SGSimpleSettings.shared.contextShowRestrict, text: strings.Conversation_ContextMenuBan, enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowReport, value: SGSimpleSettings.shared.contextShowReport, text: strings.Conversation_ContextMenuReport, enabled: true))
@@ -403,6 +407,10 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
         case .showTabNames:
             SGSimpleSettings.shared.showTabNames = value
             askForRestart?()
+        case .classicTabHighlight:
+            SkygramInterfacePreferences.classicTabHighlight = value
+            simplePromise.set(true)
+            askForRestart?()
         case .showContactsTab:
             let _ = (
                 updateCallListSettingsInteractively(
@@ -470,6 +478,9 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
             SGSimpleSettings.shared.contextShowRestrict = value
         case .contextShowHideForwardName:
             SGSimpleSettings.shared.contextShowHideForwardName = value
+        case .rememberForwardOptions:
+            SkygramForwardPreferences.remember = value
+            simplePromise.set(true)
         case .disableScrollToNextChannel:
             SGSimpleSettings.shared.disableScrollToNextChannel = !value
         case .disableScrollToNextTopic:

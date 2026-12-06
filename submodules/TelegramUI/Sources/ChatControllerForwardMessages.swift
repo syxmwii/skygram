@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import TelegramPresentationData
 import AccountContext
 import TelegramCore
@@ -376,9 +377,16 @@ extension ChatControllerImpl {
                         hasNotOwnMessages = true
                     }
                 }
+                // Remembered preferences are only applied where the existing preview permits them.
+                let canUseRemembered = peerId.namespace != Namespaces.Peer.SecretChat && !messages.contains(where: { message in
+                    message.media.contains(where: { $0 is TelegramMediaPaidContent || $0 is TelegramMediaDice || $0 is TelegramMediaWidget }) || (message.richText != nil && !strongSelf.context.isPremium)
+                })
+                let hideCaptions = options?.hideCaptions ?? (canUseRemembered && SkygramForwardPreferences.hideCaptions)
+                let hideNames = !hasNotOwnMessages || (options?.hideNames ?? (canUseRemembered && SkygramForwardPreferences.hideNames)) || (canUseRemembered && hideCaptions)
+                let initialOptions = ChatInterfaceForwardOptionsState(hideNames: hideNames, hideCaptions: hideCaptions, unhideNamesOnCaptionChange: false)
                 
                 if case .peer(peerId) = strongSelf.chatLocation, strongSelf.parentController == nil, !isPinnedMessages {
-                    strongSelf.updateChatPresentationInterfaceState(animated: false, interactive: true, { $0.updatedInterfaceState({ $0.withUpdatedForwardMessageIds(messages.map { $0.id }).withUpdatedForwardOptionsState(ChatInterfaceForwardOptionsState(hideNames: !hasNotOwnMessages || (options?.hideNames ?? false), hideCaptions: false, unhideNamesOnCaptionChange: false)).withoutSelectionState() }).updatedSearch(nil) })
+                    strongSelf.updateChatPresentationInterfaceState(animated: false, interactive: true, { $0.updatedInterfaceState({ $0.withUpdatedForwardMessageIds(messages.map { $0.id }).withUpdatedForwardOptionsState(initialOptions).withoutSelectionState() }).updatedSearch(nil) })
                     strongSelf.updateItemNodesSearchTextHighlightStates()
                     strongSelf.searchResultsController = nil
                     strongController.dismiss()
@@ -471,7 +479,7 @@ extension ChatControllerImpl {
                     }
 
                     let _ = (ChatInterfaceState.update(engine: strongSelf.context.engine, peerId: peerId, threadId: threadId, { currentState in
-                        return currentState.withUpdatedForwardMessageIds(messages.map { $0.id }).withUpdatedForwardOptionsState(ChatInterfaceForwardOptionsState(hideNames: !hasNotOwnMessages || (options?.hideNames ?? false), hideCaptions: false, unhideNamesOnCaptionChange: false))
+                        return currentState.withUpdatedForwardMessageIds(messages.map { $0.id }).withUpdatedForwardOptionsState(initialOptions)
                     })
                     |> deliverOnMainQueue).startStandalone(completed: {
                         if let strongSelf = self {

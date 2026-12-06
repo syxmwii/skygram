@@ -562,7 +562,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 node.isSelected = false
             }
             node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(0.10)
-            node.selectionBackgroundNode.isHidden = !node.isSelected
+            node.selectionBackgroundNode.isHidden = !node.isSelected || !SkygramInterfacePreferences.classicTabHighlight
             container.badgeBackgroundNode.image = self.badgeImage
             node.extractedContainerNode.contentNode.addSubnode(container.badgeContainerNode)
             tabBarNodeContainers.append(container)
@@ -664,7 +664,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             let updatedImageSize = node.imageNode.image?.size ?? CGSize()
             let updatedTextImageSize = node.textImageNode.image?.size ?? CGSize()
             node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(0.10)
-            node.selectionBackgroundNode.isHidden = !node.isSelected
+            node.selectionBackgroundNode.isHidden = !node.isSelected || !SkygramInterfacePreferences.classicTabHighlight
             
             if previousImageSize != updatedImageSize || previousTextImageSize != updatedTextImageSize {
                 if let validLayout = self.validLayout, layout {
