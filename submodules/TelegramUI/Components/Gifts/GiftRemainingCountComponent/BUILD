@@ -20,6 +20,8 @@ swift_library(
         "//submodules/AccountContext",
         "//submodules/AppBundle",
         "//submodules/TelegramUI/Components/GlassBackgroundComponent",
+        "//submodules/TelegramUI/Components/StaticGlassBackground",
+        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
         "//submodules/Components/MultilineTextComponent",
     ],
     visibility = [

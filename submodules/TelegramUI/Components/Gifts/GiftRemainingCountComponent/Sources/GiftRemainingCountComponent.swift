@@ -9,6 +9,8 @@ import TelegramPresentationData
 import ComponentFlow
 import MultilineTextComponent
 import GlassBackgroundComponent
+import StaticGlassBackground
+import SGSimpleSettings
 
 public class GiftRemainingCountComponent: Component {
     private let inactiveColor: UIColor
@@ -109,6 +111,7 @@ public class GiftRemainingCountComponent: Component {
         
         private let container: UIView
         private let inactiveBackground: SimpleLayer
+        private var glassBackground: StaticGlassBackgroundView?
         
         private let inactiveTitleLabel = ComponentView<Empty>()
         private let inactiveValueLabel = ComponentView<Empty>()
@@ -168,6 +171,22 @@ public class GiftRemainingCountComponent: Component {
             let lineHeight: CGFloat = 30.0
             let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: size.height - lineHeight), size: CGSize(width: size.width, height: lineHeight))
             self.container.frame = containerFrame
+            if SkygramGlassSettings.giftProgress {
+                let glass: StaticGlassBackgroundView
+                if let current = self.glassBackground {
+                    glass = current
+                } else {
+                    glass = StaticGlassBackgroundView()
+                    glass.isUserInteractionEnabled = false
+                    self.container.insertSubview(glass, belowSubview: self.activeContainer)
+                    self.glassBackground = glass
+                }
+                glass.frame = CGRect(origin: .zero, size: containerFrame.size)
+                glass.update(size: containerFrame.size, cornerRadius: 15.0, isDark: self.traitCollection.userInterfaceStyle == .dark, tint: .panel, useSystemGlass: true, replacement: SkygramGlassSettings.replacement)
+            } else if let glass = self.glassBackground {
+                glass.removeFromSuperview()
+                self.glassBackground = nil
+            }
             
             let activityPosition: CGFloat = floor(containerFrame.width * component.badgeGraphPosition)
             let activeWidth: CGFloat = containerFrame.width - activityPosition

@@ -918,6 +918,9 @@
     if ([adjustments isKindOfClass:[TGMediaVideoEditAdjustments class]]) {
         preset = adjustments.preset;
     }
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"skygram.alwaysHD"] && preset >= TGMediaVideoConversionPresetCompressedDefault && preset <= TGMediaVideoConversionPresetCompressedVeryHigh) {
+        return TGMediaVideoConversionPresetCompressedVeryHigh;
+    }
     if (preset == TGMediaVideoConversionPresetCompressedDefault)
     {
         NSNumber *presetValue = [[NSUserDefaults standardUserDefaults] objectForKey:@"TG_preferredVideoPreset_v0"];

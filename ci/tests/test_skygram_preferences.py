@@ -36,6 +36,18 @@ precondition(modern.year == 2021 && modern.month == 12)
 let decoder = JSONDecoder()
 let old = try decoder.decode(AyuGramVideoSettings.self, from: Data("{}".utf8))
 precondition(old.cameraJPEGQuality == 93 && !old.roundUltraWide && old.standardCameraSettings)
+precondition(!old.askRoundCamera)
+precondition(SkygramRoundCameraChoice.consume() == nil)
+var priority = old
+priority.rememberRoundCamera = true
+priority.lastRoundCameraBack = true
+precondition(!priority.initialRoundCameraBack(choice: false, defaultBack: false))
+precondition(priority.initialRoundCameraBack(choice: nil, defaultBack: false))
+priority.rememberRoundCamera = false
+precondition(!priority.initialRoundCameraBack(choice: nil, defaultBack: false))
+SkygramRoundCameraChoice.nextIsBack = false
+precondition(SkygramRoundCameraChoice.consume() == false)
+precondition(SkygramRoundCameraChoice.consume() == nil)
 var changed = old
 changed.cameraJPEGQuality = 75
 changed.roundUltraWide = true

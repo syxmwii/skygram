@@ -12,6 +12,7 @@ public final class StaticGlassBackgroundView: UIView {
     private var legacyBackgroundView: UIView?
     private var systemGlassView: UIVisualEffectView?
     private var systemGlassTint: UIColor?
+    private var blurView: UIVisualEffectView?
 
     override public init(frame: CGRect) {
         self.imageView = UIImageView()
@@ -30,12 +31,37 @@ public final class StaticGlassBackgroundView: UIView {
 
     /// `updateFrame` sets the frames of the image and the content as the caller animates this view's own frame (they
     /// are set at once without it). `animateImageChange` crossfades to a new image (a tint chosen or cleared).
-    public func update(size: CGSize, cornerRadius: CGFloat, isDark: Bool, tint: StaticGlassTint, animateImageChange: Bool = false, useSystemGlass: Bool = false, updateFrame: ((UIView, CGRect) -> Void)? = nil) {
+    public func update(size: CGSize, cornerRadius: CGFloat, isDark: Bool, tint: StaticGlassTint, animateImageChange: Bool = false, useSystemGlass: Bool = false, replacement: SkygramGlassReplacement = .custom, updateFrame: ((UIView, CGRect) -> Void)? = nil) {
         let setFrame: (UIView, CGRect) -> Void = updateFrame ?? { view, frame in
             view.frame = frame
         }
         setFrame(self.contentView, CGRect(origin: CGPoint(), size: size))
-        if #available(iOS 26.0, *), useSystemGlass && !AyuLegacyUILaunch.isEnabled && !UIAccessibility.isReduceTransparencyEnabled {
+        let reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
+        if replacement == .blur && !reduceTransparency && !AyuLegacyUILaunch.isEnabled {
+            self.systemGlassView?.removeFromSuperview()
+            self.systemGlassView = nil
+            self.systemGlassTint = nil
+            let view: UIVisualEffectView
+            if let current = self.blurView {
+                view = current
+            } else {
+                view = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+                view.isUserInteractionEnabled = false
+                view.clipsToBounds = true
+                self.insertSubview(view, belowSubview: self.contentView)
+                self.blurView = view
+            }
+            if case let .color(color) = tint { view.backgroundColor = color } else { view.backgroundColor = .clear }
+            view.overrideUserInterfaceStyle = isDark ? .dark : .light
+            view.layer.cornerRadius = min(cornerRadius, min(size.width, size.height) * 0.5)
+            setFrame(view, CGRect(origin: .zero, size: size))
+            self.imageView.isHidden = true
+            self.legacyBackgroundView?.isHidden = true
+            return
+        }
+        self.blurView?.removeFromSuperview()
+        self.blurView = nil
+        if #available(iOS 26.0, *), replacement == .custom && useSystemGlass && !AyuLegacyUILaunch.isEnabled && !reduceTransparency {
             let view: UIVisualEffectView
             if let current = self.systemGlassView {
                 view = current
@@ -65,7 +91,7 @@ public final class StaticGlassBackgroundView: UIView {
         self.systemGlassView = nil
         self.systemGlassTint = nil
         self.imageView.isHidden = false
-        let opaqueFallback = useSystemGlass && UIAccessibility.isReduceTransparencyEnabled
+        let opaqueFallback = replacement == .solid || ((useSystemGlass || replacement == .blur) && reduceTransparency)
         self.legacyBackgroundView?.isHidden = !(AyuLegacyUILaunch.isEnabled || opaqueFallback)
         if AyuLegacyUILaunch.isEnabled || opaqueFallback {
             let legacyBackgroundView: UIView

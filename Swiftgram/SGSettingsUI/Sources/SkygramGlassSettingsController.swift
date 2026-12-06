@@ -12,13 +12,19 @@ private final class SkygramGlassArguments {
     let updateTint: (Bool) -> Void
     let updateMessages: (Bool) -> Void
     let updateSystem: (Bool) -> Void
+    let updateProfile: (Bool) -> Void
+    let updateGifts: (Bool) -> Void
     let openEffects: () -> Void
-    init(update: @escaping (Bool) -> Void, updateTint: @escaping (Bool) -> Void, updateMessages: @escaping (Bool) -> Void, updateSystem: @escaping (Bool) -> Void, openEffects: @escaping () -> Void) {
+    let openReplacement: () -> Void
+    init(update: @escaping (Bool) -> Void, updateTint: @escaping (Bool) -> Void, updateMessages: @escaping (Bool) -> Void, updateSystem: @escaping (Bool) -> Void, updateProfile: @escaping (Bool) -> Void, updateGifts: @escaping (Bool) -> Void, openEffects: @escaping () -> Void, openReplacement: @escaping () -> Void) {
         self.update = update
         self.updateTint = updateTint
         self.updateMessages = updateMessages
         self.updateSystem = updateSystem
+        self.updateProfile = updateProfile
+        self.updateGifts = updateGifts
         self.openEffects = openEffects
+        self.openReplacement = openReplacement
     }
 }
 
@@ -29,6 +35,9 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
     case inlineButtons(title: String, value: Bool)
     case tint(title: String, value: Bool, enabled: Bool)
     case system(title: String, value: Bool, enabled: Bool)
+    case profile(title: String, value: Bool)
+    case gifts(title: String, value: Bool)
+    case replacement(title: String, value: String)
     case footer(text: String)
 
     var section: ItemListSectionId { return 0 }
@@ -37,10 +46,13 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
         case .preview: return 0
         case .messages: return 1
         case .effects: return 2
-        case .inlineButtons: return 3
-        case .tint: return 4
-        case .system: return 5
-        case .footer: return 6
+        case .profile: return 3
+        case .gifts: return 4
+        case .inlineButtons: return 5
+        case .tint: return 6
+        case .replacement: return 7
+        case .system: return 8
+        case .footer: return 9
         }
     }
     static func < (lhs: SkygramGlassEntry, rhs: SkygramGlassEntry) -> Bool {
@@ -56,9 +68,18 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
         case let .effects(title):
             let arguments = arguments as! SkygramGlassArguments
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: section, style: .blocks, action: arguments.openEffects)
+        case let .replacement(title, value):
+            let arguments = arguments as! SkygramGlassArguments
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: value, sectionId: section, style: .blocks, action: arguments.openReplacement)
         case let .inlineButtons(title, value):
             let arguments = arguments as! SkygramGlassArguments
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: arguments.update)
+        case let .profile(title, value):
+            let arguments = arguments as! SkygramGlassArguments
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: arguments.updateProfile)
+        case let .gifts(title, value):
+            let arguments = arguments as! SkygramGlassArguments
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: arguments.updateGifts)
         case let .system(title, value, enabled):
             let arguments = arguments as! SkygramGlassArguments
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: enabled, sectionId: section, style: .blocks, updated: arguments.updateSystem)
@@ -71,9 +92,10 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
     }
 }
 
-/// Opt-in glass for inline bot buttons. Other glass controls are not exposed until implemented.
+/// Opt-in glass for the surfaces supported by Skygram.
 public func skygramGlassSettingsController(context: AccountContext) -> ViewController {
     var pushController: ((ViewController) -> Void)?
+    var presentController: ((ViewController) -> Void)?
     let changes = Signal<Int, NoError> { subscriber in
         subscriber.putNext(0)
         let observer = NotificationCenter.default.addObserver(forName: SkygramGlassSettings.didChange, object: nil, queue: .main) { _ in
@@ -89,8 +111,21 @@ public func skygramGlassSettingsController(context: AccountContext) -> ViewContr
     }
     let arguments = SkygramGlassArguments(update: { SkygramGlassSettings.inlineButtons = $0 }, updateTint: { SkygramGlassSettings.inlineButtonsTint = $0 }, updateMessages: { value in
         AyuGramSettings.shared.updateEffects { $0.glassBubbles = value }
-    }, updateSystem: { SkygramGlassSettings.systemInlineButtons = $0 }, openEffects: {
+    }, updateSystem: { SkygramGlassSettings.systemInlineButtons = $0 }, updateProfile: { SkygramGlassSettings.profilePills = $0 }, updateGifts: { SkygramGlassSettings.giftProgress = $0 }, openEffects: {
         pushController?(ayuGramEffectsController(context: context))
+    }, openReplacement: {
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        let sheet = ActionSheetController(presentationData: data)
+        let items: [ActionSheetItem] = SkygramGlassReplacement.allCases.map { mode in
+            let title = skygramGlassReplacementTitle(mode, russian: russian)
+            return ActionSheetButtonItem(title: (mode == SkygramGlassSettings.replacement ? "✓ " : "") + title, color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                SkygramGlassSettings.replacement = mode
+            })
+        }
+        sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])])
+        presentController?(sheet)
     })
     let signal = combineLatest(context.sharedContext.presentationData, changes)
     |> deliverOnMainQueue
@@ -101,10 +136,13 @@ public func skygramGlassSettingsController(context: AccountContext) -> ViewContr
             .preview(text: russian ? "Пример сообщения" : "Message preview", usesGlass: effects.enabled && effects.glassBubbles, nativeGlass: false),
             .messages(title: russian ? "Сообщения" : "Messages", value: effects.glassBubbles, enabled: effects.enabled),
             .effects(title: russian ? "Стиль, размытие и прозрачность" : "Style, blur and transparency"),
+            .profile(title: russian ? "Значки в профиле" : "Profile badges", value: SkygramGlassSettings.profilePills),
+            .gifts(title: russian ? "Индикатор подарков" : "Gift progress indicator", value: SkygramGlassSettings.giftProgress),
             .inlineButtons(title: russian ? "Inline-кнопки" : "Inline buttons", value: SkygramGlassSettings.inlineButtons),
             .tint(title: russian ? "Тонирование" : "Tint", value: SkygramGlassSettings.inlineButtonsTint, enabled: SkygramGlassSettings.inlineButtons),
-            .system(title: russian ? "Системное стекло кнопок" : "Native glass for buttons", value: SkygramGlassSettings.systemInlineButtons, enabled: SkygramGlassSettings.inlineButtons),
-            .footer(text: russian ? "Превью примерное. Сообщения используют настройки визуальных эффектов. Системное стекло кнопок работает в iOS 26 и новее; повторно откройте чат." : "Preview is illustrative. Messages use the visual effects settings. Native button glass requires iOS 26 or newer; reopen the chat to apply changes.")
+            .replacement(title: russian ? "Оформление кнопок и индикатора" : "Button and indicator appearance", value: skygramGlassReplacementTitle(SkygramGlassSettings.replacement, russian: russian)),
+            .system(title: russian ? "Системное стекло кнопок" : "Native glass for buttons", value: SkygramGlassSettings.systemInlineButtons, enabled: SkygramGlassSettings.inlineButtons && SkygramGlassSettings.replacement == .custom),
+            .footer(text: russian ? "Режим оформления действует на inline-кнопки и индикатор подарков. Значки профиля и сообщения используют собственное стекло. Для применения повторно откройте экран. Блюр может влиять на плавность прокрутки; системное стекло работает в iOS 26 и новее." : "Appearance applies to inline buttons and the gift indicator. Profile badges and messages use their own glass. Reopen the screen to apply changes. Blur may affect scrolling; native glass requires iOS 26 or newer.")
         ]
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text("Liquid Glass"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         let list = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
@@ -114,5 +152,16 @@ public func skygramGlassSettingsController(context: AccountContext) -> ViewContr
     pushController = { [weak controller] next in
         (controller?.navigationController as? NavigationController)?.pushViewController(next)
     }
+    presentController = { [weak controller] next in
+        controller?.present(next, in: .window(.root))
+    }
     return controller
+}
+
+private func skygramGlassReplacementTitle(_ mode: SkygramGlassReplacement, russian: Bool) -> String {
+    switch mode {
+    case .custom: return russian ? "Стекло" : "Glass"
+    case .solid: return russian ? "Сплошной цвет" : "Solid color"
+    case .blur: return russian ? "Размытие" : "Blur"
+    }
 }

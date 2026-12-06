@@ -5,6 +5,7 @@ import TelegramPresentationData
 import AppBundle
 import ComponentFlow
 import GlassBackgroundComponent
+import SGSimpleSettings
 
 /// A small pill in the header (today's subtitle badge and wallet balance): a row of texts and images on a rounded fill or
 /// on the music island's glass (the balance, the user's call of 2026-11-16), a tap with a press highlight. It draws content scaled down when its frame is narrower than the content. Its colours (the
@@ -116,6 +117,12 @@ final class ProfileHeaderPillView: UIView {
     }
 
     func update(content: Content, style: Style, background: Background, accessibilityLabel: String, transition: ComponentTransition) {
+        let effectiveBackground: Background
+        if case let .fill(color) = background, SkygramGlassSettings.profilePills {
+            effectiveBackground = .glass(tint: color, isDark: self.traitCollection.userInterfaceStyle == .dark)
+        } else {
+            effectiveBackground = background
+        }
         let isFirst = self.backgroundLayer.backgroundColor == nil && self.glassStyle == nil
         let transition: ComponentTransition = isFirst ? .immediate : transition
         self.content = content
@@ -144,7 +151,7 @@ final class ProfileHeaderPillView: UIView {
         self.itemViews = views
         self.itemSizes = content.items.map(ProfileHeaderPillView.itemSize)
         self.naturalSize = ProfileHeaderPillView.measure(content, style: style)
-        switch background {
+        switch effectiveBackground {
         case let .fill(fill):
             if let glassContainer = self.glassContainer {
                 self.addSubview(self.contentView)

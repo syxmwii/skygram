@@ -2107,6 +2107,14 @@ public func recommendedVideoExportConfiguration(values: MediaEditorValues, durat
     let codecType: Any
     
     var values = values
+    if SkygramAlwaysHD.enabled && !image && !isSticker && !isAvatar, let preset = values.qualityPreset {
+        switch preset {
+        case .compressedDefault, .compressedVeryLow, .compressedLow, .compressedMedium, .compressedHigh, .compressedVeryHigh:
+            values = values.withUpdatedQualityPreset(.compressedVeryHigh)
+        default:
+            break
+        }
+    }
     
     var videoBitrate: Int = 3700
     var audioBitrate: Int = 64 * 5

@@ -292,7 +292,7 @@ private final class ChatMessageActionButtonNode: ASDisplayNode {
                 glassTint = .panel
             }
         }
-        glassView.update(size: capsuleFrame.size, cornerRadius: height * 0.5, isDark: theme.theme.overallDarkAppearance, tint: glassTint, useSystemGlass: SkygramGlassSettings.inlineButtons && SkygramGlassSettings.systemInlineButtons, updateFrame: { view, frame in
+        glassView.update(size: capsuleFrame.size, cornerRadius: height * 0.5, isDark: theme.theme.overallDarkAppearance, tint: glassTint, useSystemGlass: SkygramGlassSettings.inlineButtons && SkygramGlassSettings.systemInlineButtons, replacement: SkygramGlassSettings.inlineButtons ? SkygramGlassSettings.replacement : .custom, updateFrame: { view, frame in
             animation.animator.updateFrame(layer: view.layer, frame: frame, completion: nil)
         })
         // The loading shimmer follows the capsule.

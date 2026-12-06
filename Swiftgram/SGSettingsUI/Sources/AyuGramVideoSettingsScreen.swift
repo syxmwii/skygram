@@ -18,7 +18,8 @@ private enum AyuVideoSection: Int32 {
 }
 
 private enum AyuVideoToggle: Equatable {
-    case roundFromGallery, roundHEVC, bestQuality, highBitrate, roundRearCamera, rememberRoundCamera, overrideStoryCamera, storyFrontCamera, cameraPhotoHD, roundUltraWide, roundKeepZoom, standardCameraSettings
+    case alwaysHD
+    case roundFromGallery, roundHEVC, bestQuality, highBitrate, roundRearCamera, rememberRoundCamera, overrideStoryCamera, storyFrontCamera, cameraPhotoHD, roundUltraWide, roundKeepZoom, roundBuiltInMicrophone, askRoundCamera, standardCameraSettings
 }
 
 private enum AyuVideoPicker: Equatable {
@@ -215,6 +216,8 @@ private func ayuVideoEntries(data: PresentationData, video: AyuGramVideoSettings
     entries.append(.slider(id: 8, section: .camera, value: max(1, min(100, video.cameraJPEGQuality))))
     entries.append(.footer(id: 9, section: .camera, text: isRussian ? "Качество исходного фото новой камеры чата; при отправке приложение может перекодировать его." : "Quality of the original photo from the new chat camera; sending may re-encode it."))
     entries.append(.toggle(id: 10, section: .camera, key: .roundKeepZoom, symbol: "magnifyingglass", color: AyuGramRowColor.blue, title: isRussian ? "Сохранять зум кружка" : "Keep video message zoom", subtitle: isRussian ? "При переключении камер масштаб ограничивается возможностями объектива." : "Zoom is clamped to the capabilities of each camera.", value: video.roundKeepZoom, enabled: true))
+    entries.append(.toggle(id: 11, section: .camera, key: .askRoundCamera, symbol: "camera.rotate", color: AyuGramRowColor.purple, title: isRussian ? "Спрашивать камеру кружка" : "Choose video message camera", subtitle: isRussian ? "После выбора ещё раз удерживайте кнопку записи." : "After choosing, hold the recording button again.", value: video.askRoundCamera, enabled: true))
+    entries.append(.toggle(id: 12, section: .camera, key: .roundBuiltInMicrophone, symbol: "mic.fill", color: AyuGramRowColor.orange, title: isRussian ? "Встроенный микрофон для кружков" : "Built-in microphone for video messages", subtitle: isRussian ? "Запись отменяется, если встроенный микрофон недоступен или меняется вход." : "Recording is cancelled if the built-in microphone is unavailable or the input changes.", value: video.roundBuiltInMicrophone, enabled: true))
     entries.append(.picker(id: 89, section: .camera, key: .cameraControls, symbol: "slider.horizontal.3", color: AyuGramRowColor.gray, title: isRussian ? "Управление камерой" : "Camera controls", label: "", enabled: true))
     entries.append(.header(id: 90, section: .camera, text: isRussian ? "УПРАВЛЕНИЕ КАМЕРОЙ" : "CAMERA CONTROLS"))
     entries.append(.toggle(id: 91, section: .camera, key: .standardCameraSettings, symbol: "gearshape", color: AyuGramRowColor.gray, title: isRussian ? "Стандартные настройки" : "Standard settings", subtitle: isRussian ? "Ручной выбор применяется к видео новой камеры чата после повторного открытия." : "Manual settings apply to video in the new chat camera; reopen the camera to apply.", value: video.standardCameraSettings, enabled: true))
@@ -243,6 +246,7 @@ private func ayuVideoEntries(data: PresentationData, video: AyuGramVideoSettings
     entries.append(.footer(id: 140, section: .round, text: s("Ayu.Video.RoundFooter")))
 
     entries.append(.header(id: 200, section: .video, text: s("Ayu.Video.VideoSection")))
+    entries.append(.toggle(id: 205, section: .video, key: .alwaysHD, symbol: "sparkles.tv", color: AyuGramRowColor.blue, title: isRussian ? "Всегда HD" : "Always HD", subtitle: isRussian ? "Высокое качество фото, видео и кружков, где это поддерживается. Исходное качество и возможности устройства ограничивают результат." : "High quality photos, videos and video messages where supported. Results depend on the source and device.", value: SkygramAlwaysHD.enabled, enabled: true))
     entries.append(.toggle(id: 210, section: .video, key: .bestQuality, symbol: "film.fill", color: AyuGramRowColor.teal, title: s("Ayu.Video.BestQuality"), subtitle: s("Ayu.Video.BestQualityInfo"), value: video.videoBestQuality, enabled: true))
     entries.append(.toggle(id: 220, section: .video, key: .highBitrate, symbol: "waveform.path.ecg", color: AyuGramRowColor.green, title: s("Ayu.Video.HighBitrate"), subtitle: s("Ayu.Video.HighBitrateInfo"), value: video.videoHighBitrate, enabled: true))
     entries.append(.footer(id: 230, section: .video, text: s("Ayu.Video.VideoFooter")))
@@ -266,8 +270,14 @@ private func ayuVideoSettingsController(context: AccountContext, controlsOnly: B
         }
     }
     let arguments = AyuVideoArguments(toggle: { key, value in
+        if key == .alwaysHD {
+            SkygramAlwaysHD.enabled = value
+            return
+        }
         AyuGramSettings.shared.updateVideo { video in
             switch key {
+            case .alwaysHD:
+                break
             case .roundRearCamera:
                 SGSimpleSettings.shared.startTelescopeWithRearCam = value
             case .rememberRoundCamera:
@@ -282,6 +292,11 @@ private func ayuVideoSettingsController(context: AccountContext, controlsOnly: B
                 video.roundUltraWide = value
             case .roundKeepZoom:
                 video.roundKeepZoom = value
+            case .roundBuiltInMicrophone:
+                video.roundBuiltInMicrophone = value
+            case .askRoundCamera:
+                video.askRoundCamera = value
+                if !value { SkygramRoundCameraChoice.nextIsBack = nil }
             case .standardCameraSettings:
                 video.standardCameraSettings = value
             case .roundFromGallery:

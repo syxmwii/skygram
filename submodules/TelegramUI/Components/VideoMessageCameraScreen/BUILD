@@ -18,6 +18,7 @@ swift_library(
     deps = sgDeps + [
         "//submodules/AsyncDisplayKit",
         "//submodules/Display",
+        "//submodules/AlertUI",
         "//submodules/TelegramCore",
         "//submodules/SSignalKit/SwiftSignalKit",
         "//submodules/ComponentFlow",

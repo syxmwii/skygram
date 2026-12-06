@@ -971,7 +971,7 @@
 }
 
 - (bool)isHighQualityPhoto {
-    return _highQualityPhoto;
+    return [[NSUserDefaults standardUserDefaults] boolForKey:@"skygram.alwaysHD"] || _highQualityPhoto;
 }
 
 - (SSignal *)highQualityPhoto
@@ -980,16 +980,18 @@
     SSignal *updateSignal = [_highQualityPhotoPipe.signalProducer() map:^NSNumber *(NSNumber *update)
     {
         __strong TGMediaEditingContext *strongSelf = weakSelf;
-        return @(strongSelf->_highQualityPhoto);
+        return @(strongSelf.isHighQualityPhoto);
     }];
     
-    return [[SSignal single:@(_highQualityPhoto)] then:updateSignal];
+    return [[SSignal single:@(self.isHighQualityPhoto)] then:updateSignal];
 }
 
 - (void)setHighQualityPhoto:(bool)highQualityPhoto
 {
-    _highQualityPhoto = highQualityPhoto;
-    _highQualityPhotoPipe.sink(@(highQualityPhoto));
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"skygram.alwaysHD"]) {
+        _highQualityPhoto = highQualityPhoto;
+    }
+    _highQualityPhotoPipe.sink(@(self.isHighQualityPhoto));
 }
 
 - (bool)isForceLivePhotoEnabled {

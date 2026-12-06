@@ -213,7 +213,7 @@ final class ChatMediaEditorQualityPanelView: UIView {
 
 extension ChatMediaEditorScreen.Node {
     var showsQualityTab: Bool {
-        return chatMediaEditorShowsQualityTab(isGallery: self.isGallery, hasCaptionModel: self.captionModel != nil, isAnimation: self.pageModel.currentItem.isAnimation)
+        return !UserDefaults.standard.bool(forKey: "skygram.alwaysHD") && chatMediaEditorShowsQualityTab(isGallery: self.isGallery, hasCaptionModel: self.captionModel != nil, isAnimation: self.pageModel.currentItem.isAnimation)
     }
 
     var isEditingQuality: Bool {

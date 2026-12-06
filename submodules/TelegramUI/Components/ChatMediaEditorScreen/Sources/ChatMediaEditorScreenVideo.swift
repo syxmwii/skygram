@@ -22,7 +22,7 @@ public func chatMediaEditorVideoQualityPreset(storedLegacyPreset: Int?) -> Media
 }
 
 func chatMediaEditorPreferredVideoQualityPreset() -> MediaQualityPreset {
-    if AyuGramSettings.shared.video.videoBestQuality {
+    if SkygramAlwaysHD.enabled || AyuGramSettings.shared.video.videoBestQuality {
         return .compressedVeryHigh
     }
     let storedValue = (UserDefaults.standard.object(forKey: chatMediaEditorPreferredVideoPresetKey) as? NSNumber)?.intValue

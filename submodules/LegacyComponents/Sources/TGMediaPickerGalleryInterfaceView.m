@@ -1138,6 +1138,9 @@ static TGMediaLivePhotoMode TGMediaPickerGalleryResolvedLivePhotoMode(NSNumber *
     
     if (iosMajorVersion() < 8)
         tabs &= ~ TGPhotoEditorQualityTab;
+
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"skygram.alwaysHD"])
+        tabs &= ~ TGPhotoEditorQualityTab;
     
     if (!self.hasTimer)
         tabs &= ~ TGPhotoEditorTimerTab;

@@ -16,6 +16,8 @@ public struct AyuGramVideoSettings: Codable, Equatable {
     public var cameraJPEGQuality: Int32 = 93
     public var roundUltraWide = false
     public var roundKeepZoom = false
+    public var roundBuiltInMicrophone = false
+    public var askRoundCamera = false
     public var standardCameraSettings = true
     public var backVideoWidth: Int32 = 1920
     public var frontVideoWidth: Int32 = 1920
@@ -42,6 +44,8 @@ public struct AyuGramVideoSettings: Codable, Equatable {
         self.cameraJPEGQuality = try container.decodeIfPresent(Int32.self, forKey: .cameraJPEGQuality) ?? 93
         self.roundUltraWide = try container.decodeIfPresent(Bool.self, forKey: .roundUltraWide) ?? false
         self.roundKeepZoom = try container.decodeIfPresent(Bool.self, forKey: .roundKeepZoom) ?? false
+        self.roundBuiltInMicrophone = try container.decodeIfPresent(Bool.self, forKey: .roundBuiltInMicrophone) ?? false
+        self.askRoundCamera = try container.decodeIfPresent(Bool.self, forKey: .askRoundCamera) ?? false
         self.standardCameraSettings = try container.decodeIfPresent(Bool.self, forKey: .standardCameraSettings) ?? true
         self.backVideoWidth = try container.decodeIfPresent(Int32.self, forKey: .backVideoWidth) ?? 1920
         self.frontVideoWidth = try container.decodeIfPresent(Int32.self, forKey: .frontVideoWidth) ?? 1920
@@ -50,6 +54,9 @@ public struct AyuGramVideoSettings: Codable, Equatable {
     }
 
     public static let roundSides: [Int] = [480, 640]
+    public func initialRoundCameraBack(choice: Bool?, defaultBack: Bool) -> Bool {
+        return choice ?? (self.rememberRoundCamera ? (self.lastRoundCameraBack ?? defaultBack) : defaultBack)
+    }
     public static let roundFrameRates: [Int32] = [30, 60, 120]
     public static let roundBitrateChoices: [Int32] = [0, 2, 4, 6, 8, 10]
 
@@ -84,6 +91,16 @@ public struct AyuGramVideoSettings: Codable, Equatable {
         let motion = fps > 30.0 ? pow(fps / 30.0, 0.6) : 1.0
         let value = 1_200_000.0 * area * motion
         return Int(min(16_000_000.0, max(1_200_000.0, value)))
+    }
+}
+
+/// A choice applies to the next video message only and is never persisted.
+public enum SkygramRoundCameraChoice {
+    public static var nextIsBack: Bool?
+    public static func consume() -> Bool? {
+        let value = nextIsBack
+        nextIsBack = nil
+        return value
     }
 }
 
@@ -134,5 +151,18 @@ public extension AyuGramSettings {
 
     func updateVideo(_ transform: (inout AyuGramVideoSettings) -> Void) {
         AyuGramVideoSettingsStore.shared.update(transform)
+    }
+}
+
+/// Shared with the legacy Objective-C media picker and converter.
+public enum SkygramAlwaysHD {
+    public static let key = "skygram.alwaysHD"
+
+    public static var enabled: Bool {
+        get { UserDefaults.standard.bool(forKey: key) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: key)
+            NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+        }
     }
 }

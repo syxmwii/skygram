@@ -33,7 +33,9 @@ public struct ChatMediaEditorResult {
     }
 }
 
-public let chatMediaEditorSendsForceHd = false
+public var chatMediaEditorSendsForceHd: Bool {
+    return UserDefaults.standard.bool(forKey: "skygram.alwaysHD")
+}
 
 public func chatMediaEditorImageMaxSide(forceHd: Bool) -> CGFloat {
     return forceHd ? 2560.0 : 1280.0

@@ -1,6 +1,8 @@
 import SGSimpleSettings
 import Foundation
+import AVFoundation
 import UIKit
+import AlertUI
 import Display
 import AsyncDisplayKit
 import ComponentFlow
@@ -441,6 +443,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
             guard let controller = self.getController(), let camera = controller.camera else {
                 return
             }
+            guard controller.checkBuiltInMicrophone() else { return }
             guard case .none = controller.cameraState.recording else {
                 return
             }
@@ -1100,7 +1103,7 @@ public class VideoMessageCameraScreen: ViewController {
             
             let experimentalSettings = self.context.sharedContext.immediateExperimentalUISettings
             let ayuVideo = AyuGramSettings.shared.video
-            AyuGramRoundVideoQuality.side = ayuVideo.roundSide
+            AyuGramRoundVideoQuality.side = SkygramAlwaysHD.enabled ? max(640, ayuVideo.roundSide) : ayuVideo.roundSide
             AyuGramRoundVideoQuality.requestedFrameRate = ayuVideo.roundFps
             AyuGramRoundVideoQuality.prefersHEVC = ayuVideo.roundHEVC
             AyuGramRoundVideoQuality.preferUltraWide = ayuVideo.roundUltraWide
@@ -1147,9 +1150,8 @@ public class VideoMessageCameraScreen: ViewController {
             let isDualCameraEnabled = cameraImpl.isDualCameraSupported(forRoundVideo: true)
             // MARK: Swiftgram
             let videoSettings = AyuGramSettings.shared.video
-            let isFrontPosition = videoSettings.rememberRoundCamera
-                ? !(videoSettings.lastRoundCameraBack ?? SGSimpleSettings.shared.startTelescopeWithRearCam)
-                : !SGSimpleSettings.shared.startTelescopeWithRearCam
+            let selectedBack = SkygramRoundCameraChoice.consume()
+            let isFrontPosition = !videoSettings.initialRoundCameraBack(choice: selectedBack, defaultBack: SGSimpleSettings.shared.startTelescopeWithRearCam)
             
             self.mainPreviewView = cameraImpl.makeCameraSimplePreviewView(frame: .zero, main: true, roundVideo: true)
             self.additionalPreviewView = cameraImpl.makeCameraSimplePreviewView(frame: .zero, main: false, roundVideo: true)
@@ -2014,6 +2016,12 @@ public class VideoMessageCameraScreen: ViewController {
     
     private var audioSessionDisposable: Disposable?
     private var audioSessionType: ManagedAudioSessionType?
+    private let builtInMicrophoneRequired = AyuGramSettings.shared.video.roundBuiltInMicrophone
+    private var builtInMicrophoneUID: String?
+    private var previousMicrophoneUID: String?
+    private var microphoneRouteObserver: NSObjectProtocol?
+    private var microphoneFailed = false
+    private var audioSessionReacquiring = false
     
     private let hapticFeedback = HapticFeedback()
     
@@ -2191,6 +2199,7 @@ public class VideoMessageCameraScreen: ViewController {
     }
     
     deinit {
+        self.releaseBuiltInMicrophone()
         self.audioSessionDisposable?.dispose()
     }
 
@@ -2207,6 +2216,7 @@ public class VideoMessageCameraScreen: ViewController {
         guard !self.didSend else {
             return
         }
+        guard self.checkBuiltInMicrophone() else { return }
         
         var skipAction = false
         let currentTimestamp = CACurrentMediaTime()
@@ -2443,6 +2453,7 @@ public class VideoMessageCameraScreen: ViewController {
         guard !self.didSend else {
             return false
         }
+        guard self.checkBuiltInMicrophone() else { return false }
         
         if self.isAwaitingFirstRecordedFrame && self.node.results.isEmpty {
             // Nothing recorded, and its recorder would deliver no result (#256): it closes, as a send of under half a
@@ -2501,6 +2512,78 @@ public class VideoMessageCameraScreen: ViewController {
     public func updateTrimRange(start: Double, end: Double, updatedEnd: Bool, apply: Bool) {
         self.node.updateTrimRange(start: start, end: end, updatedEnd: updatedEnd, apply: apply)
     }
+
+    private func builtInRouteIsActive() -> Bool {
+        guard let uid = self.builtInMicrophoneUID else { return false }
+        let inputs = AVAudioSession.sharedInstance().currentRoute.inputs
+        return !inputs.isEmpty && inputs.allSatisfy { $0.portType == .builtInMic && $0.uid == uid }
+    }
+
+    fileprivate func checkBuiltInMicrophone() -> Bool {
+        guard self.builtInMicrophoneRequired else { return true }
+        guard !self.microphoneFailed, self.builtInRouteIsActive() else {
+            self.failBuiltInMicrophone()
+            return false
+        }
+        return true
+    }
+
+    private func failBuiltInMicrophone() {
+        guard !self.microphoneFailed, !self.isDismissed, !self.didSend else { return }
+        self.microphoneFailed = true
+        self.node.camera?.stopCapture(invalidate: true)
+        let data = self.context.sharedContext.currentPresentationData.with { $0 }
+        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        let alert = textAlertController(context: self.context, title: russian ? "Микрофон недоступен" : "Microphone unavailable", text: russian ? "Не удалось продолжить запись со встроенного микрофона. Кружок отменён." : "Recording with the built-in microphone could not continue. The video message was cancelled.", actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})])
+        self.present(alert, in: .window(.root))
+        self.completion(nil, nil, nil, nil)
+    }
+
+    private func selectBuiltInMicrophone() -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        guard let input = session.availableInputs?.first(where: { $0.portType == .builtInMic }) else { return false }
+        self.previousMicrophoneUID = session.preferredInput?.uid
+        do {
+            try session.setPreferredInput(input)
+            self.builtInMicrophoneUID = input.uid
+            return true
+        } catch {
+            Logger.shared.log("VideoMessageCamera", "could not select built-in microphone: \(error)")
+            return false
+        }
+    }
+
+    private func observeBuiltInMicrophone() {
+        if let observer = self.microphoneRouteObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        self.microphoneRouteObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: AVAudioSession.sharedInstance(), queue: .main) { [weak self] _ in
+            guard let self, !self.microphoneFailed, !self.isDismissed else { return }
+            if !self.builtInRouteIsActive() {
+                self.failBuiltInMicrophone()
+            }
+        }
+    }
+
+    private func releaseBuiltInMicrophone() {
+        if let observer = self.microphoneRouteObserver {
+            NotificationCenter.default.removeObserver(observer)
+            self.microphoneRouteObserver = nil
+        }
+        let session = AVAudioSession.sharedInstance()
+        if let uid = self.builtInMicrophoneUID, session.preferredInput?.uid == uid {
+            let previous = self.previousMicrophoneUID.flatMap { previousUID in
+                session.availableInputs?.first(where: { $0.uid == previousUID })
+            }
+            do {
+                try session.setPreferredInput(previous)
+            } catch {
+                Logger.shared.log("VideoMessageCamera", "could not restore microphone preference: \(error)")
+            }
+        }
+        self.builtInMicrophoneUID = nil
+        self.previousMicrophoneUID = nil
+    }
     
     private func requestAudioSession() {
         let audioSessionType: ManagedAudioSessionType
@@ -2516,15 +2599,41 @@ public class VideoMessageCameraScreen: ViewController {
       
         self.audioSessionDisposable = self.context.sharedContext.mediaManager.audioSession.push(audioSessionType: audioSessionType, activate: { [weak self] _ in
             Logger.shared.log("VideoMessageCamera", "audio session activated")
-            if let self {
-                Queue.mainQueue().after(0.05) {
+            Queue.mainQueue().async {
+                guard let self, !self.isDismissed else { return }
+                if self.builtInMicrophoneRequired && !self.selectBuiltInMicrophone() {
+                    self.failBuiltInMicrophone()
+                    return
+                }
+                self.audioSessionReacquiring = false
+                Queue.mainQueue().after(self.builtInMicrophoneRequired ? 0.15 : 0.05) { [weak self] in
+                    guard let self, !self.isDismissed, !self.microphoneFailed else { return }
+                    if self.builtInMicrophoneRequired {
+                        guard self.checkBuiltInMicrophone() else { return }
+                        self.observeBuiltInMicrophone()
+                    }
                     self.node.setupCamera()
                 }
             }
-        }, deactivate: { temporary in
+        }, deactivate: { [weak self] temporary in
             // The microphone delivers nothing without the session, and the recorders start writing only once it has.
             Logger.shared.log("VideoMessageCamera", "audio session deactivated, temporary: \(temporary)")
-            return .single(Void())
+            guard let self, self.builtInMicrophoneRequired else { return .single(Void()) }
+            return Signal { [weak self] subscriber in
+                Queue.mainQueue().async {
+                    if let self {
+                        if self.builtInMicrophoneRequired && self.builtInMicrophoneUID != nil && !self.didSend && !self.isDismissed {
+                            if !self.audioSessionReacquiring || self.cameraState.recording != .none {
+                                self.failBuiltInMicrophone()
+                            }
+                        }
+                        self.releaseBuiltInMicrophone()
+                    }
+                    subscriber.putNext(Void())
+                    subscriber.putCompletion()
+                }
+                return EmptyDisposable
+            }
         })
     }
     
@@ -2532,6 +2641,7 @@ public class VideoMessageCameraScreen: ViewController {
     /// one failed (the category is set again only if another type took the session). The new holder is queued before the
     /// old one goes, so the session is never left with none; the old one logs a deactivation.
     fileprivate func reacquireAudioSession() {
+        self.audioSessionReacquiring = true
         let previousAudioSessionDisposable = self.audioSessionDisposable
         self.requestAudioSession()
         previousAudioSessionDisposable?.dispose()
@@ -2543,10 +2653,11 @@ public class VideoMessageCameraScreen: ViewController {
             return
         }
         
+        self.isDismissed = true
+        self.releaseBuiltInMicrophone()
         self.node.dismissAllTooltips()
         
         self.node.camera?.stopCapture(invalidate: true)
-        self.isDismissed = true
         if animated {
             self.node.animateOut(completion: {
                 self.dismiss(animated: false)

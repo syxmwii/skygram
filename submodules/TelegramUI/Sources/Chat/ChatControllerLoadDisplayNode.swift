@@ -2772,6 +2772,31 @@ extension ChatControllerImpl {
                     return
                 }
                 if isVideo {
+                    if AyuGramSettings.shared.video.askRoundCamera && SkygramRoundCameraChoice.nextIsBack == nil {
+                        // Presenting a sheet ends the current hold. Choose first, then begin a new hold.
+                        strongSelf.beginMediaRecordingRequestId += 1
+                        strongSelf.lockMediaRecordingRequestId = nil
+                        strongSelf.chatDisplayNode.textInputPanelNode?.cancelMediaRecordingButtonInteraction()
+                        let data = strongSelf.presentationData
+                        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+                        let sheet = ActionSheetController(presentationData: data)
+                        sheet.setItemGroups([
+                            ActionSheetItemGroup(items: [
+                                ActionSheetTextItem(title: russian ? "Выберите камеру и затем снова удерживайте кнопку записи." : "Choose a camera, then hold the recording button again."),
+                                ActionSheetButtonItem(title: russian ? "Фронтальная" : "Front camera", color: .accent, action: { [weak sheet] in
+                                    SkygramRoundCameraChoice.nextIsBack = false
+                                    sheet?.dismissAnimated()
+                                }),
+                                ActionSheetButtonItem(title: russian ? "Задняя" : "Rear camera", color: .accent, action: { [weak sheet] in
+                                    SkygramRoundCameraChoice.nextIsBack = true
+                                    sheet?.dismissAnimated()
+                                })
+                            ]),
+                            ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])
+                        ])
+                        strongSelf.present(sheet, in: .window(.root))
+                        return
+                    }
                     strongSelf.requestVideoRecorder()
                 } else {
                     strongSelf.requestAudioRecorder(beginWithTone: false)
