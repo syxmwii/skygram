@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import Display
 import AppBundle
+import SGSimpleSettings
 
 public func generateItemListCheckIcon(color: UIColor) -> UIImage? {
     return generateImage(CGSize(width: 12.0, height: 10.0), rotatedContext: { size, context in
@@ -389,7 +390,12 @@ public struct PresentationResourcesItemList {
                     corners.insert(.bottomLeft)
                     corners.insert(.bottomRight)
                 }
-                let cornerRadius: CGFloat = glass ? 26.0 : 11.0
+                let cornerRadius: CGFloat
+                switch SkygramVisualStyle.atLaunch {
+                case .material: cornerRadius = glass ? 26.0 : 22.0
+                case .nothing: cornerRadius = 6.0
+                case .skygram, .classic: cornerRadius = glass ? 26.0 : 11.0
+                }
                 let path = UIBezierPath(roundedRect: bounds, byRoundingCorners: corners, cornerRadii: CGSize(width: cornerRadius, height: cornerRadius))
                 context.addPath(path.cgPath)
                 context.fillPath()

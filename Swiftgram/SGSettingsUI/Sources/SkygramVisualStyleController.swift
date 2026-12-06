@@ -1,0 +1,169 @@
+import Foundation
+import UIKit
+import Display
+import SwiftSignalKit
+import AccountContext
+import TelegramPresentationData
+import ItemListUI
+import SGSimpleSettings
+
+private func styleTitle(_ style: SkygramVisualStyle, russian: Bool) -> String {
+    switch style {
+    case .skygram: return "Skygram"
+    case .material: return "Material Expressive"
+    case .nothing: return "Nothing"
+    case .classic: return russian ? "Классический Telegram" : "Classic Telegram"
+    }
+}
+
+private final class StyleArguments {
+    let select: (SkygramVisualStyle) -> Void
+    let selectAccent: (Int) -> Void
+    init(select: @escaping (SkygramVisualStyle) -> Void, selectAccent: @escaping (Int) -> Void) { self.select = select; self.selectAccent = selectAccent }
+}
+
+private enum StyleEntry: ItemListNodeEntry {
+    case preview(SkygramVisualStyle, Bool, Int)
+    case option(Int, SkygramVisualStyle, String, Bool)
+    case accent(Int, String, Bool)
+    case footer(String)
+
+    var section: ItemListSectionId { return 0 }
+    var stableId: Int {
+        switch self { case .preview: return 0; case let .option(id, _, _, _): return id; case let .accent(index, _, _): return 6 + index; case .footer: return 10 }
+    }
+    static func < (lhs: StyleEntry, rhs: StyleEntry) -> Bool { return lhs.stableId < rhs.stableId }
+    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+        switch self {
+        case let .preview(style, dark, accent):
+            return StylePreviewItem(style: style, dark: dark, accent: accent, sectionId: section)
+        case let .option(_, style, title, selected):
+            let arguments = arguments as! StyleArguments
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.select(style) })
+        case let .accent(index, title, selected):
+            let arguments = arguments as! StyleArguments
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.selectAccent(index) })
+        case let .footer(text):
+            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: section)
+        }
+    }
+}
+
+public func skygramVisualStyleController(context: AccountContext) -> ViewController {
+    let changes = Signal<Int, NoError> { subscriber in
+        subscriber.putNext(0)
+        let observer = NotificationCenter.default.addObserver(forName: SkygramVisualStyle.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
+        return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+    }
+    let arguments = StyleArguments(select: { SkygramVisualStyle.select($0) }, selectAccent: { SkygramVisualStyle.selectAccent($0) })
+    let signal = combineLatest(context.sharedContext.presentationData, changes)
+    |> deliverOnMainQueue
+    |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, StyleArguments)) in
+        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        let selected = SkygramVisualStyle.selected
+        let accent = SkygramVisualStyle.accent
+        var entries: [StyleEntry] = [.preview(selected, data.theme.overallDarkAppearance, accent)]
+        for (index, style) in SkygramVisualStyle.allCases.enumerated() {
+            entries.append(.option(index + 1, style, styleTitle(style, russian: russian), selected == style))
+        }
+        if selected == .material || selected == .nothing {
+            let names = selected == .material ? (russian ? ["Фиолетовый", "Синий", "Зелёный"] : ["Purple", "Blue", "Green"]) : (russian ? ["Красный", "Монохромный", "Янтарный"] : ["Red", "Monochrome", "Amber"])
+            for (index, name) in names.enumerated() {
+                entries.append(.accent(index, (russian ? "Акцент: " : "Accent: ") + name, index == accent))
+            }
+        }
+        let pending = selected != SkygramVisualStyle.atLaunch || (selected == .classic) != AyuLegacyUILaunch.isEnabled || ((selected == .material || selected == .nothing) && accent != SkygramVisualStyle.accentAtLaunch)
+        let footer = russian ? "Предпросмотр приблизительный. Цвета и форма сообщений применяются после перезапуска. Системные и отдельные встроенные экраны могут отличаться." : "Preview is illustrative. Colors and message shapes apply after restarting. System and some built-in screens may differ."
+        entries.append(.footer(pending ? (russian ? "Перезапустите Skygram, чтобы применить стиль.\n\n" : "Restart Skygram to apply the style.\n\n") + footer : footer))
+        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(russian ? "Стиль интерфейса" : "Interface style"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
+        return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true), arguments))
+    }
+    return ItemListController(context: context, state: signal)
+}
+
+private final class StylePreviewItem: ListViewItem, ItemListItem {
+    let style: SkygramVisualStyle
+    let dark: Bool
+    let accent: Int
+    let sectionId: ItemListSectionId
+    var isAlwaysPlain: Bool { return true }
+    init(style: SkygramVisualStyle, dark: Bool, accent: Int, sectionId: ItemListSectionId) { self.style = style; self.dark = dark; self.accent = accent; self.sectionId = sectionId }
+    func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
+        Queue.mainQueue().async {
+            let node = StylePreviewNode()
+            let layout = node.update(self, params: params)
+            node.contentSize = layout.contentSize
+            node.insets = layout.insets
+            completion(node, { (nil, { _ in }) })
+        }
+    }
+    func updateNode(async: @escaping (@escaping () -> Void) -> Void, node: @escaping () -> ListViewItemNode, params: ListViewItemLayoutParams, neighbors: ListViewItemNeighbors, animation: ListViewItemUpdateAnimation, completion: @escaping (ListViewItemNodeLayout, @escaping (ListViewItemApply) -> Void) -> Void) {
+        Queue.mainQueue().async {
+            guard let node = node() as? StylePreviewNode else { return }
+            completion(node.update(self, params: params), { _ in })
+        }
+    }
+}
+
+private final class StylePreviewNode: ListViewItemNode {
+    private let panel = UIView()
+    private let bar = UIView()
+    private let avatar = UIView()
+    private let label = UILabel()
+    private let incoming = UILabel()
+    private let outgoing = UILabel()
+    init() {
+        super.init(layerBacked: false)
+        panel.clipsToBounds = true
+        panel.layer.cornerRadius = 16.0
+        label.font = .systemFont(ofSize: 14.0, weight: .semibold)
+        incoming.font = .systemFont(ofSize: 13.0)
+        outgoing.font = .systemFont(ofSize: 13.0)
+        incoming.textAlignment = .center
+        outgoing.textAlignment = .center
+        incoming.clipsToBounds = true
+        outgoing.clipsToBounds = true
+        avatar.layer.cornerRadius = 12.0
+        label.text = "Skygram"
+        incoming.text = "Привет!"
+        outgoing.text = "Hello!"
+        view.addSubview(panel)
+        panel.addSubview(bar)
+        bar.addSubview(avatar)
+        bar.addSubview(label)
+        panel.addSubview(incoming)
+        panel.addSubview(outgoing)
+        panel.isAccessibilityElement = true
+        panel.accessibilityLabel = "Skygram · preview"
+    }
+    func update(_ item: StylePreviewItem, params: ListViewItemLayoutParams) -> ListViewItemNodeLayout {
+        let dark = item.dark
+        let isMaterial = item.style == .material
+        let isNothing = item.style == .nothing
+        let background = UIColor(rgb: isMaterial ? (dark ? 0x141218 : 0xf7f2fa) : (isNothing ? (dark ? 0x101010 : 0xf4f4f4) : (dark ? 0x263442 : 0xddeaf5)))
+        let surface = UIColor(rgb: dark ? (isMaterial ? 0x241f2b : 0x252525) : 0xffffff)
+        let accentColors: [UInt32] = isMaterial ? (dark ? [0xd0bcff, 0xabc7ff, 0x98d6a5] : [0x6750a4, 0x315da8, 0x286b3c]) : (dark ? [0xff6b61, 0xffffff, 0xffc257] : [0xc52e24, 0x222222, 0x8c5300])
+        let accent = UIColor(rgb: (isMaterial || isNothing) ? accentColors[item.accent] : 0x2481cc)
+        let text = UIColor(rgb: dark ? 0xf4f1f5 : 0x1b1b1d)
+        let sent = UIColor(rgb: isMaterial ? (dark ? 0x4c3d66 : 0xe8def8) : (isNothing ? (dark ? 0x373737 : 0xe3e3e3) : (dark ? 0x3f657e : 0xd0edc2)))
+        panel.backgroundColor = background
+        bar.backgroundColor = surface
+        avatar.backgroundColor = accent
+        label.textColor = text
+        incoming.textColor = text
+        outgoing.textColor = text
+        incoming.backgroundColor = surface
+        outgoing.backgroundColor = sent
+        incoming.layer.cornerRadius = isNothing ? 6.0 : (isMaterial ? 21.0 : 14.0)
+        outgoing.layer.cornerRadius = incoming.layer.cornerRadius
+        let width = max(1.0, params.width - params.leftInset - params.rightInset - 32.0)
+        panel.frame = CGRect(x: params.leftInset + 16.0, y: 8.0, width: width, height: 146.0)
+        bar.frame = CGRect(x: 0.0, y: 0.0, width: width, height: 45.0)
+        avatar.frame = CGRect(x: 13.0, y: 10.0, width: 24.0, height: 24.0)
+        label.frame = CGRect(x: 46.0, y: 0.0, width: max(1.0, width - 58.0), height: 45.0)
+        let bubbleWidth = min(130.0, max(1.0, width - 24.0))
+        incoming.frame = CGRect(x: 12.0, y: 57.0, width: bubbleWidth, height: 32.0)
+        outgoing.frame = CGRect(x: max(12.0, width - bubbleWidth - 12.0), y: 101.0, width: bubbleWidth, height: 32.0)
+        return ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: 162.0), insets: .zero)
+    }
+}

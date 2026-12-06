@@ -29,6 +29,31 @@ let modern = SkygramRegistrationEstimate.month(for: 5_000_000_000)!
 precondition(modern.year == 2021 && modern.month == 12)
 ''')
 
+    def test_visual_style_persistence_and_restart_snapshot(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramVisualStyle.swift').read_text()
+        source = source.replace('UserDefaults.standard', 'defaults')
+        source = source.replace('import Foundation', '''import Foundation
+let suite = "skygram.style.test." + UUID().uuidString
+let defaults = UserDefaults(suiteName: suite)!
+struct Extra { var disableLiquidGlass = false }
+final class AyuGramSettings {
+    static let shared = AyuGramSettings()
+    var extra = Extra()
+    func updateExtra(_ apply: (inout Extra) -> Void) { apply(&extra) }
+}''', 1)
+        self.run_swift(source, '''
+precondition(SkygramVisualStyle.selected == .skygram)
+precondition(SkygramVisualStyle.atLaunch == .skygram)
+SkygramVisualStyle.select(.material)
+precondition(SkygramVisualStyle.selected == .material && !AyuGramSettings.shared.extra.disableLiquidGlass)
+precondition(SkygramVisualStyle.atLaunch == .skygram)
+SkygramVisualStyle.selectAccent(9)
+precondition(SkygramVisualStyle.accent == 2)
+SkygramVisualStyle.select(.classic)
+precondition(SkygramVisualStyle.selected == .classic && AyuGramSettings.shared.extra.disableLiquidGlass)
+defaults.removePersistentDomain(forName: suite)
+''')
+
     def test_video_settings_decode_legacy_and_roundtrip(self):
         source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/AyuGramVideoSettings.swift').read_text()
         source = source.split('public final class AyuGramVideoSettingsStore', 1)[0]
