@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ayugram_origin import SEAL_PATH, open_seal, origin_payload, prepare_origin, seal, signature
 
 ROOT = Path(__file__).resolve().parents[2]
-ENV = {'GITHUB_REPOSITORY': 'mapix3/AyuGram-iOS', 'GITHUB_SHA': 'd2abe71e6863e3be2ba22adfa4ba6ee24157d512', 'GITHUB_RUN_ID': '41384897111'}
+ENV = {'GITHUB_REPOSITORY': 'syxmwii/skygram', 'GITHUB_SHA': 'd2abe71e6863e3be2ba22adfa4ba6ee24157d512', 'GITHUB_RUN_ID': '41384897111'}
 
 
 class OriginTests(unittest.TestCase):
@@ -16,7 +16,7 @@ class OriginTests(unittest.TestCase):
         payload = origin_payload(208301, 'custom', 'org.example.app', ENV)
         data = seal(payload, bytes(range(16)))
         self.assertEqual(open_seal(data), payload)
-        self.assertEqual(payload['r'], 'mapix3/AyuGram-iOS')
+        self.assertEqual(payload['r'], 'syxmwii/skygram')
         self.assertEqual(payload['c'], 'd2abe71e6863')
         self.assertEqual(payload['i'], signature('org.example.app'))
         self.assertNotIn(b'AyuGram', data)
