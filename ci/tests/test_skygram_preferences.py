@@ -29,6 +29,33 @@ let modern = SkygramRegistrationEstimate.month(for: 5_000_000_000)!
 precondition(modern.year == 2021 && modern.month == 12)
 ''')
 
+    def test_public_proxy_feed_rejects_bad_links_and_keeps_recent_unique(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramProxyFeed.swift').read_text()
+        self.run_swift(source, '''
+let secret = String(repeating: "a", count: 32)
+let good = "tg://proxy?server=one.example.com&amp;port=443&amp;secret=" + secret
+let latest = "https://t.me/proxy?server=two.example.com&port=8443&secret=" + secret
+let invalid = "tg://proxy?server=localhost&port=443&secret=" + secret
+let duplicateParameter = "tg://proxy?server=evil.example&server=good.example&port=443&secret=" + secret
+let result = SkygramProxyFeed.parse([good, invalid, duplicateParameter, good, latest].joined(separator: " "))
+precondition(result.count == 2 && result[0].host == "two.example.com" && result[1].host == "one.example.com")
+precondition(SkygramProxyFeed.parse("tg://proxy?server=127.0.0.1&port=443&secret=" + secret).isEmpty)
+precondition(SkygramProxyFeed.parse("tg://proxy?server=proxy.example&port=0&secret=" + secret).isEmpty)
+precondition(SkygramProxyFeed.parse("tg://proxy?server=proxy.example&port=443&secret=garbage").isEmpty)
+let many = (0 ..< 20).map { "tg://proxy?server=p\\($0).example.com&port=443&secret=" + secret }.joined(separator: " ")
+let limited = SkygramProxyFeed.parse(many)
+precondition(limited.count == 8 && limited[0].host == "p19.example.com" && limited[7].host == "p12.example.com")
+func allows(_ enabled: Bool = true, _ foreground: Bool = true, _ network: Bool = true, _ manual: Bool = false, _ managed: Bool = false, _ healthy: Bool = false, _ grace: Bool = true) -> Bool {
+    SkygramAutoProxyPolicy.maySwitch(enabled: enabled, foreground: foreground, networkAvailable: network, manualProxyActive: manual, managedProxyActive: managed, managedConnectionHealthy: healthy, graceElapsed: grace)
+}
+precondition(allows())
+precondition(!allows(true, true, true, true))
+precondition(!allows(true, true, false))
+precondition(!allows(true, true, true, false, true, true))
+precondition(!allows(true, true, true, false, true, false, false))
+precondition(allows(true, true, true, false, true, false, true))
+''')
+
     def test_visual_style_persistence_and_restart_snapshot(self):
         source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramVisualStyle.swift').read_text()
         source = source.replace('UserDefaults.standard', 'defaults')

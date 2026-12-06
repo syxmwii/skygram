@@ -222,6 +222,10 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     public let textInputNodeClippingContainer: UIView
     public let textInputSeparator: GlassBackgroundView.ContentColorView
     public private(set) var richTextInputNode: ChatRichTextInputNode?
+    private weak var typingAnimationTextView: UITextView?
+    private var typingAnimationRange: NSRange?
+    private var typingAnimationLabel: UILabel?
+    private var typingAnimationGeneration = 0
     private var textInputNodeLayout: (frame: CGRect, insets: UIEdgeInsets)?
     
     public let textInputBackgroundNode: ASImageNode
@@ -6381,6 +6385,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     }
     
     public func chatInputTextNode(shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        self.clearTypingAnimation()
         guard let richTextInputNode = self.richTextInputNode, let context = self.context else {
             return false
         }
@@ -6441,7 +6446,62 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             self.updateTextNodeText(animated: true)
             return false
         }
+        self.scheduleTypingAnimation(range: range, text: text)
         return true
+    }
+
+    private func clearTypingAnimation() {
+        self.typingAnimationGeneration += 1
+        if let textView = self.typingAnimationTextView, let range = self.typingAnimationRange, NSMaxRange(range) <= textView.textStorage.length {
+            textView.layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+        }
+        self.typingAnimationLabel?.removeFromSuperview()
+        self.typingAnimationLabel = nil
+        self.typingAnimationRange = nil
+        self.typingAnimationTextView = nil
+    }
+
+    private func scheduleTypingAnimation(range: NSRange, text: String) {
+        guard SkygramTypingAnimation.enabled, !UIAccessibility.isReduceMotionEnabled, !UIAccessibility.isVoiceOverRunning,
+              self.context?.sharedContext.currentPresentationData.with({ $0.reduceMotion }) != true,
+              range.length == 0, text.utf16.count == 1, let scalar = text.unicodeScalars.first,
+              (0x30 ... 0x39).contains(scalar.value) || (0x41 ... 0x5a).contains(scalar.value) || (0x61 ... 0x7a).contains(scalar.value) || (0x400 ... 0x52f).contains(scalar.value),
+              let input = self.richTextInputNode, !input.usesNativeRichTextEngine,
+              let textView = input.inputView as? UITextView, textView.markedTextRange == nil else { return }
+        let generation = self.typingAnimationGeneration
+        DispatchQueue.main.async { [weak self, weak textView] in
+            guard let self, let textView, self.typingAnimationGeneration == generation, SkygramTypingAnimation.enabled,
+                  self.richTextInputNode?.inputView === textView, textView.isFirstResponder,
+                  textView.markedTextRange == nil, textView.selectedRange == NSRange(location: range.location + 1, length: 0),
+                  range.location < textView.textStorage.length,
+                  (textView.textStorage.string as NSString).substring(with: NSRange(location: range.location, length: 1)) == text,
+                  let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+                  let end = textView.position(from: start, offset: 1), let inputRange = textView.textRange(from: start, to: end) else { return }
+            let rect = textView.firstRect(for: inputRange)
+            guard !rect.isEmpty, rect.width.isFinite, rect.height.isFinite, rect.width > 0.0, rect.height > 0.0 else { return }
+            let attributes = textView.textStorage.attributes(at: range.location, effectiveRange: nil)
+            guard attributes[.attachment] == nil, attributes[ChatTextInputAttributes.spoiler] == nil else { return }
+            let label = UILabel(frame: rect)
+            label.isUserInteractionEnabled = false
+            label.isAccessibilityElement = false
+            label.font = attributes[.font] as? UIFont ?? textView.font
+            label.textColor = attributes[.foregroundColor] as? UIColor ?? textView.textColor
+            label.text = text
+            label.alpha = 0.0
+            label.transform = CGAffineTransform(translationX: 0.0, y: 2.0)
+            textView.layoutManager.addTemporaryAttribute(.foregroundColor, value: UIColor.clear, forCharacterRange: NSRange(location: range.location, length: 1))
+            textView.addSubview(label)
+            self.typingAnimationTextView = textView
+            self.typingAnimationRange = NSRange(location: range.location, length: 1)
+            self.typingAnimationLabel = label
+            UIView.animate(withDuration: 0.13, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: {
+                label.alpha = 1.0
+                label.transform = .identity
+            }, completion: { [weak self] _ in
+                guard let self, self.typingAnimationGeneration == generation else { return }
+                self.clearTypingAnimation()
+            })
+        }
     }
     
     /// Backspace with the caret at the very start of a quote / code block removes the block from

@@ -63,6 +63,8 @@ private enum SGBoolSetting: String {
     case showProfileId
     case warnOnStoriesOpen
     case sendWithReturnKey
+    case typingAnimation
+    case autoProxy
     case videoControlsInFooter
     case combinedMediaViewer
     case hideAccountInNotifications
@@ -350,9 +352,12 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .other, settingName: .disableScrollToNextTopic, value: !SGSimpleSettings.shared.disableScrollToNextTopic, text: i18n("Settings.PullToNextTopic", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .other, settingName: .hideReactions, value: SGSimpleSettings.shared.hideReactions, text: i18n("Settings.HideReactions", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .other, settingName: .uploadSpeedBoost, value: SGSimpleSettings.shared.uploadSpeedBoost, text: i18n("Settings.UploadsBoost", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .other, settingName: .autoProxy, value: SkygramAutoProxySettings.enabled, text: lang.lowercased().hasPrefix("ru") ? "Автопрокси · @proxynet" : "Auto proxy · @proxynet", enabled: true))
+    entries.append(.notice(id: id.count, section: .other, text: lang.lowercased().hasPrefix("ru") ? "Проверяет публичные MTProxy из @proxynet и переключает автоматически выбранный сервер при потере связи. Ручной прокси имеет приоритет; оператор прокси видит ваш IP. Для первого обновления канал должен быть доступен." : "Checks public MTProxy servers from @proxynet and switches automatically chosen servers on connection failure. Manually selected proxies take priority; a proxy operator can see your IP. The channel must be reachable for the first update."))
     entries.append(.oneFromManySelector(id: id.count, section: .other, settingName: .downloadSpeedBoost, text: i18n("Settings.DownloadsBoost", lang), value: i18n("Settings.DownloadsBoost.\(SGSimpleSettings.shared.downloadSpeedBoost)", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.DownloadsBoost.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .other, settingName: .sendWithReturnKey, value: SGSimpleSettings.shared.sendWithReturnKey, text: i18n("Settings.SendWithReturnKey", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .other, settingName: .typingAnimation, value: SkygramTypingAnimation.enabled, text: lang.lowercased().hasPrefix("ru") ? "Анимация появления букв" : "Animate typed characters", enabled: true))
     entries.append(.toggle(id: id.count, section: .other, settingName: .forceEmojiTab, value: SGSimpleSettings.shared.forceEmojiTab, text: i18n("Settings.ForceEmojiTab", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .other, settingName: .defaultEmojisFirst, value: SGSimpleSettings.shared.defaultEmojisFirst, text: i18n("Settings.DefaultEmojisFirst", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.DefaultEmojisFirst.Notice", lang)))
@@ -451,6 +456,12 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
             SGSimpleSettings.shared.warnOnStoriesOpen = value
         case .sendWithReturnKey:
             SGSimpleSettings.shared.sendWithReturnKey = value
+        case .typingAnimation:
+            SkygramTypingAnimation.enabled = value
+            simplePromise.set(true)
+        case .autoProxy:
+            SkygramAutoProxySettings.enabled = value
+            simplePromise.set(true)
         case .videoControlsInFooter:
             SGSimpleSettings.shared.videoControlsInFooter = value
         case .combinedMediaViewer:
