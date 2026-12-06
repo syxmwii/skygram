@@ -17,6 +17,114 @@ class SkygramPreferenceTests(unittest.TestCase):
             script.write_text(source + '\n' + checks, encoding='utf-8')
             subprocess.run([SWIFT, str(script)], check=True, capture_output=True, text=True, timeout=30)
 
+    def test_chat_export_escapes_html_and_keeps_attachment_names_in_json(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramChatExportFormats.swift').read_text()
+        self.run_swift(source, '''
+let message = SkygramExportMessage(id: 5, timestamp: 0, author: "<Alice>", text: "<script>alert(1)</script> & hello", mediaFile: "file #1.jpg", mediaOmitted: false)
+let html = SkygramChatExportFormats.html(title: "<chat>", messages: [message])
+precondition(!html.contains("<script>") && html.contains("&lt;script&gt;"))
+precondition(html.contains("file%20%231.jpg") && html.contains("&lt;Alice&gt;"))
+let data = try SkygramChatExportFormats.json(title: "<chat>", messages: [message])
+let decoded = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+let messages = decoded["messages"] as! [[String: Any]]
+precondition(messages[0]["mediaFile"] as? String == "file #1.jpg")
+precondition(messages[0]["text"] as? String == "<script>alert(1)</script> & hello")
+''')
+
+    def test_snippets_only_expand_exact_valid_commands(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramSnippets.swift').read_text()
+        source = source.replace('UserDefaults.standard', 'defaults')
+        source = source.replace('import Foundation', '''import Foundation
+let suite = "skygram.snippets.test." + UUID().uuidString
+let defaults = UserDefaults(suiteName: suite)!
+''', 1)
+        self.run_swift(source, '''
+precondition(SkygramSnippets.set(command: "/Hello", text: "Hi there!"))
+precondition(SkygramSnippets.expansion(for: "/hello") == "Hi there!")
+precondition(SkygramSnippets.expansion(for: "/HELLO") == "Hi there!")
+precondition(SkygramSnippets.expansion(for: "/hello world") == nil)
+precondition(SkygramSnippets.expansion(for: "//hello") == nil)
+precondition(!SkygramSnippets.set(command: "not valid", text: "x"))
+precondition(!SkygramSnippets.set(command: "test", text: " "))
+SkygramSnippets.setQuickReply("Chat only", account: 1, peer: 2)
+precondition(SkygramSnippets.expansion(for: "/quick", account: 1, peer: 2) == "Chat only")
+precondition(SkygramSnippets.expansion(for: "/quick", account: 1, peer: 3) == nil)
+precondition(SkygramSnippets.expansion(for: "/quick", account: 2, peer: 2) == nil)
+SkygramSnippets.setQuickReply("", account: 1, peer: 2)
+precondition(SkygramSnippets.quickReply(account: 1, peer: 2) == nil)
+SkygramSnippets.remove(command: "/hello")
+precondition(SkygramSnippets.expansion(for: "/hello") == nil)
+defaults.removePersistentDomain(forName: suite)
+''')
+
+    def test_local_folders_and_pins_are_scoped_and_ordered(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramLocalPins.swift').read_text() + '\n' + (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramLocalFolders.swift').read_text()
+        source = source.replace('UserDefaults.standard', 'defaults')
+        source = source.replace('import Foundation', '''import Foundation
+let suite = "skygram.folders.test." + UUID().uuidString
+let defaults = UserDefaults(suiteName: suite)!
+''', 1)
+        self.run_swift(source, '''
+SkygramLocalPins.setPinned(true, account: 1, peer: 5)
+SkygramLocalPins.setPinned(true, account: 1, peer: 6)
+SkygramLocalPins.setPinned(true, account: 1, peer: 5)
+precondition(SkygramLocalPins.peers(account: 1) == [5, 6])
+precondition(SkygramLocalPins.peers(account: 2).isEmpty)
+SkygramLocalPins.setPinned(false, account: 1, peer: 5)
+precondition(SkygramLocalPins.peers(account: 1) == [6])
+precondition(SkygramLocalFolders.create(name: " Work ", account: 1, peer: 5))
+precondition(SkygramLocalFolders.create(name: "Friends", account: 1, peer: 6))
+precondition(!SkygramLocalFolders.create(name: "  ", account: 1, peer: 0))
+let folders = SkygramLocalFolders.folders(account: 1)
+precondition(folders.count == 2 && folders[0].name == "Work")
+SkygramLocalFolders.toggle(peer: 6, id: folders[0].id, account: 1)
+SkygramLocalFolders.setColor(9, id: folders[0].id, account: 1)
+SkygramLocalFolders.moveFirst(id: folders[1].id, account: 1)
+let updated = SkygramLocalFolders.folders(account: 1)
+precondition(updated[0].name == "Friends" && updated[1].peers == [6, 5] && updated[1].color == 5)
+precondition(SkygramLocalFolders.folders(account: 2).isEmpty)
+SkygramLocalFolders.remove(id: folders[0].id, account: 1)
+precondition(SkygramLocalFolders.folders(account: 1).count == 1)
+defaults.removePersistentDomain(forName: suite)
+''')
+
+    def test_streak_requires_both_people_and_three_consecutive_local_days(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramStreak.swift').read_text()
+        self.run_swift(source, '''
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+let start = calendar.date(from: DateComponents(year: 2026, month: 3, day: 27, hour: 12))!
+func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: start)! }
+var streak = SkygramStreak()
+for index in 0 ..< 3 {
+    streak.record(date: day(index), outgoing: true, calendar: calendar)
+    streak.record(date: day(index), outgoing: false, calendar: calendar)
+}
+precondition(streak.count(now: day(2), calendar: calendar) == 1)
+precondition(streak.count(now: day(3), calendar: calendar) == 1)
+streak.record(date: day(3), outgoing: true, calendar: calendar)
+precondition(streak.count(now: day(3), calendar: calendar) == 1)
+streak.record(date: day(3), outgoing: false, calendar: calendar)
+precondition(streak.count(now: day(3), calendar: calendar) == 2)
+precondition(streak.count(now: day(5), calendar: calendar) == 0)
+let restored = try JSONDecoder().decode(SkygramStreak.self, from: JSONEncoder().encode(streak))
+precondition(restored == streak)
+let now = Date()
+let account = Int64.random(in: 1 ..< Int64.max)
+let peer: Int64 = 123
+var observations: [(date: Date, outgoing: Bool)] = []
+for offset in 0 ..< 3 {
+    let date = calendar.date(byAdding: .day, value: -offset, to: now)!
+    observations.append((date, true))
+    observations.append((date, false))
+}
+SkygramStreakStore.record(account: account, peer: peer, messages: observations)
+precondition(SkygramStreakStore.count(account: account, peer: peer) == 1)
+precondition(SkygramStreakStore.count(account: account, peer: peer + 1) == 0)
+precondition(SkygramStreakStore.count(account: account + 1, peer: peer) == 0)
+UserDefaults.standard.removeObject(forKey: "skygram.streak.v1.\\(account).\\(peer)")
+''')
+
     def test_registration_estimate_boundaries(self):
         source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramRegistrationEstimate.swift').read_text()
         self.run_swift(source, '''
@@ -78,12 +186,16 @@ SkygramVisualStyle.select(.material)
 precondition(SkygramVisualStyle.selected == .material && !AyuGramSettings.shared.extra.disableLiquidGlass)
 precondition(SkygramVisualStyle.atLaunch == .skygram)
 SkygramVisualStyle.selectAccent(9)
-precondition(SkygramVisualStyle.accent == 2)
+precondition(SkygramVisualStyle.accent == 7)
+SkygramVisualStyle.setMaterialBrightness(20)
+SkygramVisualStyle.setMaterialSaturation(80)
+precondition(SkygramVisualStyle.materialBrightness == 20 && SkygramVisualStyle.materialSaturation == 80)
+precondition(SkygramVisualStyle.materialBrightnessAtLaunch == 50 && SkygramVisualStyle.materialSaturationAtLaunch == 50)
 SkygramVisualStyle.select(.nothing)
 precondition(SkygramVisualStyle.accent == 0)
 SkygramVisualStyle.selectAccent(1)
 SkygramVisualStyle.select(.material)
-precondition(SkygramVisualStyle.accent == 2)
+precondition(SkygramVisualStyle.accent == 7)
 precondition(SkygramVisualStyle.accentAtLaunch == 0)
 SkygramVisualStyle.select(.classic)
 precondition(SkygramVisualStyle.selected == .classic && AyuGramSettings.shared.extra.disableLiquidGlass)

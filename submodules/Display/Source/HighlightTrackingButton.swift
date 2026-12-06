@@ -1,4 +1,27 @@
 import UIKit
+import AudioToolbox
+import AppBundle
+
+public enum SkygramTapSound {
+    private static let key = "skygram.tapSound.preset"
+    private static let names = ["skygram_tap_soft", "skygram_tap_glass", "skygram_tap_pop"]
+    private static let sounds: [SystemSoundID?] = names.map { name in
+        guard let url = getAppBundle().url(forResource: name, withExtension: "wav") else { return nil }
+        var sound: SystemSoundID = 0
+        return AudioServicesCreateSystemSoundID(url as CFURL, &sound) == noErr ? sound : nil
+    }
+
+    public static var preset: Int {
+        get { max(0, min(names.count, UserDefaults.standard.integer(forKey: key))) }
+        set { UserDefaults.standard.set(max(0, min(names.count, newValue)), forKey: key) }
+    }
+
+    public static func play() {
+        let value = preset
+        guard value > 0, let sound = sounds[value - 1] else { return }
+        AudioServicesPlaySystemSound(sound)
+    }
+}
 
 open class HighlightTrackingButton: UIButton {
     private var internalHighlighted = false
@@ -21,7 +44,9 @@ open class HighlightTrackingButton: UIButton {
             self.internalHighligthedChanged(true)
         }
         
-        return super.beginTracking(touch, with: event)
+        let result = super.beginTracking(touch, with: event)
+        if result { SkygramTapSound.play() }
+        return result
     }
     
     open override func endTracking(_ touch: UITouch?, with event: UIEvent?) {

@@ -69,7 +69,7 @@ public func urlEncodedStringFromString(_ string: String) -> String {
     return nsString.addingPercentEncoding(withAllowedCharacters: validUrlSet) ?? ""
 }
 
-public let ayuGramDeepLinkBridgeBase = "https://marketplace.mapixdev.com/go/"
+public let ayuGramDeepLinkBridgeBase = "skygram://"
 
 public func ayuGramBridgedDeepLink(_ url: String) -> String {
     guard let scheme = ["skygram://", "ayugram://"].first(where: { url.lowercased().hasPrefix($0) }) else {

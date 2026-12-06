@@ -18,6 +18,7 @@ final class AyuMusicPlayerBackground: UIView {
     private var generation = 0
     private var wantsPaused = false
     private(set) var dominantColor: UIColor = UIColor(white: 0.18, alpha: 1.0)
+    var dominantColorUpdated: ((UIColor) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -175,6 +176,7 @@ final class AyuMusicPlayerBackground: UIView {
         } else {
             self.dominantColor = UIColor(white: 0.18, alpha: 1.0)
         }
+        self.dominantColorUpdated?(self.dominantColor)
         if let images {
             let item = Layer()
             item.container.masksToBounds = true

@@ -20,8 +20,28 @@ import SavedMessagesScreen
 import WallpaperGalleryScreen
 import ChatMessageNotificationItem
 import FaceScanScreen
+import SGSimpleSettings
+import SGStrings
+import PromptUI
+import PresentationDataUtils
 
 public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParams) {
+    if case let .peer(peer) = params.chatLocation, AyuGramHiddenChats.shared.isHidden(peer.id.toInt64()) {
+        guard let parent = params.navigationController.viewControllers.last as? ViewController,
+              let phraseId = AyuGramHiddenChats.shared.phraseId(for: peer.id.toInt64()) else { return }
+        let data = params.context.sharedContext.currentPresentationData.with { $0 }
+        let locale = data.strings.baseLanguageCode
+        parent.present(securePromptController(context: params.context, text: i18n("Ayu.Hidden.EnterPhrase", locale), placeholder: i18n("Ayu.Hidden.PhrasePlaceholder", locale), apply: { value in
+            guard let value else { return }
+            guard AyuGramHiddenChats.shared.match(value) == phraseId else {
+                parent.present(textAlertController(context: params.context, title: nil, text: i18n("Ayu.Hidden.WrongPhrase", locale), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]), in: .window(.root))
+                return
+            }
+            AyuGramHiddenChats.shared.reveal(id: phraseId)
+            navigateToChatControllerImpl(params)
+        }), in: .window(.root))
+        return
+    }
     if case let .peer(peer) = params.chatLocation {
         let _ = params.context.engine.peers.ensurePeerIsLocallyAvailable(peer: peer).startStandalone()
     }

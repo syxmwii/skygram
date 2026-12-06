@@ -170,6 +170,25 @@ public final class AyuGramHiddenChats {
         return self.matchLocked(normalized)
     }
 
+    public func changePhrase(old: String, new: String) -> Bool {
+        let oldValue = AyuGramHiddenChats.normalize(old)
+        let newValue = AyuGramHiddenChats.normalize(new)
+        guard newValue.count >= AyuGramHiddenChats.minimumPhraseLength else { return false }
+        self.lock.lock()
+        guard let id = self.matchLocked(oldValue), self.matchLocked(newValue) == nil,
+              let index = self.storage.phrases.firstIndex(where: { $0.id == id }) else {
+            self.lock.unlock()
+            return false
+        }
+        let salt = AyuGramHiddenChats.makeSalt()
+        self.storage.phrases[index].salt = salt
+        self.storage.phrases[index].hash = AyuGramHiddenChats.digest(salt: salt, phrase: newValue)
+        self.commit(persist: true)
+        self.lock.unlock()
+        self.notify()
+        return true
+    }
+
     public func reveal(id: String) {
         self.lock.lock()
         let inserted = self.revealed.insert(id).inserted

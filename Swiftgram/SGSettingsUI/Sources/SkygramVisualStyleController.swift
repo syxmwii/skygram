@@ -5,6 +5,7 @@ import SwiftSignalKit
 import AccountContext
 import TelegramPresentationData
 import ItemListUI
+import SGItemListUI
 import SGSimpleSettings
 
 private func styleTitle(_ style: SkygramVisualStyle, russian: Bool) -> String {
@@ -20,27 +21,31 @@ private final class StyleArguments {
     let select: (SkygramVisualStyle) -> Void
     let selectAccent: (Int) -> Void
     let selectShape: (SkygramBubbleShape) -> Void
+    let setBrightness: (Int32) -> Void
+    let setSaturation: (Int32) -> Void
     let togglePreview: () -> Void
-    init(select: @escaping (SkygramVisualStyle) -> Void, selectAccent: @escaping (Int) -> Void, selectShape: @escaping (SkygramBubbleShape) -> Void, togglePreview: @escaping () -> Void) { self.select = select; self.selectAccent = selectAccent; self.selectShape = selectShape; self.togglePreview = togglePreview }
+    init(select: @escaping (SkygramVisualStyle) -> Void, selectAccent: @escaping (Int) -> Void, selectShape: @escaping (SkygramBubbleShape) -> Void, setBrightness: @escaping (Int32) -> Void, setSaturation: @escaping (Int32) -> Void, togglePreview: @escaping () -> Void) { self.select = select; self.selectAccent = selectAccent; self.selectShape = selectShape; self.setBrightness = setBrightness; self.setSaturation = setSaturation; self.togglePreview = togglePreview }
 }
 
 private enum StyleEntry: ItemListNodeEntry {
-    case preview(SkygramVisualStyle, Bool, Int, SkygramBubbleShape)
+    case preview(SkygramVisualStyle, Bool, Int, SkygramBubbleShape, Int32, Int32)
     case option(Int, SkygramVisualStyle, String, Bool)
     case previewMode(String)
     case accent(Int, String, Bool)
+    case adjustmentLabel(Int, String)
+    case adjustment(Int, Int32, Bool)
     case shape(Int, SkygramBubbleShape, String, Bool)
     case footer(String)
 
     var section: ItemListSectionId { return 0 }
     var stableId: Int {
-        switch self { case .preview: return 0; case let .option(id, _, _, _): return id; case .previewMode: return 5; case let .accent(index, _, _): return 6 + index; case let .shape(index, _, _, _): return 10 + index; case .footer: return 15 }
+        switch self { case .preview: return 0; case let .option(id, _, _, _): return id; case .previewMode: return 5; case let .accent(index, _, _): return 6 + index; case let .adjustmentLabel(id, _), let .adjustment(id, _, _): return id; case let .shape(index, _, _, _): return 30 + index; case .footer: return 40 }
     }
     static func < (lhs: StyleEntry, rhs: StyleEntry) -> Bool { return lhs.stableId < rhs.stableId }
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         switch self {
-        case let .preview(style, dark, accent, shape):
-            return StylePreviewItem(style: style, dark: dark, accent: accent, shape: shape, sectionId: section)
+        case let .preview(style, dark, accent, shape, brightness, saturation):
+            return StylePreviewItem(style: style, dark: dark, accent: accent, shape: shape, brightness: brightness, saturation: saturation, sectionId: section)
         case let .option(_, style, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.select(style) })
@@ -50,6 +55,11 @@ private enum StyleEntry: ItemListNodeEntry {
         case let .accent(index, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.selectAccent(index) })
+        case let .adjustmentLabel(_, title):
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: title, sectionId: section)
+        case let .adjustment(_, value, brightness):
+            let arguments = arguments as! StyleArguments
+            return SliderPercentageItem(theme: presentationData.theme, strings: presentationData.strings, value: value, sectionId: section, systemStyle: .glass, updated: brightness ? arguments.setBrightness : arguments.setSaturation)
         case let .shape(_, shape, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.selectShape(shape) })
@@ -67,7 +77,7 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
     }
     var previewDarkValue = context.sharedContext.currentPresentationData.with { $0.theme.overallDarkAppearance }
     let previewDark = ValuePromise<Bool>(previewDarkValue, ignoreRepeated: true)
-    let arguments = StyleArguments(select: { SkygramVisualStyle.select($0) }, selectAccent: { SkygramVisualStyle.selectAccent($0) }, selectShape: { SkygramVisualStyle.selectBubbleShape($0) }, togglePreview: {
+    let arguments = StyleArguments(select: { SkygramVisualStyle.select($0) }, selectAccent: { SkygramVisualStyle.selectAccent($0) }, selectShape: { SkygramVisualStyle.selectBubbleShape($0) }, setBrightness: { SkygramVisualStyle.setMaterialBrightness($0) }, setSaturation: { SkygramVisualStyle.setMaterialSaturation($0) }, togglePreview: {
         previewDarkValue.toggle()
         previewDark.set(previewDarkValue)
     })
@@ -78,22 +88,30 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
         let selected = SkygramVisualStyle.selected
         let accent = SkygramVisualStyle.accent
         let shape = SkygramVisualStyle.bubbleShape
-        var entries: [StyleEntry] = [.preview(selected, isPreviewDark, accent, shape)]
+        let brightness = SkygramVisualStyle.materialBrightness
+        let saturation = SkygramVisualStyle.materialSaturation
+        var entries: [StyleEntry] = [.preview(selected, isPreviewDark, accent, shape, brightness, saturation)]
         for (index, style) in SkygramVisualStyle.allCases.enumerated() {
             entries.append(.option(index + 1, style, styleTitle(style, russian: russian), selected == style))
         }
         entries.append(.previewMode(russian ? (isPreviewDark ? "Превью: тёмное · переключить" : "Превью: светлое · переключить") : (isPreviewDark ? "Preview: dark · switch" : "Preview: light · switch")))
         if selected == .material || selected == .nothing {
-            let names = selected == .material ? (russian ? ["Фиолетовый", "Синий", "Зелёный"] : ["Purple", "Blue", "Green"]) : (russian ? ["Красный", "Монохромный", "Янтарный"] : ["Red", "Monochrome", "Amber"])
+            let names = selected == .material ? (russian ? ["Фиолетовый", "Синий", "Зелёный", "Розовый", "Золотой", "Бирюзовый", "Коралловый", "Индиго"] : ["Purple", "Blue", "Green", "Pink", "Gold", "Teal", "Coral", "Indigo"]) : (russian ? ["Красный", "Монохромный", "Янтарный"] : ["Red", "Monochrome", "Amber"])
             for (index, name) in names.enumerated() {
                 entries.append(.accent(index, (russian ? "Акцент: " : "Accent: ") + name, index == accent))
             }
+        }
+        if selected == .material {
+            entries.append(.adjustmentLabel(20, russian ? "ЯРКОСТЬ КАРТОЧЕК" : "CARD BRIGHTNESS"))
+            entries.append(.adjustment(21, brightness, true))
+            entries.append(.adjustmentLabel(22, russian ? "НАСЫЩЕННОСТЬ" : "SATURATION"))
+            entries.append(.adjustment(23, saturation, false))
         }
         let shapeNames = russian ? ["Форма сообщений: как в стиле", "Форма сообщений: округлая", "Форма сообщений: прямоугольная"] : ["Message shape: style default", "Message shape: rounded", "Message shape: rectangular"]
         for (index, option) in SkygramBubbleShape.allCases.enumerated() {
             entries.append(.shape(index, option, shapeNames[index], option == shape))
         }
-        let pending = selected != SkygramVisualStyle.atLaunch || (selected == .classic) != AyuLegacyUILaunch.isEnabled || ((selected == .material || selected == .nothing) && accent != SkygramVisualStyle.accentAtLaunch) || shape != SkygramVisualStyle.bubbleShapeAtLaunch
+        let pending = selected != SkygramVisualStyle.atLaunch || (selected == .classic) != AyuLegacyUILaunch.isEnabled || ((selected == .material || selected == .nothing) && accent != SkygramVisualStyle.accentAtLaunch) || shape != SkygramVisualStyle.bubbleShapeAtLaunch || (selected == .material && (brightness != SkygramVisualStyle.materialBrightnessAtLaunch || saturation != SkygramVisualStyle.materialSaturationAtLaunch))
         let footer = russian ? "Предпросмотр приблизительный. Цвета и форма сообщений применяются после перезапуска; форма действует при включённых пузырях. Системные и отдельные встроенные экраны могут отличаться." : "Preview is illustrative. Colors and message shapes apply after restarting; the shape applies when bubbles are enabled. System and some built-in screens may differ."
         entries.append(.footer(pending ? (russian ? "Перезапустите Skygram, чтобы применить стиль.\n\n" : "Restart Skygram to apply the style.\n\n") + footer : footer))
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(russian ? "Стиль интерфейса" : "Interface style"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
@@ -107,9 +125,11 @@ private final class StylePreviewItem: ListViewItem, ItemListItem {
     let dark: Bool
     let accent: Int
     let shape: SkygramBubbleShape
+    let brightness: Int32
+    let saturation: Int32
     let sectionId: ItemListSectionId
     var isAlwaysPlain: Bool { return true }
-    init(style: SkygramVisualStyle, dark: Bool, accent: Int, shape: SkygramBubbleShape, sectionId: ItemListSectionId) { self.style = style; self.dark = dark; self.accent = accent; self.shape = shape; self.sectionId = sectionId }
+    init(style: SkygramVisualStyle, dark: Bool, accent: Int, shape: SkygramBubbleShape, brightness: Int32, saturation: Int32, sectionId: ItemListSectionId) { self.style = style; self.dark = dark; self.accent = accent; self.shape = shape; self.brightness = brightness; self.saturation = saturation; self.sectionId = sectionId }
     func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
         Queue.mainQueue().async {
             let node = StylePreviewNode()
@@ -162,12 +182,13 @@ private final class StylePreviewNode: ListViewItemNode {
         let dark = item.dark
         let isMaterial = item.style == .material
         let isNothing = item.style == .nothing
-        let background = UIColor(rgb: isMaterial ? (dark ? 0x141218 : 0xf7f2fa) : (isNothing ? (dark ? 0x101010 : 0xf4f4f4) : (dark ? 0x263442 : 0xddeaf5)))
-        let surface = UIColor(rgb: dark ? (isMaterial ? 0x241f2b : 0x252525) : 0xffffff)
-        let accentColors: [UInt32] = isMaterial ? (dark ? [0xd0bcff, 0xabc7ff, 0x98d6a5] : [0x6750a4, 0x315da8, 0x286b3c]) : (dark ? [0xff6b61, 0xffffff, 0xffc257] : [0xc52e24, 0x222222, 0x8c5300])
-        let accent = UIColor(rgb: (isMaterial || isNothing) ? accentColors[item.accent] : 0x2481cc)
+        let palette = skygramMaterialPalette(index: item.accent, dark: dark, brightness: item.brightness, saturation: item.saturation)
+        let background = isMaterial ? palette.background : UIColor(rgb: isNothing ? (dark ? 0x101010 : 0xf4f4f4) : (dark ? 0x263442 : 0xddeaf5))
+        let surface = isMaterial ? palette.surface : UIColor(rgb: dark ? 0x252525 : 0xffffff)
+        let accentColors: [UInt32] = dark ? [0xff6b61, 0xffffff, 0xffc257] : [0xc52e24, 0x222222, 0x8c5300]
+        let accent = isMaterial ? palette.accent : UIColor(rgb: isNothing ? accentColors[max(0, min(2, item.accent))] : 0x2481cc)
         let text = UIColor(rgb: dark ? 0xf4f1f5 : 0x1b1b1d)
-        let sent = UIColor(rgb: isMaterial ? (dark ? 0x4c3d66 : 0xe8def8) : (isNothing ? (dark ? 0x373737 : 0xe3e3e3) : (dark ? 0x3f657e : 0xd0edc2)))
+        let sent = isMaterial ? palette.outgoing : UIColor(rgb: isNothing ? (dark ? 0x373737 : 0xe3e3e3) : (dark ? 0x3f657e : 0xd0edc2))
         panel.backgroundColor = background
         bar.backgroundColor = surface
         avatar.backgroundColor = accent

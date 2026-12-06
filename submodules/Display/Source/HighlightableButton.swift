@@ -54,7 +54,9 @@ open class HighlightTrackingButtonNode: ASButtonNode {
             self.highligthedChanged(true)
         }
         
-        return super.beginTracking(with: touch, with: event)
+        let result = super.beginTracking(with: touch, with: event)
+        if result { SkygramTapSound.play() }
+        return result
     }
     
     open override func endTracking(with touch: UITouch?, with event: UIEvent?) {

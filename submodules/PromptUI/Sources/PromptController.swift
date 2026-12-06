@@ -10,6 +10,7 @@ import TelegramStringFormatting
 import ComponentFlow
 import AlertComponent
 import AlertMultilineInputFieldComponent
+import AlertInputFieldComponent
 
 private final class PromptInputFieldNode: ASDisplayNode, ASEditableTextNodeDelegate {
     private var theme: PresentationTheme
@@ -285,6 +286,35 @@ public func promptController(
         }
     }
     return alertController
+}
+
+public func securePromptController(context: AccountContext, text: String, subtitle: String? = nil, placeholder: String, characterLimit: Int = 128, apply: @escaping (String?) -> Void) -> ViewController {
+    let data = context.sharedContext.currentPresentationData.with { $0 }
+    let input = AlertInputFieldComponent.ExternalState()
+    var content: [AnyComponentWithIdentity<AlertComponentEnvironment>] = [
+        AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: text)))
+    ]
+    if let subtitle {
+        content.append(AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain(subtitle)))))
+    }
+    content.append(AnyComponentWithIdentity(id: "input", component: AnyComponent(AlertInputFieldComponent(
+        context: context,
+        placeholder: placeholder,
+        characterLimit: characterLimit,
+        isSecureTextEntry: true,
+        autocapitalizationType: .none,
+        autocorrectionType: .no,
+        isInitiallyFocused: true,
+        externalState: input
+    ))))
+    let controller = AlertScreen(configuration: AlertScreen.Configuration(allowInputInset: true), content: content, actions: [
+        .init(title: data.strings.Common_Cancel, action: { apply(nil) }),
+        .init(title: data.strings.Common_Done, type: .default, action: { apply(input.value) })
+    ], updatedPresentationData: (data, context.sharedContext.presentationData))
+    controller.dismissed = { byOutsideTap in
+        if byOutsideTap { apply(nil) }
+    }
+    return controller
 }
 
 private final class AuthAlertContentNode: AlertContentNode {

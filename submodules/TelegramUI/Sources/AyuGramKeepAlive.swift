@@ -486,6 +486,7 @@ final class AyuGramBackgroundNotifier {
     private let disposables = DisposableDict<AccountRecordId>()
     private var accountIds = Set<AccountRecordId>()
     private let readDisposables = DisposableDict<AccountRecordId>()
+    private let reminderDisposables = DisposableDict<AccountRecordId>()
     private var accounts: [AccountRecordId: Account] = [:]
     private var seenGroups = Set<String>()
     private var seenGroupOrder: [String] = []
@@ -500,6 +501,7 @@ final class AyuGramBackgroundNotifier {
     deinit {
         self.disposables.dispose()
         self.readDisposables.dispose()
+        self.reminderDisposables.dispose()
     }
 
     private static var usesBark: Bool {
@@ -537,6 +539,7 @@ final class AyuGramBackgroundNotifier {
         for id in self.accountIds.subtracting(ids) {
             self.disposables.set(nil, forKey: id)
             self.readDisposables.set(nil, forKey: id)
+            self.reminderDisposables.set(nil, forKey: id)
             self.accounts[id] = nil
             self.pending[id] = nil
         }
@@ -545,6 +548,11 @@ final class AyuGramBackgroundNotifier {
         }
         for (id, account) in accounts where !self.accountIds.contains(id) {
             let accountPeerId = account.peerId
+            let engine = TelegramEngine(account: account)
+            self.reminderDisposables.set((combineLatest(engine.messages.chatList(group: .root, count: 100), engine.messages.chatList(group: .archive, count: 100))
+            |> deliverOnMainQueue).startStrict(next: { [weak self] root, archive in
+                self?.updateReplyReminders(accountId: id, accountPeerId: accountPeerId, items: root.items + archive.items)
+            }), forKey: id)
             self.disposables.set((account.stateManager.notificationMessages
             |> deliverOnMainQueue).startStrict(next: { [weak self, weak account] list in
                 guard let self, let account else {
@@ -583,6 +591,39 @@ final class AyuGramBackgroundNotifier {
             }), forKey: id)
         }
         self.accountIds = ids
+    }
+
+    private func updateReplyReminders(accountId: AccountRecordId, accountPeerId: EnginePeer.Id, items: [EngineChatList.Item]) {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: "skygram.replyReminder.enabled") else { return }
+        let enabledSince = defaults.double(forKey: "skygram.replyReminder.enabledSince")
+        let center = UNUserNotificationCenter.current()
+        for item in items {
+            guard case let .user(user) = item.renderedPeer.peer, user.botInfo == nil,
+                  user.id != accountPeerId, let message = item.messages.last,
+                  !message.media.contains(where: { $0 is TelegramMediaAction }) else { continue }
+            let identifier = "skygram.reply.\(accountId.int64).\(user.id.toInt64())"
+            let stateKey = "\(identifier).message"
+            if message.author?.id == accountPeerId {
+                center.removePendingNotificationRequests(withIdentifiers: [identifier])
+                defaults.removeObject(forKey: stateKey)
+            } else if message.author?.id == user.id && Double(message.timestamp) >= enabledSince {
+                let messageKey = "\(message.id.namespace).\(message.id.id)"
+                guard defaults.string(forKey: stateKey) != messageKey else { continue }
+                let remaining = Double(message.timestamp) + 24.0 * 60.0 * 60.0 - Date().timeIntervalSince1970
+                guard remaining > 0 else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = "Skygram"
+                let locale = self.presentationData()?.strings.baseLanguageCode ?? "en"
+                content.body = i18n("Skygram.ReplyReminder.Notification", locale)
+                content.sound = .default
+                let request = UNNotificationRequest(identifier: identifier, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: remaining, repeats: false))
+                defaults.set(messageKey, forKey: stateKey)
+                center.add(request, withCompletionHandler: { error in
+                    if error != nil && defaults.string(forKey: stateKey) == messageKey { defaults.removeObject(forKey: stateKey) }
+                })
+            }
+        }
     }
 
     private static func picture(in message: EngineMessage) -> TelegramMediaImage? {

@@ -76,7 +76,6 @@ struct AyuGramAssistantProvider {
     let needsKey: Bool
 
     static let all: [AyuGramAssistantProvider] = [
-        AyuGramAssistantProvider(id: "ayugram", title: "Skygram · AyuGram", endpoint: AyuGramPushRelay.baseURL + "/ai", model: "llama-3.3-70b", keyHint: "", needsKey: false),
         AyuGramAssistantProvider(id: "pollinations", title: "Pollinations", endpoint: "https://text.pollinations.ai/openai", model: "openai", keyHint: "", needsKey: false),
         AyuGramAssistantProvider(id: "groq", title: "Groq", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", keyHint: "gsk_...", needsKey: true),
         AyuGramAssistantProvider(id: "gemini", title: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-flash-latest", keyHint: "AIza...", needsKey: true),
@@ -93,7 +92,12 @@ struct AyuGramAssistantConfig {
 
     static var providerIndex: Int {
         get {
-            let value = UserDefaults.standard.integer(forKey: providerKey)
+            let defaults = UserDefaults.standard
+            if !defaults.bool(forKey: "skygram.assistant.providerMigration.v1") {
+                defaults.set(max(0, defaults.integer(forKey: providerKey) - 1), forKey: providerKey)
+                defaults.set(true, forKey: "skygram.assistant.providerMigration.v1")
+            }
+            let value = defaults.integer(forKey: providerKey)
             return value >= 0 && value < AyuGramAssistantProvider.all.count ? value : 0
         }
         set {
@@ -715,13 +719,7 @@ private func ayuGramNeedsWeb(_ question: String) -> Bool {
 }
 
 private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale: String, completion: @escaping (String?, String?, Int?) -> Void) {
-    var config = AyuGramAssistantConfig.current
-    var fallback: AyuGramAssistantConfig?
-    if config.provider.id == "gemini", !config.key.isEmpty, AyuGramAssistantPreferences.serverHelp, let question = messages.last(where: { $0.outgoing && !$0.failed }), question.imagePayload == nil, ayuGramNeedsWeb(question.text) {
-        fallback = config
-        let relay = AyuGramAssistantProvider.all[0]
-        config = AyuGramAssistantConfig(provider: relay, key: "", model: relay.model)
-    }
+    let config = AyuGramAssistantConfig.current
     if config.provider.needsKey && config.key.isEmpty {
         completion(nil, i18n("Ayu.AINeedKey", locale), nil)
         return
@@ -753,15 +751,6 @@ private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale
     }
     let body: [String: Any] = ["messages": payload]
     ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: 90.0, locale: locale, models: ayuGramAssistantModels(config), completion: { text, failure, tokens in
-        if text == nil, let fallback, let fallbackUrl = URL(string: fallback.provider.endpoint) {
-            ayuGramAssistantPostCounted(config: fallback, url: fallbackUrl, body: body, timeout: 90.0, locale: locale, models: ayuGramAssistantModels(fallback), completion: { text, failure, tokens in
-                if text != nil {
-                    ayuGramNoteServedModel(ayuGramLastServedModel)
-                }
-                completion(text.map(ayuGramRemoveEmoji), failure, tokens)
-            })
-            return
-        }
         if text != nil {
             ayuGramNoteServedModel(ayuGramLastServedModel)
         }

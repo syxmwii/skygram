@@ -1,6 +1,7 @@
-// AyuGram
+// Skygram
+"Skygram.Appearance.Title" = "Appearance";
 "Ayu.SupportSection" = "Support";
-"Ayu.SupportChannel" = "Updates channel";
+"Ayu.SupportChannel" = "Skygram updates";
 "Ayu.SupportDeveloper" = "Contact the developer";
 "Ayu.SessionLog" = "Skygram log";
 "Ayu.SessionLogEmpty" = "The log is empty so far.";
@@ -10,9 +11,9 @@
 "Ayu.BuildModified" = "Modified";
 "Ayu.BuildChecking" = "Checking…";
 "Ayu.BuildUnknown" = "Not verified";
-"Ayu.BuildInfoOfficial" = "This is the official AyuGram build from @ayugramiosupdates.";
-"Ayu.BuildInfoModified" = "This build differs from the official one, so anyone could have changed it. Download AyuGram only from @ayugramiosupdates and never sign in to someone else's Apple ID.";
-"Ayu.BuildInfoUnknown" = "The build could not be verified yet. It is checked again on the next launch.";
+"Ayu.BuildInfoOfficial" = "The checked executable fingerprints match a Skygram release. This does not verify all app resources.";
+"Ayu.BuildInfoModified" = "The executable fingerprints differ from the published Skygram release.";
+"Ayu.BuildInfoUnknown" = "Verification was unavailable: Skygram release fingerprints were not published or could not be reached.";
 "Ayu.BuildDetails" = "Build: %@\nInstalled via: %@\nCertificate: %@\nTeam ID: %@";
 "Ayu.SourceSideload" = "Own certificate (SideStore)";
 "Ayu.SourceEnterprise" = "Enterprise certificate";
@@ -23,7 +24,7 @@
 "Ayu.AnonymousStats" = "Anonymous statistics";
 "Ayu.AnonymousStatsInfo" = "Once a day Skygram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of Skygram and scammers.";
 "Ayu.ScamTitle" = "Scam copy of Skygram";
-"Ayu.ScamText" = "This copy of AyuGram is spread by scammers, for example through someone else's Apple ID. Sign out of that Apple ID in iPhone Settings, delete this app and download AyuGram only from @ayugramiosupdates.";
+"Ayu.ScamText" = "This copy of Skygram is spread by scammers, for example through someone else's Apple ID. Sign out of that Apple ID in iPhone Settings, delete this app and download Skygram only from @s3cretikov.";
 "Ayu.ScamChannel" = "Official channel";
 "Ayu.Block.Developer" = "Message the developer";
 "Ayu.CheckUpdates" = "Check for updates";
@@ -52,7 +53,7 @@
 "Ayu.BarkEnterKey" = "Enter Key";
 "Ayu.BarkHowTo" = "1. Install Bark from the App Store and open it.\n2. Copy the address https://api.day.app/… from its main screen.\n3. Come back, tap “Enter Key” and paste it.";
 "Ayu.ExportChat" = "Export Chat";
-"Ayu.ExportChatMedia" = "The whole chat is saved as an archive that Telegram can import. Include photos, videos, voice messages and files? Downloading them can take a long time.";
+"Ayu.ExportChatMedia" = "The ZIP contains JSON, HTML, PDF and an importable text transcript. Include available photos, videos, voice messages and files? Downloading may take a long time; some attachments may be unavailable.";
 "Ayu.ExportChatWithMedia" = "With Media";
 "Ayu.ExportChatTextOnly" = "Text Only";
 "Ayu.ExportChatLoading" = "Loading messages: %@";
@@ -518,7 +519,7 @@
 "Ayu.ViewDeletedEmpty" = "No deleted messages yet.";
 "Ayu.ConfirmReadReceipt" = "Confirm read receipts";
 "Ayu.BannedTitle" = "Skygram is blocked";
-"Ayu.BannedText" = "Users reported that you scam people using Skygram, so Skygram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
+"Ayu.BannedText" = "Users reported that you scam people using Skygram, so Skygram is blocked on this device. If this is a mistake, write to @s3cretikov.";
 "Ayu.WarnTitle" = "Warning";
 "Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
@@ -527,7 +528,7 @@
 "Ayu.ReportSendNow" = "Send without attachments";
 "Ayu.ReportAttachFailed" = "The report was sent, but some attachments did not upload.";
 "Ayu.Reason" = "Reason: %@";
-"Ayu.BannedTextReason" = "Skygram is blocked for your account. If this is a mistake, write to @ayugramiosupdates.";
+"Ayu.BannedTextReason" = "Skygram is blocked for your account. If this is a mistake, write to @s3cretikov.";
 "Ayu.Reason.scam" = "scamming people";
 "Ayu.Reason.resale" = "selling Skygram";
 "Ayu.Reason.abuse" = "spam and abuse";
@@ -1033,8 +1034,8 @@
 "Ayu.ProfileStyle.Color.Navy" = "Navy";
 "Ayu.ProfileStyle.Color.Forest" = "Forest";
 "Ayu.Prerelease.Title" = "This is a beta dev build of Skygram, you don't have access to it";
-"Ayu.Prerelease.Text" = "Go to the last released build of AyuGram in t.me/ayugramiosupdates";
-"Ayu.Prerelease.Open" = "Open t.me/ayugramiosupdates";
+"Ayu.Prerelease.Text" = "Go to the last released build of Skygram in github.com/syxmwii/skygram/releases";
+"Ayu.Prerelease.Open" = "Open github.com/syxmwii/skygram/releases";
 "Ayu.Guard.CheckLinks" = "Check links";
 "Ayu.Guard.CheckLinksInfo" = "Warns before opening a known exploit or phishing site. Only a short hash of the domain is sent.";
 "Ayu.Guard.Script" = "No JavaScript on vulnerable iOS";
@@ -1284,3 +1285,42 @@
 "Ayu.MusicCard.OpenIn" = "Open in %@";
 
 "Settings.Info.Approximate" = "approximately %@";
+"Skygram.Hidden.ChangePhrase" = "Change passphrase";
+"Skygram.Hidden.OldPhrase" = "Enter the current passphrase";
+"Skygram.Hidden.PhraseChanged" = "Passphrase changed";
+"Skygram.TapSounds.Title" = "Tap sounds";
+"Skygram.TapSounds.Off" = "Off";
+"Skygram.TapSounds.Soft" = "Soft";
+"Skygram.TapSounds.Glass" = "Glass";
+"Skygram.TapSounds.Pop" = "Pop";
+"Skygram.ReplyReminder.Title" = "Remind me to reply";
+"Skygram.ReplyReminder.Info" = "After a day without a reply in a private chat. Cancellation after replying requires Skygram to receive updates.";
+"Skygram.ReplyReminder.Notification" = "You may have forgotten to reply to a private chat.";
+"Skygram.Hidden.ViewChats" = "View hidden chats";
+"Skygram.Hidden.NoChats" = "No hidden chats for this phrase are available in this account.";
+"Skygram.Hidden.ShowChats" = "Show in chat list";
+"Skygram.Hidden.Unlock" = "Unlock chat";
+"Skygram.Snippets.Title" = "Snippets";
+"Skygram.Snippets.Info" = "Enter a complete command and tap send to expand it in the composer. Tap again to send. Bot commands are unchanged.";
+"Skygram.Snippets.Add" = "Add or replace";
+"Skygram.Snippets.Command" = "Command: Latin letters, digits and _";
+"Skygram.Snippets.Text" = "Snippet text";
+"Skygram.Snippets.Delete" = "Delete snippet";
+"Skygram.Snippets.QuickSetup" = "Quick reply for this chat";
+"Skygram.Snippets.QuickInfo" = "Enter /quick in this chat and tap send to insert it. Clear this field to remove the reply.";
+"Skygram.LocalPins.Title" = "Local pins";
+"Skygram.LocalPins.Add" = "Pin locally";
+"Skygram.LocalPins.Remove" = "Remove local pin";
+"Skygram.LocalPins.Empty" = "There are no available locally pinned chats yet.";
+"Skygram.LocalPins.Info" = "Only on this device. New pins appear first. The regular chat list stays unchanged.";
+"Skygram.LocalFolders.Title" = "Local folders";
+"Skygram.LocalFolders.Info" = "Folders are stored only on this device and opened from a chat menu.";
+"Skygram.LocalFolders.Create" = "Create folder with this chat";
+"Skygram.LocalFolders.Name" = "Folder name";
+"Skygram.LocalFolders.Open" = "Open chats";
+"Skygram.LocalFolders.AddChat" = "Add this chat";
+"Skygram.LocalFolders.RemoveChat" = "Remove this chat";
+"Skygram.LocalFolders.First" = "Move folder to top";
+"Skygram.LocalFolders.Color" = "Choose color";
+"Skygram.LocalFolders.Delete" = "Delete folder";
+"Skygram.LocalFolders.DeleteConfirm" = "Delete this local folder? Its chats will remain.";

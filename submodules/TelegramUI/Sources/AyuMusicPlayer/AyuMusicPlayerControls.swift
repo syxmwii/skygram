@@ -17,6 +17,7 @@ func ayuFormatPlayerTime(_ value: Double) -> String {
 final class AyuPlayerCapsuleSlider: UIView {
     private let track = UIView()
     private let fill = UIView()
+    private let wave = CAShapeLayer()
     private(set) var value: CGFloat = 0.0
     private(set) var isTracking = false
     private var trackingStartValue: CGFloat = 0.0
@@ -38,6 +39,11 @@ final class AyuPlayerCapsuleSlider: UIView {
         self.fill.backgroundColor = UIColor(white: 1.0, alpha: 0.62)
         self.fill.isUserInteractionEnabled = false
         self.track.addSubview(self.fill)
+        self.fill.layer.addSublayer(self.wave)
+        self.wave.fillColor = UIColor.clear.cgColor
+        self.wave.strokeColor = UIColor.white.withAlphaComponent(0.75).cgColor
+        self.wave.lineWidth = 1.0
+        self.fill.clipsToBounds = true
         self.addSubview(self.track)
         let pan = UILongPressGestureRecognizer(target: self, action: #selector(self.handlePress(_:)))
         pan.minimumPressDuration = 0.0
@@ -67,6 +73,25 @@ final class AyuPlayerCapsuleSlider: UIView {
         self.track.frame = frame
         self.track.layer.cornerRadius = height / 2.0
         self.fill.frame = CGRect(x: 0.0, y: 0.0, width: frame.width * self.value, height: height)
+        self.updateWave(phase: self.value * 30.0)
+    }
+
+    private func updateWave(phase: CGFloat) {
+        let size = self.fill.bounds.size
+        let path = UIBezierPath()
+        let amplitude = min(2.0, size.height * 0.3)
+        var x: CGFloat = 0.0
+        while x <= size.width {
+            let y = size.height / 2.0 + sin(x * 0.12 - phase) * amplitude
+            if x == 0.0 { path.move(to: CGPoint(x: x, y: y)) }
+            else { path.addLine(to: CGPoint(x: x, y: y)) }
+            x += 2.0
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.wave.frame = self.fill.bounds
+        self.wave.path = path.cgPath
+        CATransaction.commit()
     }
 
     func setValue(_ value: CGFloat) {
@@ -79,6 +104,7 @@ final class AyuPlayerCapsuleSlider: UIView {
         }
         self.value = clamped
         self.fill.frame = CGRect(x: 0.0, y: 0.0, width: self.track.bounds.width * clamped, height: self.track.bounds.height)
+        self.updateWave(phase: clamped * 30.0)
     }
 
     private func setTracking(_ tracking: Bool) {
@@ -117,6 +143,7 @@ final class AyuPlayerCapsuleSlider: UIView {
             if newValue != self.value {
                 self.value = newValue
                 self.fill.frame = CGRect(x: 0.0, y: 0.0, width: self.track.bounds.width * newValue, height: self.track.bounds.height)
+                self.updateWave(phase: newValue * 30.0)
                 if (newValue == 0.0 || newValue == 1.0) {
                     UISelectionFeedbackGenerator().selectionChanged()
                 }

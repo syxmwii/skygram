@@ -18,6 +18,100 @@ import ChatTimerScreen
 import NotificationPeerExceptionController
 import SGSimpleSettings
 import SGStrings
+import PromptUI
+
+private func skygramShowLocalChats(context: AccountContext, host: ChatListMenuHost, peerIds: [Int64], title: String, info: String) {
+    let data = context.sharedContext.currentPresentationData.with { $0 }
+    let locale = data.strings.baseLanguageCode
+    let ids = peerIds.filter { !AyuGramHiddenChats.shared.isHidden($0) }.map { EnginePeer.Id($0) }
+    guard !ids.isEmpty else {
+        host.present(textAlertController(context: context, title: title, text: i18n("Skygram.LocalPins.Empty", locale), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]), in: .window(.root))
+        return
+    }
+    let _ = (context.engine.data.get(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
+    |> deliverOnMainQueue).startStandalone(next: { [weak host] peers in
+        guard let host else { return }
+        let sheet = ActionSheetController(presentationData: data)
+        var items: [ActionSheetItem] = [ActionSheetTextItem(title: title + "\n" + info)]
+        for id in ids {
+            guard let peer = peers[id] ?? nil else { continue }
+            items.append(ActionSheetButtonItem(title: peer.compactDisplayTitle, color: .accent, action: { [weak host, weak sheet] in
+                sheet?.dismissAnimated()
+                guard let host, let navigation = host.navigationController as? NavigationController else { return }
+                context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigation, context: context, chatLocation: .peer(peer)))
+            }))
+        }
+        sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])])
+        host.present(sheet, in: .window(.root))
+    })
+}
+
+private func skygramShowLocalFolders(context: AccountContext, host: ChatListMenuHost, peerId: EnginePeer.Id) {
+    let data = context.sharedContext.currentPresentationData.with { $0 }
+    let locale = data.strings.baseLanguageCode
+    let account = context.account.id.int64
+    let colors = ["🔵", "🟣", "🟢", "🟠", "🔴", "⚫️"]
+    let sheet = ActionSheetController(presentationData: data)
+    var items: [ActionSheetItem] = [ActionSheetTextItem(title: i18n("Skygram.LocalFolders.Info", locale))]
+    items.append(ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.Create", locale), color: .accent, action: { [weak host, weak sheet] in
+        sheet?.dismissAnimated()
+        guard let host else { return }
+        host.present(promptController(context: context, text: i18n("Skygram.LocalFolders.Name", locale), value: "", placeholder: "", characterLimit: 50, apply: { value in
+            guard let value else { return }
+            let _ = SkygramLocalFolders.create(name: value, account: account, peer: peerId.toInt64())
+        }), in: .window(.root))
+    }))
+    for folder in SkygramLocalFolders.folders(account: account) {
+        let label = colors[max(0, min(colors.count - 1, folder.color))] + " " + folder.name
+        items.append(ActionSheetButtonItem(title: label, color: .accent, action: { [weak host, weak sheet] in
+            sheet?.dismissAnimated()
+            guard let host else { return }
+            let detail = ActionSheetController(presentationData: data)
+            let isMember = folder.peers.contains(peerId.toInt64())
+            let options: [ActionSheetItem] = [
+                ActionSheetTextItem(title: label),
+                ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.Open", locale), color: .accent, action: { [weak host, weak detail] in
+                    detail?.dismissAnimated()
+                    guard let host else { return }
+                    skygramShowLocalChats(context: context, host: host, peerIds: folder.peers, title: label, info: i18n("Skygram.LocalFolders.Info", locale))
+                }),
+                ActionSheetButtonItem(title: i18n(isMember ? "Skygram.LocalFolders.RemoveChat" : "Skygram.LocalFolders.AddChat", locale), color: .accent, action: { [weak detail] in
+                    SkygramLocalFolders.toggle(peer: peerId.toInt64(), id: folder.id, account: account)
+                    detail?.dismissAnimated()
+                }),
+                ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.First", locale), color: .accent, action: { [weak detail] in
+                    SkygramLocalFolders.moveFirst(id: folder.id, account: account)
+                    detail?.dismissAnimated()
+                }),
+                ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.Color", locale), color: .accent, action: { [weak host, weak detail] in
+                    detail?.dismissAnimated()
+                    guard let host else { return }
+                    let picker = ActionSheetController(presentationData: data)
+                    let choices: [ActionSheetItem] = colors.enumerated().map { index, color in
+                        ActionSheetButtonItem(title: color, color: .accent, action: { [weak picker] in
+                            SkygramLocalFolders.setColor(index, id: folder.id, account: account)
+                            picker?.dismissAnimated()
+                        })
+                    }
+                    picker.setItemGroups([ActionSheetItemGroup(items: choices), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak picker] in picker?.dismissAnimated() })])])
+                    host.present(picker, in: .window(.root))
+                }),
+                ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.Delete", locale), color: .destructive, action: { [weak host, weak detail] in
+                    detail?.dismissAnimated()
+                    guard let host else { return }
+                    host.present(textAlertController(context: context, title: label, text: i18n("Skygram.LocalFolders.DeleteConfirm", locale), actions: [
+                        TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                        TextAlertAction(type: .destructiveAction, title: i18n("Skygram.LocalFolders.Delete", locale), action: { SkygramLocalFolders.remove(id: folder.id, account: account) })
+                    ]), in: .window(.root))
+                })
+            ]
+            detail.setItemGroups([ActionSheetItemGroup(items: options), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak detail] in detail?.dismissAnimated() })])])
+            host.present(detail, in: .window(.root))
+        }))
+    }
+    sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])])
+    host.present(sheet, in: .window(.root))
+}
 
 public func archiveContextMenuItems(context: AccountContext, group: EngineChatList.Group, chatListController: ChatListMenuHost?) -> Signal<[ContextMenuItem], NoError> {
     let presentationData = context.sharedContext.currentPresentationData.with({ $0 })
@@ -391,6 +485,40 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                         
                         if !isSavedMessages, case .chatList = source {
                             let ayuLocale = presentationData.strings.baseLanguageCode
+                            let localPinned = SkygramLocalPins.peers(account: context.account.id.int64).contains(peerId.toInt64())
+                            items.append(.action(ContextMenuActionItem(text: i18n(localPinned ? "Skygram.LocalPins.Remove" : "Skygram.LocalPins.Add", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: localPinned ? "pin.slash" : "pin"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                SkygramLocalPins.setPinned(!localPinned, account: context.account.id.int64, peer: peerId.toInt64())
+                                f(.default)
+                            })))
+                            items.append(.action(ContextMenuActionItem(text: i18n("Skygram.LocalPins.Title", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "pin.circle"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                f(.default)
+                                guard let chatListController else { return }
+                                skygramShowLocalChats(context: context, host: chatListController, peerIds: SkygramLocalPins.peers(account: context.account.id.int64), title: i18n("Skygram.LocalPins.Title", ayuLocale), info: i18n("Skygram.LocalPins.Info", ayuLocale))
+                            })))
+                            items.append(.action(ContextMenuActionItem(text: i18n("Skygram.LocalFolders.Title", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "folder"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                f(.default)
+                                guard let chatListController else { return }
+                                skygramShowLocalFolders(context: context, host: chatListController, peerId: peerId)
+                            })))
+                            let isBot: Bool
+                            if case let .user(user) = peer { isBot = user.botInfo != nil } else { isBot = false }
+                            if !isBot {
+                            items.append(.action(ContextMenuActionItem(text: i18n("Skygram.Snippets.QuickSetup", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "text.bubble"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                f(.default)
+                                let accountId = context.account.id.int64
+                                let current = SkygramSnippets.quickReply(account: accountId, peer: peerId.toInt64()) ?? ""
+                                chatListController?.present(promptController(context: context, text: i18n("Skygram.Snippets.QuickSetup", ayuLocale), subtitle: i18n("Skygram.Snippets.QuickInfo", ayuLocale), value: current, placeholder: "", characterLimit: 4096, apply: { value in
+                                    guard let value else { return }
+                                    SkygramSnippets.setQuickReply(value, account: accountId, peer: peerId.toInt64())
+                                }), in: .window(.root))
+                            })))
+                            }
+                            if peerId.namespace == Namespaces.Peer.CloudUser {
+                                let streak = SkygramStreakStore.count(account: context.account.id.int64, peer: peerId.toInt64())
+                                if streak > 0 {
+                                    items.append(.action(ContextMenuActionItem(text: "🔥 \(streak)", icon: { _ in nil }, action: { _, f in f(.default) })))
+                                }
+                            }
                             let ayuIsHidden = AyuGramHiddenChats.shared.phraseId(for: peerId.toInt64()) != nil
                             var ayuWasMuted = false
                             if case .muted = notificationSettings.muteState {

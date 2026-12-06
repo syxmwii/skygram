@@ -1018,6 +1018,24 @@ extension ChatControllerImpl {
             guard let strongSelf = self else {
                 return false
             }
+            if scheduleTime == nil, repeatPeriod == nil, messages.count == 1,
+               strongSelf.presentationInterfaceState.interfaceState.editMessage == nil,
+               case let .message(text, _, _, media, _, _, _, _, _, _) = messages[0], case nil = media,
+               text == strongSelf.presentationInterfaceState.interfaceState.effectiveInputState.inputText.string,
+               let peerId = strongSelf.chatLocation.peerId,
+               let replacement = SkygramSnippets.expansion(for: text, account: strongSelf.context.account.id.int64, peer: peerId.toInt64()) {
+                let resolvedPeer = strongSelf.presentationInterfaceState.renderedPeer?.peer
+                let bot = (resolvedPeer as? TelegramUser)?.botInfo != nil
+                if !bot && (peerId.namespace != Namespaces.Peer.CloudUser || resolvedPeer != nil) {
+                    strongSelf.layoutActionOnViewTransitionAction = nil
+                    strongSelf.chatDisplayNode.historyNode.layoutActionOnViewTransition = nil
+                    strongSelf.interfaceInteraction?.updateTextInputStateAndMode { input, mode in
+                        let updated = input.replacingFlatRange(NSRange(location: 0, length: input.inputText.length), with: NSAttributedString(string: replacement))
+                        return (updated, mode)
+                    }
+                    return false
+                }
+            }
             strongSelf.companionNoteOutgoing(messages)
 
             var correlationIds: [Int64] = []

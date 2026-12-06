@@ -22,45 +22,10 @@ private var ayuGramActiveObserver: NSObjectProtocol?
 private var ayuGramWarningPresented = false
 
 func ayuGramStartSecurity(context: AccountContext) {
-    AyuGramUpdates.manifestObserver = { data in
-        AyuGramSecurity.shared.applyManifest(data)
-    }
-    if let observer = ayuGramSecurityObserver {
-        NotificationCenter.default.removeObserver(observer)
-    }
-    ayuGramSecurityObserver = NotificationCenter.default.addObserver(forName: AyuGramSecurity.didChange, object: nil, queue: .main, using: { [weak context] _ in
-        guard let context else {
-            return
-        }
-        ayuGramPresentPrereleaseIfNeeded()
-        ayuGramPresentBlockIfNeeded(context: context)
-        ayuGramPresentWarningIfNeeded(context: context)
-    })
-    if let observer = ayuGramActiveObserver {
-        NotificationCenter.default.removeObserver(observer)
-    }
-    ayuGramActiveObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main, using: { _ in
-        AyuGramSecurity.shared.refreshModeration()
-    })
-    AyuGramSecurity.shared.noteAccount(context.account.peerId.id._internalGetInt64Value())
-    ayuGramAccountsDisposable?.dispose()
-    ayuGramAccountsDisposable = (context.sharedContext.activeAccountContexts
-    |> take(1)
-    |> deliverOnMainQueue).startStrict(next: { _, accounts, _ in
-        for (_, accountContext, _) in accounts {
-            AyuGramSecurity.shared.noteAccount(accountContext.account.peerId.id._internalGetInt64Value())
-        }
-        ayuGramPresentPrereleaseIfNeeded()
-    })
-    AyuGramSecurity.shared.refreshModeration()
-    AyuGramSecurity.shared.start(variant: ayuGramVariant, statsEnabled: {
-        return AyuGramSettings.shared.extra.anonymousStats
-    })
-    ayuGramPresentPrereleaseIfNeeded()
-    ayuGramPresentBlockIfNeeded(context: context)
-    ayuGramPresentWarningIfNeeded(context: context)
-    ayuGramPresentVulnerableNoticeIfNeeded(context: context)
+    // Skygram does not submit account or device information to the upstream service.
+    AyuGramSecurity.shared.start(variant: ayuGramVariant, statsEnabled: { false })
     AyuGramSessionGuard.shared.start(context: context)
+    ayuGramPresentVulnerableNoticeIfNeeded(context: context)
 }
 
 private var ayuGramAccountsDisposable: Disposable?

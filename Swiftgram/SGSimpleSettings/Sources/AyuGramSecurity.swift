@@ -159,10 +159,10 @@ public struct AyuGramOrigin: Equatable {
 public final class AyuGramSecurity {
     public static let shared = AyuGramSecurity()
     public static let didChange = Notification.Name("AyuGram.Security.didChange")
-    public static let relayURL = "https://relay.mapixdev.com"
-    public static let releaseURL = "https://github.com/mapix3/AyuGram-iOS/releases/download/build-"
+    public static let relayURL = "https://skygram.invalid"
+    public static let releaseURL = "https://github.com/syxmwii/skygram/releases/download/build-"
 
-    public static let officialRepository = "mapix3/AyuGram-iOS"
+    public static let officialRepository = "syxmwii/skygram"
 
     public let signing: AyuGramSigningInfo
     public let origin: AyuGramOrigin?
@@ -172,7 +172,7 @@ public final class AyuGramSecurity {
     private let flagsKey = "ayugram.stats.flags"
     private let banReasonKey = "ayugram.moderation.reason"
     private let blockReasonKey = "ayugram.stats.note"
-    private var currentStatus: AyuGramBuildStatus = .checking
+    private var currentStatus: AyuGramBuildStatus = .unknown
     private var rules = AyuGramBlockRules()
     private var started = false
     private var watchdogArmed = false
@@ -241,7 +241,7 @@ public final class AyuGramSecurity {
         return self.started
     }
 
-    public static let tamperMessage = "You've deleted a critical security component from AyuGram. Re-build the IPA with this security component."
+    public static let tamperMessage = "A required Skygram security component is unavailable. Rebuild the app."
 
     /// Armed from the application core, independently of the security component itself. If that
     /// component was removed from a rebuilt IPA, `start` never runs and this fires `onTamper`.
@@ -260,32 +260,14 @@ public final class AyuGramSecurity {
         })
     }
 
-    public var isBlocked: Bool {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.rules.matches(teamId: self.signing.teamId, build: self.build, status: self.currentStatus) || UserDefaults.standard.bool(forKey: self.banKey) || UserDefaults.standard.bool(forKey: self.flagsKey)
-    }
+    public var isBlocked: Bool { return false }
 
     private let publishedBuildKey = "ayugram.release.published"
     private let testersKey = "ayugram.release.testers"
 
-    public var isPrereleaseLocked: Bool {
-        let published = UserDefaults.standard.integer(forKey: self.publishedBuildKey)
-        guard published > 0, self.build > published else {
-            return false
-        }
-        let hashes = self.accountHashes
-        if hashes.isEmpty {
-            return false
-        }
-        var allowed: [Int64] = [1272887902, 8914323197]
-        allowed.append(contentsOf: (UserDefaults.standard.array(forKey: self.testersKey) as? [NSNumber] ?? []).map { $0.int64Value })
-        return !allowed.contains(where: { hashes.contains(AyuGramSecurity.accountHash($0)) })
-    }
+    public var isPrereleaseLocked: Bool { return false }
 
-    public var isBanned: Bool {
-        return UserDefaults.standard.bool(forKey: self.banKey)
-    }
+    public var isBanned: Bool { return false }
 
     public static let moderationPublicKey: [UInt8] = [65, 233, 236, 154, 181, 70, 184, 86, 220, 26, 24, 9, 43, 62, 1, 212, 18, 138, 78, 120, 115, 95, 11, 22, 31, 63, 184, 70, 121, 188, 94, 143]
 
@@ -410,80 +392,7 @@ public final class AyuGramSecurity {
     }
 
     public func refreshModeration(force: Bool = false) {
-        self.lock.lock()
-        if !force, let last = self.lastModerationCheck, Date().timeIntervalSince(last) < 600.0 {
-            self.lock.unlock()
-            return
-        }
-        self.lastModerationCheck = Date()
-        self.lock.unlock()
-        guard let url = URL(string: AyuGramSecurity.relayURL + "/stats/status"), let body = try? JSONSerialization.data(withJSONObject: self.checkPayload()) else {
-            return
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = body
-        let session = URLSession(configuration: .ephemeral)
-        session.dataTask(with: request, completionHandler: { data, response, error in
-            session.finishTasksAndInvalidate()
-            guard error == nil, (response as? HTTPURLResponse)?.statusCode == 200, let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return
-            }
-            let trusted = self.moderationTrusted(object: object)
-            let banned = (object["banned"] as? Bool) ?? false
-            var changed = false
-            if banned {
-                if !UserDefaults.standard.bool(forKey: self.banKey) {
-                    changed = true
-                }
-                UserDefaults.standard.set(true, forKey: self.banKey)
-                if trusted {
-                    UserDefaults.standard.set(true, forKey: self.banVerifiedKey)
-                }
-            } else if trusted || !UserDefaults.standard.bool(forKey: self.banVerifiedKey) {
-                if UserDefaults.standard.bool(forKey: self.banKey) {
-                    changed = true
-                }
-                UserDefaults.standard.set(false, forKey: self.banKey)
-                UserDefaults.standard.set(false, forKey: self.banVerifiedKey)
-            }
-            if let blocked = object["blocked"] as? Bool {
-                if blocked {
-                    if UserDefaults.standard.bool(forKey: self.flagsKey) != blocked {
-                        changed = true
-                    }
-                    UserDefaults.standard.set(true, forKey: self.flagsKey)
-                    if trusted {
-                        UserDefaults.standard.set(true, forKey: self.blockVerifiedKey)
-                    }
-                } else if trusted || !UserDefaults.standard.bool(forKey: self.blockVerifiedKey) {
-                    if UserDefaults.standard.bool(forKey: self.flagsKey) {
-                        changed = true
-                    }
-                    UserDefaults.standard.set(false, forKey: self.flagsKey)
-                    UserDefaults.standard.set(false, forKey: self.blockVerifiedKey)
-                }
-            }
-            for (field, key) in [("banReason", self.banReasonKey), ("blockReason", self.blockReasonKey)] {
-                let reason = object[field] as? String
-                if UserDefaults.standard.string(forKey: key) != reason {
-                    changed = true
-                    UserDefaults.standard.set(reason, forKey: key)
-                }
-            }
-            if let warning = object["warning"] as? String, !warning.isEmpty, warning != UserDefaults.standard.string(forKey: self.warningSeenKey) {
-                self.lock.lock()
-                if self.currentWarning != warning {
-                    self.currentWarning = warning
-                    changed = true
-                }
-                self.lock.unlock()
-            }
-            if changed {
-                self.notify()
-            }
-        }).resume()
+        // Upstream moderation and telemetry are not used by Skygram.
     }
 
     public var blockMessage: String? {
@@ -520,24 +429,19 @@ public final class AyuGramSecurity {
 
     public func start(variant: String, statsEnabled: @escaping () -> Bool) {
         self.lock.lock()
-        if self.started {
-            self.lock.unlock()
-            return
-        }
+        guard !self.started else { self.lock.unlock(); return }
         self.started = true
         self.currentVariant = variant
         self.lock.unlock()
         let variants = variant == "custom" ? ["custom", "standard"] : ["standard", "custom"]
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3.0, execute: {
+        DispatchQueue.global(qos: .utility).async {
             let local = AyuGramSecurity.localFingerprint()
-            self.verify(local: local, variants: variants, completion: { status in
-                self.setStatus(status)
-                self.refreshModeration(force: true)
-                if statsEnabled() {
-                    self.sendStats(variant: variant)
-                }
-            })
-        })
+            guard !local.isEmpty, self.origin?.repository == AyuGramSecurity.officialRepository else {
+                self.setStatus(.unknown)
+                return
+            }
+            self.verify(local: local, variants: variants) { status in self.setStatus(status) }
+        }
     }
 
     public func sendStats(variant: String) {
@@ -657,18 +561,18 @@ public final class AyuGramSecurity {
         }).resume()
     }
 
-    private func verify(local: [String: String], variants: [String], completion: @escaping (AyuGramBuildStatus) -> Void) {
+    private func verify(local: [String: String], variants: [String], foundMismatch: Bool = false, completion: @escaping (AyuGramBuildStatus) -> Void) {
         guard let variant = variants.first else {
-            completion(.modified)
+            completion(foundMismatch ? .modified : .unknown)
             return
         }
         let build = self.build
         if let origin = self.origin, origin.build != self.plistBuild {
-            completion(.modified)
+            completion(.unknown)
             return
         }
-        guard build > 0, let url = URL(string: "\(AyuGramSecurity.releaseURL)\(build)/AyuGram-\(variant)-\(build).integrity.json") else {
-            completion(.modified)
+        guard build > 0, let url = URL(string: "\(AyuGramSecurity.releaseURL)\(build)/Skygram-\(variant)-\(build).integrity.json") else {
+            completion(.unknown)
             return
         }
         let session = URLSession(configuration: .ephemeral)
@@ -679,11 +583,15 @@ public final class AyuGramSecurity {
                 completion(.unknown)
                 return
             }
-            if code == 200, let data, data.count < 262144, let remote = AyuGramSecurity.parseFingerprint(data, build: build), AyuGramSecurity.compare(local: local, remote: remote) == .official {
-                completion(.official)
-                return
+            var mismatch = foundMismatch
+            if code == 200, let data, data.count < 262144, let remote = AyuGramSecurity.parseFingerprint(data, build: build), !remote.isEmpty {
+                if AyuGramSecurity.compare(local: local, remote: remote) == .official {
+                    completion(.official)
+                    return
+                }
+                mismatch = true
             }
-            self.verify(local: local, variants: Array(variants.dropFirst()), completion: completion)
+            self.verify(local: local, variants: Array(variants.dropFirst()), foundMismatch: mismatch, completion: completion)
         }).resume()
     }
 

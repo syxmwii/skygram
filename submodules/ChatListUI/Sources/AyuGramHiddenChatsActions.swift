@@ -49,7 +49,7 @@ func ayuGramHideChat(context: AccountContext, peerId: EnginePeer.Id, wasMuted: B
         ayuApplyHide(context: context, peerId: peerId, phraseId: revealed.id, wasMuted: wasMuted, present: present)
         return
     }
-    present(promptController(context: context, text: i18n("Ayu.Hidden.EnterPhrase", locale), value: "", placeholder: i18n("Ayu.Hidden.PhrasePlaceholder", locale), characterLimit: 128, apply: { value in
+    present(securePromptController(context: context, text: i18n("Ayu.Hidden.EnterPhrase", locale), placeholder: i18n("Ayu.Hidden.PhrasePlaceholder", locale), characterLimit: 128, apply: { value in
         guard let value else {
             return
         }
@@ -74,7 +74,7 @@ func ayuGramUnhideChat(context: AccountContext, peerId: EnginePeer.Id, present: 
 
 public func ayuGramPromptNewHiddenPhrase(context: AccountContext, present: @escaping (ViewController) -> Void, completion: @escaping (String) -> Void) {
     let locale = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
-    present(promptController(context: context, text: i18n("Ayu.Hidden.NewPhrase", locale), subtitle: i18n("Ayu.Hidden.NewPhraseInfo", locale), value: "", placeholder: i18n("Ayu.Hidden.PhrasePlaceholder", locale), characterLimit: 128, apply: { value in
+    present(securePromptController(context: context, text: i18n("Ayu.Hidden.NewPhrase", locale), subtitle: i18n("Ayu.Hidden.NewPhraseInfo", locale), placeholder: i18n("Ayu.Hidden.PhrasePlaceholder", locale), characterLimit: 128, apply: { value in
         guard let value else {
             return
         }

@@ -518,6 +518,9 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.artworkShadow.layer.shadowOpacity = 0.4
         self.artworkShadow.layer.shadowRadius = 26.0
         self.artworkShadow.layer.shadowOffset = CGSize(width: 0.0, height: 14.0)
+        self.background.dominantColorUpdated = { [weak self] color in
+            self?.artworkShadow.layer.shadowColor = color.cgColor
+        }
         self.artworkView.contentMode = .scaleAspectFill
         self.artworkView.clipsToBounds = true
         self.artworkView.layer.cornerRadius = 10.0
@@ -1922,7 +1925,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         let size = layout.size
         let topInset = max(layout.statusBarHeight ?? 0.0, layout.safeInsets.top, 20.0)
         let bottomInset = max(layout.intrinsicInsets.bottom, layout.safeInsets.bottom)
-        let contentWidth = min(size.width, 520.0) - 60.0
+        let contentWidth = max(0.0, min(size.width, 520.0) - 60.0)
         let contentX = floor((size.width - contentWidth) / 2.0)
         let compact = size.height < 700.0
         let bottomRowY = size.height - max(bottomInset, 16.0) - (compact ? 46.0 : 52.0)
@@ -1992,7 +1995,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
 
             moreFrame = CGRect(x: m.contentX + m.contentWidth - buttonSide, y: m.titleY + 12.0, width: buttonSide, height: buttonSide)
             starFrame = CGRect(x: moreFrame.minX - 14.0 - buttonSide, y: moreFrame.minY, width: buttonSide, height: buttonSide)
-            let textWidth = starFrame.minX - 12.0 - m.contentX
+            let textWidth = max(0.0, starFrame.minX - 12.0 - m.contentX)
             let badgeVisible = !self.explicitBadge.isHidden
             let titleWidth = min(textWidth - (badgeVisible ? 20.0 : 0.0), ceil(self.titleLabel.sizeThatFits(CGSize(width: 1000.0, height: 30.0)).width))
             self.titleLabel.frame = CGRect(x: m.contentX, y: m.titleY + 2.0, width: max(0.0, titleWidth), height: 26.0)
@@ -2018,7 +2021,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             moreFrame = CGRect(x: m.contentX + m.contentWidth - buttonSide + 6.0, y: m.headerY + 17.0, width: buttonSide, height: buttonSide)
             starFrame = CGRect(x: moreFrame.minX - 12.0 - buttonSide, y: moreFrame.minY, width: buttonSide, height: buttonSide)
             let textX = artworkFrame.maxX + 14.0
-            let textWidth = starFrame.minX - 10.0 - textX
+            let textWidth = max(0.0, starFrame.minX - 10.0 - textX)
             let badgeVisible = !self.headerExplicitBadge.isHidden
             let titleWidth = min(textWidth - (badgeVisible ? 20.0 : 0.0), ceil(self.headerTitleLabel.sizeThatFits(CGSize(width: 1000.0, height: 24.0)).width))
             self.headerTitleLabel.frame = CGRect(x: textX, y: m.headerY + 11.0, width: max(0.0, titleWidth), height: 21.0)

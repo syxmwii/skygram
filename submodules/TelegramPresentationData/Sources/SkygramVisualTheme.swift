@@ -2,6 +2,32 @@ import UIKit
 import Display
 import SGSimpleSettings
 
+public struct SkygramMaterialPalette {
+    public let background: UIColor
+    public let surface: UIColor
+    public let raised: UIColor
+    public let outgoing: UIColor
+    public let accent: UIColor
+}
+
+/// Keeps text-bearing surfaces light or dark enough while allowing independent color adjustments.
+public func skygramMaterialPalette(index: Int, dark: Bool, brightness: Int32, saturation: Int32) -> SkygramMaterialPalette {
+    let hues: [CGFloat] = [0.75, 0.61, 0.38, 0.94, 0.13, 0.52, 0.06, 0.69]
+    let hue = hues[max(0, min(hues.count - 1, index))]
+    let light = CGFloat(max(0, min(100, brightness)) - 50) / 50.0
+    let chroma = CGFloat(max(0, min(100, saturation))) / 100.0
+    func color(_ sat: CGFloat, _ value: CGFloat) -> UIColor {
+        return UIColor(hue: hue, saturation: max(0.0, min(1.0, sat)), brightness: max(0.0, min(1.0, value)), alpha: 1.0)
+    }
+    let cardSaturation = 0.015 + 0.12 * chroma
+    let background = color(cardSaturation * 0.7, dark ? 0.08 + 0.025 * light : 0.96 + 0.02 * light)
+    let surface = color(cardSaturation, dark ? 0.14 + 0.035 * light : 0.99 + 0.01 * light)
+    let raised = color(cardSaturation * 1.3, dark ? 0.20 + 0.035 * light : 0.92 + 0.02 * light)
+    let outgoing = color(cardSaturation * 2.0, dark ? 0.30 + 0.04 * light : 0.92 + 0.02 * light)
+    let accent = color(0.38 + 0.32 * chroma, dark ? 0.96 : 0.56)
+    return SkygramMaterialPalette(background: background, surface: surface, raised: raised, outgoing: outgoing, accent: accent)
+}
+
 func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> PresentationChatBubbleCorners {
     guard corners.bubbleMode else { return corners }
     var result = corners
@@ -24,15 +50,16 @@ func skygramVisualTheme(_ theme: PresentationTheme) -> PresentationTheme {
     guard style == .material || style == .nothing else { return theme }
     let dark = theme.overallDarkAppearance
     let material = style == .material
-    let background = UIColor(rgb: material ? (dark ? 0x141218 : 0xf7f2fa) : (dark ? 0x101010 : 0xf4f4f4))
-    let surface = UIColor(rgb: material ? (dark ? 0x241f2b : 0xffffff) : (dark ? 0x202020 : 0xffffff))
-    let raised = UIColor(rgb: material ? (dark ? 0x302a3a : 0xeee7f5) : (dark ? 0x2d2d2d : 0xe9e9e9))
+    let palette = skygramMaterialPalette(index: SkygramVisualStyle.accentAtLaunch, dark: dark, brightness: SkygramVisualStyle.materialBrightnessAtLaunch, saturation: SkygramVisualStyle.materialSaturationAtLaunch)
+    let background = material ? palette.background : UIColor(rgb: dark ? 0x101010 : 0xf4f4f4)
+    let surface = material ? palette.surface : UIColor(rgb: dark ? 0x202020 : 0xffffff)
+    let raised = material ? palette.raised : UIColor(rgb: dark ? 0x2d2d2d : 0xe9e9e9)
     let foreground = UIColor(rgb: dark ? 0xf4f1f5 : 0x1b1b1d)
     let secondary = UIColor(rgb: dark ? 0xbfb8c3 : 0x68636e)
-    let accentColors: [UInt32] = material ? (dark ? [0xd0bcff, 0xabc7ff, 0x98d6a5] : [0x6750a4, 0x315da8, 0x286b3c]) : (dark ? [0xff6b61, 0xffffff, 0xffc257] : [0xc52e24, 0x222222, 0x8c5300])
-    let accent = UIColor(rgb: accentColors[SkygramVisualStyle.accentAtLaunch])
+    let accentColors: [UInt32] = dark ? [0xff6b61, 0xffffff, 0xffc257] : [0xc52e24, 0x222222, 0x8c5300]
+    let accent = material ? palette.accent : UIColor(rgb: accentColors[max(0, min(2, SkygramVisualStyle.accentAtLaunch))])
     let border = UIColor(rgb: dark ? 0x4a454d : 0xdfdae1)
-    let outgoing = UIColor(rgb: material ? (dark ? 0x4c3d66 : 0xe8def8) : (dark ? 0x373737 : 0xe3e3e3))
+    let outgoing = material ? palette.outgoing : UIColor(rgb: dark ? 0x373737 : 0xe3e3e3)
     let tab = theme.rootController.tabBar.withUpdated(backgroundColor: background, separatorColor: border, iconColor: secondary, selectedIconColor: accent, textColor: secondary, selectedTextColor: accent, badgeBackgroundColor: accent, badgeTextColor: dark ? .black : .white)
     let navigation = theme.rootController.navigationBar.withUpdated(buttonColor: accent, primaryTextColor: foreground, secondaryTextColor: secondary, controlColor: accent, accentTextColor: accent, blurredBackgroundColor: background, opaqueBackgroundColor: background, separatorColor: border)
     let search = theme.rootController.navigationSearchBar.withUpdated(backgroundColor: background, accentColor: accent, inputFillColor: raised, inputTextColor: foreground, inputPlaceholderTextColor: secondary, inputIconColor: secondary)

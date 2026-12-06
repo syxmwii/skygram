@@ -20,20 +20,7 @@ func ayuGramOpenLink(context: AccountContext, url: String) {
 
 /// Opens the developer's profile; falls back to its t.me link if the profile is not cached yet.
 func ayuGramOpenDeveloper(context: AccountContext) {
-    let peerId = EnginePeer.Id(AyuGramUpdates.developerId)
-    let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStandalone(next: { peer in
-        guard let peer else {
-            ayuGramOpenLink(context: context, url: "https://t.me/@id\(AyuGramUpdates.developerId)")
-            return
-        }
-        Task { @MainActor in
-            if let profile = await context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) {
-                (context.sharedContext.mainWindow?.viewController as? NavigationController)?.pushViewController(profile)
-            } else {
-                ayuGramOpenLink(context: context, url: "https://t.me/@id\(AyuGramUpdates.developerId)")
-            }
-        }
-    })
+    ayuGramOpenLink(context: context, url: "https://t.me/s3cretikov")
 }
 
 /// Installer apps that take an IPA link, tried in order. Their schemes are listed in
@@ -156,7 +143,6 @@ func ayuGramUpdateAlert(context: AccountContext, info: AyuGramUpdateInfo) -> Vie
 /// list then announces; tapping the notice opens the update dialog.
 public func ayuGramPresentUpdateIfNeeded(context: AccountContext) {
     ayuGramStartSecurity(context: context)
-    AyuGramPushRelay.renew(context: context)
     AyuGramPluginManager.shared.start(context: context)
     ayuGramBarkSetupHook = { context, present in
         ayuGramSetUpBark(context: context, present: present)

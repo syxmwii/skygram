@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import CoreText
 import Display
 import SwiftSignalKit
 import Postbox
@@ -10,6 +11,7 @@ import PresentationDataUtils
 import SaveProgressScreen
 import ZipArchive
 import SGStrings
+import SGSimpleSettings
 
 // Chat export in the WhatsApp (iOS) format that Telegram's own chat importer reads:
 // a ZIP with `_chat.txt` and the attachments named the way the importer recognizes them.
@@ -128,6 +130,46 @@ private func ayuExportSafeFileName(_ name: String) -> String {
     return result
 }
 
+private func skygramWriteExportPDF(path: String, title: String, messages: [SkygramExportMessage]) -> Bool {
+    let formatter = ISO8601DateFormatter()
+    var lines = [title, ""]
+    for message in messages {
+        lines.append("\(formatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))) — \(message.author)")
+        if !message.text.isEmpty { lines.append(message.text) }
+        if let file = message.mediaFile { lines.append("[Attachment: \(file)]") }
+        else if message.mediaOmitted { lines.append("[Media unavailable]") }
+        lines.append("")
+    }
+    let string = NSAttributedString(string: lines.joined(separator: "\n"), attributes: [.font: UIFont.systemFont(ofSize: 11.0), .foregroundColor: UIColor.black])
+    let framesetter = CTFramesetterCreateWithAttributedString(string as CFAttributedString)
+    let bounds = CGRect(x: 0.0, y: 0.0, width: 595.0, height: 842.0)
+    let textPath = CGPath(rect: bounds.insetBy(dx: 42.0, dy: 42.0), transform: nil)
+    let renderer = UIGraphicsPDFRenderer(bounds: bounds)
+    var complete = true
+    do {
+        try renderer.writePDF(to: URL(fileURLWithPath: path), withActions: { context in
+            var offset = 0
+            while offset < string.length {
+                context.beginPage()
+                let cg = context.cgContext
+                cg.saveGState()
+                cg.textMatrix = .identity
+                cg.translateBy(x: 0.0, y: bounds.height)
+                cg.scaleBy(x: 1.0, y: -1.0)
+                let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: offset, length: 0), textPath, nil)
+                CTFrameDraw(frame, cg)
+                let length = CTFrameGetVisibleStringRange(frame).length
+                cg.restoreGState()
+                if length <= 0 { complete = false; break }
+                offset += length
+            }
+        })
+        return complete
+    } catch {
+        return false
+    }
+}
+
 /// One export run: collects the media, writes `_chat.txt`, zips everything and shows the share
 /// sheet. Owned by the progress screen's cancel handler, so dismissing the screen ends it.
 private final class AyuExportJob {
@@ -173,7 +215,7 @@ private final class AyuExportJob {
 
     /// Writes the archive from `messages` (any order). `fetchMedia` downloads media that is not in
     /// the media box yet; otherwise only what is already on the device is included.
-    func writeArchive(title: String, messages: [EngineMessage], includeMedia: Bool, fetchMedia: Bool) {
+    func writeArchive(title: String, messages: [EngineMessage], includeMedia: Bool, fetchMedia: Bool, includePortableFormats: Bool = false) {
         let context = self.context
         let _ = (context.engine.data.get(
             TelegramEngine.EngineData.Item.Peer.Peer(id: self.peerId),
@@ -203,7 +245,7 @@ private final class AyuExportJob {
                 return ayuExportAttachment(message: message)
             }
             self.collectMedia(attachments: includeMedia ? attachments : [], index: 0, fetch: fetchMedia, paths: [:], completion: { [weak self] paths in
-                self?.finish(title: title, messages: sorted, isPrivate: isPrivate, ownName: ownName, attachments: attachments, paths: paths)
+                self?.finish(title: title, messages: sorted, isPrivate: isPrivate, ownName: ownName, attachments: attachments, paths: paths, includePortableFormats: includePortableFormats)
             })
         })
     }
@@ -232,7 +274,7 @@ private final class AyuExportJob {
         }))
     }
 
-    private func finish(title: String, messages: [EngineMessage], isPrivate: Bool, ownName: String, attachments: [AyuExportAttachment], paths: [EngineMessage.Id: String]) {
+    private func finish(title: String, messages: [EngineMessage], isPrivate: Bool, ownName: String, attachments: [AyuExportAttachment], paths: [EngineMessage.Id: String], includePortableFormats: Bool) {
         guard !self.isCancelled else {
             return
         }
@@ -242,7 +284,7 @@ private final class AyuExportJob {
         let peerId = self.peerId
         let chatTitle = ayuExportSingleLine(title).isEmpty ? "Chat" : ayuExportSingleLine(title)
         Queue.concurrentDefaultQueue().async { [weak self] in
-            let zipPath = ayuExportWriteZip(peerId: peerId, title: chatTitle, messages: messages, isPrivate: isPrivate, ownName: ownName, attachments: attachments, paths: paths)
+            let zipPath = ayuExportWriteZip(peerId: peerId, title: chatTitle, messages: messages, isPrivate: isPrivate, ownName: ownName, attachments: attachments, paths: paths, includePortableFormats: includePortableFormats)
             Queue.mainQueue().async {
                 guard let self, !self.isCancelled else {
                     if let zipPath {
@@ -265,7 +307,7 @@ private final class AyuExportJob {
 
 /// Writes `_chat.txt` and the attachments into a new temporary folder and zips them as
 /// `WhatsApp Chat - <title>.zip` next to it. Returns the archive's path.
-private func ayuExportWriteZip(peerId: EnginePeer.Id, title: String, messages: [EngineMessage], isPrivate: Bool, ownName: String, attachments: [AyuExportAttachment], paths: [EngineMessage.Id: String]) -> String? {
+private func ayuExportWriteZip(peerId: EnginePeer.Id, title: String, messages: [EngineMessage], isPrivate: Bool, ownName: String, attachments: [AyuExportAttachment], paths: [EngineMessage.Id: String], includePortableFormats: Bool) -> String? {
     let fileManager = FileManager.default
     let root = NSTemporaryDirectory() + "ayu-export-\(Int64.random(in: 1 ... Int64.max))"
     let contentsPath = root + "/contents"
@@ -319,10 +361,13 @@ private func ayuExportWriteZip(peerId: EnginePeer.Id, title: String, messages: [
     }
 
     var lines: [String] = []
+    var portableMessages: [SkygramExportMessage] = []
     let firstTimestamp = messages.first?.timestamp ?? Int32(Date().timeIntervalSince1970)
-    lines.append("[\(date(firstTimestamp))] \(title): \(ayuExportEncryptionNotice)")
-    if !isPrivate {
-        lines.append("[\(date(firstTimestamp))] \(title): \u{200E}\(ownName) created group “\(title)”")
+    if !includePortableFormats {
+        lines.append("[\(date(firstTimestamp))] \(title): \(ayuExportEncryptionNotice)")
+        if !isPrivate {
+            lines.append("[\(date(firstTimestamp))] \(title): \u{200E}\(ownName) created group “\(title)”")
+        }
     }
     for message in messages {
         let author: String
@@ -367,6 +412,10 @@ private func ayuExportWriteZip(peerId: EnginePeer.Id, title: String, messages: [
         if !text.isEmpty {
             lines.append(prefix + text)
         }
+        if includePortableFormats {
+            let hasFileMedia = message.media.contains { $0 is TelegramMediaImage || $0 is TelegramMediaFile }
+            portableMessages.append(SkygramExportMessage(id: message.id.id, timestamp: message.timestamp, author: author.isEmpty ? title : author, text: message.text, mediaFile: fileNames[message.id], mediaOmitted: hasFileMedia && fileNames[message.id] == nil))
+        }
     }
 
     let chatPath = contentsPath + "/_chat.txt"
@@ -375,8 +424,22 @@ private func ayuExportWriteZip(peerId: EnginePeer.Id, title: String, messages: [
         return nil
     }
 
-    let zipPath = root + "/WhatsApp Chat - \(ayuExportSafeFileName(title)).zip"
-    let created = SSZipArchive.createZipFile(atPath: zipPath, withFilesAtPaths: [chatPath] + filePaths)
+    var archivePaths = [chatPath] + filePaths
+    if includePortableFormats {
+        let jsonPath = contentsPath + "/messages.json"
+        let htmlPath = contentsPath + "/messages.html"
+        let pdfPath = contentsPath + "/messages.pdf"
+        guard let json = try? SkygramChatExportFormats.json(title: title, messages: portableMessages),
+              (try? json.write(to: URL(fileURLWithPath: jsonPath))) != nil,
+              (try? SkygramChatExportFormats.html(title: title, messages: portableMessages).write(toFile: htmlPath, atomically: true, encoding: .utf8)) != nil,
+              skygramWriteExportPDF(path: pdfPath, title: title, messages: portableMessages) else {
+            try? fileManager.removeItem(atPath: root)
+            return nil
+        }
+        archivePaths.append(contentsOf: [jsonPath, htmlPath, pdfPath])
+    }
+    let zipPath = root + "/\(includePortableFormats ? "Skygram Chat" : "WhatsApp Chat") - \(ayuExportSafeFileName(title)).zip"
+    let created = SSZipArchive.createZipFile(atPath: zipPath, withFilesAtPaths: archivePaths)
     try? fileManager.removeItem(atPath: contentsPath)
     if !created {
         try? fileManager.removeItem(atPath: root)
@@ -436,7 +499,7 @@ public func ayuGramExportChat(context: AccountContext, peerId: EnginePeer.Id, ti
             if peerId.namespace == Namespaces.Peer.SecretChat {
                 let _ = (context.engine.ayuGramLocalChatMessages(peerId: peerId)
                 |> deliverOnMainQueue).startStandalone(next: { [weak job] messages in
-                    job?.writeArchive(title: title, messages: messages, includeMedia: includeMedia, fetchMedia: true)
+                    job?.writeArchive(title: title, messages: messages, includeMedia: includeMedia, fetchMedia: true, includePortableFormats: true)
                 })
                 return
             }
@@ -445,7 +508,7 @@ public func ayuGramExportChat(context: AccountContext, peerId: EnginePeer.Id, ti
                 let _ = (context.engine.ayuGramDeletedChatMessages(peerId: peerId)
                 |> deliverOnMainQueue).startStandalone(next: { kept in
                     let serverIds = Set(messages.map { $0.id })
-                    job?.writeArchive(title: title, messages: messages + kept.filter { !serverIds.contains($0.id) }, includeMedia: includeMedia, fetchMedia: true)
+                    job?.writeArchive(title: title, messages: messages + kept.filter { !serverIds.contains($0.id) }, includeMedia: includeMedia, fetchMedia: true, includePortableFormats: true)
                 })
             })
         })

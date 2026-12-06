@@ -127,6 +127,7 @@ jobs:
           name: skygram-${{ steps.manifest.outputs.build_number }}
           path: |
             artifacts/*.ipa
+            artifacts/*.integrity.json
             artifacts/build-manifest.json
           if-no-files-found: warn
           retention-days: 3

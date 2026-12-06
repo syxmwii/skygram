@@ -254,6 +254,8 @@ struct ScrolledToMessageId: Equatable {
 
 public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate, NotificationOpenHeldChat {    
     var validLayout: ContainerViewLayout?
+    private var skygramChatLockCover: UIView?
+    private var skygramChatLockPromptVisible = false
     
     public weak var parentController: ViewController?
     public weak var customNavigationController: NavigationController?
@@ -7669,6 +7671,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     override public func loadDisplayNode() {
         self.loadDisplayNodeImpl()
+        NotificationCenter.default.addObserver(self, selector: #selector(self.skygramChatLockChanged), name: AyuGramHiddenChats.didChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.skygramChatWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.skygramChatLockChanged), name: UIApplication.didBecomeActiveNotification, object: nil)
+        self.skygramChatLockChanged()
         self.galleryPresentationContext.view = self.view
         self.galleryPresentationContext.controllersUpdated = { [weak self] _ in
             guard let self else {
@@ -7677,9 +7683,64 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             self.updateStatusBarPresentation()
         }
     }
+
+    private func skygramShowChatLockCover() {
+        guard self.skygramChatLockCover == nil else {
+            if let cover = self.skygramChatLockCover { self.view.bringSubviewToFront(cover) }
+            return
+        }
+        let cover = UIView(frame: self.view.bounds)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.backgroundColor = self.presentationData.theme.list.plainBackgroundColor
+        let button = UIButton(type: .system)
+        button.frame = cover.bounds
+        button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        button.setTitle(i18n("Skygram.Hidden.Unlock", self.presentationData.strings.baseLanguageCode), for: .normal)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 17.0, weight: .semibold)
+        button.addTarget(self, action: #selector(self.skygramRequestChatUnlock), for: .touchUpInside)
+        cover.addSubview(button)
+        self.view.addSubview(cover)
+        self.skygramChatLockCover = cover
+    }
+
+    @objc private func skygramChatWillResignActive() {
+        guard let peerId = self.chatLocation.peerId, AyuGramHiddenChats.shared.phraseId(for: peerId.toInt64()) != nil else { return }
+        self.skygramShowChatLockCover()
+        self.chatDisplayNode.historyNode.canReadHistory.set(.single(false))
+    }
+
+    @objc private func skygramChatLockChanged() {
+        guard let peerId = self.chatLocation.peerId, AyuGramHiddenChats.shared.isHidden(peerId.toInt64()) else {
+            self.skygramChatLockCover?.removeFromSuperview()
+            self.skygramChatLockCover = nil
+            if self.isAppeared { self.chatDisplayNode.historyNode.canReadHistory.set(self.computedCanReadHistoryPromise.get()) }
+            return
+        }
+        self.skygramShowChatLockCover()
+        self.chatDisplayNode.historyNode.canReadHistory.set(.single(false))
+    }
+
+    @objc private func skygramRequestChatUnlock() {
+        guard !self.skygramChatLockPromptVisible, let peerId = self.chatLocation.peerId,
+              AyuGramHiddenChats.shared.isHidden(peerId.toInt64()),
+              let phraseId = AyuGramHiddenChats.shared.phraseId(for: peerId.toInt64()) else { return }
+        self.skygramChatLockPromptVisible = true
+        let locale = self.presentationData.strings.baseLanguageCode
+        self.present(securePromptController(context: self.context, text: i18n("Ayu.Hidden.EnterPhrase", locale), placeholder: i18n("Ayu.Hidden.PhrasePlaceholder", locale), apply: { [weak self] value in
+            guard let self else { return }
+            self.skygramChatLockPromptVisible = false
+            guard let value else { return }
+            guard AyuGramHiddenChats.shared.match(value) == phraseId else {
+                self.present(textAlertController(context: self.context, title: nil, text: i18n("Ayu.Hidden.WrongPhrase", locale), actions: [TextAlertAction(type: .defaultAction, title: self.presentationData.strings.Common_OK, action: {})]), in: .window(.root))
+                return
+            }
+            AyuGramHiddenChats.shared.reveal(id: phraseId)
+        }), in: .window(.root))
+    }
     
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        self.skygramChatLockChanged()
         self.forwardSideListAppearance(.willAppear, animated: animated)
 
         // The companion slides in with the chat, and out with it (hidden only once it is gone).
@@ -7857,6 +7918,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if self.skygramChatLockCover != nil {
+            DispatchQueue.main.async { [weak self] in self?.skygramRequestChatUnlock() }
+        }
         self.forwardSideListAppearance(.didAppear, animated: animated)
         self.prewarmSideListPanel()
         // The chat's unread counters are on screen again: asked again if it was away.
@@ -7873,7 +7937,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
         
         self.chatDisplayNode.historyNode.experimentalSnapScrollToItem = false
-        self.chatDisplayNode.historyNode.canReadHistory.set(self.computedCanReadHistoryPromise.get())
+        self.chatDisplayNode.historyNode.canReadHistory.set(self.skygramChatLockCover == nil ? self.computedCanReadHistoryPromise.get() : .single(false))
         self.isAppeared = true
         self.historyReadsSuspendedWhileCovered = false
         self.updateIsOnScreen()
@@ -8426,7 +8490,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             }
         } else if self.historyReadsSuspendedWhileCovered {
             self.historyReadsSuspendedWhileCovered = false
-            if self.isAppeared {
+            if self.isAppeared && self.skygramChatLockCover == nil {
                 self.chatDisplayNode.historyNode.canReadHistory.set(self.computedCanReadHistoryPromise.get())
             }
             self.updateIsOnScreen()
@@ -11419,6 +11483,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             
             self.currentChatSwitchDirection = nil
             self.chatLocation = updatedChatLocation
+            self.skygramChatLockChanged()
             self.chatLocationContextHolder = chatLocationContextHolder
             historyNode.areContentAnimationsEnabled = true
             self.chatDisplayNode.prepareSwitchToChatLocation(chatLocation: chatLocation, historyNode: historyNode, animationDirection: nil)
@@ -11466,6 +11531,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             
             self.currentChatSwitchDirection = nil
             self.chatLocation = updatedChatLocation
+            self.skygramChatLockChanged()
             self.chatLocationContextHolder = chatLocationContextHolder
             historyNode.areContentAnimationsEnabled = true
             self.chatDisplayNode.prepareSwitchToChatLocation(chatLocation: updatedChatLocation, historyNode: historyNode, animationDirection: nil)
@@ -11600,6 +11666,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
                 self.currentChatSwitchDirection = animationDirection
                 self.chatLocation = updatedChatLocation
+                self.skygramChatLockChanged()
                 // Keep the controller's own holder in step with the location: `navigateToMessage`,
                 // `scrollToPointInHistory` and the unread-count subscription all read `self.chatLocationContextHolder`
                 // together with `self.chatLocation`, and a holder left over from the previous thread would pair a

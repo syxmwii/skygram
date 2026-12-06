@@ -246,6 +246,9 @@ def build(source, ci, output, env):
         verify_branding_ipa(ipa)
         target = output / ('Skygram-' + variant + '-unsigned.ipa')
         shutil.copyfile(ipa, target)
+        from ayugram_integrity import fingerprint
+        integrity_name = 'Skygram-' + variant + '-' + str(number) + '.integrity.json'
+        (output / integrity_name).write_text(json.dumps(fingerprint(str(target), number), indent=2, sort_keys=True) + '\n', encoding='utf-8')
         target.chmod(0o644)
         # Sideloading tools read the app group from the binaries; embed it for the app and every extension.
         from ayugram_sideload import embed_sideload_entitlements

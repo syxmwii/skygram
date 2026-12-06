@@ -1922,6 +1922,19 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     switch viewUpdate {
                         case let .HistoryView(view, _, _, _, _, _, _):
                             let _ = fixedCombinedReadStates.swap(view.fixedReadStates)
+                            if !isScheduledMessages, tag == nil, case let .peer(peerId) = chatLocation,
+                               peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.account.peerId {
+                                let messages: [(date: Date, outgoing: Bool)] = view.entries.compactMap { entry in
+                                    let message = entry.message
+                                    guard message.id.peerId == peerId, message.id.namespace == Namespaces.Message.Cloud,
+                                          let peer = message.peers[peerId] as? TelegramUser, peer.botInfo == nil,
+                                          !message.media.contains(where: { $0 is TelegramMediaAction }),
+                                          let authorId = message.author?.id,
+                                          authorId == peerId || authorId == context.account.peerId else { return nil }
+                                    return (Date(timeIntervalSince1970: Double(message.timestamp)), authorId == context.account.peerId)
+                                }
+                                SkygramStreakStore.record(account: context.account.id.int64, peer: peerId.toInt64(), messages: messages)
+                            }
                         default:
                             break
                     }
