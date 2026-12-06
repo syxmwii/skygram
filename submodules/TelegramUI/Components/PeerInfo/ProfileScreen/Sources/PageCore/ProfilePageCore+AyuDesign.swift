@@ -329,7 +329,8 @@ extension ProfilePageCore {
                 self.pageMotion.inputsChanged()
                 return
             }
-            let factor = self.ayuDesignFactor(scroll: self.pageScroller.offset, expand: self.pageMotion.value(.expand))
+            let motionState = self.pageMotion.state
+            let factor = self.ayuDesignFactor(scroll: motionState.offset, expand: motionState.expand)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             self.headerView.ayuDesignPoses = self.ayuHeaderDesignPoses(factor: factor)
