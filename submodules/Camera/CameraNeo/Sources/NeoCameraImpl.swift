@@ -33,6 +33,7 @@ public enum AyuGramRoundVideoQuality {
 
     public static var prefersHEVC: Bool = false
     public static var preferUltraWide: Bool = false
+    public static var keepZoomOnSwitch: Bool = false
     public static var bitrateOverride: Int? = nil {
         didSet {
             if let value = bitrateOverride, value <= 0 {

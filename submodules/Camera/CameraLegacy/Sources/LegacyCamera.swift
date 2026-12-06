@@ -280,6 +280,9 @@ private final class CameraContext {
         guard let mainDeviceContext = self.mainDeviceContext else {
             return
         }
+        let keepZoom = self.initialConfiguration.isRoundVideo && AyuGramSettings.shared.video.roundKeepZoom
+        let sourceDevice = self.positionValue == .front ? (self.additionalDeviceContext?.device ?? mainDeviceContext.device) : mainDeviceContext.device
+        let relativeZoom = keepZoom ? sourceDevice.relativeZoomFactor : nil
         if self.isDualCameraEnabled == true {
             let targetPosition: Camera.Position
             if case .back = self.positionValue {
@@ -289,6 +292,10 @@ private final class CameraContext {
             }
             self.positionValue = targetPosition
             self._positionPromise.set(targetPosition)
+            if let relativeZoom {
+                let targetDevice = targetPosition == .front ? (self.additionalDeviceContext?.device ?? mainDeviceContext.device) : mainDeviceContext.device
+                targetDevice.setZoomScale(relativeZoom)
+            }
             
             mainDeviceContext.output.markPositionChange(position: targetPosition)
         } else {
@@ -311,6 +318,9 @@ private final class CameraContext {
                 let preferLowerFramerate = self.initialConfiguration.preferLowerFramerate || isRoundVideo
                 
                 mainDeviceContext.configure(position: targetPosition, previewView: self.simplePreviewView, audio: self.initialConfiguration.audio, photo: self.initialConfiguration.photo, metadata: self.initialConfiguration.metadata, preferWide: preferWide, preferLowerFramerate: preferLowerFramerate, switchAudio: !isRoundVideo, captureMode: self.captureMode)
+                if let relativeZoom {
+                    mainDeviceContext.device.setZoomScale(relativeZoom)
+                }
                 if isRoundVideo {
                     mainDeviceContext.output.markPositionChange(position: targetPosition)
                 }

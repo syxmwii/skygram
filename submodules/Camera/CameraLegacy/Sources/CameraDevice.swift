@@ -341,6 +341,11 @@ final class CameraDevice {
         return self.videoDevice?.videoZoomFactor
     }
 
+    var relativeZoomFactor: CGFloat? {
+        guard let device = self.videoDevice else { return nil }
+        return device.videoZoomFactor / max(1.0, device.neutralZoomFactor)
+    }
+
     func setZoomFactor(_ zoomFactor: CGFloat) {
         guard let device = self.videoDevice else {
             return

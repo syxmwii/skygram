@@ -288,6 +288,8 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
             guard let self, self.isConfigured, !self.isInvalidated else {
                 return
             }
+            let previousDevice = previousPosition == .front ? self.frontDevice : self.backDevice
+            let relativeZoom = AyuGramRoundVideoQuality.keepZoomOnSwitch ? previousDevice.map { $0.videoZoomFactor / max(1.0, roundVideoNeutralZoomFactor(device: $0)) } : nil
             if previousPosition == .back, position == .front, let backDevice = self.backDevice {
                 self.withLockedDevice(backDevice) { device in
                     if device.isTorchModeSupported(.off) {
@@ -299,6 +301,11 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
                 self.updateActiveDeviceState()
             } else {
                 self.switchSingleCamera(to: position, generation: switchGeneration)
+            }
+            if let relativeZoom, let device = self.activeDevice {
+                self.withLockedDevice(device) { device in
+                    device.videoZoomFactor = self.clampedZoom(relativeZoom * roundVideoNeutralZoomFactor(device: device), device: device)
+                }
             }
             self.sessionQueue.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 self?.modeChangePromise.set(.none)

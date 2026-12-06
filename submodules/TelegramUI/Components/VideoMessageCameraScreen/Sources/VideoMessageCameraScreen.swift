@@ -1104,6 +1104,7 @@ public class VideoMessageCameraScreen: ViewController {
             AyuGramRoundVideoQuality.requestedFrameRate = ayuVideo.roundFps
             AyuGramRoundVideoQuality.prefersHEVC = ayuVideo.roundHEVC
             AyuGramRoundVideoQuality.preferUltraWide = ayuVideo.roundUltraWide
+            AyuGramRoundVideoQuality.keepZoomOnSwitch = ayuVideo.roundKeepZoom
             AyuGramRoundVideoQuality.bitrateOverride = ayuVideo.roundBitrateOverride
             let ayuRoundVideoOverridden = AyuGramRoundVideoQuality.isOverridden
             let ayuRoundVideoMode: NeoCameraImpl.RoundVideoMode = AyuGramRoundVideoQuality.requestedFrameRate > AyuGramRoundVideoQuality.standardFrameRate ? .hdBilinear : .hdLanczos

@@ -15,6 +15,7 @@ public struct AyuGramVideoSettings: Codable, Equatable {
     public var cameraPhotoHD = false
     public var cameraJPEGQuality: Int32 = 93
     public var roundUltraWide = false
+    public var roundKeepZoom = false
     public var standardCameraSettings = true
     public var backVideoWidth: Int32 = 1920
     public var frontVideoWidth: Int32 = 1920
@@ -40,6 +41,7 @@ public struct AyuGramVideoSettings: Codable, Equatable {
         self.cameraPhotoHD = try container.decodeIfPresent(Bool.self, forKey: .cameraPhotoHD) ?? false
         self.cameraJPEGQuality = try container.decodeIfPresent(Int32.self, forKey: .cameraJPEGQuality) ?? 93
         self.roundUltraWide = try container.decodeIfPresent(Bool.self, forKey: .roundUltraWide) ?? false
+        self.roundKeepZoom = try container.decodeIfPresent(Bool.self, forKey: .roundKeepZoom) ?? false
         self.standardCameraSettings = try container.decodeIfPresent(Bool.self, forKey: .standardCameraSettings) ?? true
         self.backVideoWidth = try container.decodeIfPresent(Int32.self, forKey: .backVideoWidth) ?? 1920
         self.frontVideoWidth = try container.decodeIfPresent(Int32.self, forKey: .frontVideoWidth) ?? 1920

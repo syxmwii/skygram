@@ -18,11 +18,11 @@ private enum AyuVideoSection: Int32 {
 }
 
 private enum AyuVideoToggle: Equatable {
-    case roundFromGallery, roundHEVC, bestQuality, highBitrate, roundRearCamera, rememberRoundCamera, overrideStoryCamera, storyFrontCamera, cameraPhotoHD, roundUltraWide, standardCameraSettings
+    case roundFromGallery, roundHEVC, bestQuality, highBitrate, roundRearCamera, rememberRoundCamera, overrideStoryCamera, storyFrontCamera, cameraPhotoHD, roundUltraWide, roundKeepZoom, standardCameraSettings
 }
 
 private enum AyuVideoPicker: Equatable {
-    case roundQuality, roundFrameRate, roundBitrate, backResolution, backFPS, frontResolution, frontFPS
+    case cameraControls, roundQuality, roundFrameRate, roundBitrate, backResolution, backFPS, frontResolution, frontFPS
 }
 
 private final class AyuVideoArguments {
@@ -214,6 +214,8 @@ private func ayuVideoEntries(data: PresentationData, video: AyuGramVideoSettings
     entries.append(.header(id: 7, section: .camera, text: isRussian ? "КАЧЕСТВО JPEG КАМЕРЫ" : "CAMERA JPEG QUALITY"))
     entries.append(.slider(id: 8, section: .camera, value: max(1, min(100, video.cameraJPEGQuality))))
     entries.append(.footer(id: 9, section: .camera, text: isRussian ? "Качество исходного фото новой камеры чата; при отправке приложение может перекодировать его." : "Quality of the original photo from the new chat camera; sending may re-encode it."))
+    entries.append(.toggle(id: 10, section: .camera, key: .roundKeepZoom, symbol: "magnifyingglass", color: AyuGramRowColor.blue, title: isRussian ? "Сохранять зум кружка" : "Keep video message zoom", subtitle: isRussian ? "При переключении камер масштаб ограничивается возможностями объектива." : "Zoom is clamped to the capabilities of each camera.", value: video.roundKeepZoom, enabled: true))
+    entries.append(.picker(id: 89, section: .camera, key: .cameraControls, symbol: "slider.horizontal.3", color: AyuGramRowColor.gray, title: isRussian ? "Управление камерой" : "Camera controls", label: "", enabled: true))
     entries.append(.header(id: 90, section: .camera, text: isRussian ? "УПРАВЛЕНИЕ КАМЕРОЙ" : "CAMERA CONTROLS"))
     entries.append(.toggle(id: 91, section: .camera, key: .standardCameraSettings, symbol: "gearshape", color: AyuGramRowColor.gray, title: isRussian ? "Стандартные настройки" : "Standard settings", subtitle: isRussian ? "Ручной выбор применяется к видео новой камеры чата после повторного открытия." : "Manual settings apply to video in the new chat camera; reopen the camera to apply.", value: video.standardCameraSettings, enabled: true))
     let backFormats = skygramCameraFormats(position: .back)
@@ -248,7 +250,12 @@ private func ayuVideoEntries(data: PresentationData, video: AyuGramVideoSettings
 }
 
 public func ayuGramVideoSettingsController(context: AccountContext) -> ViewController {
+    return ayuVideoSettingsController(context: context, controlsOnly: false)
+}
+
+private func ayuVideoSettingsController(context: AccountContext, controlsOnly: Bool) -> ViewController {
     var presentController: ((ViewController) -> Void)?
+    var pushController: ((ViewController) -> Void)?
     let changes = Signal<Int, NoError> { subscriber in
         subscriber.putNext(0)
         let observer = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: .main) { _ in
@@ -273,6 +280,8 @@ public func ayuGramVideoSettingsController(context: AccountContext) -> ViewContr
                 video.cameraPhotoHD = value
             case .roundUltraWide:
                 video.roundUltraWide = value
+            case .roundKeepZoom:
+                video.roundKeepZoom = value
             case .standardCameraSettings:
                 video.standardCameraSettings = value
             case .roundFromGallery:
@@ -295,6 +304,9 @@ public func ayuGramVideoSettingsController(context: AccountContext) -> ViewContr
         let sheet = ActionSheetController(presentationData: data)
         var items: [ActionSheetItem] = []
         switch key {
+        case .cameraControls:
+            pushController?(ayuVideoSettingsController(context: context, controlsOnly: true))
+            return
         case .backResolution, .frontResolution:
             let isBack = key == .backResolution
             let formats = skygramCameraFormats(position: isBack ? .back : .front)
@@ -369,14 +381,18 @@ public func ayuGramVideoSettingsController(context: AccountContext) -> ViewContr
     let signal = combineLatest(context.sharedContext.presentationData, changes)
     |> deliverOnMainQueue
     |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, AyuVideoArguments)) in
-        let entries = ayuVideoEntries(data: data, video: AyuGramSettings.shared.video)
-        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(i18n("Ayu.Video.Title", data.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
+        let entries = ayuVideoEntries(data: data, video: AyuGramSettings.shared.video).filter { controlsOnly ? (90 ... 95).contains($0.stableId) : !(90 ... 95).contains($0.stableId) }
+        let title = controlsOnly ? (data.strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Управление камерой" : "Camera controls") : i18n("Ayu.Video.Title", data.strings.baseLanguageCode)
+        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
         return (state, (listState, arguments))
     }
     let controller = ItemListController(context: context, state: signal)
     presentController = { [weak controller] next in
         controller?.present(next, in: .window(.root))
+    }
+    pushController = { [weak controller] next in
+        (controller?.navigationController as? NavigationController)?.pushViewController(next)
     }
     return controller
 }
