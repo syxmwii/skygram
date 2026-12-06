@@ -224,6 +224,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     public private(set) var richTextInputNode: ChatRichTextInputNode?
     private weak var typingAnimationTextView: UITextView?
     private var typingAnimationRange: NSRange?
+    private var typingAnimationColor: UIColor?
     private var typingAnimationLabel: UILabel?
     private var typingAnimationGeneration = 0
     private var textInputNodeLayout: (frame: CGRect, insets: UIEdgeInsets)?
@@ -6453,8 +6454,13 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     private func clearTypingAnimation() {
         self.typingAnimationGeneration += 1
         if let textView = self.typingAnimationTextView, let range = self.typingAnimationRange, NSMaxRange(range) <= textView.textStorage.length {
-            textView.layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+            if let color = self.typingAnimationColor {
+                textView.textStorage.addAttribute(.foregroundColor, value: color, range: range)
+            } else {
+                textView.textStorage.removeAttribute(.foregroundColor, range: range)
+            }
         }
+        self.typingAnimationColor = nil
         self.typingAnimationLabel?.removeFromSuperview()
         self.typingAnimationLabel = nil
         self.typingAnimationRange = nil
@@ -6489,10 +6495,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             label.text = text
             label.alpha = 0.0
             label.transform = CGAffineTransform(translationX: 0.0, y: 2.0)
-            textView.layoutManager.addTemporaryAttribute(.foregroundColor, value: UIColor.clear, forCharacterRange: NSRange(location: range.location, length: 1))
+            let characterRange = NSRange(location: range.location, length: 1)
+            textView.textStorage.addAttribute(.foregroundColor, value: UIColor.clear, range: characterRange)
             textView.addSubview(label)
             self.typingAnimationTextView = textView
-            self.typingAnimationRange = NSRange(location: range.location, length: 1)
+            self.typingAnimationRange = characterRange
+            self.typingAnimationColor = attributes[.foregroundColor] as? UIColor
             self.typingAnimationLabel = label
             UIView.animate(withDuration: 0.13, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: {
                 label.alpha = 1.0
