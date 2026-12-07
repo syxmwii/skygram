@@ -1324,6 +1324,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     var navigationBar: NavigationBar?
     let navigationBarView = ComponentView<Empty>()
     let sgFoldersView = ComponentView<Empty>()
+    private var sgSearchWidgetsView: SkygramSearchWidgetsView?
     weak var controller: ChatListControllerImpl?
     
     private var toolbar: ComponentView<Empty>?
@@ -2173,6 +2174,25 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         insets.top += navigationBarHeight
         insets.left += layout.safeInsets.left
         insets.right += layout.safeInsets.right
+
+        // MARK: Swiftgram search widgets
+        let sgSearchWidgetsView: SkygramSearchWidgetsView
+        if let current = self.sgSearchWidgetsView {
+            sgSearchWidgetsView = current
+        } else {
+            let created = SkygramSearchWidgetsView()
+            self.sgSearchWidgetsView = created
+            self.view.addSubview(created)
+            sgSearchWidgetsView = created
+        }
+        let sgSearchWidgetsVisible = self.isSearchDisplayControllerActive == nil
+        sgSearchWidgetsView.isHidden = !sgSearchWidgetsVisible
+        if sgSearchWidgetsVisible {
+            let sgSearchWidgetsHeight = SkygramSearchWidgetsView.preferredHeight
+            sgSearchWidgetsView.frame = CGRect(x: layout.safeInsets.left + 12.0, y: insets.top + 6.0, width: max(0.0, layout.size.width - layout.safeInsets.left - layout.safeInsets.right - 24.0), height: sgSearchWidgetsHeight)
+            sgSearchWidgetsView.update()
+            insets.top += sgSearchWidgetsHeight + 12.0
+        }
         
         if AyuLegacyUI.isEnabled, let toolbarData = self.toolbarData {
             if let toolbar = self.toolbar {
