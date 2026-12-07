@@ -1342,6 +1342,18 @@ extension PeerInfoScreenNode {
                             self?.controller?.present(controller, in: .window(.root))
                         })
                     }))
+                    let russian = presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+                    let exportImageItem: ContextMenuItem = .action(ContextMenuActionItem(text: russian ? "Экспорт в изображение" : "Export to image", icon: { theme in
+                        generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Share"), color: theme.contextMenu.primaryColor)
+                    }, action: { [weak self] _, f in
+                        f(.dismissWithoutContent)
+                        guard let self else {
+                            return
+                        }
+                        skygramPresentImageExport(context: self.context, peerId: exportPeerId, present: { [weak self] controller in
+                            self?.controller?.present(controller, in: .window(.root))
+                        })
+                    }))
                     // Above the leave / delete items, which follow the first separator.
                     if let separatorIndex = items.firstIndex(where: { item in
                         if case .separator = item {
@@ -1350,8 +1362,10 @@ extension PeerInfoScreenNode {
                             return false
                         }
                     }) {
+                        items.insert(exportImageItem, at: separatorIndex)
                         items.insert(exportItem, at: separatorIndex)
                     } else {
+                        items.append(exportImageItem)
                         items.append(exportItem)
                     }
                 }

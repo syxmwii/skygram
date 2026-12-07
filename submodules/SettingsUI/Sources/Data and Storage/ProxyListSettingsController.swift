@@ -25,8 +25,9 @@ private final class ProxySettingsControllerArguments {
     let setServerWithRevealedOptions: (ProxyServerSettings?, ProxyServerSettings?) -> Void
     let toggleUseForCalls: (Bool) -> Void
     let shareProxyList: () -> Void
+    let serverMenu: (ProxyServerSettings) -> Void
     
-    init(toggleLocalDNS: @escaping (Bool) -> Void, toggleEnabled: @escaping (Bool) -> Void, addNewServer: @escaping () -> Void, activateServer: @escaping (ProxyServerSettings) -> Void, editServer: @escaping (ProxyServerSettings) -> Void, removeServer: @escaping (ProxyServerSettings) -> Void, setServerWithRevealedOptions: @escaping (ProxyServerSettings?, ProxyServerSettings?) -> Void, toggleUseForCalls: @escaping (Bool) -> Void, shareProxyList: @escaping () -> Void) {
+    init(toggleLocalDNS: @escaping (Bool) -> Void, toggleEnabled: @escaping (Bool) -> Void, addNewServer: @escaping () -> Void, activateServer: @escaping (ProxyServerSettings) -> Void, editServer: @escaping (ProxyServerSettings) -> Void, removeServer: @escaping (ProxyServerSettings) -> Void, setServerWithRevealedOptions: @escaping (ProxyServerSettings?, ProxyServerSettings?) -> Void, toggleUseForCalls: @escaping (Bool) -> Void, shareProxyList: @escaping () -> Void, serverMenu: @escaping (ProxyServerSettings) -> Void) {
         self.toggleLocalDNS = toggleLocalDNS
         self.toggleEnabled = toggleEnabled
         self.addNewServer = addNewServer
@@ -36,6 +37,7 @@ private final class ProxySettingsControllerArguments {
         self.setServerWithRevealedOptions = setServerWithRevealedOptions
         self.toggleUseForCalls = toggleUseForCalls
         self.shareProxyList = shareProxyList
+        self.serverMenu = serverMenu
     }
 }
 
@@ -283,6 +285,8 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
                     arguments.setServerWithRevealedOptions(lhs, rhs)
                 }, removeServer: { _ in
                     arguments.removeServer(settings)
+                }, customName: SkygramProxyPins.name(host: settings.host, port: settings.port), menuAction: {
+                    arguments.serverMenu(settings)
                 })
             case let .shareProxyList(_, text):
                 return ProxySettingsActionItem(presentationData: presentationData, systemStyle: .glass, title: text, sectionId: self.section, editing: false, action: {
@@ -309,7 +313,15 @@ private func proxySettingsControllerEntries(theme: PresentationTheme, strings: P
     entries.append(.addServer(theme, strings.SocksProxySetup_AddProxy, state.editing))
     var index = 0
     var existingServers = Set<ProxyServerSettings>()
-    for server in proxySettings.servers {
+    let orderedServers = proxySettings.servers.sorted { lhs, rhs in
+        let left = SkygramProxyPins.isPinned(lhs.host, lhs.port)
+        let right = SkygramProxyPins.isPinned(rhs.host, rhs.port)
+        if left != right {
+            return left
+        }
+        return false
+    }
+    for server in orderedServers {
         if !existingServers.insert(server).inserted {
             continue
         }
@@ -377,6 +389,7 @@ private func proxySettingsControllerEntries(theme: PresentationTheme, strings: P
 private struct ProxySettingsControllerState: Equatable {
     var editing: Bool = false
     var revealedServer: ProxyServerSettings? = nil
+    var metadataVersion: Int = 0
 }
 
 public enum ProxySettingsControllerMode {
@@ -486,6 +499,50 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
         }).start()
     }, shareProxyList: {
        shareProxyListImpl?()
+    }, serverMenu: { server in
+        guard let context = context else {
+            return
+        }
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        let sheet = ActionSheetController(presentationData: data)
+        let pinned = SkygramProxyPins.isPinned(server.host, server.port)
+        sheet.setItemGroups([
+            ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: pinned ? (russian ? "Открепить" : "Unpin") : (russian ? "Закрепить" : "Pin"), color: .accent, font: .default, action: { [weak sheet] in
+                    sheet?.dismissAnimated()
+                    SkygramProxyPins.toggle(host: server.host, port: server.port)
+                    updateState { state in
+                        var state = state
+                        state.metadataVersion += 1
+                        return state
+                    }
+                }),
+                ActionSheetButtonItem(title: russian ? "Переименовать" : "Rename", color: .accent, font: .default, action: { [weak sheet] in
+                    sheet?.dismissAnimated()
+                    let alert = UIAlertController(title: russian ? "Имя прокси" : "Proxy name", message: nil, preferredStyle: .alert)
+                    alert.addTextField { field in
+                        field.placeholder = russian ? "Название" : "Name"
+                        field.text = SkygramProxyPins.name(host: server.host, port: server.port)
+                        field.autocapitalizationType = .sentences
+                    }
+                    alert.addAction(UIAlertAction(title: data.strings.Common_Cancel, style: .cancel, handler: nil))
+                    alert.addAction(UIAlertAction(title: data.strings.Common_OK, style: .default, handler: { _ in
+                        SkygramProxyPins.setName(alert.textFields?.first?.text, host: server.host, port: server.port)
+                        updateState { state in
+                            var state = state
+                            state.metadataVersion += 1
+                            return state
+                        }
+                    }))
+                    context.sharedContext.mainWindow?.presentNative(alert)
+                })
+            ]),
+            ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, font: .bold, action: {})
+            ])
+        ])
+        presentControllerImpl?(sheet, ViewControllerPresentationArguments(presentationAnimation: .modalSheet))
     })
     
     let proxySettings = Promise<ProxySettings>()

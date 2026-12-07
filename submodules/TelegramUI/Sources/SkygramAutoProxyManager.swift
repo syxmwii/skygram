@@ -17,6 +17,7 @@ final class SkygramAutoProxyManager {
     private let probeDisposable = MetaDisposable()
     private let updateDisposable = MetaDisposable()
     private var observer: NSObjectProtocol?
+    private var refreshObserver: NSObjectProtocol?
     private var timer: Foundation.Timer?
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -50,6 +51,11 @@ final class SkygramAutoProxyManager {
             if SkygramAutoProxySettings.enabled { self.lastFetch = .distantPast; self.tick() }
             else { self.stopWork() }
         }
+        self.refreshObserver = NotificationCenter.default.addObserver(forName: SkygramAutoProxySettings.refreshRequested, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.lastFetch = .distantPast
+            self.tick()
+        }
         self.settingsDisposable.set((context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
         |> deliverOnMainQueue).start(next: { [weak self] view in
             guard let self else { return }
@@ -78,6 +84,7 @@ final class SkygramAutoProxyManager {
     deinit {
         self.timer?.invalidate()
         if let observer = self.observer { NotificationCenter.default.removeObserver(observer) }
+        if let refreshObserver = self.refreshObserver { NotificationCenter.default.removeObserver(refreshObserver) }
         self.stopWork()
         self.session.invalidateAndCancel()
         self.settingsDisposable.dispose()

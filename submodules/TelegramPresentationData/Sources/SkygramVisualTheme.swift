@@ -72,10 +72,141 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
 }
 
 func skygramVisualWallpaper(_ wallpaper: TelegramWallpaper, theme: PresentationTheme) -> TelegramWallpaper {
-    guard SkygramVisualStyle.atLaunch == .iMessage else {
+    let style = SkygramVisualStyle.atLaunch
+    if style == .material {
+        return .color(theme.overallDarkAppearance ? 0x141218 : 0xFEF7FF)
+    }
+    guard style == .iMessage else {
         return wallpaper
     }
     return .color(theme.overallDarkAppearance ? 0x000000 : 0xffffff)
+}
+
+private func skygramMaterialBlend(_ base: UIColor, _ overlay: UIColor, _ amount: CGFloat) -> UIColor {
+    var baseRed: CGFloat = 0.0
+    var baseGreen: CGFloat = 0.0
+    var baseBlue: CGFloat = 0.0
+    var baseAlpha: CGFloat = 1.0
+    var overlayRed: CGFloat = 0.0
+    var overlayGreen: CGFloat = 0.0
+    var overlayBlue: CGFloat = 0.0
+    var overlayAlpha: CGFloat = 1.0
+    guard base.getRed(&baseRed, green: &baseGreen, blue: &baseBlue, alpha: &baseAlpha), overlay.getRed(&overlayRed, green: &overlayGreen, blue: &overlayBlue, alpha: &overlayAlpha) else {
+        return base
+    }
+    let value = max(0.0, min(1.0, amount))
+    return UIColor(
+        red: baseRed + (overlayRed - baseRed) * value,
+        green: baseGreen + (overlayGreen - baseGreen) * value,
+        blue: baseBlue + (overlayBlue - baseBlue) * value,
+        alpha: baseAlpha + (overlayAlpha - baseAlpha) * value
+    )
+}
+
+private func skygramMaterialContrast(on color: UIColor) -> UIColor {
+    var red: CGFloat = 0.0
+    var green: CGFloat = 0.0
+    var blue: CGFloat = 0.0
+    var alpha: CGFloat = 1.0
+    guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+        return .white
+    }
+    let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    return luminance > 0.62 ? UIColor(white: 0.08, alpha: 1.0) : .white
+}
+
+/// Material 3 roles derived from the Material style's seed colour, shared by every Skygram surface.
+public struct SkygramMaterialTokens {
+    public let dark: Bool
+    public let surface: UIColor
+    public let surfaceContainerLowest: UIColor
+    public let surfaceContainerLow: UIColor
+    public let surfaceContainer: UIColor
+    public let surfaceContainerHigh: UIColor
+    public let surfaceContainerHighest: UIColor
+    public let outline: UIColor
+    public let outlineVariant: UIColor
+    public let primary: UIColor
+    public let onPrimary: UIColor
+    public let primaryContainer: UIColor
+    public let onPrimaryContainer: UIColor
+    public let secondaryContainer: UIColor
+    public let onSecondaryContainer: UIColor
+    public let onSurface: UIColor
+    public let onSurfaceVariant: UIColor
+
+    public init(spec: SkygramStyleSpec, dark: Bool) {
+        let surface = spec.surface
+        let onSurface = spec.foreground
+        let primary = spec.accent
+        let primaryContainer = skygramMaterialBlend(surface, primary, 0.18)
+        let secondaryContainer = skygramMaterialBlend(surface, primary, 0.12)
+        self.dark = dark
+        self.surface = surface
+        self.onSurface = onSurface
+        self.onSurfaceVariant = spec.secondary
+        self.primary = primary
+        self.onPrimary = skygramMaterialContrast(on: primary)
+        self.primaryContainer = primaryContainer
+        self.onPrimaryContainer = skygramMaterialContrast(on: primaryContainer)
+        self.secondaryContainer = secondaryContainer
+        self.onSecondaryContainer = skygramMaterialContrast(on: secondaryContainer)
+        self.outlineVariant = spec.border
+        self.outline = skygramMaterialBlend(spec.border, onSurface, 0.35)
+        if dark {
+            self.surfaceContainerLowest = skygramMaterialBlend(surface, .black, 0.30)
+            self.surfaceContainerLow = skygramMaterialBlend(surface, onSurface, 0.04)
+            self.surfaceContainer = skygramMaterialBlend(surface, onSurface, 0.07)
+            self.surfaceContainerHigh = skygramMaterialBlend(surface, onSurface, 0.10)
+            self.surfaceContainerHighest = skygramMaterialBlend(surface, onSurface, 0.13)
+        } else {
+            self.surfaceContainerLowest = skygramMaterialBlend(surface, .white, 0.50)
+            self.surfaceContainerLow = skygramMaterialBlend(surface, onSurface, 0.03)
+            self.surfaceContainer = skygramMaterialBlend(surface, onSurface, 0.05)
+            self.surfaceContainerHigh = skygramMaterialBlend(surface, onSurface, 0.08)
+            self.surfaceContainerHighest = skygramMaterialBlend(surface, onSurface, 0.11)
+        }
+    }
+}
+
+/// The Material 3 theme over the Material style's palette. Every surface has an M3 role, and
+/// dividers exist only where a list or a sheet needs one: navigation, the tab bar and the input
+/// panel use a tonal surface instead.
+private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: SkygramStyleSpec) -> PresentationTheme {
+    let t = SkygramMaterialTokens(spec: spec, dark: dark)
+
+    let tab = theme.rootController.tabBar.withUpdated(backgroundColor: t.surfaceContainer, separatorColor: .clear, iconColor: t.onSurfaceVariant, selectedIconColor: t.onSecondaryContainer, textColor: t.onSurfaceVariant, selectedTextColor: t.onSurface, badgeBackgroundColor: t.primary, badgeTextColor: t.onPrimary)
+    let navigation = theme.rootController.navigationBar.withUpdated(buttonColor: t.onSurfaceVariant, primaryTextColor: t.onSurface, secondaryTextColor: t.onSurfaceVariant, controlColor: t.onSurfaceVariant, accentTextColor: t.primary, blurredBackgroundColor: t.surface, opaqueBackgroundColor: t.surface, separatorColor: .clear, segmentedBackgroundColor: t.surfaceContainerHigh, segmentedForegroundColor: t.surface, segmentedTextColor: t.onSurface, segmentedDividerColor: t.outlineVariant, clearButtonBackgroundColor: t.surfaceContainerHighest, clearButtonForegroundColor: t.onSurfaceVariant)
+    let search = theme.rootController.navigationSearchBar.withUpdated(backgroundColor: t.surface, accentColor: t.primary, inputFillColor: t.surfaceContainerHigh, inputTextColor: t.onSurface, inputPlaceholderTextColor: t.onSurfaceVariant, inputIconColor: t.onSurfaceVariant)
+    let root = theme.rootController.withUpdated(tabBar: tab, navigationBar: navigation, navigationSearchBar: search)
+
+    let switches = theme.list.itemSwitchColors.withUpdated(positiveColor: t.primary)
+    let list = theme.list.withUpdated(blocksBackgroundColor: t.surface, modalBlocksBackgroundColor: t.surface, plainBackgroundColor: t.surface, modalPlainBackgroundColor: t.surface, itemPrimaryTextColor: t.onSurface, itemSecondaryTextColor: t.onSurfaceVariant, itemAccentColor: t.primary, itemBlocksBackgroundColor: t.surfaceContainerLow, itemModalBlocksBackgroundColor: t.surfaceContainerLow, itemHighlightedBackgroundColor: t.surfaceContainerHigh, itemBlocksSeparatorColor: t.outlineVariant, itemPlainSeparatorColor: t.outlineVariant, disclosureArrowColor: t.onSurfaceVariant, sectionHeaderTextColor: t.onSurfaceVariant, itemSwitchColors: switches)
+
+    let chatList = theme.chatList.withUpdated(backgroundColor: t.surface, itemSeparatorColor: t.outlineVariant, itemBackgroundColor: t.surface, pinnedItemBackgroundColor: t.surface, itemHighlightedBackgroundColor: t.surfaceContainerHigh, pinnedItemHighlightedBackgroundColor: t.surfaceContainerHigh, itemSelectedBackgroundColor: t.secondaryContainer, titleColor: t.onSurface, dateTextColor: t.onSurfaceVariant, authorNameColor: t.onSurface, messageTextColor: t.onSurfaceVariant, checkmarkColor: t.primary, unreadBadgeActiveBackgroundColor: t.primary, unreadBadgeActiveTextColor: t.onPrimary)
+
+    func bubble(_ value: PresentationThemePartedColors, isOutgoing: Bool) -> PresentationThemePartedColors {
+        let current = value.bubble
+        let fill = isOutgoing ? t.primary : t.surfaceContainerHigh
+        let text = isOutgoing ? t.onPrimary : t.onSurface
+        let highlight = skygramStyleHighlight(fill, dark: dark)
+        let replacement = current.withUpdated(withWallpaper: current.withWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: .clear), withoutWallpaper: current.withoutWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: .clear))
+        let detail = text.withAlphaComponent(0.75)
+        let link = isOutgoing ? t.onPrimary : t.primary
+        return value.withUpdated(bubble: replacement, primaryTextColor: text, secondaryTextColor: detail, linkTextColor: link, accentTextColor: link, accentControlColor: link, mediaActiveControlColor: text, fileTitleColor: text, fileDescriptionColor: detail, fileDurationColor: detail)
+    }
+    let message = theme.chat.message.withUpdated(incoming: bubble(theme.chat.message.incoming, isOutgoing: false), outgoing: bubble(theme.chat.message.outgoing, isOutgoing: true), outgoingCheckColor: t.onPrimary.withAlphaComponent(0.75))
+    let input = theme.chat.inputPanel.withUpdated(panelBackgroundColor: t.surface, panelBackgroundColorNoWallpaper: t.surface, panelSeparatorColor: .clear, panelControlAccentColor: t.primary, panelControlColor: t.onSurfaceVariant, inputBackgroundColor: t.surfaceContainerHigh, inputStrokeColor: .clear, inputPlaceholderColor: t.onSurfaceVariant, inputTextColor: t.onSurface, inputControlColor: t.primary, actionControlFillColor: t.primary, actionControlForegroundColor: t.onPrimary, primaryTextColor: t.onSurface, secondaryTextColor: t.onSurfaceVariant)
+    let chat = theme.chat.withUpdated(message: message, inputPanel: input)
+
+    let actions = theme.actionSheet.withUpdated(opaqueItemBackgroundColor: t.surfaceContainerHigh, itemBackgroundColor: t.surfaceContainerHigh, opaqueItemHighlightedBackgroundColor: t.surfaceContainerHighest, itemHighlightedBackgroundColor: t.surfaceContainerHighest, opaqueItemSeparatorColor: t.outlineVariant, standardActionTextColor: t.primary, primaryTextColor: t.onSurface, secondaryTextColor: t.onSurfaceVariant, controlAccentColor: t.primary, inputBackgroundColor: t.surfaceContainerHighest, inputBorderColor: .clear, inputPlaceholderColor: t.onSurfaceVariant, inputTextColor: t.onSurface, inputClearButtonColor: t.onSurfaceVariant, checkContentColor: t.primary)
+    let menu = theme.contextMenu.withUpdated(backgroundColor: t.surfaceContainerHigh, itemSeparatorColor: t.outlineVariant, sectionSeparatorColor: t.outlineVariant, itemBackgroundColor: t.surfaceContainerHigh, itemHighlightedBackgroundColor: t.surfaceContainerHighest, primaryColor: t.onSurface, secondaryColor: t.onSurfaceVariant)
+    let notification = theme.inAppNotification.withUpdated(fillColor: t.surfaceContainerHigh, primaryTextColor: t.onSurface)
+
+    let result = PresentationTheme(name: theme.name, index: theme.index, referenceTheme: theme.referenceTheme, overallDarkAppearance: dark, intro: theme.intro, passcode: theme.passcode, rootController: root, list: list, chatList: chatList, chat: chat, actionSheet: actions, contextMenu: menu, inAppNotification: notification, chart: theme.chart, preview: theme.preview)
+    result.forceSync = theme.forceSync
+    result.starGift = theme.starGift
+    return result
 }
 
 /// A palette over the user's light or dark Telegram theme. Layouts that use their own renderer keep their existing appearance.
@@ -86,6 +217,9 @@ func skygramVisualTheme(_ theme: PresentationTheme) -> PresentationTheme {
     }
     let dark = theme.overallDarkAppearance
     let spec = SkygramStyleSpecs.current(dark: dark)
+    if style == .material {
+        return skygramMaterialTheme(theme, dark: dark, spec: spec)
+    }
     let tab = theme.rootController.tabBar.withUpdated(backgroundColor: spec.surface, separatorColor: spec.border, iconColor: spec.secondary, selectedIconColor: spec.accent, textColor: spec.secondary, selectedTextColor: spec.accent, badgeBackgroundColor: spec.accent, badgeTextColor: spec.actionControlForeground)
     let navigation = theme.rootController.navigationBar.withUpdated(buttonColor: spec.accent, primaryTextColor: spec.foreground, secondaryTextColor: spec.secondary, controlColor: spec.accent, accentTextColor: spec.accent, blurredBackgroundColor: spec.surface, opaqueBackgroundColor: spec.surface, separatorColor: spec.border)
     let search = theme.rootController.navigationSearchBar.withUpdated(backgroundColor: spec.surface, accentColor: spec.accent, inputFillColor: spec.raised, inputTextColor: spec.foreground, inputPlaceholderTextColor: spec.secondary, inputIconColor: spec.secondary)

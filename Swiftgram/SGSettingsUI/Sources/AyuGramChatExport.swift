@@ -38,7 +38,7 @@ private struct AyuExportAttachment {
 }
 
 /// The media of a message that goes into the archive, if any.
-private func ayuExportAttachment(message: EngineMessage) -> AyuExportAttachment? {
+private func ayuExportAttachment(message: EngineMessage, maximumFileSize: Int64 = ayuExportMaxFileSize) -> AyuExportAttachment? {
     let messageReference = MessageReference(message._asMessage())
     for media in message.media {
         if let image = media as? TelegramMediaImage {
@@ -48,7 +48,7 @@ private func ayuExportAttachment(message: EngineMessage) -> AyuExportAttachment?
             let reference = ImageMediaReference.message(message: messageReference, media: image).resourceReference(representation.resource)
             return AyuExportAttachment(messageId: message.id, timestamp: message.timestamp, kind: .photo, reference: reference, contentType: .image)
         } else if let file = media as? TelegramMediaFile {
-            if let size = file.size, size > ayuExportMaxFileSize {
+            if let size = file.size, size > maximumFileSize {
                 continue
             }
             let kind: AyuExportMediaKind
@@ -215,7 +215,7 @@ private final class AyuExportJob {
 
     /// Writes the archive from `messages` (any order). `fetchMedia` downloads media that is not in
     /// the media box yet; otherwise only what is already on the device is included.
-    func writeArchive(title: String, messages: [EngineMessage], includeMedia: Bool, fetchMedia: Bool, includePortableFormats: Bool = false) {
+    func writeArchive(title: String, messages: [EngineMessage], includeMedia: Bool, fetchMedia: Bool, includePortableFormats: Bool = false, since: Int32? = nil, maximumFileSize: Int64 = ayuExportMaxFileSize) {
         let context = self.context
         let _ = (context.engine.data.get(
             TelegramEngine.EngineData.Item.Peer.Peer(id: self.peerId),
@@ -234,15 +234,18 @@ private final class AyuExportJob {
                 isPrivate = true
             }
             let ownName = ayuExportSingleLine(accountPeer?.debugDisplayTitle ?? "Me")
-            let sorted = messages.filter { message in
+            var sorted = messages.filter { message in
                 return !message.media.contains(where: { $0 is TelegramMediaAction })
             }.sorted(by: { $0.index < $1.index })
+            if let since {
+                sorted = sorted.filter { $0.timestamp >= since }
+            }
             if sorted.isEmpty {
                 self.fail(i18n("Ayu.ExportChatEmpty", self.locale))
                 return
             }
             let attachments = sorted.compactMap { message in
-                return ayuExportAttachment(message: message)
+                return ayuExportAttachment(message: message, maximumFileSize: maximumFileSize)
             }
             self.collectMedia(attachments: includeMedia ? attachments : [], index: 0, fetch: fetchMedia, paths: [:], completion: { [weak self] paths in
                 self?.finish(title: title, messages: sorted, isPrivate: isPrivate, ownName: ownName, attachments: attachments, paths: paths, includePortableFormats: includePortableFormats)
@@ -414,7 +417,20 @@ private func ayuExportWriteZip(peerId: EnginePeer.Id, title: String, messages: [
         }
         if includePortableFormats {
             let hasFileMedia = message.media.contains { $0 is TelegramMediaImage || $0 is TelegramMediaFile }
-            portableMessages.append(SkygramExportMessage(id: message.id.id, timestamp: message.timestamp, author: author.isEmpty ? title : author, text: message.text, mediaFile: fileNames[message.id], mediaOmitted: hasFileMedia && fileNames[message.id] == nil))
+            var fromId: String?
+            if let peer = message.author {
+                switch peer.id.namespace {
+                case Namespaces.Peer.CloudUser:
+                    fromId = "user\(peer.id.id._internalGetInt64Value())"
+                case Namespaces.Peer.CloudChannel:
+                    fromId = "channel\(peer.id.id._internalGetInt64Value())"
+                case Namespaces.Peer.CloudGroup:
+                    fromId = "chat\(peer.id.id._internalGetInt64Value())"
+                default:
+                    fromId = "user\(peer.id.id._internalGetInt64Value())"
+                }
+            }
+            portableMessages.append(SkygramExportMessage(id: message.id.id, timestamp: message.timestamp, author: author.isEmpty ? title : author, text: message.text, mediaFile: fileNames[message.id], mediaOmitted: hasFileMedia && fileNames[message.id] == nil, isOutgoing: !message.flags.contains(.Incoming), fromId: fromId))
         }
     }
 
@@ -426,12 +442,12 @@ private func ayuExportWriteZip(peerId: EnginePeer.Id, title: String, messages: [
 
     var archivePaths = [chatPath] + filePaths
     if includePortableFormats {
-        let jsonPath = contentsPath + "/messages.json"
+        let jsonPath = contentsPath + "/result.json"
         let htmlPath = contentsPath + "/messages.html"
         let pdfPath = contentsPath + "/messages.pdf"
-        guard let json = try? SkygramChatExportFormats.json(title: title, messages: portableMessages),
+        guard let json = try? SkygramChatExportFormats.desktopJSON(title: title, chatId: peerId.id._internalGetInt64Value(), isPrivate: isPrivate, ownName: ownName, messages: portableMessages),
               (try? json.write(to: URL(fileURLWithPath: jsonPath))) != nil,
-              (try? SkygramChatExportFormats.html(title: title, messages: portableMessages).write(toFile: htmlPath, atomically: true, encoding: .utf8)) != nil,
+              (try? SkygramChatExportFormats.desktopHTML(title: title, messages: portableMessages).write(toFile: htmlPath, atomically: true, encoding: .utf8)) != nil,
               skygramWriteExportPDF(path: pdfPath, title: title, messages: portableMessages) else {
             try? fileManager.removeItem(atPath: root)
             return nil
@@ -491,7 +507,8 @@ public func ayuGramExportChat(context: AccountContext, peerId: EnginePeer.Id, ti
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let locale = data.strings.baseLanguageCode
     let providedTitle = title
-    let start: (Bool) -> Void = { includeMedia in
+    let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+    let start: (Bool, Int64, Int32?) -> Void = { includeMedia, maximumFileSize, since in
         let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
         |> deliverOnMainQueue).startStandalone(next: { peer in
             let title = providedTitle ?? peer?.debugDisplayTitle ?? ""
@@ -499,7 +516,7 @@ public func ayuGramExportChat(context: AccountContext, peerId: EnginePeer.Id, ti
             if peerId.namespace == Namespaces.Peer.SecretChat {
                 let _ = (context.engine.ayuGramLocalChatMessages(peerId: peerId)
                 |> deliverOnMainQueue).startStandalone(next: { [weak job] messages in
-                    job?.writeArchive(title: title, messages: messages, includeMedia: includeMedia, fetchMedia: true, includePortableFormats: true)
+                    job?.writeArchive(title: title, messages: messages, includeMedia: includeMedia, fetchMedia: true, includePortableFormats: true, since: since, maximumFileSize: maximumFileSize)
                 })
                 return
             }
@@ -508,17 +525,35 @@ public func ayuGramExportChat(context: AccountContext, peerId: EnginePeer.Id, ti
                 let _ = (context.engine.ayuGramDeletedChatMessages(peerId: peerId)
                 |> deliverOnMainQueue).startStandalone(next: { kept in
                     let serverIds = Set(messages.map { $0.id })
-                    job?.writeArchive(title: title, messages: messages + kept.filter { !serverIds.contains($0.id) }, includeMedia: includeMedia, fetchMedia: true, includePortableFormats: true)
+                    job?.writeArchive(title: title, messages: messages + kept.filter { !serverIds.contains($0.id) }, includeMedia: includeMedia, fetchMedia: true, includePortableFormats: true, since: since, maximumFileSize: maximumFileSize)
                 })
             })
         })
     }
+    let choosePeriod: (Bool, Int64) -> Void = { includeMedia, maximumFileSize in
+        let now = Int32(Date().timeIntervalSince1970)
+        let options: [(String, Int32?)] = [
+            (russian ? "Всё время" : "All time", nil),
+            (russian ? "Последние 30 дней" : "Last 30 days", now - 30 * 86400),
+            (russian ? "Последние 7 дней" : "Last 7 days", now - 7 * 86400)
+        ]
+        var actions: [TextAlertAction] = options.map { option in
+            return TextAlertAction(type: .genericAction, title: option.0, action: {
+                start(includeMedia, maximumFileSize, option.1)
+            })
+        }
+        actions.append(TextAlertAction(type: .defaultAction, title: data.strings.Common_Cancel, action: {}))
+        present(textAlertController(context: context, title: russian ? "Период" : "Period", text: nil, actions: actions, actionLayout: .vertical))
+    }
     present(textAlertController(context: context, title: i18n("Ayu.ExportChat", locale), text: i18n("Ayu.ExportChatMedia", locale), actions: [
         TextAlertAction(type: .defaultAction, title: i18n("Ayu.ExportChatWithMedia", locale), action: {
-            start(true)
+            choosePeriod(true, ayuExportMaxFileSize)
+        }),
+        TextAlertAction(type: .genericAction, title: russian ? "Медиа до 100 МБ" : "Media under 100 MB", action: {
+            choosePeriod(true, 100 * 1024 * 1024)
         }),
         TextAlertAction(type: .genericAction, title: i18n("Ayu.ExportChatTextOnly", locale), action: {
-            start(false)
+            choosePeriod(false, ayuExportMaxFileSize)
         }),
         TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {})
     ], actionLayout: .vertical))

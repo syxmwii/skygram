@@ -50,12 +50,18 @@ public enum SkygramProxyFeed {
 public enum SkygramAutoProxySettings {
     private static let key = "skygram.autoProxy.enabled"
     public static let didChange = Notification.Name("Skygram.AutoProxy.didChange")
+    public static let refreshRequested = Notification.Name("Skygram.AutoProxy.refreshRequested")
     public static var enabled: Bool {
         get { UserDefaults.standard.bool(forKey: key) }
         set {
             UserDefaults.standard.set(newValue, forKey: key)
             NotificationCenter.default.post(name: didChange, object: nil)
         }
+    }
+
+    /// Asks the foreground rotation to re-read the public feed now.
+    public static func requestRefresh() {
+        NotificationCenter.default.post(name: refreshRequested, object: nil)
     }
 }
 

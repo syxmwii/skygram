@@ -907,6 +907,8 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         if self.tabBarControllerNode.sidePlacement(for: layout) == nil {
             if !self.tabBarControllerNode.tabBarHidden, let bottomInset = self.tabBarControllerNode.currentBottomInset {
                 updatedLayout.intrinsicInsets.bottom = bottomInset
+            } else if let legacyHeight = self.tabBarControllerNode.legacyTabBarHeight(layout: layout) {
+                updatedLayout.intrinsicInsets.bottom = legacyHeight
             } else {
                 var options: ContainerViewLayoutInsetOptions = []
                 if layout.metrics.widthClass == .regular {

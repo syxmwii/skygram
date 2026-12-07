@@ -78,11 +78,12 @@ private enum AyuScreenToggle: Equatable {
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
     case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard
+    case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
 }
 
 private enum AyuScreenLink: Equatable {
     case history, appearance, effects, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
-    case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, tapSounds, snippets
+    case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, tapSounds, snippets, refreshProxies
     case page(AyuScreenPage)
     case profileDesigner
     case spotify
@@ -306,6 +307,11 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
 
     entries.append(.header(id: 600, section: .client, text: s("Ayu.ClientSection")))
     entries.append(.toggle(id: 610, section: .client, key: .premium, symbol: "star.fill", tint: .purple, title: s("Ayu.LocalPremium"), subtitle: s("Ayu.LocalPremiumInfo"), value: client.localPremium, enabled: true))
+    entries.append(.toggle(id: 611, section: .client, key: .autoProxy, symbol: "network", tint: .teal, title: locale.lowercased().hasPrefix("ru") ? "Автопрокси · @proxynet" : "Auto proxy · @proxynet", subtitle: locale.lowercased().hasPrefix("ru") ? "Подбирает публичные MTProxy из @proxynet и переключает сервер при потере связи. Ручной прокси имеет приоритет; оператор прокси видит ваш IP." : "Picks public MTProxy servers from @proxynet and switches on connection failure. Manual proxies take priority; the proxy operator can see your IP.", value: SkygramAutoProxySettings.enabled, enabled: true))
+    entries.append(.toggle(id: 6111, section: .client, key: .proxyOffVPN, symbol: "lock.shield.fill", tint: .indigo, title: locale.lowercased().hasPrefix("ru") ? "Отключать прокси в VPN" : "Disable proxy on VPN", subtitle: nil, value: SkygramProxyConditions.disableOnVPN, enabled: true))
+    entries.append(.toggle(id: 6112, section: .client, key: .proxyOffCellular, symbol: "antenna.radiowaves.left.and.right", tint: .green, title: locale.lowercased().hasPrefix("ru") ? "Отключать прокси в мобильной сети" : "Disable proxy on mobile data", subtitle: nil, value: SkygramProxyConditions.disableOnCellular, enabled: true))
+    entries.append(.toggle(id: 6113, section: .client, key: .proxyOffWiFi, symbol: "wifi", tint: .blue, title: locale.lowercased().hasPrefix("ru") ? "Отключать прокси в Wi-Fi" : "Disable proxy on Wi-Fi", subtitle: nil, value: SkygramProxyConditions.disableOnWiFi, enabled: true))
+    entries.append(.link(id: 6114, section: .client, link: .refreshProxies, symbol: "arrow.clockwise", tint: .teal, title: locale.lowercased().hasPrefix("ru") ? "Обновить список прокси" : "Refresh proxy list", label: ""))
     entries.append(.link(id: 612, section: .client, link: .larpStars, symbol: "star.circle.fill", tint: .orange, title: s("Ayu.LarpStars"), label: AyuGramLarpBalance.stars.map { "\($0)" } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 614, section: .client, link: .larpTon, symbol: "diamond.fill", tint: .blue, title: s("Ayu.LarpTon"), label: AyuGramLarpBalance.tonNano.map { AyuGramLarpBalance.formatTon($0) } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 616, section: .client, link: .plugins, symbol: "puzzlepiece.extension.fill", tint: .green, title: s("Ayu.Plugins.Title"), label: AyuGramPluginManager.shared.plugins.isEmpty ? "" : "\(AyuGramPluginManager.shared.plugins.filter { $0.enabled }.count)"))
@@ -403,6 +409,10 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .confirmRead: settings.updateExtra { $0.confirmReadReceipt = value }
     case .anonymousStats: settings.updateExtra { $0.anonymousStats = value }
+    case .autoProxy: SkygramAutoProxySettings.enabled = value
+    case .proxyOffWiFi: SkygramProxyConditions.disableOnWiFi = value
+    case .proxyOffCellular: SkygramProxyConditions.disableOnCellular = value
+    case .proxyOffVPN: SkygramProxyConditions.disableOnVPN = value
     case .checkLinks: AyuGramLinkSafety.checkLinks = value
     case .cap60:
         AyuGramPower.cap60 = value
@@ -632,6 +642,11 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         }
         sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])])
         present(sheet)
+    case .refreshProxies:
+        SkygramAutoProxySettings.requestRefresh()
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        present(textAlertController(context: context, title: nil, text: russian ? "Список прокси обновится в ближайшие секунды." : "The proxy list will refresh within a few seconds.", actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
     case .additionalSettings:
         push(sgSettingsController(context: context))
     case .upstreamPro:
@@ -903,9 +918,17 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
         let securityObserver = NotificationCenter.default.addObserver(forName: AyuGramSecurity.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
+        let proxyObserver = NotificationCenter.default.addObserver(forName: SkygramAutoProxySettings.didChange, object: nil, queue: .main) { _ in
+            subscriber.putNext(0)
+        }
+        let proxyConditionsObserver = NotificationCenter.default.addObserver(forName: SkygramProxyConditions.didChange, object: nil, queue: .main) { _ in
+            subscriber.putNext(0)
+        }
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
             NotificationCenter.default.removeObserver(securityObserver)
+            NotificationCenter.default.removeObserver(proxyObserver)
+            NotificationCenter.default.removeObserver(proxyConditionsObserver)
         }
     }
     let arguments = AyuScreenArguments(toggle: { key, value in
@@ -1000,7 +1023,8 @@ private let ayuDeepAliases: [String: String] = [
     "apikey": "aikey", "key": "aikey", "aiapikey": "aikey", "token": "aikey", "groqkey": "aikey", "gemini": "geminikey", "geminiapikey": "geminikey",
     "provider": "aiprovider", "model": "aimodel", "language": "ailanguage", "persona": "aipersona", "style": "aistyle", "search": "searchengine",
     "plugin": "plugins", "marketplaces": "marketplace", "store": "marketplace", "submit": "submitplugin", "assistantsettings": "assistant",
-    "deleted": "deletedchats", "effect": "effects", "profileextra": "profileextras", "support": "developer"
+    "deleted": "deletedchats", "effect": "effects", "profileextra": "profileextras", "support": "developer",
+    "proxy": "autoproxy", "прокси": "autoproxy", "автопрокси": "autoproxy"
 ]
 
 private let ayuDeepSettingsAliases: [String: String] = [
@@ -1050,7 +1074,12 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("musiclinkcards", .musicLinkCards, "Ayu.MusicLinkCards", false),
     ("musicisland", .musicIsland, "Ayu.MusicIsland", false),
     ("applemusic", .appleMusic, "Ayu.AppleMusic", false),
-    ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true)
+    ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true),
+    ("autoproxy", .autoProxy, "Auto proxy · @proxynet", false),
+    ("proxynovpn", .proxyOffVPN, "Disable proxy on VPN", false),
+    ("proxynocellular", .proxyOffCellular, "Disable proxy on mobile data", false),
+    ("proxynov2", .proxyOffCellular, "Disable proxy on mobile data", false),
+    ("proxynowifi", .proxyOffWiFi, "Disable proxy on Wi-Fi", false)
 ]
 
 private func ayuDeepTitle(_ key: String, locale: String) -> String {

@@ -16,6 +16,7 @@ private extension CGRect {
 }
 
 private let separatorHeight: CGFloat = 1.0 / UIScreen.main.scale
+
 private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: UIColor, tintColor: UIColor, horizontal: Bool, imageMode: Bool, centered: Bool = false) -> (UIImage, CGFloat) {
     let style = SkygramVisualStyle.atLaunch
     let spec = SkygramStyleSpecs.current(dark: false)
@@ -23,7 +24,7 @@ private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: 
     if spec.monospacedTitles {
         font = Font.with(size: horizontal ? 12.0 : 10.0, design: .monospace, weight: spec.titleWeight.displayWeight)
     } else if style == .material {
-        font = Font.medium(horizontal ? 13.0 : 11.0)
+        font = Font.medium(horizontal ? 13.0 : 12.0)
     } else {
         font = horizontal ? Font.regular(13.0) : Font.medium(10.0)
     }
@@ -33,6 +34,9 @@ private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: 
     if let image = image {
         if horizontal {
             let factor: CGFloat = 0.8
+            imageSize = CGSize(width: floor(image.size.width * factor), height: floor(image.size.height * factor))
+        } else if style == .material {
+            let factor: CGFloat = 0.88
             imageSize = CGSize(width: floor(image.size.width * factor), height: floor(image.size.height * factor))
         } else {
             imageSize = image.size
@@ -50,8 +54,10 @@ private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: 
         size = CGSize(width: width, height: 34.0)
         contentWidth = size.width
     } else {
-        let width =  max(1.0, centered ? imageSize.width : max(ceil(titleSize.width), imageSize.width), 1.0)
-        size = CGSize(width: width, height: 45.0)
+        let titleWidth = ceil(titleSize.width) + (style == .material ? 1.0 : 0.0)
+        let width =  max(1.0, centered ? imageSize.width : max(titleWidth, imageSize.width), 1.0)
+        let canvasHeight: CGFloat = style == .material ? 52.0 : 45.0
+        size = CGSize(width: width, height: canvasHeight)
         contentWidth = imageSize.width
     }
     
@@ -65,7 +71,15 @@ private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: 
             if horizontal {
                 imageRect = CGRect(origin: CGPoint(x: 0.0, y: floor((size.height - imageSize.height) / 2.0)), size: imageSize)
             } else {
-                imageRect = CGRect(origin: CGPoint(x: floorToScreenPixels((size.width - imageSize.width) / 2.0), y: centered ? floor((size.height - imageSize.height) / 2.0) : 0.0), size: imageSize)
+                let imageY: CGFloat
+                if style == .material {
+                    imageY = max(0.0, (32.0 - imageSize.height) / 2.0)
+                } else if centered {
+                    imageY = floor((size.height - imageSize.height) / 2.0)
+                } else {
+                    imageY = 0.0
+                }
+                imageRect = CGRect(origin: CGPoint(x: floorToScreenPixels((size.width - imageSize.width) / 2.0), y: imageY), size: imageSize)
             }
             if image.renderingMode == .alwaysOriginal {
                 image.draw(in: imageRect)
@@ -76,10 +90,15 @@ private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: 
     }
     
     if !imageMode {
+        var titleAttributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: tintColor]
+        if style == .material && !horizontal {
+            titleAttributes[.kern] = 0.4
+        }
         if horizontal {
-            (title as NSString).draw(at: CGPoint(x: imageSize.width + horizontalSpacing, y: floor((size.height - titleSize.height) / 2.0)), withAttributes: [NSAttributedString.Key.font: font, NSAttributedString.Key.foregroundColor: tintColor])
+            (title as NSString).draw(at: CGPoint(x: imageSize.width + horizontalSpacing, y: floor((size.height - titleSize.height) / 2.0)), withAttributes: titleAttributes)
         } else {
-            (title as NSString).draw(at: CGPoint(x: floorToScreenPixels((size.width - titleSize.width) / 2.0), y: size.height - titleSize.height - 1.0), withAttributes: [NSAttributedString.Key.font: font, NSAttributedString.Key.foregroundColor: tintColor])
+            let titleY: CGFloat = style == .material ? 36.0 : (size.height - titleSize.height - 1.0)
+            (title as NSString).draw(at: CGPoint(x: floorToScreenPixels((size.width - titleSize.width) / 2.0), y: titleY), withAttributes: titleAttributes)
         }
     }
     
@@ -565,8 +584,12 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             }
             let spec = SkygramStyleSpecs.current(dark: false)
             let customStyle = spec.tabIndicator != .none
-            node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(spec.tabIndicator == .underline ? 1.0 : 0.16)
+            let wasSelectionHidden = node.selectionBackgroundNode.isHidden
+            node.selectionBackgroundNode.backgroundColor = self.skygramSelectionBackgroundColor()
             node.selectionBackgroundNode.isHidden = !node.isSelected || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
+            if wasSelectionHidden && !node.selectionBackgroundNode.isHidden {
+                self.animateSkygramSelectionPop(node.selectionBackgroundNode)
+            }
             container.badgeBackgroundNode.image = self.badgeImage
             node.extractedContainerNode.contentNode.addSubnode(container.badgeContainerNode)
             tabBarNodeContainers.append(container)
@@ -578,6 +601,29 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.setNeedsLayout()
     }
     
+    private func animateSkygramSelectionPop(node: ASDisplayNode) {
+        guard SkygramVisualStyle.atLaunch == .material else {
+            return
+        }
+        let spring = CASpringAnimation(keyPath: "transform.scale")
+        spring.fromValue = 0.82
+        spring.toValue = 1.0
+        spring.damping = 14.0
+        spring.stiffness = 220.0
+        spring.mass = 0.6
+        spring.duration = spring.settlingDuration
+        node.layer.add(spring, forKey: "skygram.selection.pop")
+    }
+
+    private func skygramSelectionBackgroundColor() -> UIColor {
+        let dark = self.theme.overallDarkAppearance
+        let spec = SkygramStyleSpecs.current(dark: dark)
+        if SkygramVisualStyle.atLaunch == .material {
+            return SkygramMaterialTokens(spec: spec, dark: dark).secondaryContainer
+        }
+        return self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(spec.tabIndicator == .underline ? 1.0 : 0.16)
+    }
+
     private func updateNodeImage(_ index: Int, layout: Bool) {
         if index < self.tabBarNodeContainers.count && index < self.tabBarItems.count {
             let node = self.tabBarNodeContainers[index].imageNode
@@ -669,8 +715,12 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             let updatedTextImageSize = node.textImageNode.image?.size ?? CGSize()
             let spec = SkygramStyleSpecs.current(dark: false)
             let customStyle = spec.tabIndicator != .none
-            node.selectionBackgroundNode.backgroundColor = self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(spec.tabIndicator == .underline ? 1.0 : 0.16)
+            let wasSelectionHidden = node.selectionBackgroundNode.isHidden
+            node.selectionBackgroundNode.backgroundColor = self.skygramSelectionBackgroundColor()
             node.selectionBackgroundNode.isHidden = !node.isSelected || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
+            if wasSelectionHidden && !node.selectionBackgroundNode.isHidden {
+                self.animateSkygramSelectionPop(node.selectionBackgroundNode)
+            }
             
             if previousImageSize != updatedImageSize || previousTextImageSize != updatedTextImageSize {
                 if let validLayout = self.validLayout, layout {
@@ -742,6 +792,10 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             let internalWidth = distanceBetweenNodes * CGFloat(tabBarNodeContainers.count - 1)
             let leftNodeOriginX = (width - internalWidth) / 2.0
             
+            let isMaterial = SkygramVisualStyle.atLaunch == .material
+            let barHeight: CGFloat = self.bounds.height > 1.0 ? self.bounds.height : (isMaterial ? 80.0 + bottomInset : 49.0 + bottomInset)
+            let contentHeight = max(0.0, barHeight - bottomInset)
+            
             for i in 0 ..< tabBarNodeContainers.count {
                 let container = tabBarNodeContainers[i]
                 let node = container.imageNode
@@ -749,7 +803,8 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 
                 let originX = floor(leftNodeOriginX + CGFloat(i) * distanceBetweenNodes - nodeSize.width / 2.0)
                 let horizontalHitTestInset = distanceBetweenNodes / 2.0 - nodeSize.width / 2.0
-                let nodeFrame = CGRect(origin: CGPoint(x: originX, y: 3.0), size: nodeSize)
+                let itemY = isMaterial ? max(3.0, floor((contentHeight - nodeSize.height) / 2.0) - 1.0) : 3.0
+                let nodeFrame = CGRect(origin: CGPoint(x: originX, y: itemY), size: nodeSize)
                 transition.updateFrame(node: node, frame: nodeFrame)
                 let spec = SkygramStyleSpecs.current(dark: false)
                 let selectionWidth: CGFloat
@@ -759,10 +814,10 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                     selectionWidth = min(18.0, max(0.0, distanceBetweenNodes - 8.0))
                     selectionHeight = 3.0
                     selectionY = nodeSize.height - selectionHeight
-                } else if SkygramVisualStyle.atLaunch == .material {
-                    selectionWidth = max(0.0, min(distanceBetweenNodes - 8.0, 60.0))
+                } else if isMaterial {
+                    selectionWidth = max(0.0, min(distanceBetweenNodes - 8.0, 64.0))
                     selectionHeight = horizontal ? 30.0 : 32.0
-                    selectionY = horizontal ? floorToScreenPixels((nodeSize.height - selectionHeight) / 2.0) : -2.0
+                    selectionY = horizontal ? floorToScreenPixels((nodeSize.height - selectionHeight) / 2.0) : 0.0
                 } else {
                     selectionWidth = max(0.0, min(distanceBetweenNodes - 8.0, max(48.0, nodeSize.width + 14.0)))
                     selectionHeight = horizontal ? 30.0 : 42.0

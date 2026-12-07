@@ -8,103 +8,886 @@ import AccountContext
 import TelegramPresentationData
 import SGSimpleSettings
 
-private final class SkygramMusicTrackCell: UITableViewCell {
-    private static let artworkCache: NSCache<NSString, UIImage> = {
+private func skygramMusicContrast(on color: UIColor) -> UIColor {
+    var red: CGFloat = 0.0
+    var green: CGFloat = 0.0
+    var blue: CGFloat = 0.0
+    var alpha: CGFloat = 1.0
+    guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+        return .white
+    }
+    let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    return luminance > 0.62 ? UIColor(white: 0.08, alpha: 1.0) : .white
+}
+
+private struct SkygramMusicIcons {
+    let artwork: String
+    let favorite: String
+    let favoriteFilled: String
+    let play: String
+    let pause: String
+    let wave: String
+    let account: String
+    let back: String
+    let chevron: String
+    let download: String
+    let playlist: String
+    let allPlaylists: String
+    let empty: String
+    let failure: String
+    let shuffle: String
+    let repeatMode: String
+    let history: String
+}
+
+private let skygramMusicMaterialIcons = SkygramMusicIcons(
+    artwork: "music.note",
+    favorite: "heart",
+    favoriteFilled: "heart.fill",
+    play: "play.fill",
+    pause: "pause.fill",
+    wave: "waveform",
+    account: "person.crop.circle",
+    back: "arrow.left",
+    chevron: "chevron.right",
+    download: "arrow.down.circle",
+    playlist: "music.note.list",
+    allPlaylists: "square.grid.2x2",
+    empty: "music.note",
+    failure: "exclamationmark.triangle",
+    shuffle: "shuffle",
+    repeatMode: "repeat",
+    history: "clock.arrow.circlepath"
+)
+
+private let skygramMusicNothingIcons = SkygramMusicIcons(
+    artwork: "waveform.path",
+    favorite: "heart",
+    favoriteFilled: "heart.fill",
+    play: "play.fill",
+    pause: "pause.fill",
+    wave: "waveform.path",
+    account: "person.crop.circle",
+    back: "arrow.left",
+    chevron: "chevron.right",
+    download: "arrow.down.circle",
+    playlist: "music.note.list",
+    allPlaylists: "square.grid.2x2",
+    empty: "music.note",
+    failure: "exclamationmark.triangle",
+    shuffle: "shuffle",
+    repeatMode: "repeat",
+    history: "clock.arrow.circlepath"
+)
+
+private let skygramMusicRoundedIcons = SkygramMusicIcons(
+    artwork: "music.note",
+    favorite: "heart",
+    favoriteFilled: "heart.fill",
+    play: "play.fill",
+    pause: "pause.fill",
+    wave: "waveform",
+    account: "person.crop.circle",
+    back: "chevron.left",
+    chevron: "chevron.right",
+    download: "arrow.down.circle.fill",
+    playlist: "music.note.list",
+    allPlaylists: "square.grid.2x2",
+    empty: "music.note",
+    failure: "exclamationmark.triangle",
+    shuffle: "shuffle",
+    repeatMode: "repeat",
+    history: "clock.arrow.circlepath"
+)
+
+private enum SkygramMusicChrome: Equatable {
+    case material
+    case nothing
+    case rounded
+}
+
+private struct SkygramMusicDesign {
+    let chrome: SkygramMusicChrome
+    let background: UIColor
+    let surface: UIColor
+    let surfaceLow: UIColor
+    let surfaceHigh: UIColor
+    let surfaceHighest: UIColor
+    let outline: UIColor
+    let outlineVariant: UIColor
+    let onSurface: UIColor
+    let onSurfaceVariant: UIColor
+    let primary: UIColor
+    let onPrimary: UIColor
+    let primaryContainer: UIColor
+    let onPrimaryContainer: UIColor
+    let secondaryContainer: UIColor
+    let onSecondaryContainer: UIColor
+    let accent: UIColor
+    let cardRadius: CGFloat
+    let controlRadius: CGFloat
+    let sheetRadius: CGFloat
+    let searchRadius: CGFloat
+    let artworkRadius: CGFloat
+    let borderWidth: CGFloat
+    let drawsBorders: Bool
+    let usesGradient: Bool
+    let usesDots: Bool
+    let monospaced: Bool
+    let uppercaseSections: Bool
+    let uppercaseHeading: Bool
+    let titleWeight: UIFont.Weight
+    let accountShowsLabel: Bool
+    let horizontalInset: CGFloat
+    let homeRowHeight: CGFloat
+    let trackRowHeight: CGFloat
+    let waveRowHeight: CGFloat
+    let trackArtworkSize: CGFloat
+    let iconButtonSize: CGFloat
+    let miniArtworkSize: CGFloat
+    let miniPlaySize: CGFloat
+    let icons: SkygramMusicIcons
+
+    func font(size: CGFloat, weight: UIFont.Weight) -> UIFont {
+        return self.monospaced ? .monospacedSystemFont(ofSize: size, weight: weight) : .systemFont(ofSize: size, weight: weight)
+    }
+
+    static func make(theme: PresentationTheme) -> SkygramMusicDesign {
+        let spec = SkygramStyleSpecs.current(dark: theme.overallDarkAppearance)
+        switch SkygramVisualStyle.atLaunch {
+        case .material:
+            let tokens = SkygramMaterialTokens(spec: spec, dark: theme.overallDarkAppearance)
+            return SkygramMusicDesign(
+                chrome: .material,
+                background: tokens.surface,
+                surface: tokens.surface,
+                surfaceLow: tokens.surfaceContainerLow,
+                surfaceHigh: tokens.surfaceContainerHigh,
+                surfaceHighest: tokens.surfaceContainerHighest,
+                outline: tokens.outline,
+                outlineVariant: tokens.outlineVariant,
+                onSurface: tokens.onSurface,
+                onSurfaceVariant: tokens.onSurfaceVariant,
+                primary: tokens.primary,
+                onPrimary: tokens.onPrimary,
+                primaryContainer: tokens.primaryContainer,
+                onPrimaryContainer: tokens.onPrimaryContainer,
+                secondaryContainer: tokens.secondaryContainer,
+                onSecondaryContainer: tokens.onSecondaryContainer,
+                accent: tokens.primary,
+                cardRadius: 12.0,
+                controlRadius: 20.0,
+                sheetRadius: 28.0,
+                searchRadius: 26.0,
+                artworkRadius: 8.0,
+                borderWidth: 1.0 / UIScreen.main.scale,
+                drawsBorders: false,
+                usesGradient: false,
+                usesDots: false,
+                monospaced: false,
+                uppercaseSections: false,
+                uppercaseHeading: false,
+                titleWeight: .medium,
+                accountShowsLabel: false,
+                horizontalInset: 16.0,
+                homeRowHeight: 64.0,
+                trackRowHeight: 72.0,
+                waveRowHeight: 120.0,
+                trackArtworkSize: 52.0,
+                iconButtonSize: 40.0,
+                miniArtworkSize: 44.0,
+                miniPlaySize: 40.0,
+                icons: skygramMusicMaterialIcons
+            )
+        case .nothing:
+            let accent = SkygramVisualStyle.accentAtLaunch == 0 ? UIColor(red: 0.843, green: 0.063, blue: 0.125, alpha: 1.0) : spec.accent
+            return SkygramMusicDesign(
+                chrome: .nothing,
+                background: spec.background,
+                surface: spec.surface,
+                surfaceLow: spec.surface,
+                surfaceHigh: spec.raised,
+                surfaceHighest: spec.raised,
+                outline: spec.border,
+                outlineVariant: spec.border,
+                onSurface: spec.foreground,
+                onSurfaceVariant: spec.secondary,
+                primary: accent,
+                onPrimary: skygramMusicContrast(on: accent),
+                primaryContainer: spec.raised,
+                onPrimaryContainer: spec.foreground,
+                secondaryContainer: spec.raised,
+                onSecondaryContainer: spec.foreground,
+                accent: accent,
+                cardRadius: 6.0,
+                controlRadius: 6.0,
+                sheetRadius: 6.0,
+                searchRadius: 6.0,
+                artworkRadius: 6.0,
+                borderWidth: 1.0 / UIScreen.main.scale,
+                drawsBorders: true,
+                usesGradient: false,
+                usesDots: true,
+                monospaced: true,
+                uppercaseSections: true,
+                uppercaseHeading: true,
+                titleWeight: .medium,
+                accountShowsLabel: false,
+                horizontalInset: 12.0,
+                homeRowHeight: 62.0,
+                trackRowHeight: 68.0,
+                waveRowHeight: 112.0,
+                trackArtworkSize: 44.0,
+                iconButtonSize: 36.0,
+                miniArtworkSize: 40.0,
+                miniPlaySize: 36.0,
+                icons: skygramMusicNothingIcons
+            )
+        case .iMessage:
+            return rounded(theme: theme, spec: spec, cardRadius: 20.0, searchRadius: 16.0, artworkRadius: 12.0, sheetRadius: 20.0, titleWeight: .semibold)
+        case .skygram, .classic:
+            return rounded(theme: theme, spec: spec, cardRadius: 16.0, searchRadius: 12.0, artworkRadius: 11.0, sheetRadius: 18.0, titleWeight: .semibold)
+        }
+    }
+
+    private static func rounded(theme: PresentationTheme, spec: SkygramStyleSpec, cardRadius: CGFloat, searchRadius: CGFloat, artworkRadius: CGFloat, sheetRadius: CGFloat, titleWeight: UIFont.Weight) -> SkygramMusicDesign {
+        let surface = theme.list.itemBlocksBackgroundColor
+        let primary = theme.list.itemAccentColor
+        return SkygramMusicDesign(
+            chrome: .rounded,
+            background: theme.list.plainBackgroundColor,
+            surface: surface,
+            surfaceLow: surface,
+            surfaceHigh: theme.list.itemHighlightedBackgroundColor,
+            surfaceHighest: theme.list.itemHighlightedBackgroundColor,
+            outline: theme.list.itemBlocksSeparatorColor,
+            outlineVariant: theme.list.itemBlocksSeparatorColor,
+            onSurface: theme.list.itemPrimaryTextColor,
+            onSurfaceVariant: theme.list.itemSecondaryTextColor,
+            primary: primary,
+            onPrimary: skygramMusicContrast(on: primary),
+            primaryContainer: primary.withAlphaComponent(0.16),
+            onPrimaryContainer: primary,
+            secondaryContainer: primary.withAlphaComponent(0.10),
+            onSecondaryContainer: primary,
+            accent: primary,
+            cardRadius: cardRadius,
+            controlRadius: 16.0,
+            sheetRadius: sheetRadius,
+            searchRadius: searchRadius,
+            artworkRadius: artworkRadius,
+            borderWidth: 1.0 / UIScreen.main.scale,
+            drawsBorders: true,
+            usesGradient: true,
+            usesDots: false,
+            monospaced: spec.monospacedTitles,
+            uppercaseSections: true,
+            uppercaseHeading: false,
+            titleWeight: titleWeight,
+            accountShowsLabel: true,
+            horizontalInset: 16.0,
+            homeRowHeight: 64.0,
+            trackRowHeight: 72.0,
+            waveRowHeight: 116.0,
+            trackArtworkSize: 48.0,
+            iconButtonSize: 44.0,
+            miniArtworkSize: 44.0,
+            miniPlaySize: 36.0,
+            icons: skygramMusicRoundedIcons
+        )
+    }
+}
+
+private final class SkygramMusicArtworkView: UIView {
+    private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
-        cache.countLimit = 100
+        cache.countLimit = 120
         return cache
     }()
-    private let cover = UIImageView()
-    private var artworkTask: URLSessionDataTask?
+    private let imageView = UIImageView()
+    private var task: URLSessionDataTask?
     private var artworkKey: String?
-    let heart = UIButton(type: .system)
-    var toggle: (() -> Void)?
-    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
-        super.init(style: .subtitle, reuseIdentifier: reuseIdentifier)
-        self.heart.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
-        self.heart.addTarget(self, action: #selector(self.tapped), for: .touchUpInside)
-        self.accessoryView = self.heart
-        self.cover.contentMode = .scaleAspectFill
-        self.cover.clipsToBounds = true
-        self.cover.layer.cornerRadius = SkygramVisualStyle.atLaunch == .nothing ? 3 : 9
-        self.contentView.addSubview(self.cover)
-        self.textLabel?.numberOfLines = 1
-        self.detailTextLabel?.numberOfLines = 1
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.clipsToBounds = true
+        self.imageView.frame = self.bounds
+        self.imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        self.imageView.contentMode = .center
+        self.addSubview(self.imageView)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    override func prepareForReuse() { super.prepareForReuse(); self.artworkTask?.cancel(); self.artworkTask = nil; self.artworkKey = nil }
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        self.cover.frame = CGRect(x: 16, y: floor((self.contentView.bounds.height - 48) / 2), width: 48, height: 48)
-        let x: CGFloat = 76
-        self.textLabel?.frame = CGRect(x: x, y: 13, width: max(0, self.contentView.bounds.width - x - 8), height: 22)
-        self.detailTextLabel?.frame = CGRect(x: x, y: 37, width: max(0, self.contentView.bounds.width - x - 8), height: 18)
-    }
-    func setArtwork(_ track: SkygramVMusicTrack, tint: UIColor, background: UIColor) {
-        self.artworkTask?.cancel()
+
+    func update(track: SkygramVMusicTrack, tint: UIColor, background: UIColor, placeholder: String) {
+        self.task?.cancel()
+        self.task = nil
         self.artworkKey = track.key
-        self.cover.backgroundColor = background
-        self.cover.tintColor = tint
-        self.cover.contentMode = .center
-        self.cover.image = UIImage(systemName: "music.note")
+        self.backgroundColor = background
+        self.imageView.tintColor = tint
+        self.imageView.contentMode = .center
+        self.imageView.image = UIImage(systemName: placeholder)
         let candidate = track.image ?? ((track.provider ?? "yt") == "yt" && track.streamId != nil ? "https://i.ytimg.com/vi/\(track.videoId)/mqdefault.jpg" : nil)
         guard let candidate, let url = URL(string: candidate), url.scheme == "https", let host = url.host?.lowercased(), host == "i.ytimg.com" || host.hasSuffix(".sndcdn.com") || host.hasSuffix(".scdn.co") else { return }
-        if let image = Self.artworkCache.object(forKey: candidate as NSString) { self.cover.contentMode = .scaleAspectFill; self.cover.image = image; return }
+        if let image = Self.cache.object(forKey: candidate as NSString) {
+            self.imageView.contentMode = .scaleAspectFill
+            self.imageView.image = image
+            return
+        }
         let key = track.key
-        self.artworkTask = URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
+        self.task = URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
             guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode), let data, data.count <= 2 * 1024 * 1024, let image = UIImage(data: data) else { return }
-            Self.artworkCache.setObject(image, forKey: candidate as NSString)
+            Self.cache.setObject(image, forKey: candidate as NSString)
             DispatchQueue.main.async {
                 guard let self, self.artworkKey == key else { return }
-                self.cover.contentMode = .scaleAspectFill
-                self.cover.image = image
+                self.imageView.contentMode = .scaleAspectFill
+                self.imageView.image = image
             }
         }
-        self.artworkTask?.resume()
+        self.task?.resume()
     }
-    @objc private func tapped() { self.toggle?() }
+}
+
+private final class SkygramMusicTrackCell: UITableViewCell {
+    private let card = UIView()
+    private let accentBar = UIView()
+    private let artwork = SkygramMusicArtworkView()
+    private let titleLabel = UILabel()
+    private let artistLabel = UILabel()
+    private let downloadIcon = UIImageView()
+    private let heart = UIButton(type: .system)
+    private var design: SkygramMusicDesign?
+    var toggle: (() -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        self.backgroundColor = .clear
+        self.selectionStyle = .default
+        let selected = UIView()
+        selected.backgroundColor = .clear
+        self.selectedBackgroundView = selected
+        self.card.clipsToBounds = true
+        self.contentView.addSubview(self.card)
+        self.accentBar.layer.cornerRadius = 1.5
+        self.accentBar.isHidden = true
+        self.titleLabel.lineBreakMode = .byTruncatingTail
+        self.artistLabel.lineBreakMode = .byTruncatingTail
+        self.downloadIcon.contentMode = .scaleAspectFit
+        self.downloadIcon.isHidden = true
+        self.heart.imageView?.contentMode = .scaleAspectFit
+        self.heart.addTarget(self, action: #selector(self.heartTapped), for: .touchUpInside)
+        for view: UIView in [self.accentBar, self.artwork, self.titleLabel, self.artistLabel, self.downloadIcon, self.heart] {
+            self.card.addSubview(view)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        self.card.alpha = 1.0
+        self.toggle = nil
+    }
+    override func setHighlighted(_ highlighted: Bool, animated: Bool) {
+        super.setHighlighted(highlighted, animated: animated)
+        let updates = {
+            self.card.alpha = highlighted ? 0.78 : 1.0
+        }
+        if animated {
+            UIView.animate(withDuration: 0.14, animations: updates)
+        } else {
+            updates()
+        }
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let design = self.design
+        let inset = design?.horizontalInset ?? 16.0
+        let iconSize = design?.iconButtonSize ?? 44.0
+        self.card.frame = self.contentView.bounds.insetBy(dx: inset, dy: 4.0)
+        let size = self.card.bounds.size
+        let artworkSize = min(design?.trackArtworkSize ?? 48.0, max(0.0, size.height - 10.0))
+        self.artwork.frame = CGRect(x: 12.0, y: floor((size.height - artworkSize) / 2.0), width: artworkSize, height: artworkSize)
+        self.artwork.layer.cornerRadius = design?.artworkRadius ?? 11.0
+        self.accentBar.frame = CGRect(x: 5.0, y: floor((size.height - 20.0) / 2.0), width: 3.0, height: 20.0)
+        self.heart.frame = CGRect(x: max(0.0, size.width - iconSize - 6.0), y: floor((size.height - iconSize) / 2.0), width: iconSize, height: iconSize)
+        self.heart.layer.cornerRadius = design?.chrome == .nothing ? 6.0 : iconSize / 2.0
+        self.downloadIcon.frame = CGRect(x: max(0.0, self.heart.frame.minX - 18.0), y: floor((size.height - 14.0) / 2.0), width: 14.0, height: 14.0)
+        let left = 12.0 + artworkSize + 12.0
+        let right = self.downloadIcon.isHidden ? self.heart.frame.minX - 8.0 : self.downloadIcon.frame.minX - 6.0
+        let width = max(0.0, right - left)
+        let titleY: CGFloat = size.height > 60.0 ? 11.0 : 10.0
+        self.titleLabel.frame = CGRect(x: left, y: titleY, width: width, height: 20.0)
+        self.artistLabel.frame = CGRect(x: left, y: titleY + 21.0, width: width, height: 17.0)
+    }
+    func configure(track: SkygramVMusicTrack, design: SkygramMusicDesign, liked: Bool, canLike: Bool, busy: Bool, cached: Bool, playing: Bool, russian: Bool) {
+        self.design = design
+        self.card.backgroundColor = design.chrome == .material ? design.surfaceLow : design.surface
+        self.card.layer.cornerRadius = design.cardRadius
+        self.card.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
+        self.card.layer.borderColor = design.outline.withAlphaComponent(0.7).cgColor
+        self.titleLabel.font = design.font(size: 16.0, weight: design.titleWeight)
+        self.titleLabel.text = track.title
+        self.titleLabel.textColor = playing ? design.primary : design.onSurface
+        self.artistLabel.font = design.font(size: design.chrome == .material ? 14.0 : 13.0, weight: .regular)
+        self.artistLabel.text = track.artist
+        self.artistLabel.textColor = design.onSurfaceVariant
+        self.artwork.update(track: track, tint: design.primary, background: design.chrome == .material ? design.surfaceHigh : design.surfaceHighest, placeholder: design.icons.artwork)
+        self.accentBar.backgroundColor = design.accent
+        self.accentBar.isHidden = !playing
+        self.downloadIcon.image = UIImage(systemName: design.icons.download)
+        self.downloadIcon.tintColor = design.onSurfaceVariant.withAlphaComponent(0.6)
+        self.downloadIcon.isHidden = !cached
+        let enabled = canLike && !busy
+        self.heart.isEnabled = enabled
+        self.heart.alpha = enabled ? 1.0 : 0.4
+        self.heart.tintColor = liked ? design.primary : design.onSurfaceVariant
+        self.heart.backgroundColor = liked ? design.primary.withAlphaComponent(0.12) : .clear
+        self.heart.setImage(UIImage(systemName: liked ? design.icons.favoriteFilled : design.icons.favorite), for: .normal)
+        self.heart.accessibilityLabel = liked ? (russian ? "Убрать из избранного" : "Remove from favorites") : (russian ? "В избранное" : "Add to favorites")
+        self.setNeedsLayout()
+    }
+    @objc private func heartTapped() {
+        self.toggle?()
+    }
 }
 
 private final class SkygramMusicWaveCell: UITableViewCell {
     private let card = UIView()
-    private let symbol = UIImageView(image: UIImage(systemName: "waveform"))
-    private let title = UILabel()
-    private let subtitle = UILabel()
-    private let playIcon = UIImageView(image: UIImage(systemName: "play.fill"))
+    private let gradient = CAGradientLayer()
+    private let dots = CAShapeLayer()
+    private let plate = UIView()
+    private let symbol = UIImageView()
+    private let titleLabel = UILabel()
+    private let subtitleLabel = UILabel()
+    private let playChip = UIView()
+    private let playIcon = UIImageView()
+    private var design: SkygramMusicDesign?
+    private var dotColor: UIColor = .clear
+
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         self.backgroundColor = .clear
-        self.selectionStyle = .none
-        self.card.layer.cornerRadius = SkygramVisualStyle.atLaunch == .nothing ? 6 : 20
+        self.selectionStyle = .default
+        let selected = UIView()
+        selected.backgroundColor = .clear
+        self.selectedBackgroundView = selected
         self.card.clipsToBounds = true
+        self.gradient.startPoint = CGPoint(x: 0.0, y: 0.0)
+        self.gradient.endPoint = CGPoint(x: 1.0, y: 1.0)
+        self.card.layer.addSublayer(self.gradient)
+        self.card.layer.addSublayer(self.dots)
         self.contentView.addSubview(self.card)
         self.symbol.contentMode = .scaleAspectFit
+        self.subtitleLabel.numberOfLines = 2
         self.playIcon.contentMode = .scaleAspectFit
-        self.title.font = .systemFont(ofSize: 20, weight: .bold)
-        self.subtitle.font = .systemFont(ofSize: 13)
-        self.subtitle.numberOfLines = 2
-        for view: UIView in [self.symbol, self.title, self.subtitle, self.playIcon] { self.card.addSubview(view) }
+        for view: UIView in [self.plate, self.titleLabel, self.subtitleLabel, self.playChip] {
+            self.card.addSubview(view)
+        }
+        self.plate.addSubview(self.symbol)
+        self.playChip.addSubview(self.playIcon)
+        self.plate.isUserInteractionEnabled = false
+        self.playChip.isUserInteractionEnabled = false
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        self.card.transform = .identity
+    }
+    override func setHighlighted(_ highlighted: Bool, animated: Bool) {
+        super.setHighlighted(highlighted, animated: animated)
+        let updates = {
+            self.card.transform = highlighted ? CGAffineTransform(scaleX: 0.985, y: 0.985) : .identity
+        }
+        if animated {
+            UIView.animate(withDuration: 0.16, delay: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: updates)
+        } else {
+            updates()
+        }
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
-        self.card.frame = self.contentView.bounds.insetBy(dx: 16, dy: 5)
-        self.symbol.frame = CGRect(x: 18, y: 22, width: 36, height: 36)
-        self.title.frame = CGRect(x: 68, y: 17, width: max(0, self.card.bounds.width - 116), height: 25)
-        self.subtitle.frame = CGRect(x: 68, y: 46, width: max(0, self.card.bounds.width - 116), height: 36)
-        self.playIcon.frame = CGRect(x: max(0, self.card.bounds.width - 40), y: 32, width: 18, height: 22)
+        let design = self.design
+        let inset = design?.horizontalInset ?? 16.0
+        self.card.frame = self.contentView.bounds.insetBy(dx: inset, dy: 6.0)
+        let size = self.card.bounds.size
+        self.gradient.frame = self.card.bounds
+        self.dots.frame = self.card.bounds
+        let plateSize: CGFloat = design?.chrome == .material ? 48.0 : (design?.chrome == .nothing ? 40.0 : 46.0)
+        self.plate.frame = CGRect(x: 14.0, y: floor((size.height - plateSize) / 2.0), width: plateSize, height: plateSize)
+        self.plate.layer.cornerRadius = design?.chrome == .nothing ? 6.0 : plateSize / 2.0
+        self.symbol.frame = self.plate.bounds.insetBy(dx: 12.0, dy: 12.0)
+        let chipSize: CGFloat = design?.chrome == .material ? 48.0 : 40.0
+        self.playChip.frame = CGRect(x: max(0.0, size.width - chipSize - 14.0), y: floor((size.height - chipSize) / 2.0), width: chipSize, height: chipSize)
+        self.playChip.layer.cornerRadius = design?.chrome == .material ? 16.0 : (design?.chrome == .nothing ? 6.0 : chipSize / 2.0)
+        self.playIcon.frame = self.playChip.bounds.insetBy(dx: 12.0, dy: 12.0)
+        let left = 14.0 + plateSize + 14.0
+        let width = max(0.0, self.playChip.frame.minX - 12.0 - left)
+        self.titleLabel.frame = CGRect(x: left, y: 20.0, width: width, height: 24.0)
+        self.subtitleLabel.frame = CGRect(x: left, y: 45.0, width: width, height: 36.0)
+        if let design, design.usesDots {
+            let path = UIBezierPath()
+            let step: CGFloat = 9.0
+            var y: CGFloat = 8.0
+            while y < self.card.bounds.height {
+                var x: CGFloat = 8.0
+                while x < self.card.bounds.width {
+                    path.append(UIBezierPath(ovalIn: CGRect(x: x, y: y, width: 1.6, height: 1.6)))
+                    x += step
+                }
+                y += step
+            }
+            self.dots.path = path.cgPath
+            self.dots.fillColor = self.dotColor.cgColor
+        } else {
+            self.dots.path = nil
+        }
     }
-    func configure(theme: PresentationTheme, russian: Bool, loading: Bool) {
-        let accent = theme.list.itemAccentColor
-        self.card.backgroundColor = accent.withAlphaComponent(theme.overallDarkAppearance ? 0.24 : 0.14)
-        self.symbol.tintColor = accent
-        self.playIcon.tintColor = accent
-        self.title.textColor = theme.list.itemPrimaryTextColor
-        self.subtitle.textColor = theme.list.itemSecondaryTextColor
-        self.title.text = russian ? "Моя волна" : "My Wave"
-        self.subtitle.text = loading ? (russian ? "Подбираем музыку…" : "Finding music…") : (russian ? "Музыка по вашим лайкам" : "Music based on your favorites")
-        self.accessibilityLabel = "\(self.title.text ?? ""), \(self.subtitle.text ?? "")"
+    func configure(design: SkygramMusicDesign, russian: Bool, loading: Bool) {
+        self.design = design
+        let accent = design.accent
+        let contrast = design.onPrimary
+        self.card.layer.cornerRadius = design.cardRadius
+        self.card.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
+        self.card.layer.borderColor = design.outline.withAlphaComponent(0.8).cgColor
+        self.gradient.colors = [accent.withAlphaComponent(0.18).cgColor, accent.withAlphaComponent(0.05).cgColor]
+        self.gradient.isHidden = !design.usesGradient
+        self.dotColor = design.onSurface.withAlphaComponent(0.16)
+        if design.usesDots {
+            self.card.backgroundColor = design.surface
+        } else if design.chrome == .material {
+            self.card.backgroundColor = design.primaryContainer
+        } else {
+            self.card.backgroundColor = design.surface
+        }
+        if design.chrome == .material {
+            self.plate.backgroundColor = design.onPrimaryContainer.withAlphaComponent(0.10)
+            self.symbol.tintColor = design.onPrimaryContainer
+            self.playChip.backgroundColor = design.primary
+            self.playIcon.tintColor = design.onPrimary
+        } else if design.chrome == .nothing {
+            self.plate.backgroundColor = .clear
+            self.plate.layer.borderWidth = design.borderWidth
+            self.plate.layer.borderColor = accent.cgColor
+            self.symbol.tintColor = accent
+            self.playChip.backgroundColor = accent
+            self.playIcon.tintColor = contrast
+        } else {
+            self.plate.backgroundColor = accent
+            self.symbol.tintColor = contrast
+            self.playChip.backgroundColor = accent
+            self.playIcon.tintColor = contrast
+        }
+        self.symbol.image = UIImage(systemName: design.icons.wave)
+        self.playIcon.image = UIImage(systemName: design.icons.play)
+        self.titleLabel.font = design.font(size: design.chrome == .material ? 22.0 : 20.0, weight: design.chrome == .material ? .medium : .bold)
+        self.titleLabel.textColor = design.chrome == .material ? design.onPrimaryContainer : design.onSurface
+        self.titleLabel.text = design.uppercaseSections ? (russian ? "Моя волна" : "My Wave").uppercased() : (russian ? "Моя волна" : "My Wave")
+        self.subtitleLabel.font = design.font(size: design.chrome == .material ? 14.0 : 13.0, weight: .regular)
+        self.subtitleLabel.textColor = design.chrome == .material ? design.onPrimaryContainer.withAlphaComponent(0.75) : design.onSurfaceVariant
+        self.subtitleLabel.text = loading ? (russian ? "Подбираем музыку…" : "Finding music…") : (russian ? "Музыка по вашим лайкам" : "Music based on your favorites")
+        self.accessibilityLabel = "\(self.titleLabel.text ?? ""), \(self.subtitleLabel.text ?? "")"
         self.accessibilityTraits = .button
+        self.setNeedsLayout()
+    }
+}
+
+private final class SkygramMusicRowCell: UITableViewCell {
+    private let card = UIView()
+    private let plate = UIView()
+    private let icon = UIImageView()
+    private let titleLabel = UILabel()
+    private let subtitleLabel = UILabel()
+    private let chevron = UIImageView()
+    private var design: SkygramMusicDesign?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        self.backgroundColor = .clear
+        self.selectionStyle = .default
+        let selected = UIView()
+        selected.backgroundColor = .clear
+        self.selectedBackgroundView = selected
+        self.card.clipsToBounds = true
+        self.contentView.addSubview(self.card)
+        self.icon.contentMode = .scaleAspectFit
+        self.titleLabel.lineBreakMode = .byTruncatingTail
+        self.subtitleLabel.lineBreakMode = .byTruncatingTail
+        self.chevron.contentMode = .scaleAspectFit
+        for view: UIView in [self.plate, self.titleLabel, self.subtitleLabel, self.chevron] {
+            self.card.addSubview(view)
+        }
+        self.plate.addSubview(self.icon)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        self.card.alpha = 1.0
+    }
+    override func setHighlighted(_ highlighted: Bool, animated: Bool) {
+        super.setHighlighted(highlighted, animated: animated)
+        let updates = {
+            self.card.alpha = highlighted ? 0.78 : 1.0
+        }
+        if animated {
+            UIView.animate(withDuration: 0.14, animations: updates)
+        } else {
+            updates()
+        }
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let design = self.design
+        let inset = design?.horizontalInset ?? 16.0
+        self.card.frame = self.contentView.bounds.insetBy(dx: inset, dy: 4.0)
+        let size = self.card.bounds.size
+        let plateSize: CGFloat = 40.0
+        self.plate.frame = CGRect(x: 10.0, y: floor((size.height - plateSize) / 2.0), width: plateSize, height: plateSize)
+        self.plate.layer.cornerRadius = design?.chrome == .nothing ? 6.0 : 12.0
+        self.icon.frame = self.plate.bounds.insetBy(dx: 10.0, dy: 10.0)
+        self.chevron.frame = CGRect(x: max(0.0, size.width - 26.0), y: floor((size.height - 12.0) / 2.0), width: 12.0, height: 12.0)
+        let left = 10.0 + plateSize + 12.0
+        let right = self.chevron.isHidden ? size.width - 14.0 : self.chevron.frame.minX - 10.0
+        let width = max(0.0, right - left)
+        let hasSubtitle = !self.subtitleLabel.isHidden
+        self.titleLabel.frame = CGRect(x: left, y: hasSubtitle ? 10.0 : floor((size.height - 20.0) / 2.0), width: width, height: 20.0)
+        self.subtitleLabel.frame = CGRect(x: left, y: 30.0, width: width, height: 16.0)
+    }
+    func configure(symbol: String, title: String, subtitle: String?, tint: UIColor, titleColor: UIColor, showsChevron: Bool, design: SkygramMusicDesign) {
+        self.design = design
+        self.card.backgroundColor = design.chrome == .material ? design.surfaceLow : design.surface
+        self.card.layer.cornerRadius = design.cardRadius
+        self.card.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
+        self.card.layer.borderColor = design.outline.withAlphaComponent(0.7).cgColor
+        self.plate.layer.borderWidth = 0.0
+        if design.chrome == .material {
+            self.plate.backgroundColor = design.secondaryContainer
+            self.icon.tintColor = design.onSecondaryContainer
+        } else if design.chrome == .nothing {
+            self.plate.backgroundColor = .clear
+            self.plate.layer.borderWidth = design.borderWidth
+            self.plate.layer.borderColor = tint.cgColor
+            self.icon.tintColor = tint
+        } else {
+            self.plate.backgroundColor = tint.withAlphaComponent(0.14)
+            self.icon.tintColor = tint
+        }
+        self.icon.image = UIImage(systemName: symbol)
+        self.titleLabel.font = design.font(size: 16.0, weight: design.titleWeight)
+        self.titleLabel.text = title
+        self.titleLabel.textColor = titleColor
+        self.subtitleLabel.font = design.font(size: design.chrome == .material ? 14.0 : 12.5, weight: .regular)
+        self.subtitleLabel.text = subtitle
+        self.subtitleLabel.textColor = design.onSurfaceVariant
+        self.subtitleLabel.isHidden = subtitle == nil
+        self.chevron.image = UIImage(systemName: design.icons.chevron)
+        self.chevron.tintColor = design.onSurfaceVariant.withAlphaComponent(0.45)
+        self.chevron.isHidden = !showsChevron
+        self.setNeedsLayout()
+    }
+}
+
+private final class SkygramMusicSectionHeader: UIView {
+    private let label = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.addSubview(self.label)
+        self.isUserInteractionEnabled = false
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        self.label.frame = CGRect(x: 20.0, y: 7.0, width: max(0.0, self.bounds.width - 40.0), height: 18.0)
+    }
+    func update(title: String, design: SkygramMusicDesign) {
+        let font = design.font(size: design.chrome == .material ? 12.0 : 11.0, weight: design.chrome == .material ? .medium : .semibold)
+        self.backgroundColor = design.background
+        self.label.attributedText = NSAttributedString(string: design.uppercaseSections ? title.uppercased() : title, attributes: [
+            .font: font,
+            .foregroundColor: design.onSurfaceVariant,
+            .kern: design.chrome == .material ? 0.3 : 1.0
+        ])
+    }
+}
+
+private final class SkygramMusicEmptyView: UIView {
+    private let icon = UIImageView()
+    private let messageLabel = UILabel()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.icon.contentMode = .scaleAspectFit
+        self.messageLabel.numberOfLines = 0
+        self.messageLabel.textAlignment = .center
+        self.spinner.hidesWhenStopped = true
+        self.addSubview(self.icon)
+        self.addSubview(self.messageLabel)
+        self.addSubview(self.spinner)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = self.bounds.width
+        let maxWidth = max(0.0, width - 64.0)
+        self.messageLabel.frame = CGRect(x: floor((width - maxWidth) / 2.0), y: 0.0, width: maxWidth, height: 0.0)
+        let textSize = self.messageLabel.sizeThatFits(CGSize(width: maxWidth, height: 400.0))
+        self.messageLabel.frame = CGRect(x: floor((width - maxWidth) / 2.0), y: 0.0, width: maxWidth, height: textSize.height)
+        let showsIcon = !self.icon.isHidden
+        let iconSize: CGFloat = 44.0
+        let headSize: CGFloat = showsIcon ? iconSize : 24.0
+        let gap: CGFloat = 12.0
+        let total = headSize + gap + textSize.height
+        let originY = max(8.0, floor((self.bounds.height - total) / 2.0))
+        if showsIcon {
+            self.icon.frame = CGRect(x: floor((width - iconSize) / 2.0), y: originY, width: iconSize, height: iconSize)
+        } else {
+            self.spinner.frame = CGRect(x: floor((width - 20.0) / 2.0), y: originY, width: 20.0, height: 20.0)
+        }
+        self.messageLabel.frame.origin.y = originY + headSize + gap
+    }
+    func update(message: String, symbol: String, loading: Bool, design: SkygramMusicDesign) {
+        self.messageLabel.font = design.font(size: 15.0, weight: .medium)
+        self.messageLabel.textColor = design.onSurfaceVariant
+        self.messageLabel.text = message
+        self.icon.image = UIImage(systemName: symbol)
+        self.icon.tintColor = design.onSurfaceVariant.withAlphaComponent(0.45)
+        self.icon.isHidden = loading
+        self.spinner.color = design.onSurfaceVariant
+        if loading {
+            self.spinner.startAnimating()
+        } else {
+            self.spinner.stopAnimating()
+        }
+        self.setNeedsLayout()
+    }
+}
+
+private final class SkygramMusicSegmentedControl: UIView {
+    private let titles: [String]
+    private let buttons: [UIButton]
+    private let dividerViews: [UIView]
+    private let selectionView = UIView()
+    private var design: SkygramMusicDesign?
+    private var selected = 0
+
+    var selectedIndex: Int {
+        get { return self.selected }
+        set { self.select(newValue, animated: false) }
+    }
+    var onChange: ((Int) -> Void)?
+
+    init(titles: [String]) {
+        self.titles = titles
+        self.buttons = titles.map { _ in UIButton(type: .system) }
+        self.dividerViews = (0 ..< max(0, titles.count - 1)).map { _ in UIView() }
+        super.init(frame: .zero)
+        self.selectionView.isUserInteractionEnabled = false
+        self.addSubview(self.selectionView)
+        for divider in self.dividerViews {
+            divider.isUserInteractionEnabled = false
+            self.addSubview(divider)
+        }
+        for (index, button) in self.buttons.enumerated() {
+            button.tag = index
+            button.addTarget(self, action: #selector(self.tapped(_:)), for: .touchUpInside)
+            self.addSubview(button)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(design: SkygramMusicDesign) {
+        self.design = design
+        self.backgroundColor = design.chrome == .rounded ? design.surfaceHigh : .clear
+        self.layer.borderWidth = design.chrome == .rounded ? 0.0 : design.borderWidth
+        self.layer.borderColor = design.outline.withAlphaComponent(0.9).cgColor
+        for (index, button) in self.buttons.enumerated() {
+            let title = index < self.titles.count ? self.titles[index] : ""
+            button.setTitle(design.uppercaseSections ? title.uppercased() : title, for: .normal)
+        }
+        for divider in self.dividerViews {
+            divider.backgroundColor = design.outlineVariant
+            divider.isHidden = design.chrome == .rounded
+        }
+        self.applySelection(animated: false)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let design, !self.buttons.isEmpty else { return }
+        let count = CGFloat(self.buttons.count)
+        let width = self.bounds.width / count
+        for (index, button) in self.buttons.enumerated() {
+            button.frame = CGRect(x: width * CGFloat(index), y: 0.0, width: width, height: self.bounds.height)
+        }
+        for (index, divider) in self.dividerViews.enumerated() {
+            divider.frame = CGRect(x: width * CGFloat(index + 1) - 0.5 / UIScreen.main.scale, y: floor((self.bounds.height - 16.0) / 2.0), width: 1.0 / UIScreen.main.scale, height: 16.0)
+        }
+        self.layer.cornerRadius = design.chrome == .material ? self.bounds.height / 2.0 : design.controlRadius
+        self.applySelection(animated: false)
+    }
+
+    private func select(_ index: Int, animated: Bool) {
+        guard !self.buttons.isEmpty else {
+            self.selected = 0
+            return
+        }
+        self.selected = max(0, min(self.buttons.count - 1, index))
+        self.applySelection(animated: animated)
+    }
+
+    private func applySelection(animated: Bool) {
+        guard let design, self.buttons.indices.contains(self.selected) else { return }
+        let buttonFrame = self.buttons[self.selected].frame
+        let frame: CGRect
+        let radius: CGFloat
+        switch design.chrome {
+        case .material:
+            frame = buttonFrame.insetBy(dx: 3.0, dy: 3.0)
+            radius = max(0.0, (self.bounds.height - 6.0) / 2.0)
+            self.selectionView.backgroundColor = design.secondaryContainer
+        case .nothing:
+            frame = CGRect(x: buttonFrame.minX + 12.0, y: max(0.0, self.bounds.height - 5.0), width: max(0.0, buttonFrame.width - 24.0), height: 3.0)
+            radius = 1.5
+            self.selectionView.backgroundColor = design.accent
+        case .rounded:
+            frame = buttonFrame.insetBy(dx: 3.0, dy: 3.0)
+            radius = max(0.0, (self.bounds.height - 6.0) / 2.0)
+            self.selectionView.backgroundColor = design.primary.withAlphaComponent(0.16)
+        }
+        self.selectionView.layer.cornerRadius = radius
+        for (index, button) in self.buttons.enumerated() {
+            let isSelected = index == self.selected
+            let color: UIColor
+            switch design.chrome {
+            case .material:
+                color = isSelected ? design.onSecondaryContainer : design.onSurfaceVariant
+            case .nothing:
+                color = isSelected ? design.onSurface : design.onSurfaceVariant
+            case .rounded:
+                color = isSelected ? design.primary : design.onSurfaceVariant
+            }
+            button.setTitleColor(color, for: .normal)
+            let titleSize = design.chrome == .material ? (self.buttons.count > 3 ? 13.0 : 14.0) : 12.0
+            button.titleLabel?.font = design.font(size: titleSize, weight: isSelected ? .semibold : .medium)
+        }
+        if animated {
+            UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut], animations: {
+                self.selectionView.frame = frame
+            })
+        } else {
+            self.selectionView.frame = frame
+        }
+    }
+
+    @objc private func tapped(_ sender: UIButton) {
+        let index = sender.tag
+        guard index != self.selected else { return }
+        self.select(index, animated: true)
+        self.onChange?(index)
     }
 }
 
@@ -115,14 +898,22 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     private let russian: Bool
     private let searchBar = UISearchBar()
     private let heading = UILabel()
+    private let accountPill = UIView()
+    private let accountIcon = UIImageView()
+    private let accountLabel = UILabel()
     private let accountButton = UIButton(type: .system)
-    private let sections = UISegmentedControl(items: [])
+    private let sections: SkygramMusicSegmentedControl
     private let searchSources = UISegmentedControl(items: ["YouTube", "SoundCloud"])
     private let table = UITableView(frame: .zero, style: .plain)
-    private let emptyLabel = UILabel()
+    private let emptyView = SkygramMusicEmptyView()
     private let miniPlayer = UIView()
-    private let miniTitle = UIButton(type: .system)
+    private let miniArtwork = SkygramMusicArtworkView()
+    private let miniTitle = UILabel()
+    private let miniArtist = UILabel()
+    private let miniTap = UIButton(type: .system)
     private let miniPlay = UIButton(type: .system)
+    private let miniShuffle = UIButton(type: .system)
+    private let miniRepeat = UIButton(type: .system)
     private var tracks: [SkygramVMusicTrack] = []
     private var task: URLSessionDataTask?
     private var delayedSearch: DispatchWorkItem?
@@ -136,17 +927,21 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     private var showingAllPlaylists = false
     private var waveLoading = false
     private var layout: ContainerViewLayout?
+    private var cachedDesign: SkygramMusicDesign?
 
     init(context: AccountContext) {
         self.context = context
         self.service = SkygramVMusicService(context: context)
         let data = context.sharedContext.currentPresentationData.with { $0 }
-        self.russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        self.russian = russian
+        self.sections = SkygramMusicSegmentedControl(titles: [russian ? "Главная" : "Home", russian ? "Поиск" : "Search", russian ? "Избранное" : "Favorites", russian ? "История" : "History"])
         super.init(navigationBarPresentationData: nil)
-        self.title = self.russian ? "Музыка" : "Music"
+        self.title = russian ? "Музыка" : "Music"
         self.tabBarItem.title = self.title
-        self.tabBarItem.image = UIImage(systemName: "music.note")?.withRenderingMode(.alwaysTemplate)
-        self.tabBarItem.selectedImage = UIImage(systemName: "music.note")?.withRenderingMode(.alwaysTemplate)
+        let tabSymbol = SkygramVisualStyle.atLaunch == .nothing ? "waveform.path" : "music.note"
+        self.tabBarItem.image = UIImage(systemName: tabSymbol)?.withRenderingMode(.alwaysTemplate)
+        self.tabBarItem.selectedImage = UIImage(systemName: tabSymbol)?.withRenderingMode(.alwaysTemplate)
         self.statusBar.statusBarStyle = data.theme.rootController.statusBarStyle.style
     }
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -156,55 +951,102 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
+    private func currentDesign() -> SkygramMusicDesign {
+        if let cachedDesign = self.cachedDesign {
+            return cachedDesign
+        }
+        let design = SkygramMusicDesign.make(theme: self.context.sharedContext.currentPresentationData.with { $0 }.theme)
+        self.cachedDesign = design
+        return design
+    }
+
     override func loadDisplayNode() {
         self.displayNode = ASDisplayNode()
-        let data = self.context.sharedContext.currentPresentationData.with { $0 }
-        let theme = data.theme
-        self.displayNode.backgroundColor = theme.list.plainBackgroundColor
-        self.heading.text = self.title
-        self.heading.font = .systemFont(ofSize: 28, weight: .bold)
-        self.heading.textColor = theme.list.itemPrimaryTextColor
+        let design = self.currentDesign()
+        self.displayNode.backgroundColor = design.background
+        self.heading.text = design.uppercaseHeading ? (self.title ?? "").uppercased() : (self.title ?? "")
+        self.heading.font = design.font(size: design.chrome == .material ? 28.0 : (design.monospaced ? 26.0 : 32.0), weight: design.chrome == .material ? .medium : .bold)
+        self.heading.textColor = design.onSurface
         self.displayNode.view.addSubview(self.heading)
         self.searchBar.placeholder = self.russian ? "Поиск в V.Music" : "Search V.Music"
         self.searchBar.searchBarStyle = .minimal
+        self.searchBar.backgroundImage = UIImage()
         self.searchBar.delegate = self
+        self.searchBar.tintColor = design.primary
+        self.searchBar.searchTextField.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
+        self.searchBar.searchTextField.textColor = design.onSurface
+        self.searchBar.searchTextField.font = design.font(size: 15.0, weight: .regular)
+        self.searchBar.searchTextField.layer.cornerRadius = min(design.searchRadius, 18.0)
+        self.searchBar.searchTextField.layer.masksToBounds = true
+        self.searchBar.searchTextField.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
+        self.searchBar.searchTextField.layer.borderColor = design.outline.withAlphaComponent(0.8).cgColor
+        self.searchBar.searchTextField.attributedPlaceholder = NSAttributedString(string: self.searchBar.placeholder ?? "", attributes: [.foregroundColor: design.onSurfaceVariant])
         self.displayNode.view.addSubview(self.searchBar)
+        self.accountPill.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
+        self.accountPill.layer.cornerRadius = design.chrome == .material ? 20.0 : design.cardRadius
+        self.accountPill.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
+        self.accountPill.layer.borderColor = design.outline.withAlphaComponent(0.7).cgColor
+        self.accountIcon.contentMode = .scaleAspectFit
+        self.accountIcon.tintColor = design.primary
+        self.accountLabel.font = design.font(size: 13.0, weight: .semibold)
+        self.accountLabel.textColor = design.primary
+        self.accountLabel.lineBreakMode = .byTruncatingTail
+        self.accountPill.addSubview(self.accountIcon)
+        self.accountPill.addSubview(self.accountLabel)
         self.accountButton.addTarget(self, action: #selector(self.accountPressed), for: .touchUpInside)
-        self.accountButton.tintColor = theme.list.itemAccentColor
-        self.displayNode.view.addSubview(self.accountButton)
-        self.sections.insertSegment(withTitle: self.russian ? "Главная" : "Home", at: 0, animated: false)
-        self.sections.insertSegment(withTitle: self.russian ? "Поиск" : "Search", at: 1, animated: false)
-        self.sections.insertSegment(withTitle: self.russian ? "Избранное" : "Favorites", at: 2, animated: false)
-        self.sections.selectedSegmentIndex = 0
-        self.sections.addTarget(self, action: #selector(self.changeSection), for: .valueChanged)
+        self.accountPill.addSubview(self.accountButton)
+        self.displayNode.view.addSubview(self.accountPill)
+        self.sections.configure(design: design)
+        self.sections.onChange = { [weak self] _ in self?.changeSection() }
         self.displayNode.view.addSubview(self.sections)
         self.searchSources.selectedSegmentIndex = 0
+        self.searchSources.selectedSegmentTintColor = design.secondaryContainer
+        self.searchSources.setTitleTextAttributes([.foregroundColor: design.onSurfaceVariant, .font: design.font(size: 12.0, weight: .medium)], for: .normal)
+        self.searchSources.setTitleTextAttributes([.foregroundColor: design.onSecondaryContainer, .font: design.font(size: 12.0, weight: .semibold)], for: .selected)
         self.searchSources.addTarget(self, action: #selector(self.changeSearchSource), for: .valueChanged)
         self.displayNode.view.addSubview(self.searchSources)
         self.table.backgroundColor = .clear
-        self.table.separatorStyle = .singleLine
+        self.table.separatorStyle = .none
         self.table.dataSource = self
         self.table.delegate = self
         self.table.keyboardDismissMode = .onDrag
-        self.table.rowHeight = 68
+        self.table.delaysContentTouches = false
+        self.table.sectionHeaderTopPadding = 0.0
+        self.table.contentInset = UIEdgeInsets(top: 0.0, left: 0.0, bottom: 8.0, right: 0.0)
         self.table.register(SkygramMusicTrackCell.self, forCellReuseIdentifier: "track")
         self.table.register(SkygramMusicWaveCell.self, forCellReuseIdentifier: "wave")
+        self.table.register(SkygramMusicRowCell.self, forCellReuseIdentifier: "row")
         self.table.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(self.trackLongPressed(_:))))
         self.displayNode.view.addSubview(self.table)
-        self.emptyLabel.textAlignment = .center
-        self.emptyLabel.numberOfLines = 0
-        self.emptyLabel.textColor = theme.list.itemSecondaryTextColor
-        self.emptyLabel.isUserInteractionEnabled = false
-        self.displayNode.view.addSubview(self.emptyLabel)
-        self.miniPlayer.backgroundColor = theme.list.itemBlocksBackgroundColor
-        self.miniPlayer.layer.cornerRadius = SkygramVisualStyle.atLaunch == .nothing ? 6 : 16
-        self.miniTitle.tintColor = theme.list.itemPrimaryTextColor
-        self.miniPlay.tintColor = theme.list.itemAccentColor
-        self.miniTitle.contentHorizontalAlignment = .left
-        self.miniTitle.titleLabel?.lineBreakMode = .byTruncatingTail
-        self.miniTitle.addTarget(self, action: #selector(self.openPlayer), for: .touchUpInside)
+        self.emptyView.isUserInteractionEnabled = false
+        self.displayNode.view.addSubview(self.emptyView)
+        self.miniPlayer.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
+        self.miniPlayer.layer.cornerRadius = design.sheetRadius
+        self.miniPlayer.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
+        self.miniPlayer.layer.borderColor = design.outline.withAlphaComponent(0.7).cgColor
+        self.miniTitle.font = design.font(size: 15.0, weight: design.titleWeight)
+        self.miniTitle.textColor = design.onSurface
+        self.miniTitle.lineBreakMode = .byTruncatingTail
+        self.miniArtist.font = design.font(size: 12.0, weight: .regular)
+        self.miniArtist.textColor = design.onSurfaceVariant
+        self.miniArtist.lineBreakMode = .byTruncatingTail
+        self.miniTitle.isAccessibilityElement = false
+        self.miniArtist.isAccessibilityElement = false
+        self.miniArtwork.isAccessibilityElement = false
+        self.miniTap.addTarget(self, action: #selector(self.openPlayer), for: .touchUpInside)
         self.miniPlay.addTarget(self, action: #selector(self.togglePlayback), for: .touchUpInside)
+        self.miniShuffle.setImage(UIImage(systemName: design.icons.shuffle), for: .normal)
+        self.miniShuffle.tintColor = design.onSurfaceVariant
+        self.miniShuffle.addTarget(self, action: #selector(self.toggleShuffleMode), for: .touchUpInside)
+        self.miniShuffle.accessibilityLabel = self.russian ? "Перемешать" : "Shuffle"
+        self.miniRepeat.addTarget(self, action: #selector(self.cycleRepeatMode), for: .touchUpInside)
+        self.miniRepeat.accessibilityLabel = self.russian ? "Повтор" : "Repeat"
+        self.miniPlayer.addSubview(self.miniArtwork)
         self.miniPlayer.addSubview(self.miniTitle)
+        self.miniPlayer.addSubview(self.miniArtist)
+        self.miniPlayer.addSubview(self.miniTap)
+        self.miniPlayer.addSubview(self.miniShuffle)
+        self.miniPlayer.addSubview(self.miniRepeat)
         self.miniPlayer.addSubview(self.miniPlay)
         self.displayNode.view.addSubview(self.miniPlayer)
         self.observer = NotificationCenter.default.addObserver(forName: SkygramVMusicService.didChange, object: self.service, queue: .main, using: { [weak self] _ in self?.refresh() })
@@ -215,56 +1057,111 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
         self.layout = layout
+        let design = self.currentDesign()
         let width = layout.size.width
         let top = layout.safeInsets.top
         let bottom = max(layout.intrinsicInsets.bottom, layout.inputHeight ?? 0)
-        self.heading.frame = CGRect(x: 16, y: top + 3, width: max(0, width - 144), height: 44)
-        self.accountButton.frame = CGRect(x: max(0, width - 130), y: top + 3, width: 114, height: 44)
-        self.searchBar.frame = CGRect(x: 8, y: top + 48, width: max(0, width - 16), height: 48)
-        self.sections.frame = CGRect(x: 16, y: top + 100, width: max(0, width - 32), height: 32)
-        let showSources = self.sections.selectedSegmentIndex == 1 && self.selectedPlaylist == nil
+        self.heading.frame = CGRect(x: 18.0, y: top + 6.0, width: max(0.0, width - (design.accountShowsLabel ? 184.0 : 84.0)), height: 38.0)
+        if design.accountShowsLabel {
+            self.accountPill.frame = CGRect(x: max(0.0, width - 146.0), y: top + 12.0, width: 130.0, height: 32.0)
+            self.accountPill.layer.cornerRadius = min(design.cardRadius, 16.0)
+            self.accountIcon.frame = CGRect(x: 10.0, y: 8.0, width: 16.0, height: 16.0)
+            self.accountLabel.isHidden = false
+            self.accountLabel.frame = CGRect(x: 30.0, y: 0.0, width: max(0.0, 130.0 - 38.0), height: 32.0)
+            self.accountButton.frame = self.accountPill.bounds
+        } else {
+            let size: CGFloat = design.chrome == .material ? 40.0 : 36.0
+            self.accountPill.frame = CGRect(x: max(0.0, width - 16.0 - size), y: top + 8.0, width: size, height: size)
+            self.accountPill.layer.cornerRadius = design.chrome == .material ? size / 2.0 : design.cardRadius
+            self.accountIcon.frame = CGRect(x: floor((size - 20.0) / 2.0), y: floor((size - 20.0) / 2.0), width: 20.0, height: 20.0)
+            self.accountLabel.isHidden = true
+            self.accountButton.frame = self.accountPill.bounds
+        }
+        self.searchBar.frame = CGRect(x: 10.0, y: top + 50.0, width: max(0.0, width - 20.0), height: 52.0)
+        let segmentedHeight: CGFloat = design.chrome == .material ? 40.0 : 32.0
+        let segmentedY = top + 106.0
+        self.sections.frame = CGRect(x: 16.0, y: segmentedY, width: max(0.0, width - 32.0), height: segmentedHeight)
+        let showSources = self.sections.selectedIndex == 1 && self.selectedPlaylist == nil
         self.searchSources.isHidden = !showSources
-        self.searchSources.frame = CGRect(x: 16, y: top + 140, width: max(0, width - 32), height: 28)
-        let contentTop = top + (showSources ? 176 : 140)
+        let sourcesY = segmentedY + segmentedHeight + 6.0
+        self.searchSources.frame = CGRect(x: 16.0, y: sourcesY, width: max(0.0, width - 32.0), height: 28.0)
+        let contentTop = showSources ? sourcesY + 28.0 + 8.0 : segmentedY + segmentedHeight + 8.0
         let showPlayer = self.service.current != nil
-        let miniHeight: CGFloat = showPlayer ? 64 : 0
+        let miniHeight: CGFloat = showPlayer ? 72.0 : 0.0
         let contentBottom = max(contentTop, layout.size.height - bottom - miniHeight)
-        self.table.frame = CGRect(x: 0, y: contentTop, width: width, height: max(0, contentBottom - contentTop))
-        self.emptyLabel.frame = self.table.frame.insetBy(dx: 30, dy: 20)
+        self.table.frame = CGRect(x: 0.0, y: contentTop, width: width, height: max(0.0, contentBottom - contentTop))
+        self.emptyView.frame = self.table.frame.insetBy(dx: 16.0, dy: 20.0)
         self.miniPlayer.isHidden = !showPlayer
-        self.miniPlayer.frame = CGRect(x: 8, y: layout.size.height - bottom - 60, width: max(0, width - 16), height: 56)
-        self.miniTitle.frame = CGRect(x: 14, y: 0, width: max(0, self.miniPlayer.bounds.width - 72), height: 56)
-        self.miniPlay.frame = CGRect(x: max(0, self.miniPlayer.bounds.width - 56), y: 6, width: 44, height: 44)
+        self.miniPlayer.frame = CGRect(x: 12.0, y: layout.size.height - bottom - 72.0, width: max(0.0, width - 24.0), height: 60.0)
+        let artworkSize = design.miniArtworkSize
+        self.miniArtwork.frame = CGRect(x: 8.0, y: floor((60.0 - artworkSize) / 2.0), width: artworkSize, height: artworkSize)
+        self.miniArtwork.layer.cornerRadius = design.artworkRadius
+        let textX = 8.0 + artworkSize + 10.0
+        let playSize = design.miniPlaySize
+        let textWidth = max(0.0, self.miniPlayer.bounds.width - textX - (playSize + 2.0 * 30.0 + 26.0))
+        self.miniTitle.frame = CGRect(x: textX, y: 10.0, width: textWidth, height: 19.0)
+        self.miniArtist.frame = CGRect(x: textX, y: 31.0, width: textWidth, height: 16.0)
+        let miniControlSize: CGFloat = 30.0
+        let playX = max(0.0, self.miniPlayer.bounds.width - playSize - 8.0)
+        self.miniPlay.frame = CGRect(x: playX, y: floor((60.0 - playSize) / 2.0), width: playSize, height: playSize)
+        self.miniRepeat.frame = CGRect(x: playX - 4.0 - miniControlSize, y: floor((60.0 - miniControlSize) / 2.0), width: miniControlSize, height: miniControlSize)
+        self.miniShuffle.frame = CGRect(x: self.miniRepeat.frame.minX - 2.0 - miniControlSize, y: floor((60.0 - miniControlSize) / 2.0), width: miniControlSize, height: miniControlSize)
+        self.miniTap.frame = CGRect(x: 0.0, y: 0.0, width: max(0.0, self.miniShuffle.frame.minX - 4.0), height: 60.0)
+        self.miniPlay.layer.cornerRadius = design.chrome == .material ? 16.0 : (design.chrome == .nothing ? 6.0 : playSize / 2.0)
     }
 
     private var displayed: [SkygramVMusicTrack] {
         if let selectedPlaylist { return selectedPlaylist.tracks }
-        return self.sections.selectedSegmentIndex == 2 ? self.service.favorites : self.tracks
+        switch self.sections.selectedIndex {
+        case 2:
+            return self.service.favorites
+        case 3:
+            return self.service.history
+        default:
+            return self.tracks
+        }
     }
-    private var isHome: Bool { self.sections.selectedSegmentIndex == 0 && self.selectedPlaylist == nil }
+    private var isHome: Bool { self.sections.selectedIndex == 0 && self.selectedPlaylist == nil }
+
+    private func tracksCountText(_ count: Int) -> String {
+        if self.russian {
+            let mod10 = count % 10
+            let mod100 = count % 100
+            let word: String
+            if mod10 == 1 && mod100 != 11 {
+                word = "трек"
+            } else if (2 ... 4).contains(mod10) && !(12 ... 14).contains(mod100) {
+                word = "трека"
+            } else {
+                word = "треков"
+            }
+            return "\(count) \(word)"
+        }
+        return count == 1 ? "1 track" : "\(count) tracks"
+    }
+
     private func refresh() {
         guard self.isNodeLoaded else { return }
+        self.cachedDesign = nil
+        let design = self.currentDesign()
         self.table.reloadData()
-        let query = self.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let message: String
-        if self.selectedPlaylist != nil {
-            message = self.russian ? "В этом плейлисте пока нет треков." : "This playlist is empty."
-        } else if self.sections.selectedSegmentIndex == 2 {
-            if self.service.accountLoading { message = self.russian ? "Загрузка избранного…" : "Loading favorites…" }
-            else if self.service.hasSession && self.service.accountName == nil { message = self.russian ? "Не удалось загрузить аккаунт V.Music. Нажмите на значок профиля, чтобы повторить." : "Could not load V.Music account. Tap the profile icon to retry." }
-            else if self.service.accountName != nil { message = self.russian ? "Здесь появятся треки из избранного V.Music." : "Your V.Music favorites appear here." }
-            else { message = self.russian ? "Здесь будут понравившиеся треки. Список хранится на этом устройстве." : "Liked tracks appear here and are stored on this device." }
-        }
-        else if self.isSearching { message = self.russian ? "Поиск…" : "Searching…" }
-        else if self.searchError { message = self.russian ? "Не удалось выполнить поиск. Попробуйте ещё раз." : "Search failed. Please try again." }
-        else if query.isEmpty { message = self.russian ? "Найдите музыку в V.Music" : "Search for music in V.Music" }
-        else { message = self.russian ? "Ничего не найдено" : "No results" }
-        self.emptyLabel.text = message
-        self.emptyLabel.isHidden = self.isHome || self.selectedPlaylist != nil || !self.displayed.isEmpty
-        self.accountButton.setImage(UIImage(systemName: self.service.accountName == nil ? "person.crop.circle" : "person.crop.circle.fill.badge.checkmark"), for: .normal)
-        self.accountButton.setTitle(self.service.accountName.map { " @\($0)" } ?? (self.russian ? " Войти" : " Sign in"), for: .normal)
-        self.accountButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
-        self.accountButton.titleLabel?.lineBreakMode = .byTruncatingTail
+        self.updateEmptyState(design: design)
+        self.heading.text = design.uppercaseHeading ? (self.title ?? "").uppercased() : (self.title ?? "")
+        self.heading.font = design.font(size: design.chrome == .material ? 28.0 : (design.monospaced ? 26.0 : 32.0), weight: design.chrome == .material ? .medium : .bold)
+        self.heading.textColor = design.onSurface
+        self.sections.configure(design: design)
+        self.accountPill.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
+        self.accountPill.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
+        self.accountPill.layer.borderColor = design.outline.withAlphaComponent(0.7).cgColor
+        self.miniPlayer.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
+        self.miniPlayer.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
+        self.miniPlayer.layer.borderColor = design.outline.withAlphaComponent(0.7).cgColor
+        self.accountIcon.image = UIImage(systemName: self.service.accountName == nil ? design.icons.account : design.icons.account + ".fill")
+        self.accountIcon.tintColor = design.primary
+        self.accountLabel.text = self.service.accountName.map { "@\($0)" } ?? (self.russian ? "Войти" : "Sign in")
+        self.accountLabel.textColor = design.primary
+        self.accountLabel.isHidden = !design.accountShowsLabel
+        self.accountPill.alpha = self.service.accountLoading ? 0.5 : 1.0
         self.accountButton.isEnabled = !self.service.accountLoading
         self.accountButton.accessibilityLabel = self.russian ? "Аккаунт V.Music" : "V.Music account"
         if self.service.accountError && !self.lastAccountError && self.service.accountName != nil {
@@ -276,27 +1173,91 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         }
         self.lastDownloadError = self.service.downloadError
         if let track = self.service.current {
-            self.miniTitle.setTitle("\(track.title) — \(track.artist)", for: .normal)
-            let icon = self.service.isLoading || self.service.player.rate > 0 ? "pause.fill" : "play.fill"
-            self.miniPlay.setImage(UIImage(systemName: icon), for: .normal)
-            self.miniPlay.accessibilityLabel = self.service.isLoading || self.service.player.rate > 0 ? (self.russian ? "Пауза" : "Pause") : (self.russian ? "Воспроизвести" : "Play")
+            self.miniTitle.text = track.title
+            self.miniTitle.textColor = design.onSurface
+            self.miniArtist.text = track.artist
+            self.miniArtist.textColor = design.onSurfaceVariant
+            self.miniArtwork.update(track: track, tint: design.primary, background: design.surfaceHighest, placeholder: design.icons.artwork)
+            self.miniPlay.backgroundColor = design.primary
+            self.miniPlay.tintColor = design.onPrimary
+            let playing = self.service.isLoading || self.service.player.rate > 0
+            self.miniPlay.setImage(UIImage(systemName: playing ? design.icons.pause : design.icons.play), for: .normal)
+            self.miniPlay.accessibilityLabel = playing ? (self.russian ? "Пауза" : "Pause") : (self.russian ? "Воспроизвести" : "Play")
+            self.miniShuffle.setImage(UIImage(systemName: design.icons.shuffle), for: .normal)
+            self.miniShuffle.tintColor = self.service.shuffle ? design.primary : design.onSurfaceVariant
+            self.miniRepeat.setImage(UIImage(systemName: self.service.repeatMode == 2 ? "repeat.1" : design.icons.repeatMode), for: .normal)
+            self.miniRepeat.tintColor = self.service.repeatMode != 0 ? design.primary : design.onSurfaceVariant
+            self.miniTap.accessibilityLabel = self.russian ? "Открыть плеер" : "Open player"
         }
-        if let layout = self.layout { self.containerLayoutUpdated(layout, transition: .immediate) }
+        if let layout = self.layout {
+            self.containerLayoutUpdated(layout, transition: .immediate)
+        }
     }
 
-    @objc private func changeSection() {
+    private func updateEmptyState(design: SkygramMusicDesign) {
+        let query = self.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var message: String
+        var symbol = design.icons.empty
+        var loading = false
+        if self.selectedPlaylist != nil {
+            message = self.russian ? "В этом плейлисте пока нет треков." : "This playlist is empty."
+        } else if self.sections.selectedIndex == 2 {
+            if self.service.accountLoading {
+                message = self.russian ? "Загрузка избранного…" : "Loading favorites…"
+                loading = true
+                symbol = design.icons.favorite
+            } else if self.service.hasSession && self.service.accountName == nil {
+                message = self.russian ? "Не удалось загрузить аккаунт V.Music. Нажмите на профиль, чтобы повторить." : "Could not load V.Music account. Tap the profile icon to retry."
+                symbol = "person.crop.circle.badge.exclamationmark"
+            } else if self.service.accountName != nil {
+                message = self.russian ? "Здесь появятся треки из избранного V.Music." : "Your V.Music favorites appear here."
+                symbol = design.icons.favorite
+            } else {
+                message = self.russian ? "Здесь будут понравившиеся треки. Список хранится на этом устройстве." : "Liked tracks appear here and are stored on this device."
+                symbol = design.icons.favorite
+            }
+        } else if self.sections.selectedIndex == 3 {
+            message = self.russian ? "Здесь появятся прослушанные треки." : "Tracks you play appear here."
+            symbol = design.icons.history
+        } else if self.isSearching {
+            message = self.russian ? "Поиск…" : "Searching…"
+            loading = true
+        } else if self.searchError {
+            message = self.russian ? "Не удалось выполнить поиск. Попробуйте ещё раз." : "Search failed. Please try again."
+            symbol = design.icons.failure
+        } else if query.isEmpty {
+            message = self.russian ? "Найдите музыку в V.Music" : "Search for music in V.Music"
+            symbol = "magnifyingglass"
+        } else {
+            message = self.russian ? "Ничего не найдено" : "No results"
+            symbol = "magnifyingglass"
+        }
+        self.emptyView.update(message: message, symbol: symbol, loading: loading, design: design)
+        self.emptyView.isHidden = self.isHome || self.selectedPlaylist != nil || !self.displayed.isEmpty
+    }
+
+    private func changeSection() {
         self.selectedPlaylist = nil
         self.showingAllPlaylists = false
-        if self.sections.selectedSegmentIndex == 1 { self.searchBar.becomeFirstResponder() }
-        else { self.searchBar.resignFirstResponder() }
+        if self.sections.selectedIndex == 1 {
+            self.searchBar.becomeFirstResponder()
+        } else {
+            self.searchBar.resignFirstResponder()
+        }
         self.refresh()
     }
     @objc private func changeSearchSource() {
         let query = self.searchBar.text ?? ""
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { self.refresh(); self.searchBar.becomeFirstResponder() }
-        else { self.searchBar(self.searchBar, textDidChange: query) }
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self.refresh()
+            self.searchBar.becomeFirstResponder()
+        } else {
+            self.searchBar(self.searchBar, textDidChange: query)
+        }
     }
     @objc private func togglePlayback() { self.service.toggle() }
+    @objc private func toggleShuffleMode() { self.service.toggleShuffle() }
+    @objc private func cycleRepeatMode() { self.service.cycleRepeat() }
     @objc private func accountPressed() {
         let title = self.service.accountName.map { "V.Music · @\($0)" } ?? "V.Music"
         let message = self.service.accountError ? (self.russian ? "Не удалось связаться с аккаунтом." : "Could not reach the account.") : nil
@@ -307,10 +1268,13 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         } else {
             alert.addAction(UIAlertAction(title: self.russian ? "Войти" : "Sign in", style: .default, handler: { [weak self] _ in self?.showLogin() }))
         }
+        if !self.service.history.isEmpty {
+            alert.addAction(UIAlertAction(title: self.russian ? "Очистить историю" : "Clear history", style: .destructive, handler: { [weak self] _ in self?.service.clearHistory() }))
+        }
         alert.addAction(UIAlertAction(title: self.russian ? "Очистить кэш музыки" : "Clear music cache", style: .destructive, handler: { [weak self] _ in self?.service.clearCache() }))
         alert.addAction(UIAlertAction(title: self.russian ? "Отмена" : "Cancel", style: .cancel))
-        alert.popoverPresentationController?.sourceView = self.accountButton
-        alert.popoverPresentationController?.sourceRect = self.accountButton.bounds
+        alert.popoverPresentationController?.sourceView = self.accountPill
+        alert.popoverPresentationController?.sourceRect = self.accountPill.bounds
         self.context.sharedContext.mainWindow?.presentNative(alert)
     }
     private func showLogin() {
@@ -362,7 +1326,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.tracks = []
         self.searchError = false
         self.isSearching = !query.isEmpty
-        self.sections.selectedSegmentIndex = query.isEmpty ? 0 : 1
+        self.sections.selectedIndex = query.isEmpty ? 0 : 1
         self.selectedPlaylist = nil
         self.showingAllPlaylists = false
         self.refresh()
@@ -373,7 +1337,12 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
             self.task = self.service.search(query, source: source) { [weak self] result in
                 guard let self, generation == self.searchGeneration else { return }
                 self.isSearching = false
-                switch result { case let .success(items): self.tracks = items; case .failure: self.searchError = true }
+                switch result {
+                case let .success(items):
+                    self.tracks = items
+                case .failure:
+                    self.searchError = true
+                }
                 self.refresh()
             }
         }
@@ -381,9 +1350,43 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
-    func numberOfSections(in tableView: UITableView) -> Int { return self.isHome && !self.showingAllPlaylists ? 2 : 1 }
+
+    func numberOfSections(in tableView: UITableView) -> Int {
+        return self.isHome && !self.showingAllPlaylists ? 2 : 1
+    }
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        let design = self.currentDesign()
+        if self.selectedPlaylist != nil { return 32.0 }
+        if !self.isHome && self.sections.selectedIndex == 3 { return 32.0 }
+        return self.isHome && !self.showingAllPlaylists ? (design.chrome == .material ? 36.0 : 32.0) : 0.0
+    }
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let title: String
+        if let selectedPlaylist {
+            title = selectedPlaylist.name
+        } else if self.isHome && !self.showingAllPlaylists {
+            title = section == 0 ? (self.russian ? "Для вас" : "For you") : (self.russian ? "Плейлисты" : "Playlists")
+        } else if self.sections.selectedIndex == 3 {
+            title = self.russian ? "История" : "History"
+        } else {
+            return nil
+        }
+        let header = SkygramMusicSectionHeader(frame: CGRect())
+        header.update(title: title, design: self.currentDesign())
+        return header
+    }
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return self.isHome && !self.showingAllPlaylists && indexPath.section == 0 ? 108 : 68
+        let design = self.currentDesign()
+        if self.isHome {
+            if !self.showingAllPlaylists {
+                return indexPath.section == 0 ? design.waveRowHeight : design.homeRowHeight
+            }
+            return indexPath.row == 0 ? 56.0 : design.homeRowHeight
+        }
+        if self.selectedPlaylist != nil {
+            return indexPath.row == 0 ? 56.0 : design.trackRowHeight
+        }
+        return design.trackRowHeight
     }
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         if self.isHome {
@@ -392,78 +1395,40 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         }
         return self.selectedPlaylist != nil ? 1 + max(1, self.displayed.count) : self.displayed.count
     }
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        if let selectedPlaylist { return selectedPlaylist.name }
-        guard self.isHome else { return nil }
-        if self.showingAllPlaylists { return self.russian ? "Все плейлисты" : "All playlists" }
-        return section == 0 ? (self.russian ? "ДЛЯ ВАС" : "FOR YOU") : (self.russian ? "ПЛЕЙЛИСТЫ" : "PLAYLISTS")
-    }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let design = self.currentDesign()
         if self.isHome && !self.showingAllPlaylists && indexPath.section == 0 {
             let cell = tableView.dequeueReusableCell(withIdentifier: "wave", for: indexPath) as! SkygramMusicWaveCell
-            cell.configure(theme: self.context.sharedContext.currentPresentationData.with { $0 }.theme, russian: self.russian, loading: self.waveLoading)
+            cell.configure(design: design, russian: self.russian, loading: self.waveLoading)
             return cell
         }
         if (self.selectedPlaylist != nil || self.showingAllPlaylists) && indexPath.row == 0 {
-            let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-            let theme = self.context.sharedContext.currentPresentationData.with { $0 }.theme
-            cell.backgroundColor = theme.list.itemBlocksBackgroundColor
-            cell.textLabel?.textColor = theme.list.itemAccentColor
-            cell.textLabel?.text = self.russian ? "‹ Назад" : "‹ Back"
+            let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath) as! SkygramMusicRowCell
+            cell.configure(symbol: design.icons.back, title: self.russian ? "Назад" : "Back", subtitle: nil, tint: design.primary, titleColor: design.primary, showsChevron: false, design: design)
             return cell
         }
         if self.selectedPlaylist != nil && self.displayed.isEmpty {
-            let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-            let theme = self.context.sharedContext.currentPresentationData.with { $0 }.theme
-            cell.backgroundColor = theme.list.itemBlocksBackgroundColor
-            cell.textLabel?.textColor = theme.list.itemSecondaryTextColor
-            cell.textLabel?.text = self.russian ? "В этом плейлисте пока нет треков" : "This playlist is empty"
-            cell.selectionStyle = .none
+            let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath) as! SkygramMusicRowCell
+            cell.configure(symbol: design.icons.empty, title: self.russian ? "Пока пусто" : "Nothing here yet", subtitle: self.russian ? "В этом плейлисте нет треков" : "This playlist has no tracks", tint: design.onSurfaceVariant, titleColor: design.onSurface, showsChevron: false, design: design)
             return cell
         }
         if self.isHome {
-            let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
-            let theme = self.context.sharedContext.currentPresentationData.with { $0 }.theme
-            cell.backgroundColor = theme.list.itemBlocksBackgroundColor
-            cell.textLabel?.textColor = theme.list.itemPrimaryTextColor
-            cell.detailTextLabel?.textColor = theme.list.itemSecondaryTextColor
-            cell.imageView?.tintColor = theme.list.itemAccentColor
-            cell.accessoryType = .disclosureIndicator
-            if !self.showingAllPlaylists && indexPath.section == 0 {
-                cell.imageView?.image = UIImage(systemName: "waveform.circle.fill")
-                cell.textLabel?.text = self.russian ? "Моя волна" : "My Wave"
-                cell.detailTextLabel?.text = self.waveLoading ? (self.russian ? "Подбираем музыку…" : "Finding music…") : (self.russian ? "Подборка по вашим лайкам" : "Based on your favorites")
-            } else if self.service.playlists.isEmpty {
-                cell.imageView?.image = UIImage(systemName: "music.note.list")
-                cell.textLabel?.text = self.service.hasSession ? (self.russian ? "Плейлистов пока нет" : "No playlists yet") : (self.russian ? "Войдите в V.Music" : "Sign in to V.Music")
-                cell.detailTextLabel?.text = self.russian ? "Плейлисты из вашего аккаунта" : "Playlists from your account"
-                cell.accessoryType = .none
-                cell.selectionStyle = .none
+            let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath) as! SkygramMusicRowCell
+            if self.service.playlists.isEmpty {
+                cell.configure(symbol: design.icons.playlist, title: self.service.hasSession ? (self.russian ? "Плейлистов пока нет" : "No playlists yet") : (self.russian ? "Войдите в V.Music" : "Sign in to V.Music"), subtitle: self.russian ? "Плейлисты из вашего аккаунта" : "Playlists from your account", tint: design.primary, titleColor: design.onSurface, showsChevron: !self.service.hasSession, design: design)
             } else if !self.showingAllPlaylists && indexPath.row == 4 {
-                cell.textLabel?.text = self.russian ? "Все плейлисты" : "All playlists"
-                cell.imageView?.image = UIImage(systemName: "square.grid.2x2")
+                cell.configure(symbol: design.icons.allPlaylists, title: self.russian ? "Все плейлисты" : "All playlists", subtitle: nil, tint: design.primary, titleColor: design.onSurface, showsChevron: true, design: design)
             } else {
                 let playlist = self.service.playlists[indexPath.row - (self.showingAllPlaylists ? 1 : 0)]
-                cell.imageView?.image = UIImage(systemName: "music.note.list")
-                cell.textLabel?.text = playlist.name
-                cell.detailTextLabel?.text = "\(playlist.tracks.count) \(self.russian ? "треков" : "tracks")"
+                cell.configure(symbol: design.icons.playlist, title: playlist.name, subtitle: self.tracksCountText(playlist.tracks.count), tint: design.primary, titleColor: design.onSurface, showsChevron: true, design: design)
             }
             return cell
         }
         let cell = tableView.dequeueReusableCell(withIdentifier: "track", for: indexPath) as! SkygramMusicTrackCell
         let track = self.displayed[indexPath.row - (self.selectedPlaylist != nil ? 1 : 0)]
-        let theme = self.context.sharedContext.currentPresentationData.with { $0 }.theme
-        cell.backgroundColor = theme.list.itemBlocksBackgroundColor
-        cell.textLabel?.text = track.title
-        cell.textLabel?.textColor = theme.list.itemPrimaryTextColor
-        cell.detailTextLabel?.text = track.artist + (self.service.cachedURL(for: track) == nil ? "" : "  ·  ↓")
-        cell.detailTextLabel?.textColor = theme.list.itemSecondaryTextColor
-        cell.setArtwork(track, tint: theme.list.itemAccentColor, background: theme.list.itemHighlightedBackgroundColor)
-        cell.heart.tintColor = theme.list.itemAccentColor
         let liked = self.service.isFavorite(track)
-        cell.heart.setImage(UIImage(systemName: liked ? "heart.fill" : "heart"), for: .normal)
-        cell.heart.isEnabled = !self.service.favoriteBusy && (!self.service.hasSession || self.service.accountName != nil)
-        cell.heart.accessibilityLabel = liked ? (self.russian ? "Убрать из избранного" : "Remove from favorites") : (self.russian ? "В избранное" : "Add to favorites")
+        let canLike = !self.service.hasSession || self.service.accountName != nil
+        cell.configure(track: track, design: design, liked: liked, canLike: canLike, busy: self.service.favoriteBusy, cached: self.service.cachedURL(for: track) != nil, playing: self.service.current?.key == track.key, russian: self.russian)
         cell.toggle = { [weak self] in self?.service.toggleFavorite(track) }
         return cell
     }
@@ -502,12 +1467,18 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         guard self.displayed.indices.contains(index) else { return }
         let track = self.displayed[index]
         let alert = UIAlertController(title: track.title, message: track.artist, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: self.russian ? "Слушать следующим" : "Play next", style: .default, handler: { [weak self] _ in
+            self?.service.enqueueNext(track)
+        }))
         alert.addAction(UIAlertAction(title: self.russian ? "Скачать в кэш" : "Download to cache", style: .default, handler: { [weak self] _ in
             guard let self else { return }
             self.service.download(track) { [weak self] url in
                 guard let self else { return }
-                if url == nil { self.showError(self.russian ? "Не удалось скачать трек." : "Could not download the track.") }
-                else { self.refresh() }
+                if url == nil {
+                    self.showError(self.russian ? "Не удалось скачать трек." : "Could not download the track.")
+                } else {
+                    self.refresh()
+                }
             }
         }))
         if self.service.isFavorite(track) {

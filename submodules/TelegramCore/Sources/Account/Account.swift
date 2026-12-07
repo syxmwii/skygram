@@ -1,6 +1,7 @@
 import Foundation
 import Postbox
 import SwiftSignalKit
+import SGSimpleSettings
 import MtProtoKit
 internal import TelegramApi
 import CryptoUtils
@@ -75,6 +76,8 @@ public class UnauthorizedAccount {
     public let network: Network
     let stateManager: UnauthorizedAccountStateManager
     private let proxySettingsDisposable = MetaDisposable()
+    private var latestActiveProxyServer: ProxyServerSettings?
+    private var proxyConditionsObserver: NSObjectProtocol?
     private let networkEngineStateDisposable = MetaDisposable()
     private let leanSyncCoreKeyDisposable = MetaDisposable()
     
@@ -240,13 +243,21 @@ public class UnauthorizedAccount {
             self.leanSyncCoreKeyDisposable.set(recordLoginLeanSyncCoreKey(accountManager: accountManager, accountId: id, network: network).start())
         }
 
+        SkygramProxyConditions.start()
         self.proxySettingsDisposable.set((accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
         |> map { sharedData -> ProxyServerSettings? in
             return sharedData.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self)?.effectiveActiveServer
         }
-        |> distinctUntilChanged).start(next: { [weak network] activeServer in
-            network?.updateProxySettings(activeServer)
+        |> distinctUntilChanged).start(next: { [weak network, weak self] activeServer in
+            self?.latestActiveProxyServer = activeServer
+            network?.updateProxySettings(SkygramProxyConditions.shouldBypassProxy ? nil : activeServer)
         }))
+        self.proxyConditionsObserver = NotificationCenter.default.addObserver(forName: SkygramProxyConditions.didChange, object: nil, queue: .main, using: { [weak network, weak self] _ in
+            guard let self else {
+                return
+            }
+            network?.updateProxySettings(SkygramProxyConditions.shouldBypassProxy ? nil : self.latestActiveProxyServer)
+        })
         
         #if os(macOS)
         // A login has no app configuration of its own: the server's kill switch reaches it through the
@@ -263,6 +274,9 @@ public class UnauthorizedAccount {
     }
 
     deinit {
+        if let proxyConditionsObserver = self.proxyConditionsObserver {
+            NotificationCenter.default.removeObserver(proxyConditionsObserver)
+        }
         self.proxySettingsDisposable.dispose()
         self.networkEngineStateDisposable.dispose()
         self.leanSyncCoreKeyDisposable.dispose()

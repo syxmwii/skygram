@@ -256,7 +256,8 @@ final class TabBarControllerNode: ASDisplayNode {
         }
         let bottomInset = layout.insets(options: options).bottom
         let isSmaller = !layout.safeInsets.left.isZero
-        return sgTabBarHeightModifier(tabBarHeight: (isSmaller ? 34.0 : 49.0) + bottomInset, layout: layout, defaultBarSmaller: isSmaller)
+        let baseHeight: CGFloat = SkygramVisualStyle.atLaunch == .material ? 80.0 : (isSmaller ? 34.0 : 49.0)
+        return sgTabBarHeightModifier(tabBarHeight: baseHeight + bottomInset, layout: layout, defaultBarSmaller: isSmaller)
     }
     
     func updateLegacyBackgroundAlpha(_ alpha: CGFloat, transition: ContainedViewLayoutTransition) {
