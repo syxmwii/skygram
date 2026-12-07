@@ -759,7 +759,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                     selectionWidth = min(18.0, max(0.0, distanceBetweenNodes - 8.0))
                     selectionHeight = 3.0
                     selectionY = nodeSize.height - selectionHeight
-                } else if style == .material {
+                } else if SkygramVisualStyle.atLaunch == .material {
                     selectionWidth = max(0.0, min(distanceBetweenNodes - 8.0, 60.0))
                     selectionHeight = horizontal ? 30.0 : 32.0
                     selectionY = horizontal ? floorToScreenPixels((nodeSize.height - selectionHeight) / 2.0) : -2.0
