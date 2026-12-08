@@ -1273,6 +1273,15 @@ extension ChatControllerImpl {
             self?.updateChatPresentationInterfaceState(transition: transition, interactive: interactive, f)
         }
         
+        self.chatDisplayNode.displayRecentMedia = { [weak self] in
+            self?.openRecentMedia()
+        }
+        self.chatDisplayNode.updateRecentMedia = { [weak self] point in
+            self?.updateRecentMedia(point: point)
+        }
+        self.chatDisplayNode.finishRecentMedia = { [weak self] point in
+            self?.finishRecentMedia(point: point)
+        }
         self.chatDisplayNode.displayAttachmentMenu = { [weak self] in
             guard let strongSelf = self else {
                 return

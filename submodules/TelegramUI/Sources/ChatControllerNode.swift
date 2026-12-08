@@ -450,6 +450,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     /// time, a business link's one message, nowhere to send them).
     var sendMessages: ([EnqueueMessage], Bool?, Int32?, Int32?, Bool, Bool) -> Bool = { _, _, _, _, _, _ in return false }
     var displayAttachmentMenu: () -> Void = { }
+    var displayRecentMedia: () -> Void = { }
+    var updateRecentMedia: ((CGPoint) -> Void)?
+    var finishRecentMedia: ((CGPoint?) -> Void)?
     var paste: (ChatTextInputPanelPasteData) -> Void = { _ in }
     var updateTypingActivity: (Bool) -> Void = { _ in }
     var dismissUrlPreview: () -> Void = { }
@@ -1318,6 +1321,15 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         self.textInputPanelNode?.displayAttachmentMenu = { [weak self] in
             self?.displayAttachmentMenu()
+        }
+        self.textInputPanelNode?.displayRecentMedia = { [weak self] in
+            self?.displayRecentMedia()
+        }
+        self.textInputPanelNode?.updateRecentMedia = { [weak self] point in
+            self?.updateRecentMedia?(point)
+        }
+        self.textInputPanelNode?.finishRecentMedia = { [weak self] point in
+            self?.finishRecentMedia?(point)
         }
         self.textInputPanelNode?.updateActivity = { [weak self] in
             self?.updateTypingActivity(true)

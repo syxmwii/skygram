@@ -148,8 +148,11 @@ final class ProfileActionButtonsView: UIView {
 
             // The label's colour animates as a property (`ProfileTintText`): the look switch changes the ink while the
             // buttons show (the header's colour leaving under the collapse, the photo opening).
-            let labelText = NSAttributedString(string: ProfileActionButtonsView.title(kind: kind, strings: strings).lowercased(), attributes: [
-                .font: Font.regular(11.0),
+            let labelFont: UIFont = SkygramVisualStyle.atLaunch == .material ? Font.medium(12.0) : Font.regular(11.0)
+            let rawLabelTitle = ProfileActionButtonsView.title(kind: kind, strings: strings)
+            let labelTitle = SkygramVisualStyle.atLaunch == .material ? rawLabelTitle : rawLabelTitle.lowercased()
+            let labelText = NSAttributedString(string: labelTitle, attributes: [
+                .font: labelFont,
                 .foregroundColor: ink
             ])
             button.label.update(text: labelText, color: ink, transition: transition, maxWidth: columnWidth, alignment: .center)
@@ -208,7 +211,15 @@ final class ProfileActionButtonsView: UIView {
     /// The glass's tint. UIKit's glass shows an animated tint change at once (`ProfileGlassFade`), so on the native glass an
     /// animated change is stepped by hand from the tint shown, as the tab strip's; the size follows the layout's transition.
     private func updateGlass(button: ButtonView, size: CGSize, tint: GlassBackgroundView.TintColor, isDark: Bool, transition: ComponentTransition) {
-        let cornerRadius: CGFloat = SkygramVisualStyle.atLaunch == .nothing ? min(8.0, size.height / 2.0) : size.height / 2.0
+        let cornerRadius: CGFloat
+        if SkygramVisualStyle.atLaunch == .nothing {
+            cornerRadius = min(8.0, size.height / 2.0)
+        } else if SkygramVisualStyle.atLaunch == .material {
+            // Material 3: a filled button uses a 20 dp corner, not a pill.
+            cornerRadius = 20.0
+        } else {
+            cornerRadius = size.height / 2.0
+        }
         if button.glassTint != tint {
             let from = button.shownGlassTint
             button.glassTint = tint
@@ -221,7 +232,14 @@ final class ProfileActionButtonsView: UIView {
                     }
                     let shown = GlassBackgroundView.TintColor.blended(from: from, to: tint, fraction: fraction, isDark: isDark)
                     button.shownGlassTint = shown
-                    let radius: CGFloat = SkygramVisualStyle.atLaunch == .nothing ? min(8.0, button.glass.bounds.height / 2.0) : button.glass.bounds.height / 2.0
+                    let radius: CGFloat
+                    if SkygramVisualStyle.atLaunch == .nothing {
+                        radius = min(8.0, button.glass.bounds.height / 2.0)
+                    } else if SkygramVisualStyle.atLaunch == .material {
+                        radius = 20.0
+                    } else {
+                        radius = button.glass.bounds.height / 2.0
+                    }
                     button.glass.update(size: button.glass.bounds.size, cornerRadius: radius, isDark: isDark, tintColor: shown, transition: .immediate)
                 }, completion: { [weak button] in
                     button?.glassFade = nil

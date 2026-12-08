@@ -88,6 +88,10 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     }
     
     private var videoNode: UniversalVideoNode?
+    private var videoZoomScale: CGFloat = 1.0
+    private var videoBaseSize: CGSize = .zero
+    private let videoZoomButton = UIButton(type: .system)
+    private let videoZoomSlider = UISlider()
     private let secretVideoPlaceholderBackground: ASImageNode
     private let secretVideoPlaceholder: TransformImageNode
     
@@ -247,6 +251,22 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
             return .waitForSingleTap
         }
         self.view.addGestureRecognizer(recognizer)
+
+        // MARK: Swiftgram zoom
+        self.videoZoomButton.setImage(UIImage(systemName: "plus.magnifyingglass"), for: .normal)
+        self.videoZoomButton.tintColor = .white
+        self.videoZoomButton.backgroundColor = UIColor(white: 0.0, alpha: 0.35)
+        self.videoZoomButton.layer.cornerRadius = 14.0
+        self.videoZoomButton.isHidden = true
+        self.videoZoomButton.addTarget(self, action: #selector(self.toggleVideoZoom(_:)), for: .touchUpInside)
+        self.view.addSubview(self.videoZoomButton)
+        self.videoZoomSlider.minimumValue = 1.0
+        self.videoZoomSlider.maximumValue = 2.4
+        self.videoZoomSlider.value = 1.0
+        self.videoZoomSlider.tintColor = .white
+        self.videoZoomSlider.isHidden = true
+        self.videoZoomSlider.addTarget(self, action: #selector(self.videoZoomChanged(_:)), for: .valueChanged)
+        self.view.addSubview(self.videoZoomSlider)
         
         let hierarchyTrackingLayer = HierarchyTrackingLayer()
         hierarchyTrackingLayer.didEnterHierarchy = { [weak self] in
@@ -1011,7 +1031,12 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                     }
                     
                     if let videoNode = strongSelf.videoNode {
-                        videoNode.bounds = CGRect(origin: CGPoint(), size: videoFrame.size)
+                        strongSelf.videoBaseSize = videoFrame.size
+                        videoNode.bounds = CGRect(origin: CGPoint(), size: CGSize(width: videoFrame.size.width * strongSelf.videoZoomScale, height: videoFrame.size.height * strongSelf.videoZoomScale))
+                        let zoomButtonSize: CGFloat = 28.0
+                        strongSelf.videoZoomButton.frame = CGRect(x: floor(displayVideoFrame.maxX - zoomButtonSize - 6.0), y: floor(displayVideoFrame.minY + 6.0), width: zoomButtonSize, height: zoomButtonSize)
+                        strongSelf.videoZoomButton.isHidden = false
+                        strongSelf.videoZoomSlider.frame = CGRect(x: displayVideoFrame.minX - 6.0, y: floor(displayVideoFrame.maxY + 4.0), width: max(0.0, displayVideoFrame.width + 12.0), height: 22.0)
                         if strongSelf.imageScale != imageScale {
                             strongSelf.imageScale = imageScale
                             animation.animator.updateScale(layer: videoNode.layer, scale: imageScale, completion: nil)
@@ -1219,6 +1244,18 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     // own state (`scaleProgress`, from the chat's currently playing message), paused or not. Reading the
     // separately delivered playback status here instead raced the layout: a layout applied when playback
     // stopped, while the status still read "playing", left the headers hidden for good.
+    @objc private func toggleVideoZoom(_ sender: UIButton) {
+        self.videoZoomSlider.isHidden = !self.videoZoomSlider.isHidden
+    }
+
+    @objc private func videoZoomChanged(_ sender: UISlider) {
+        self.videoZoomScale = max(1.0, min(2.4, CGFloat(sender.value)))
+        if let videoNode = self.videoNode {
+            let size = CGSize(width: self.videoBaseSize.width * self.videoZoomScale, height: self.videoBaseSize.height * self.videoZoomScale)
+            videoNode.bounds = CGRect(origin: CGPoint(), size: size)
+        }
+    }
+
     private func updateHeaderAccessoriesAlpha(_ alpha: CGFloat) {
         let transition = ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInOut)
         if let viaBotNode = self.viaBotNode {

@@ -9,6 +9,7 @@ import ItemListUI
 import PresentationDataUtils
 import ActivityIndicator
 import UrlEscaping
+import SGSimpleSettings
 
 private let activitySize = CGSize(width: 24.0, height: 24.0)
 
@@ -266,7 +267,24 @@ private final class ProxySettingsServerItemNode: ItemListRevealOptionsItemNode {
             if webProxyAddress == nil && item.customName == nil {
                 titleAttributedString.append(NSAttributedString(string: ":\(item.server.port)", font: titleFont, textColor: item.theme.list.itemSecondaryTextColor))
             }
-            let statusAttributedString = NSAttributedString(string: item.label, font: statusFont, textColor: item.labelAccent ? item.theme.list.itemAccentColor : item.theme.list.itemSecondaryTextColor)
+            var statusText = item.label
+            let proxyType: String
+            switch item.server.connection {
+            case .mtp:
+                proxyType = "MTProxy"
+            case .web:
+                proxyType = "Web proxy"
+            case .socks5:
+                proxyType = "SOCKS5"
+            }
+            statusText = "\(proxyType) · \(statusText)"
+            if let country = SkygramProxyCountries.cached(host: item.server.host) {
+                statusText = "\(country) · \(statusText)"
+            }
+            if SkygramProxyPins.isPinned(item.server.host, item.server.port) {
+                statusText = "📌 " + statusText
+            }
+            let statusAttributedString = NSAttributedString(string: statusText, font: statusFont, textColor: item.labelAccent ? item.theme.list.itemAccentColor : item.theme.list.itemSecondaryTextColor)
             
             var editableControlSizeAndApply: (CGFloat, (CGFloat) -> ItemListEditableControlNode)?
             var reorderControlSizeAndApply: (CGFloat, (CGFloat, Bool, ContainedViewLayoutTransition) -> ItemListEditableReorderControlNode)?

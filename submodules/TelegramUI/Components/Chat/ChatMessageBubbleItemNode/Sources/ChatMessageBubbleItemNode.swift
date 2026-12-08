@@ -971,6 +971,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     private var replyRecognizer: ChatSwipeToReplyRecognizer?
     private var currentSwipeAction: ChatControllerInteractionSwipeAction?
+    // MARK: Swiftgram swipe actions
+    private var skygramSwipeVerticalOffset: CGFloat = 0.0
+    private var skygramSwipeActiveAction: SkygramSwipeAction = .reply
     
     override public var visibility: ListViewItemNodeVisibility {
         didSet {
@@ -1730,6 +1733,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 
                 let action = item.controllerInteraction.canSetupReply(item.message)
                 strongSelf.currentSwipeAction = action
+                // MARK: Swiftgram — a configured action keeps the swipe usable without a reply target.
+                let configured = SkygramSwipeSettings.up
+                if configured != .none, action != .none {
+                    return true
+                }
                 if case .none = action {
                     return false
                 } else {
@@ -8508,6 +8516,22 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 self.mainContainerNode.cancelGesture()
             case .changed:
                 var translation = recognizer.translation(in: self.view)
+                // MARK: Swiftgram — vertical travel selects the configured action.
+                self.skygramSwipeVerticalOffset = translation.y
+                let swipeSelection: SkygramSwipeAction
+                if translation.y < -36.0 {
+                    swipeSelection = SkygramSwipeSettings.up
+                } else if translation.y > 36.0 {
+                    swipeSelection = SkygramSwipeSettings.down
+                } else {
+                    swipeSelection = SkygramSwipeSettings.right
+                }
+                if swipeSelection != self.skygramSwipeActiveAction {
+                    self.skygramSwipeActiveAction = swipeSelection
+                    if swipeSelection != .none, swipeSelection != .reply {
+                        self.swipeToReplyFeedback?.impact(.light)
+                    }
+                }
                 func rubberBandingOffset(offset: CGFloat, bandingStart: CGFloat) -> CGFloat {
                     let bandedOffset = offset - bandingStart
                     if offset < bandingStart {
@@ -8560,6 +8584,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     
                     let progress = abs(translation.x) / swipeOffset
                     swipeToReplyNode.updateProgress(progress)
+                    // MARK: Swiftgram — the reply glyph only matches the reply action.
+                    swipeToReplyNode.alpha = self.skygramSwipeActiveAction == .reply ? 1.0 : 0.0
                     
                     if progress > 1.0 - .ulpOfOne && !self.playedSwipeToReplyHaptic {
                         self.playedSwipeToReplyHaptic = true
@@ -8576,16 +8602,19 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 } else {
                     gestureRecognized = translation.x < -swipeOffset
                 }
-                if case .ended = recognizer.state, gestureRecognized {
-                    if let item = self.item {
-                        if let currentSwipeAction = currentSwipeAction {
-                            switch currentSwipeAction {
-                            case .none:
-                                break
-                            case .reply:
-                                item.controllerInteraction.setupReply(item.message.id)
-                            }
+                if case .ended = recognizer.state, gestureRecognized, let item = self.item {
+                    // MARK: Swiftgram
+                    switch self.skygramSwipeActiveAction {
+                    case .reply:
+                        if currentSwipeAction == .reply {
+                            item.controllerInteraction.setupReply(item.message.id)
                         }
+                    case .select:
+                        item.controllerInteraction.toggleMessagesSelection([item.message.id], true)
+                    case .contextMenu:
+                        item.controllerInteraction.openMessageContextMenu(item.message, false, self, self.bounds, recognizer, nil)
+                    case .none:
+                        break
                     }
                 }
                 var bounds = self.bounds

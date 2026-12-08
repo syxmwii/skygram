@@ -311,6 +311,7 @@ private func proxySettingsControllerEntries(theme: PresentationTheme, strings: P
     entries.append(.localDNSNotice(theme, i18n("ProxySettings.UseSystemDNS.Notice", strings.baseLanguageCode)))
     entries.append(.serversHeader(theme, strings.SocksProxySetup_SavedProxies))
     entries.append(.addServer(theme, strings.SocksProxySetup_AddProxy, state.editing))
+    SkygramProxyCountries.resolve(hosts: orderedServers.map { $0.host })
     var index = 0
     var existingServers = Set<ProxyServerSettings>()
     let orderedServers = proxySettings.servers.sorted { lhs, rhs in

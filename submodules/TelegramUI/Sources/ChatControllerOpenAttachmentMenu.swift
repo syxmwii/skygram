@@ -19,6 +19,7 @@ import AttachmentUI
 import MediaPickerUI
 import LegacyCamera
 import LegacyMediaPickerUI
+import Photos
 import LocationUI
 import WebUI
 import UndoUI
@@ -58,7 +59,7 @@ extension ChatControllerImpl {
         case gift
     }
 
-    func presentAttachmentMenu(subject: AttachMenuSubject) {
+    func presentAttachmentMenu(subject: AttachMenuSubject, preferredInitialButton: AttachmentButtonType? = nil) {
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -417,6 +418,14 @@ extension ChatControllerImpl {
                 }
                 
                 var (buttons, allButtons, initialButton) = buttonsAndInitialButton
+                if let preferredInitialButton, buttons.contains(where: { button in
+                    if case .gallery = button, case .gallery = preferredInitialButton {
+                        return true
+                    }
+                    return false
+                }) {
+                    initialButton = preferredInitialButton
+                }
                 if !isEditingMessage {
                     if !premiumGiftOptions.isEmpty {
                         buttons.insert(.gift, at: 1)
@@ -1427,6 +1436,81 @@ extension ChatControllerImpl {
                 return interfaceState.withUpdatedEditMessage(editMessage)
             }
         })
+    }
+
+    /// Long-press on the attachment button: the last photos, sent on release.
+    func openRecentMedia() {
+        let authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard authorization == .authorized || authorization == .limited else {
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else {
+                        return
+                    }
+                    if status == .authorized || status == .limited {
+                        self.presentRecentMediaPopup()
+                    } else {
+                        self.presentAttachmentMenu(subject: .default, preferredInitialButton: .gallery)
+                    }
+                }
+            }
+            return
+        }
+        self.presentRecentMediaPopup()
+    }
+
+    private var recentMediaPopup: SkygramRecentPhotoPopup?
+
+    private func presentRecentMediaPopup() {
+        guard let window = self.chatDisplayNode.view.window, self.recentMediaPopup == nil else {
+            return
+        }
+        var popup: SkygramRecentPhotoPopup!
+        popup = SkygramRecentPhotoPopup(onSend: { [weak self] assets, index in
+            self?.recentMediaPopup = nil
+            self?.sendRecentPhoto(assets: assets, index: index)
+        }, onReleaseOutside: { [weak self] in
+            self?.recentMediaPopup = nil
+        })
+        if popup.isEmpty {
+            self.presentAttachmentMenu(subject: .default, preferredInitialButton: .gallery)
+            return
+        }
+        self.recentMediaPopup = popup
+        let buttonFrame = self.chatDisplayNode.frameForAttachmentButton().map { self.chatDisplayNode.view.convert($0, to: window) } ?? CGRect(x: 16.0, y: window.bounds.height - 60.0, width: 40.0, height: 40.0)
+        popup.show(in: window, above: buttonFrame)
+    }
+
+    func updateRecentMedia(point: CGPoint) {
+        self.recentMediaPopup?.update(point: point)
+    }
+
+    func finishRecentMedia(point: CGPoint?) {
+        guard let popup = self.recentMediaPopup else {
+            return
+        }
+        if let point {
+            popup.update(point: point)
+        }
+        popup.finish()
+        self.recentMediaPopup = nil
+    }
+
+    private func sendRecentPhoto(assets: [PHAsset], index: Int) {
+        guard assets.indices.contains(index) else {
+            return
+        }
+        let asset = assets[index]
+        var randomId: Int64 = 0
+        arc4random_buf(&randomId, 8)
+        let resource = PhotoLibraryMediaResource(localIdentifier: asset.localIdentifier, uniqueId: Int64.random(in: Int64.min ... Int64.max))
+        let media = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo.jpg")], alternativeRepresentations: [])
+        let message = LegacyAssetPickerEnqueueMessage(message: .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: media), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []), uniqueId: String(Int64.random(in: Int64.min ... Int64.max)), isFile: false)
+        self.enqueuePreparedMediaMessages(Signal { subscriber in
+            subscriber.putNext([message])
+            subscriber.putCompletion()
+            return EmptyDisposable
+        }, count: 1, silentPosting: false, scheduleTime: nil, replyToSubject: nil, parameters: nil, fromGallery: true)
     }
 
     func presentFileGallery(editingMessage: Bool = false) {

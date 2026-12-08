@@ -86,6 +86,9 @@ open class HighlightTrackingButton: UIButton {
     
     public var internalHighligthedChanged: (Bool) -> Void = { _ in }
     public var highligthedChanged: (Bool) -> Void = { _ in }
+    /// Called while the finger moves during tracking, in window coordinates.
+    public var skygramDragChanged: ((CGPoint) -> Void)?
+    public var skygramTrackingEnded: ((CGPoint) -> Void)?
     
     override public init(frame: CGRect) {
         super.init(frame: frame)
@@ -107,7 +110,16 @@ open class HighlightTrackingButton: UIButton {
         return result
     }
     
+    open override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        let point = touch.location(in: nil)
+        self.skygramDragChanged?(point)
+        return super.continueTracking(touch, with: event)
+    }
+
     open override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+        if let touch {
+            self.skygramTrackingEnded?(touch.location(in: nil))
+        }
         if self.internalHighlighted {
             self.internalHighlighted = false
             self.highligthedChanged(false)

@@ -84,6 +84,7 @@ private enum AyuScreenToggle: Equatable {
 private enum AyuScreenLink: Equatable {
     case history, appearance, effects, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
     case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, tapSounds, snippets, refreshProxies
+    case swipeUp, swipeDown, swipeHorizontal
     case page(AyuScreenPage)
     case profileDesigner
     case spotify
@@ -312,6 +313,10 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 6112, section: .client, key: .proxyOffCellular, symbol: "antenna.radiowaves.left.and.right", tint: .green, title: locale.lowercased().hasPrefix("ru") ? "Отключать прокси в мобильной сети" : "Disable proxy on mobile data", subtitle: nil, value: SkygramProxyConditions.disableOnCellular, enabled: true))
     entries.append(.toggle(id: 6113, section: .client, key: .proxyOffWiFi, symbol: "wifi", tint: .blue, title: locale.lowercased().hasPrefix("ru") ? "Отключать прокси в Wi-Fi" : "Disable proxy on Wi-Fi", subtitle: nil, value: SkygramProxyConditions.disableOnWiFi, enabled: true))
     entries.append(.link(id: 6114, section: .client, link: .refreshProxies, symbol: "arrow.clockwise", tint: .teal, title: locale.lowercased().hasPrefix("ru") ? "Обновить список прокси" : "Refresh proxy list", label: ""))
+    let swipeRussian = locale.lowercased().hasPrefix("ru")
+    entries.append(.link(id: 6115, section: .client, link: .swipeUp, symbol: "arrow.up", tint: .indigo, title: swipeRussian ? "Свайп вверх" : "Swipe up", label: SkygramSwipeAction.title(SkygramSwipeSettings.up, russian: swipeRussian)))
+    entries.append(.link(id: 6116, section: .client, link: .swipeDown, symbol: "arrow.down", tint: .purple, title: swipeRussian ? "Свайп вниз" : "Swipe down", label: SkygramSwipeAction.title(SkygramSwipeSettings.down, russian: swipeRussian)))
+    entries.append(.link(id: 6117, section: .client, link: .swipeHorizontal, symbol: "arrow.left", tint: .blue, title: swipeRussian ? "Свайп по сообщению" : "Message swipe", label: SkygramSwipeAction.title(SkygramSwipeSettings.right, russian: swipeRussian)))
     entries.append(.link(id: 612, section: .client, link: .larpStars, symbol: "star.circle.fill", tint: .orange, title: s("Ayu.LarpStars"), label: AyuGramLarpBalance.stars.map { "\($0)" } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 614, section: .client, link: .larpTon, symbol: "diamond.fill", tint: .blue, title: s("Ayu.LarpTon"), label: AyuGramLarpBalance.tonNano.map { AyuGramLarpBalance.formatTon($0) } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 616, section: .client, link: .plugins, symbol: "puzzlepiece.extension.fill", tint: .green, title: s("Ayu.Plugins.Title"), label: AyuGramPluginManager.shared.plugins.isEmpty ? "" : "\(AyuGramPluginManager.shared.plugins.filter { $0.enabled }.count)"))
@@ -642,6 +647,26 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         }
         sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])])
         present(sheet)
+    case .swipeUp, .swipeDown, .swipeHorizontal:
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        let sheet = ActionSheetController(presentationData: data)
+        var actions: [ActionSheetItem] = []
+        for action in SkygramSwipeAction.allCases {
+            actions.append(ActionSheetButtonItem(title: SkygramSwipeAction.title(action, russian: russian), color: .accent, font: .default, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                switch link {
+                case .swipeUp:
+                    SkygramSwipeSettings.up = action
+                case .swipeDown:
+                    SkygramSwipeSettings.down = action
+                default:
+                    SkygramSwipeSettings.right = action
+                }
+            }))
+        }
+        sheet.setItemGroups([ActionSheetItemGroup(items: actions), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak sheet] in sheet?.dismissAnimated() })])])
+        present(sheet)
     case .refreshProxies:
         SkygramAutoProxySettings.requestRefresh()
         let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -924,11 +949,15 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
         let proxyConditionsObserver = NotificationCenter.default.addObserver(forName: SkygramProxyConditions.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
+        let swipeObserver = NotificationCenter.default.addObserver(forName: SkygramSwipeSettings.didChange, object: nil, queue: .main) { _ in
+            subscriber.putNext(0)
+        }
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
             NotificationCenter.default.removeObserver(securityObserver)
             NotificationCenter.default.removeObserver(proxyObserver)
             NotificationCenter.default.removeObserver(proxyConditionsObserver)
+            NotificationCenter.default.removeObserver(swipeObserver)
         }
     }
     let arguments = AyuScreenArguments(toggle: { key, value in
@@ -1024,7 +1053,8 @@ private let ayuDeepAliases: [String: String] = [
     "provider": "aiprovider", "model": "aimodel", "language": "ailanguage", "persona": "aipersona", "style": "aistyle", "search": "searchengine",
     "plugin": "plugins", "marketplaces": "marketplace", "store": "marketplace", "submit": "submitplugin", "assistantsettings": "assistant",
     "deleted": "deletedchats", "effect": "effects", "profileextra": "profileextras", "support": "developer",
-    "proxy": "autoproxy", "прокси": "autoproxy", "автопрокси": "autoproxy"
+    "proxy": "autoproxy", "прокси": "autoproxy", "автопрокси": "autoproxy",
+    "свайп": "swipeup", "swipe": "swipeup"
 ]
 
 private let ayuDeepSettingsAliases: [String: String] = [

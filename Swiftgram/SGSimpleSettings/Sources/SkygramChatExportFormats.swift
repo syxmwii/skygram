@@ -88,6 +88,57 @@ public enum SkygramChatExportFormats {
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
 
+    /// `result.json` for several chats at once, the layout Telegram Desktop writes when
+    /// the whole account is exported.
+    public static func desktopJSON(chats: [(title: String, id: Int64, isPrivate: Bool, messages: [SkygramExportMessage])], ownName: String) throws -> Data {
+        var chatList: [[String: Any]] = []
+        for chat in chats {
+            var items: [[String: Any]] = []
+            for message in chat.messages {
+                var item: [String: Any] = [
+                    "id": Int(message.id),
+                    "type": "message",
+                    "date": self.desktopDate(message.timestamp),
+                    "date_unixtime": String(message.timestamp),
+                    "from": message.author,
+                    "text": message.text,
+                    "text_entities": [["type": "plain", "text": message.text]]
+                ]
+                if let fromId = message.fromId {
+                    item["from_id"] = fromId
+                }
+                if let file = message.mediaFile {
+                    item["media_type"] = "file"
+                    item["file"] = file
+                } else if message.mediaOmitted {
+                    item["media_type"] = "file"
+                }
+                items.append(item)
+            }
+            chatList.append([
+                "name": chat.title,
+                "type": chat.isPrivate ? "personal_chat" : "private_group",
+                "id": chat.id,
+                "messages": items
+            ])
+        }
+        let root: [String: Any] = [
+            "about": "Skygram",
+            "personal_information": [
+                "user_id": 0,
+                "first_name": "",
+                "last_name": "",
+                "phone": ""
+            ],
+            "chats": [
+                "about": "Chats",
+                "list": chatList
+            ],
+            "messages": []
+        ]
+        return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
     /// The class names Telegram Desktop uses, so its own stylesheet and viewers work.
     public static func desktopHTML(title: String, messages: [SkygramExportMessage]) -> String {
         let formatter = DateFormatter()
