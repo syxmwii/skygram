@@ -543,7 +543,7 @@ public func ayuGramExportChat(context: AccountContext, peerId: EnginePeer.Id, ti
             })
         }
         actions.append(TextAlertAction(type: .defaultAction, title: data.strings.Common_Cancel, action: {}))
-        present(textAlertController(context: context, title: russian ? "Период" : "Period", text: nil, actions: actions, actionLayout: .vertical))
+        present(textAlertController(context: context, title: russian ? "Период" : "Period", text: "", actions: actions, actionLayout: .vertical))
     }
     present(textAlertController(context: context, title: i18n("Ayu.ExportChat", locale), text: i18n("Ayu.ExportChatMedia", locale), actions: [
         TextAlertAction(type: .defaultAction, title: i18n("Ayu.ExportChatWithMedia", locale), action: {

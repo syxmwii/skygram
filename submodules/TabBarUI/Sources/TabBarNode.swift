@@ -588,7 +588,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             node.selectionBackgroundNode.backgroundColor = self.skygramSelectionBackgroundColor()
             node.selectionBackgroundNode.isHidden = !node.isSelected || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
             if wasSelectionHidden && !node.selectionBackgroundNode.isHidden {
-                self.animateSkygramSelectionPop(node.selectionBackgroundNode)
+                self.animateSkygramSelectionPop(node: node.selectionBackgroundNode)
             }
             container.badgeBackgroundNode.image = self.badgeImage
             node.extractedContainerNode.contentNode.addSubnode(container.badgeContainerNode)
@@ -719,7 +719,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             node.selectionBackgroundNode.backgroundColor = self.skygramSelectionBackgroundColor()
             node.selectionBackgroundNode.isHidden = !node.isSelected || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
             if wasSelectionHidden && !node.selectionBackgroundNode.isHidden {
-                self.animateSkygramSelectionPop(node.selectionBackgroundNode)
+                self.animateSkygramSelectionPop(node: node.selectionBackgroundNode)
             }
             
             if previousImageSize != updatedImageSize || previousTextImageSize != updatedTextImageSize {

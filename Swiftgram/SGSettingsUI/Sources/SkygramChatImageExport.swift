@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import AsyncDisplayKit
 import Display
 import SwiftSignalKit
 import AccountContext
@@ -282,7 +283,9 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
 
     private func showError(_ text: String) {
         let data = self.context.sharedContext.currentPresentationData.with { $0 }
-        self.context.sharedContext.mainWindow?.present(textAlertController(context: self.context, title: nil, text: text, actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]), on: .root)
+        let alert = UIAlertController(title: nil, message: text, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: data.strings.Common_OK, style: .default, handler: nil))
+        self.context.sharedContext.mainWindow?.presentNative(alert)
     }
 }
 
