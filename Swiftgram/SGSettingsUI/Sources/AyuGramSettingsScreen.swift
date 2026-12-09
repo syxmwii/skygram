@@ -85,6 +85,7 @@ private enum AyuScreenLink: Equatable {
     case history, appearance, effects, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
     case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, tapSounds, snippets, refreshProxies
     case swipeUp, swipeDown, swipeHorizontal
+    case cacheCleanup
     case page(AyuScreenPage)
     case profileDesigner
     case spotify
@@ -317,6 +318,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 6115, section: .client, link: .swipeUp, symbol: "arrow.up", tint: .indigo, title: swipeRussian ? "Свайп вверх" : "Swipe up", label: SkygramSwipeAction.title(SkygramSwipeSettings.up, russian: swipeRussian)))
     entries.append(.link(id: 6116, section: .client, link: .swipeDown, symbol: "arrow.down", tint: .purple, title: swipeRussian ? "Свайп вниз" : "Swipe down", label: SkygramSwipeAction.title(SkygramSwipeSettings.down, russian: swipeRussian)))
     entries.append(.link(id: 6117, section: .client, link: .swipeHorizontal, symbol: "arrow.left", tint: .blue, title: swipeRussian ? "Свайп по сообщению" : "Message swipe", label: SkygramSwipeAction.title(SkygramSwipeSettings.right, russian: swipeRussian)))
+    entries.append(.link(id: 6118, section: .client, link: .cacheCleanup, symbol: "trash.circle.fill", tint: .orange, title: swipeRussian ? "Автоочистка кэша" : "Auto cache cleanup", label: SkygramCacheCleanupInterval.title(SkygramCacheCleanupSettings.interval, russian: swipeRussian)))
     entries.append(.link(id: 612, section: .client, link: .larpStars, symbol: "star.circle.fill", tint: .orange, title: s("Ayu.LarpStars"), label: AyuGramLarpBalance.stars.map { "\($0)" } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 614, section: .client, link: .larpTon, symbol: "diamond.fill", tint: .blue, title: s("Ayu.LarpTon"), label: AyuGramLarpBalance.tonNano.map { AyuGramLarpBalance.formatTon($0) } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 616, section: .client, link: .plugins, symbol: "puzzlepiece.extension.fill", tint: .green, title: s("Ayu.Plugins.Title"), label: AyuGramPluginManager.shared.plugins.isEmpty ? "" : "\(AyuGramPluginManager.shared.plugins.filter { $0.enabled }.count)"))
@@ -667,6 +669,8 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         }
         sheet.setItemGroups([ActionSheetItemGroup(items: actions), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak sheet] in sheet?.dismissAnimated() })])])
         present(sheet)
+    case .cacheCleanup:
+        skygramCacheCleanupMenu(context: context, present: present)
     case .refreshProxies:
         SkygramAutoProxySettings.requestRefresh()
         let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -952,12 +956,16 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
         let swipeObserver = NotificationCenter.default.addObserver(forName: SkygramSwipeSettings.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
+        let cacheCleanupObserver = NotificationCenter.default.addObserver(forName: SkygramCacheCleanupSettings.didChange, object: nil, queue: .main) { _ in
+            subscriber.putNext(0)
+        }
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
             NotificationCenter.default.removeObserver(securityObserver)
             NotificationCenter.default.removeObserver(proxyObserver)
             NotificationCenter.default.removeObserver(proxyConditionsObserver)
             NotificationCenter.default.removeObserver(swipeObserver)
+            NotificationCenter.default.removeObserver(cacheCleanupObserver)
         }
     }
     let arguments = AyuScreenArguments(toggle: { key, value in
