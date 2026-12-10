@@ -795,6 +795,22 @@ private let deleteIcon = ItemListRevealOptionIcon.animation(animation: "anim_del
 private let groupIcon = ItemListRevealOptionIcon.animation(animation: "anim_group", scale: 1.0, offset: 0.0, replaceColors: nil, flip: false)
 private let ungroupIcon = ItemListRevealOptionIcon.animation(animation: "anim_ungroup", scale: 1.0, offset: 0.0, replaceColors: nil, flip: false)
 private let readIcon = ItemListRevealOptionIcon.animation(animation: "anim_read_reveal", scale: 1.0, offset: 0.0, replaceColors: nil, flip: false)
+/// Maps a token weight to the layout font weight once, so screens never switch on the design themselves.
+private func SkygramFontWeight(_ weight: UIFont.Weight) -> Font.Weight {
+    switch weight {
+    case .ultraLight: return .ultraLight
+    case .thin: return .thin
+    case .light: return .light
+    case .regular: return .regular
+    case .medium: return .medium
+    case .semibold: return .semibold
+    case .bold: return .bold
+    case .heavy: return .heavy
+    case .black: return .black
+    default: return .regular
+    }
+}
+
 private let unreadIcon = ItemListRevealOptionIcon.animation(animation: "anim_unread", scale: 1.0, offset: 0.0, replaceColors: [0x2194fa], flip: false)
 private let archiveIcon = ItemListRevealOptionIcon.animation(animation: "anim_archive", scale: 1.0, offset: 2.0, replaceColors: [0xa9a9ad], flip: false)
 private let unarchiveIcon = ItemListRevealOptionIcon.animation(animation: "anim_unarchive", scale: 0.52, offset: -6.0, replaceColors: [0xa9a9ad], flip: false)
@@ -2648,12 +2664,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         let sgAvatarScaleDivisor: CGFloat = SGCompactMessagePreviewLayout.avatarScaleDivisor(compactChatList: sgCompactChatList, compactMessagePreview: sgCompactMessagePreview)
         
         return { [weak self] item, params, first, last, firstWithHeader, nextIsPinned, nextHasActiveRevealControls in
-            let titleSize = floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0)
-            let sgTitleSpec = SkygramStyleSpecs.current(dark: item.presentationData.theme.overallDarkAppearance)
-            let titleFont = Font.with(size: titleSize, design: sgTitleSpec.monospacedTitles ? .monospace : .regular, weight: sgTitleSpec.titleWeight.displayWeight)
-            let textFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
-            let italicTextFont = Font.italic(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
-            let dateFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 14.0 / 17.0))
+            let sgTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance)
+            let sgFontScale = item.presentationData.fontSize.itemListBaseFontSize / 17.0
+            let titleFont = Font.with(size: floor(sgTokens.typography.listName.font.pointSize * sgFontScale), design: sgTokens.typography.listName.isMonospaced ? .monospace : .regular, weight: SkygramFontWeight(sgTokens.typography.listName.weight))
+            let textFont = Font.with(size: floor(sgTokens.typography.listPreview.font.pointSize * sgFontScale), design: .regular, weight: SkygramFontWeight(sgTokens.typography.listPreview.weight))
+            let italicTextFont = Font.italic(floor(sgTokens.typography.listPreview.font.pointSize * sgFontScale))
+            let dateFont = Font.with(size: floor(sgTokens.typography.metadata.font.pointSize * sgFontScale), design: sgTokens.typography.metadata.isMonospaced ? .monospace : .regular, weight: SkygramFontWeight(sgTokens.typography.metadata.weight))
             let badgeFont = Font.with(size: floor(item.presentationData.fontSize.itemListBaseFontSize * 12.0 / 17.0), design: .regular, weight: .semibold, traits: [.monospacedNumbers])
             let avatarBadgeFont = Font.with(size: floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0), design: .regular, weight: .regular, traits: [.monospacedNumbers])
             

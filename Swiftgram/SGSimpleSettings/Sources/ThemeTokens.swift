@@ -127,6 +127,8 @@ public struct DesignShapes {
 
 public struct DesignTextStyle {
     public var font: UIFont
+    public var weight: UIFont.Weight
+    public var isMonospaced: Bool
     public var tracking: CGFloat
     public var lineHeight: CGFloat
     public var isUppercased: Bool
@@ -137,6 +139,8 @@ public struct DesignTextStyle {
         } else {
             self.font = UIFont.systemFont(ofSize: size, weight: weight)
         }
+        self.weight = weight
+        self.isMonospaced = monospaced
         self.tracking = tracking
         self.lineHeight = lineHeight
         self.isUppercased = isUppercased
