@@ -155,6 +155,7 @@ private final class StylePreviewNode: ListViewItemNode {
     private let label = UILabel()
     private let incoming = UILabel()
     private let outgoing = UILabel()
+    private let incomingSecond = UILabel()
     private let tabBar = UIView()
     private let tabSelection = UIView()
     private let tabIcons: [UIImageView] = ["person.2", "bubble.left.and.bubble.right", "music.note", "gearshape"].map { UIImageView(image: UIImage(systemName: $0)) }
@@ -169,6 +170,10 @@ private final class StylePreviewNode: ListViewItemNode {
         outgoing.textAlignment = .center
         incoming.clipsToBounds = true
         outgoing.clipsToBounds = true
+        incomingSecond.font = .systemFont(ofSize: 13.0)
+        incomingSecond.textAlignment = .center
+        incomingSecond.clipsToBounds = true
+        incomingSecond.text = "Ок 👍"
         avatar.layer.cornerRadius = 12.0
         label.text = "Skygram"
         incoming.text = "Привет!"
@@ -179,6 +184,7 @@ private final class StylePreviewNode: ListViewItemNode {
         bar.addSubview(label)
         panel.addSubview(incoming)
         panel.addSubview(outgoing)
+        panel.addSubview(incomingSecond)
         panel.addSubview(tabBar)
         tabBar.addSubview(tabSelection)
         for icon in tabIcons {
@@ -190,39 +196,37 @@ private final class StylePreviewNode: ListViewItemNode {
     }
     func update(_ item: StylePreviewItem, params: ListViewItemLayoutParams) -> ListViewItemNodeLayout {
         let dark = item.dark
-        let style = item.style
-        let isCustom = style == .material || style == .nothing || style == .iMessage
-        let spec = SkygramStyleSpecs.spec(for: style, dark: dark, accent: item.accent, brightness: item.brightness, saturation: item.saturation)
-        let background = isCustom ? spec.background : UIColor(rgb: dark ? 0x263442 : 0xddeaf5)
-        let surface = isCustom ? spec.surface : UIColor(rgb: dark ? 0x252525 : 0xffffff)
-        let accent = isCustom ? spec.accent : UIColor(rgb: 0x2481cc)
-        let text = isCustom ? spec.foreground : UIColor(rgb: dark ? 0xf4f1f5 : 0x1b1b1d)
-        let incomingText = isCustom ? spec.incomingText : text
-        let outgoingText = isCustom ? spec.outgoingText : text
-        let incomingFill = isCustom ? spec.incomingFill : surface
-        let outgoingFill = isCustom ? spec.outgoingFill : UIColor(rgb: dark ? 0x3f657e : 0xd0edc2)
+        let spec = SkygramStyleSpecs.spec(for: item.style, dark: dark, accent: item.accent, brightness: item.brightness, saturation: item.saturation)
+        let background = spec.background
+        let surface = spec.surface
+        let accent = spec.accent
+        let text = spec.foreground
         panel.backgroundColor = background
         bar.backgroundColor = surface
         avatar.backgroundColor = accent
         label.textColor = text
-        incoming.textColor = incomingText
-        outgoing.textColor = outgoingText
-        incoming.backgroundColor = incomingFill
-        outgoing.backgroundColor = outgoingFill
+        incoming.textColor = spec.incomingText
+        outgoing.textColor = spec.outgoingText
+        incomingSecond.textColor = spec.incomingText
+        incoming.backgroundColor = spec.incomingFill
+        outgoing.backgroundColor = spec.outgoingFill
+        incomingSecond.backgroundColor = spec.incomingFill
         tabBar.backgroundColor = surface
         tabSelection.backgroundColor = accent.withAlphaComponent(spec.tabIndicator == .underline ? 1.0 : 0.16)
         label.font = spec.monospacedTitles ? .monospacedSystemFont(ofSize: 14.0, weight: spec.titleWeight.uiFontWeight) : .systemFont(ofSize: 14.0, weight: spec.titleWeight.uiFontWeight)
         avatar.layer.cornerRadius = spec.monospacedTitles ? 4.0 : 12.0
-        incoming.layer.cornerRadius = item.shape == .rounded ? 16.0 : (item.shape == .square ? 6.0 : (isCustom ? min(16.0, spec.bubbleCorner) : 14.0))
+        incoming.layer.cornerRadius = item.shape == .rounded ? 16.0 : (item.shape == .square ? 6.0 : min(16.0, spec.bubbleCorner))
         outgoing.layer.cornerRadius = incoming.layer.cornerRadius
+        incomingSecond.layer.cornerRadius = incoming.layer.cornerRadius
         let width = max(1.0, params.width - params.leftInset - params.rightInset - 32.0)
         panel.frame = CGRect(x: params.leftInset + 16.0, y: 8.0, width: width, height: 190.0)
         bar.frame = CGRect(x: 0.0, y: 0.0, width: width, height: 45.0)
         avatar.frame = CGRect(x: 13.0, y: 10.0, width: 24.0, height: 24.0)
         label.frame = CGRect(x: 46.0, y: 0.0, width: max(1.0, width - 58.0), height: 45.0)
         let bubbleWidth = min(130.0, max(1.0, width - 24.0))
-        incoming.frame = CGRect(x: 12.0, y: 57.0, width: bubbleWidth, height: 32.0)
-        outgoing.frame = CGRect(x: max(12.0, width - bubbleWidth - 12.0), y: 101.0, width: bubbleWidth, height: 32.0)
+        incoming.frame = CGRect(x: 12.0, y: 55.0, width: bubbleWidth * 0.7, height: 28.0)
+        outgoing.frame = CGRect(x: max(12.0, width - bubbleWidth - 12.0), y: 87.0, width: bubbleWidth * 0.55, height: 28.0)
+        incomingSecond.frame = CGRect(x: 12.0, y: 119.0, width: bubbleWidth * 0.38, height: 24.0)
         tabBar.frame = CGRect(x: 0.0, y: 146.0, width: width, height: 44.0)
         let tabWidth = width / CGFloat(tabIcons.count)
         for (index, icon) in tabIcons.enumerated() {

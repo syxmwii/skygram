@@ -27,6 +27,7 @@ swift_library(
         "//submodules/Components/MultilineTextWithEntitiesComponent",
         "//submodules/Components/ActivityIndicatorComponent",
         "//submodules/TelegramUI/Components/GlassBackgroundComponent",
+        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
     ],
     visibility = [
         "//visibility:public",
