@@ -140,6 +140,25 @@ final class SkygramVMusicService: NSObject {
         return queue[index]
     }
 
+    var isPlaying: Bool {
+        return self.player.timeControlStatus == .playing
+    }
+
+    private static var sharedServices: [Int64: SkygramVMusicService] = [:]
+
+    /// The currently playing service (kept alive by other screens' mini players).
+    static weak var active: SkygramVMusicService?
+
+    static func shared(context: AccountContext) -> SkygramVMusicService {
+        let id = context.account.id.int64
+        if let existing = sharedServices[id] {
+            return existing
+        }
+        let service = SkygramVMusicService(context: context)
+        sharedServices[id] = service
+        return service
+    }
+
     init(context: AccountContext) {
         self.context = context
         let favoritesKey = "skygram.vmusic.favorites.v1.\(context.account.id.int64)"
@@ -301,6 +320,7 @@ final class SkygramVMusicService: NSObject {
 
     func play(_ tracks: [SkygramVMusicTrack], at index: Int) {
         guard tracks.indices.contains(index), let streamId = tracks[index].streamId else { return }
+        SkygramVMusicService.active = self
         generation += 1
         let token = generation
         resolveTask?.cancel()

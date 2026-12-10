@@ -87,6 +87,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     public var accountSettingsController: PeerInfoScreen?
     public var newsController: NewsScreen?
     private var skygramMusicController: SkygramMusicController?
+    private let skygramMiniPlayer = SkygramMusicMiniPlayer()
+    private var skygramMusicTabIndex: Int?
     
     private var permissionsDisposable: Disposable?
     private var presentationDataDisposable: Disposable?
@@ -203,8 +205,28 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
     
         super.containerLayoutUpdated(layout, transition: transition)
+
+        let miniPlayerHeight: CGFloat = 56.0
+        let tabBarHeight: CGFloat = (SkygramVisualStyle.atLaunch == .material ? 80.0 : 49.0) + layout.intrinsicInsets.bottom
+        let miniPlayerFrame = CGRect(x: 10.0, y: max(0.0, layout.size.height - tabBarHeight - miniPlayerHeight - 6.0), width: max(0.0, layout.size.width - 20.0), height: miniPlayerHeight)
+        transition.updateFrame(view: self.skygramMiniPlayer, frame: miniPlayerFrame)
+        self.updateSkygramMiniPlayerVisibility()
     }
-    
+
+    private func updateSkygramMiniPlayerVisibility() {
+        let isTabBarTop = self.topViewController === self.rootTabController
+        let isMusicTab = (self.rootTabController?.selectedIndex ?? -1) == self.skygramMusicTabIndex
+        self.skygramMiniPlayer.updateVisibility()
+        if !isTabBarTop || isMusicTab {
+            self.skygramMiniPlayer.isHidden = true
+        }
+    }
+
+    private func openSkygramMusicPlayer() {
+        guard let musicIndex = self.skygramMusicTabIndex else { return }
+        (self.rootTabController as? TabBarControllerImpl)?.selectedIndex = musicIndex
+    }
+
     public func addRootControllers(hidePhoneInSettings: Bool, showContactsTab: Bool, showCallsTab: Bool, showNewsTab: Bool) {
         let tabBarController = TabBarControllerImpl(theme: self.presentationData.theme, strings: self.presentationData.strings)
         tabBarController.navigationPresentation = .master
@@ -243,6 +265,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         controllers.append(chatListController)
         let musicController = SkygramMusicController(context: self.context)
+        self.skygramMusicTabIndex = controllers.count
         controllers.append(musicController)
         self.skygramMusicController = musicController
         
@@ -285,6 +308,12 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.accountSettingsController = accountSettingsController
         self.rootTabController = tabBarController
         self.pushViewController(tabBarController, animated: false)
+
+        self.skygramMiniPlayer.onOpen = { [weak self] in
+            self?.openSkygramMusicPlayer()
+        }
+        self.view.addSubview(self.skygramMiniPlayer)
+        self.skygramMiniPlayer.isHidden = true
     }
         
     public func updateRootControllers(showContactsTab: Bool, showCallsTab: Bool, showNewsTab: Bool) {

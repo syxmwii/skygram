@@ -931,7 +931,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
 
     init(context: AccountContext) {
         self.context = context
-        self.service = SkygramVMusicService(context: context)
+        self.service = SkygramVMusicService.shared(context: context)
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         self.russian = russian
@@ -1452,7 +1452,13 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         let queue = self.displayed
         let index = indexPath.row - (self.selectedPlaylist != nil ? 1 : 0)
         guard queue.indices.contains(index) else { return }
-        guard queue[index].streamId != nil else {
+        self.searchBar.resignFirstResponder()
+        self.presentTrackActions(track: queue[index], queue: queue, index: index, sourceView: self.table, sourceRect: self.table.rectForRow(at: indexPath))
+    }
+
+    private func playTrack(_ track: SkygramVMusicTrack, queue: [SkygramVMusicTrack], index: Int) {
+        guard queue.indices.contains(index) else { return }
+        guard track.streamId != nil else {
             self.showError(self.russian ? "Для этого трека Spotify воспроизведение пока недоступно." : "Playback for this Spotify track is not available yet.")
             return
         }
@@ -1461,15 +1467,35 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.openPlayer()
     }
 
-    @objc private func trackLongPressed(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began, !self.isHome, let indexPath = self.table.indexPathForRow(at: gesture.location(in: self.table)) else { return }
-        let index = indexPath.row - (self.selectedPlaylist != nil ? 1 : 0)
-        guard self.displayed.indices.contains(index) else { return }
-        let track = self.displayed[index]
+    private func showArtist(_ artist: String) {
+        let name = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        self.selectedPlaylist = nil
+        self.showingAllPlaylists = false
+        self.sections.selectedIndex = 1
+        self.searchBar.text = name
+        self.searchBar(self.searchBar, textDidChange: name)
+        self.searchBar.resignFirstResponder()
+        self.refresh()
+    }
+
+    private func presentTrackActions(track: SkygramVMusicTrack, queue: [SkygramVMusicTrack], index: Int, sourceView: UIView, sourceRect: CGRect) {
         let alert = UIAlertController(title: track.title, message: track.artist, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: self.russian ? "Слушать" : "Play", style: .default, handler: { [weak self] _ in
+            self?.playTrack(track, queue: queue, index: index)
+        }))
         alert.addAction(UIAlertAction(title: self.russian ? "Слушать следующим" : "Play next", style: .default, handler: { [weak self] _ in
             self?.service.enqueueNext(track)
         }))
+        let liked = self.service.isFavorite(track)
+        alert.addAction(UIAlertAction(title: liked ? (self.russian ? "Убрать из избранного" : "Remove from favorites") : (self.russian ? "В избранное" : "Add to favorites"), style: .default, handler: { [weak self] _ in
+            self?.service.toggleFavorite(track)
+        }))
+        if !track.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            alert.addAction(UIAlertAction(title: self.russian ? "Перейти к исполнителю" : "Go to artist", style: .default, handler: { [weak self] _ in
+                self?.showArtist(track.artist)
+            }))
+        }
         alert.addAction(UIAlertAction(title: self.russian ? "Скачать в кэш" : "Download to cache", style: .default, handler: { [weak self] _ in
             guard let self else { return }
             self.service.download(track) { [weak self] url in
@@ -1481,15 +1507,22 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
                 }
             }
         }))
-        if self.service.isFavorite(track) {
+        if liked {
             alert.addAction(UIAlertAction(title: self.russian ? "Добавить в музыку Telegram" : "Add to Telegram music", style: .default, handler: { [weak self] _ in
                 self?.service.downloadAndSaveToTelegram(track)
             }))
         }
         alert.addAction(UIAlertAction(title: self.russian ? "Отмена" : "Cancel", style: .cancel))
-        alert.popoverPresentationController?.sourceView = self.table
-        alert.popoverPresentationController?.sourceRect = self.table.rectForRow(at: indexPath)
+        alert.popoverPresentationController?.sourceView = sourceView
+        alert.popoverPresentationController?.sourceRect = sourceRect
         self.context.sharedContext.mainWindow?.presentNative(alert)
+    }
+
+    @objc private func trackLongPressed(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, !self.isHome, let indexPath = self.table.indexPathForRow(at: gesture.location(in: self.table)) else { return }
+        let index = indexPath.row - (self.selectedPlaylist != nil ? 1 : 0)
+        guard self.displayed.indices.contains(index) else { return }
+        self.presentTrackActions(track: self.displayed[index], queue: self.displayed, index: index, sourceView: self.table, sourceRect: self.table.rectForRow(at: indexPath))
     }
 
     private func playWave() {
