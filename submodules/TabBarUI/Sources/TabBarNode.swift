@@ -907,6 +907,9 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
     }
     
     private func tapped(at location: CGPoint, longTap: Bool) {
+        if !longTap {
+            SkygramTapSound.play()
+        }
         if let bottomInset = self.validLayout?.4 {
             if location.y > self.bounds.size.height - bottomInset {
                 return

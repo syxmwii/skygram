@@ -181,6 +181,7 @@ public final class MoreHeaderButton: HighlightableButtonNode {
     }
 
     public func play() {
+        SkygramTapSound.play()
         if let animationComponentView = self.animationView.view as? LottieComponent.View {
             animationComponentView.playOnce()
         }

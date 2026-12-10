@@ -87,6 +87,7 @@ private enum AyuScreenLink: Equatable {
     case swipeUp, swipeDown, swipeHorizontal
     case cacheCleanup
     case spamFilter
+    case widgets
     case page(AyuScreenPage)
     case profileDesigner
     case spotify
@@ -320,6 +321,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 6116, section: .client, link: .swipeDown, symbol: "arrow.down", tint: .purple, title: swipeRussian ? "Свайп вниз" : "Swipe down", label: SkygramSwipeAction.title(SkygramSwipeSettings.down, russian: swipeRussian)))
     entries.append(.link(id: 6117, section: .client, link: .swipeHorizontal, symbol: "arrow.left", tint: .blue, title: swipeRussian ? "Свайп по сообщению" : "Message swipe", label: SkygramSwipeAction.title(SkygramSwipeSettings.right, russian: swipeRussian)))
     entries.append(.link(id: 6118, section: .client, link: .cacheCleanup, symbol: "trash.circle.fill", tint: .orange, title: swipeRussian ? "Автоочистка кэша" : "Auto cache cleanup", label: SkygramCacheCleanupInterval.title(SkygramCacheCleanupSettings.interval, russian: swipeRussian)))
+    entries.append(.link(id: 6120, section: .client, link: .widgets, symbol: "square.grid.2x2.fill", tint: .blue, title: swipeRussian ? "Виджеты" : "Widgets", label: SkygramWidgetsSettings.enabled ? "" : (swipeRussian ? "выкл" : "off")))
     entries.append(.link(id: 6119, section: .client, link: .spamFilter, symbol: "hand.raised.fill", tint: .red, title: swipeRussian ? "Анти-спам" : "Anti-spam", label: SkygramSpamFilter.enabled ? "\(SkygramSpamFilter.words.count)" : (swipeRussian ? "выкл" : "off")))
     entries.append(.link(id: 612, section: .client, link: .larpStars, symbol: "star.circle.fill", tint: .orange, title: s("Ayu.LarpStars"), label: AyuGramLarpBalance.stars.map { "\($0)" } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 614, section: .client, link: .larpTon, symbol: "diamond.fill", tint: .blue, title: s("Ayu.LarpTon"), label: AyuGramLarpBalance.tonNano.map { AyuGramLarpBalance.formatTon($0) } ?? s("Ayu.LarpOff")))
@@ -675,6 +677,8 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         skygramCacheCleanupMenu(context: context, present: present)
     case .spamFilter:
         skygramSpamFilterMenu(context: context, present: present)
+    case .widgets:
+        skygramWidgetsMenu(context: context, present: present)
     case .refreshProxies:
         SkygramAutoProxySettings.requestRefresh()
         let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -966,6 +970,9 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
         let spamFilterObserver = NotificationCenter.default.addObserver(forName: SkygramSpamFilter.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
+        let widgetsObserver = NotificationCenter.default.addObserver(forName: SkygramWidgetsSettings.didChange, object: nil, queue: .main) { _ in
+            subscriber.putNext(0)
+        }
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
             NotificationCenter.default.removeObserver(securityObserver)
@@ -974,6 +981,7 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
             NotificationCenter.default.removeObserver(swipeObserver)
             NotificationCenter.default.removeObserver(cacheCleanupObserver)
             NotificationCenter.default.removeObserver(spamFilterObserver)
+            NotificationCenter.default.removeObserver(widgetsObserver)
         }
     }
     let arguments = AyuScreenArguments(toggle: { key, value in

@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SGSimpleSettings
 
 /// A small stack of cards above the chat list: currency rates and the weather.
 final class SkygramSearchWidgetsView: UIView {
@@ -78,7 +79,13 @@ final class SkygramSearchWidgetsView: UIView {
         self.scrollView.contentSize = CGSize(width: size.width, height: height)
     }
 
+    var isConfiguredHidden: Bool {
+        return !SkygramWidgetsSettings.currency && !SkygramWidgetsSettings.weather
+    }
+
     func update() {
+        self.currencyCard.2.isHidden = !SkygramWidgetsSettings.currency
+        self.weatherCard.2.isHidden = !SkygramWidgetsSettings.weather
         if Date().timeIntervalSince(self.lastLoad) > 900.0 {
             self.load()
         }
@@ -86,11 +93,14 @@ final class SkygramSearchWidgetsView: UIView {
 
     private func load() {
         guard !self.loading else { return }
+        let wantsCurrency = SkygramWidgetsSettings.currency
+        let wantsWeather = SkygramWidgetsSettings.weather
+        guard wantsCurrency || wantsWeather else { return }
         self.loading = true
-        self.pendingRequests = 2
+        self.pendingRequests = (wantsCurrency ? 1 : 0) + (wantsWeather ? 1 : 0)
         self.lastLoad = Date()
-        self.loadCurrency()
-        self.loadWeather()
+        if wantsCurrency { self.loadCurrency() }
+        if wantsWeather { self.loadWeather() }
     }
 
     private func finishLoading() {

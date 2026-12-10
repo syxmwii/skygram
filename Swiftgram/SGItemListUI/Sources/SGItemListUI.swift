@@ -79,6 +79,46 @@ public final class SGItemListArguments<BoolSetting: Hashable, SliderSetting: Has
     }
 }
 
+private func sgRowIcon(_ setting: Any) -> UIImage? {
+    let name = String(describing: setting)
+    let symbol: String
+    switch name {
+    case "hidePhoneInSettings": symbol = "phone.badge.checkmark"
+    case "showTabNames": symbol = "character.textbox"
+    case "classicTabHighlight": symbol = "rectangle.bottomthird.inset.filled"
+    case "showContactsTab": symbol = "person.2.fill"
+    case "showCallsTab": symbol = "phone.fill"
+    case "wideTabBar": symbol = "rectangle.expand.vertical"
+    case "foldersAtBottom": symbol = "folder.fill"
+    case "startTelescopeWithRearCam": symbol = "camera.fill"
+    case "hideStories": symbol = "circle.dashed"
+    case "uploadSpeedBoost": symbol = "speedometer"
+    case "showProfileId": symbol = "number"
+    case "warnOnStoriesOpen": symbol = "exclamationmark.triangle.fill"
+    case "sendWithReturnKey": symbol = "return"
+    case "typingAnimation": symbol = "ellipsis.bubble.fill"
+    case "autoProxy": symbol = "network"
+    case "videoControlsInFooter": symbol = "play.rectangle.fill"
+    case "combinedMediaViewer": symbol = "photo.on.rectangle.angled"
+    case "hideAccountInNotifications": symbol = "bell.slash.fill"
+    case "rememberLastFolder": symbol = "folder.badge.gearshape"
+    case "sendLargePhotos": symbol = "arrow.up.circle.fill"
+    case "storyStealthMode": symbol = "eye.slash.fill"
+    case "quickTranslateButton": symbol = "character.bubble.fill"
+    case "hideReactions": symbol = "hand.thumbsup.fill"
+    case "contextShowReply": symbol = "arrowshape.turn.up.left.fill"
+    case "contextShowPin": symbol = "pin.fill"
+    case "contentSettings": symbol = "doc.text.fill"
+    case "languageSettings": symbol = "globe"
+    case "localProfileUsername": symbol = "at"
+    case "informationSettings": symbol = "info.circle.fill"
+    case "cameraSettings": symbol = "camera.fill"
+    case "interfaceSettings": symbol = "rectangle.3.group.fill"
+    default: return nil
+    }
+    return UIImage(systemName: symbol)
+}
+
 public enum SGItemListUIEntry<Section: SGItemListSection, BoolSetting: Hashable, SliderSetting: Hashable, OneFromManySetting: Hashable, DisclosureLink: Hashable, ActionType: Hashable>: ItemListNodeEntry {
     case header(id: Int, section: Section, text: String, badge: String?)
     case toggle(id: Int, section: Section, settingName: BoolSetting, value: Bool, text: String, enabled: Bool)
@@ -191,13 +231,13 @@ public enum SGItemListUIEntry<Section: SGItemListSection, BoolSetting: Hashable,
             return ItemListSectionHeaderItem(presentationData: presentationData, text: string, badge: badge, sectionId: self.section)
             
         case let .toggle(_, _, setting, value, text, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: text, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: sgRowIcon(setting), title: text, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.setBoolValue(setting, value)
             }, switchTintColor: presentationData.theme.list.itemAccentColor)
         case let .notice(_, _, string):
             return ItemListTextItem(presentationData: presentationData, text: .markdown(string), sectionId: self.section)
         case let .disclosure(_, _, link, text):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: text, label: "", sectionId: self.section, style: .blocks) {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: sgRowIcon(link), title: text, label: "", sectionId: self.section, style: .blocks) {
                 arguments.openDisclosureLink(link)
             }
         case let .countSlider(_, _, setting, value):

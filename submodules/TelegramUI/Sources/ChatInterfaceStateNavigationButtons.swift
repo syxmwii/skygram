@@ -307,6 +307,9 @@ func secondaryRightNavigationButtonForChatInterfaceState(context: AccountContext
         if case .peer(context.account.peerId) = presentationInterfaceState.chatLocation, presentationInterfaceState.subject != .scheduledMessages, presentationInterfaceState.hasSavedChats {
             return moreInfoNavigationButton
         }
+        if case .peer = presentationInterfaceState.chatLocation, presentationInterfaceState.subject != .scheduledMessages {
+            return moreInfoNavigationButton
+        }
     }
     
     return nil

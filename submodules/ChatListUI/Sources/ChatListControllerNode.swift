@@ -2186,8 +2186,12 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
             sgSearchWidgetsView = created
         }
         // While the search is open the widgets float as a compact card in the top right corner.
-        sgSearchWidgetsView.isHidden = false
-        if self.isSearchDisplayControllerActive != nil {
+        let sgWidgetsEnabled = SkygramWidgetsSettings.enabled && !sgSearchWidgetsView.isConfiguredHidden
+        let sgWidgetsVisible = sgWidgetsEnabled && (self.isSearchDisplayControllerActive == nil || !SkygramWidgetsSettings.hideInSearch)
+        sgSearchWidgetsView.isHidden = !sgWidgetsVisible
+        if !sgWidgetsVisible {
+            // Nothing to place above the list.
+        } else if self.isSearchDisplayControllerActive != nil {
             let sgSearchWidgetsWidth = min(200.0, max(120.0, layout.size.width - layout.safeInsets.left - layout.safeInsets.right - 80.0))
             sgSearchWidgetsView.frame = CGRect(x: layout.size.width - layout.safeInsets.right - 12.0 - sgSearchWidgetsWidth, y: insets.top + 6.0, width: sgSearchWidgetsWidth, height: 64.0)
             sgSearchWidgetsView.update()
