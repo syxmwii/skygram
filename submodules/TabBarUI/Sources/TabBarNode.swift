@@ -582,7 +582,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 node.contentWidth = max(contentWidth, imageContentWidth)
                 node.isSelected = false
             }
-            let spec = SkygramStyleSpecs.current(dark: false)
+            let spec = SkygramStyleSpecs.current(dark: self.theme.overallDarkAppearance)
             let customStyle = spec.tabIndicator != .none
             let wasSelectionHidden = node.selectionBackgroundNode.isHidden
             node.selectionBackgroundNode.backgroundColor = self.skygramSelectionBackgroundColor()
@@ -713,7 +713,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             
             let updatedImageSize = node.imageNode.image?.size ?? CGSize()
             let updatedTextImageSize = node.textImageNode.image?.size ?? CGSize()
-            let spec = SkygramStyleSpecs.current(dark: false)
+            let spec = SkygramStyleSpecs.current(dark: self.theme.overallDarkAppearance)
             let customStyle = spec.tabIndicator != .none
             let wasSelectionHidden = node.selectionBackgroundNode.isHidden
             node.selectionBackgroundNode.backgroundColor = self.skygramSelectionBackgroundColor()
@@ -806,7 +806,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 let itemY = isMaterial ? max(3.0, floor((contentHeight - nodeSize.height) / 2.0) - 1.0) : 3.0
                 let nodeFrame = CGRect(origin: CGPoint(x: originX, y: itemY), size: nodeSize)
                 transition.updateFrame(node: node, frame: nodeFrame)
-                let spec = SkygramStyleSpecs.current(dark: false)
+                let spec = SkygramStyleSpecs.current(dark: self.theme.overallDarkAppearance)
                 let selectionWidth: CGFloat
                 let selectionHeight: CGFloat
                 let selectionY: CGFloat
