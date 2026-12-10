@@ -79,6 +79,7 @@ private enum AyuScreenToggle: Equatable {
     case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
     case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard
     case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
+    case showSeconds, chatLockGrace
 }
 
 private enum AyuScreenLink: Equatable {
@@ -316,6 +317,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 6115, section: .client, link: .quickSwipes, symbol: "hand.draw.fill", tint: .indigo, title: swipeRussian ? "Быстрые свайпы" : "Quick swipes", label: ""))
     entries.append(.link(id: 6119, section: .client, link: .spamFilter, symbol: "hand.raised.fill", tint: .red, title: swipeRussian ? "Анти-спам" : "Anti-spam", label: SkygramSpamFilter.enabled ? "\(SkygramSpamFilter.words.count)" : (swipeRussian ? "выкл" : "off")))
     entries.append(.header(id: 6401, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Интерфейс" : "Interface"))
+    entries.append(.toggle(id: 6405, section: .client, key: .showSeconds, symbol: "clock.fill", tint: .teal, title: swipeRussian ? "Секунды во времени сообщений" : "Seconds in message time", subtitle: nil, value: SkygramMessageTime.showSeconds, enabled: true))
     entries.append(.link(id: 6120, section: .client, link: .widgets, symbol: "square.grid.2x2.fill", tint: .blue, title: swipeRussian ? "Виджеты" : "Widgets", label: SkygramWidgetsSettings.enabled ? "" : (swipeRussian ? "выкл" : "off")))
     entries.append(.link(id: 6118, section: .client, link: .cacheCleanup, symbol: "trash.circle.fill", tint: .orange, title: swipeRussian ? "Автоочистка кэша" : "Auto cache cleanup", label: SkygramCacheCleanupInterval.title(SkygramCacheCleanupSettings.interval, russian: swipeRussian)))
     entries.append(.header(id: 6402, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Прокси и сеть" : "Proxy and network"))
@@ -424,6 +426,8 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .confirmRead: settings.updateExtra { $0.confirmReadReceipt = value }
     case .anonymousStats: settings.updateExtra { $0.anonymousStats = value }
+    case .showSeconds: SkygramMessageTime.showSeconds = value
+    case .chatLockGrace: SkygramChatLock.graceMinutes = value ? 5 : 0
     case .autoProxy: SkygramAutoProxySettings.enabled = value
     case .proxyOffWiFi: SkygramProxyConditions.disableOnWiFi = value
     case .proxyOffCellular: SkygramProxyConditions.disableOnCellular = value

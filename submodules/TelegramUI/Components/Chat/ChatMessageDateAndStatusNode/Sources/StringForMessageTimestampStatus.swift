@@ -3,6 +3,7 @@ import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
 import TelegramStringFormatting
+import SGSimpleSettings
 import TextFormat
 import LocalizedPeerData
 import AccountContext
@@ -163,7 +164,7 @@ public func stringForMessageTimestampStatus(
         timestamp = orignalDate
     }
     
-    var dateText = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat)
+    var dateText = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat, withSeconds: SkygramMessageTime.showSeconds)
     if timestamp == scheduleWhenOnlineTimestamp {
         dateText = "         "
     }

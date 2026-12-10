@@ -608,6 +608,12 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                                     ayuGramHideChat(context: context, peerId: peerId, wasMuted: ayuMuted, present: present)
                                 }
                             })))
+                            let skygramIsLocked = SkygramChatLock.isLocked(peer: peerId.toInt64(), account: context.account.id.int64)
+                            let skygramLockTitle: String = ayuLocale.lowercased().hasPrefix("ru") ? (skygramIsLocked ? "Снять блокировку" : "Заблокировать чат") : (skygramIsLocked ? "Remove lock" : "Lock chat")
+                            items.append(.action(ContextMenuActionItem(text: skygramLockTitle, icon: { theme in generateTintedImage(image: UIImage(systemName: skygramIsLocked ? "lock.open" : "lock"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                f(.default)
+                                SkygramChatLock.setLocked(!skygramIsLocked, peer: peerId.toInt64(), account: context.account.id.int64)
+                            })))
                         }
 
                         let archiveEnabled = !isSavedMessages && peerId != EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(777000)) /* && peerId == context.account.peerId // MARK: Swiftgram */

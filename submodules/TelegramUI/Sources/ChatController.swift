@@ -255,6 +255,7 @@ struct ScrolledToMessageId: Equatable {
 public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate, NotificationOpenHeldChat {    
     var validLayout: ContainerViewLayout?
     private var skygramChatLockCover: UIView?
+    private var skygramDeviceLockPresented = false
     private var skygramChatLockPromptVisible = false
     var skygramRecentMediaPopup: SkygramRecentPhotoPopup?
     
@@ -7706,6 +7707,25 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.skygramChatLockCover = cover
     }
 
+    private func skygramPresentDeviceLockIfNeeded() {
+        guard let peerId = self.chatLocation.peerId else { return }
+        let account = self.context.account.id.int64
+        guard SkygramChatLock.needsUnlock(peer: peerId.toInt64(), account: account), !self.skygramDeviceLockPresented else {
+            return
+        }
+        self.skygramDeviceLockPresented = true
+        let locale = self.presentationData.strings.baseLanguageCode
+        let title = self.title ?? ""
+        let screen = SkygramChatLockScreen(context: self.context, peerId: peerId.toInt64(), title: title, russian: locale.lowercased().hasPrefix("ru"), onUnlocked: { [weak self] in
+            self?.skygramDeviceLockPresented = false
+        })
+        screen.onCancelled = { [weak self] in
+            self?.skygramDeviceLockPresented = false
+            self?.navigationController?.popViewController(animated: true)
+        }
+        self.present(screen, in: .window(.root))
+    }
+
     @objc private func skygramChatWillResignActive() {
         guard let peerId = self.chatLocation.peerId, AyuGramHiddenChats.shared.phraseId(for: peerId.toInt64()) != nil else { return }
         self.skygramShowChatLockCover()
@@ -7924,6 +7944,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         if self.skygramChatLockCover != nil {
             DispatchQueue.main.async { [weak self] in self?.skygramRequestChatUnlock() }
         }
+        self.skygramPresentDeviceLockIfNeeded()
         self.forwardSideListAppearance(.didAppear, animated: animated)
         self.prewarmSideListPanel()
         // The chat's unread counters are on screen again: asked again if it was away.
