@@ -599,7 +599,13 @@ public class ChatListItem: ListViewItem {
         }
         switch self.index {
         case let .chatList(index):
-            return index.pinningIndex != nil
+            if index.pinningIndex != nil {
+                return true
+            }
+            if case let .peer(peerId) = self.content.chatLocation {
+                return SkygramLocalPins.contains(account: self.content.context.account.id.int64, peer: peerId.toInt64())
+            }
+            return false
         case let .forum(pinnedIndex, _, _, _, _):
             if case .index = pinnedIndex {
                 return true

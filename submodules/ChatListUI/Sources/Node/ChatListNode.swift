@@ -2486,6 +2486,8 @@ public final class ChatListNode: ListViewImpl {
         }
         
         let accountPeerId = context.account.peerId
+        // Local pins are device-only: they sit above the other chats without touching the server list.
+        let skygramLocalPinnedPeers = Set(SkygramLocalPins.peers(account: context.account.id.int64))
         
         let chatListFilters: Signal<[ChatListFilter]?, NoError>
         if case .chatList = mode {
@@ -2551,6 +2553,18 @@ public final class ChatListNode: ListViewImpl {
             let innerIsMainTab = location == .chatList(groupId: .root) && chatListFilter == nil
             
             var (rawEntries, isLoading) = chatListNodeEntriesForView(view: update.list, state: state, savedMessagesPeer: savedMessagesPeer, foundPeers: state.foundPeers, hideArchivedFolderByDefault: hideArchivedFolderByDefault, displayArchiveIntro: displayArchiveIntro, mode: mode, chatListLocation: location, contacts: contacts, accountPeerId: accountPeerId, isMainTab: innerIsMainTab)
+            if !skygramLocalPinnedPeers.isEmpty, location == .chatList(groupId: .root), chatListFilter == nil {
+                var pinnedEntries: [ChatListNodeEntry] = []
+                var otherEntries: [ChatListNodeEntry] = []
+                for entry in rawEntries {
+                    if case let .PeerEntry(peerEntry) = entry, skygramLocalPinnedPeers.contains(peerEntry.peer.peerId.toInt64()) {
+                        pinnedEntries.append(entry)
+                    } else {
+                        otherEntries.append(entry)
+                    }
+                }
+                rawEntries = pinnedEntries + otherEntries
+            }
             if isSideList, case .savedMessagesChats = location, let parentPeer = accountIsPremiumAndPeer.parentPeer, let allThreadsEntry = chatListSideListAllThreadsEntry(entries: rawEntries, parentPeer: parentPeer) {
                 rawEntries.append(allThreadsEntry)
                 rawEntries.sort()
