@@ -278,6 +278,18 @@ extension ChatControllerImpl {
                     if skygramStreak > 0 {
                         actions.append(AlertScreen.Action(title: skygramRussian ? "🔥 Серия общений: \(skygramStreak) дн." : "🔥 Message streak: \(skygramStreak) d", type: .generic, action: {}))
                     }
+                    actions.append(AlertScreen.Action(title: skygramRussian ? "Экспорт в изображение" : "Export to image", type: .generic, action: {
+                        guard let strongSelf = self else { return }
+                        skygramPresentImageExport(context: strongSelf.context, peerId: chatPeer.id, present: { [weak strongSelf] controller in
+                            strongSelf?.present(controller, in: .window(.root))
+                        })
+                    }))
+                    actions.append(AlertScreen.Action(title: skygramRussian ? "Экспорт истории" : "Export history", type: .generic, action: {
+                        guard let strongSelf = self else { return }
+                        ayuGramExportChat(context: strongSelf.context, peerId: chatPeer.id, title: nil, present: { [weak strongSelf] controller in
+                            strongSelf?.present(controller, in: .window(.root))
+                        })
+                    }))
                     actions.append(AlertScreen.Action(title: skygramRussian ? "Удалить свои сообщения за период…" : "Delete my messages for a period…", type: .generic, action: {
                         guard let strongSelf = self else { return }
                         skygramDeleteOwnMessagesAlert(context: strongSelf.context, peerId: chatPeer.id, present: { [weak strongSelf] controller in
