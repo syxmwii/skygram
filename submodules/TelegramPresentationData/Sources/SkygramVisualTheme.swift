@@ -57,7 +57,7 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
         let spec = SkygramStyleSpecs.current(dark: false)
         result.mainRadius = spec.bubbleCorner
         result.auxiliaryRadius = spec.bubbleAuxiliaryCorner
-        result.mergeBubbleCorners = style == .iMessage
+        result.mergeBubbleCorners = false
         result.hasTails = spec.bubbleTails
     } else if shape == .rounded {
         result.mainRadius = 21.0
