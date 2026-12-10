@@ -149,7 +149,7 @@ final class TabBarControllerNode: ASDisplayNode {
         self.disabledPressed = disabledPressed
         self.activateSearch = activateSearch
         self.deactivateSearch = deactivateSearch
-        if AyuLegacyUI.isEnabled || SkygramVisualStyle.atLaunch == .material || SkygramVisualStyle.atLaunch == .nothing {
+        if AyuLegacyUI.isEnabled || SkygramVisualStyle.current == .material || SkygramVisualStyle.current == .nothing {
             self.legacyTabBarNode = TabBarNode(theme: theme, itemSelected: itemSelected, contextAction: contextAction, swipeAction: swipeAction)
         } else {
             self.legacyTabBarNode = nil
@@ -256,7 +256,7 @@ final class TabBarControllerNode: ASDisplayNode {
         }
         let bottomInset = layout.insets(options: options).bottom
         let isSmaller = !layout.safeInsets.left.isZero
-        let baseHeight: CGFloat = SkygramVisualStyle.atLaunch == .material ? 80.0 : (isSmaller ? 34.0 : 49.0)
+        let baseHeight: CGFloat = SkygramVisualStyle.current == .material ? 80.0 : (isSmaller ? 34.0 : 49.0)
         return sgTabBarHeightModifier(tabBarHeight: baseHeight + bottomInset, layout: layout, defaultBarSmaller: isSmaller)
     }
     

@@ -1,0 +1,367 @@
+import UIKit
+
+public enum MaterialSeed: Int, CaseIterable {
+    case purple, blue, green, pink, gold, teal, coral, indigo
+
+    public var color: UIColor {
+        switch self {
+        case .purple: return UIColor(sgRGB: 0x6750A4)
+        case .blue: return UIColor(sgRGB: 0x1D6FE0)
+        case .green: return UIColor(sgRGB: 0x3A7D44)
+        case .pink: return UIColor(sgRGB: 0xB4446B)
+        case .gold: return UIColor(sgRGB: 0xB58A00)
+        case .teal: return UIColor(sgRGB: 0x00696D)
+        case .coral: return UIColor(sgRGB: 0xB5432F)
+        case .indigo: return UIColor(sgRGB: 0x3F51B5)
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .purple: return "Purple"
+        case .blue: return "Blue"
+        case .green: return "Green"
+        case .pink: return "Pink"
+        case .gold: return "Gold"
+        case .teal: return "Teal"
+        case .coral: return "Coral"
+        case .indigo: return "Indigo"
+        }
+    }
+}
+
+/// Tones follow the M3 scale (0…100). The colour is interpolated in HSB, an approximation of HCT:
+/// hue and chroma come from the seed, lightness from the tone, so generated ramps stay in the seed's family.
+struct DesignTonalPalette {
+    let hue: CGFloat
+    let saturation: CGFloat
+
+    init(seed: UIColor) {
+        var h: CGFloat = 0.0
+        var s: CGFloat = 0.0
+        var b: CGFloat = 0.0
+        var a: CGFloat = 0.0
+        if seed.getHue(&h, saturation: &s, brightness: &b, alpha: &a) {
+            self.hue = h
+            self.saturation = min(0.92, max(0.10, s * 0.9 + 0.06))
+        } else {
+            self.hue = 0.75
+            self.saturation = 0.40
+        }
+    }
+
+    func tone(_ tone: CGFloat) -> UIColor {
+        let t = max(0.0, min(100.0, tone)) / 100.0
+        let muted = 1.0 - abs(t - 0.5) * 0.55
+        return UIColor(hue: self.hue, saturation: self.saturation * muted, brightness: t, alpha: 1.0)
+    }
+}
+
+private func designRotatedHue(_ palette: DesignTonalPalette, by degrees: CGFloat) -> DesignTonalPalette {
+    let hue = (palette.hue + degrees / 360.0).truncatingRemainder(dividingBy: 1.0)
+    return DesignTonalPalette(seed: UIColor(hue: hue < 0 ? hue + 1.0 : hue, saturation: palette.saturation, brightness: 0.6, alpha: 1.0))
+}
+
+enum ThemeTokensPresets {
+    static func classic(dark: Bool) -> ThemeTokens {
+        let background = dark ? UIColor(sgRGB: 0x263442) : UIColor(sgRGB: 0xddeaf5)
+        let surface = dark ? UIColor(sgRGB: 0x252525) : UIColor(sgRGB: 0xffffff)
+        let text = dark ? UIColor(sgRGB: 0xf4f1f5) : UIColor(sgRGB: 0x1b1b1d)
+        let colors = DesignColors(
+            background: background,
+            secondaryBackground: surface,
+            raisedSurface: dark ? UIColor(sgRGB: 0x3a3a3a) : UIColor(sgRGB: 0xf1f1f1),
+            surfaceContainerLow: background,
+            surfaceContainer: surface,
+            surfaceContainerHigh: dark ? UIColor(sgRGB: 0x3a3a3a) : UIColor(sgRGB: 0xf1f1f1),
+            surfaceContainerHighest: surface,
+            text: text,
+            secondaryText: dark ? UIColor(sgRGB: 0xbfb8c3) : UIColor(sgRGB: 0x68636e),
+            tertiaryText: dark ? UIColor(sgRGB: 0x8e8a92) : UIColor(sgRGB: 0x8f8a95),
+            accent: UIColor(sgRGB: 0x2481cc),
+            accentContainer: UIColor(sgRGB: 0xd7e8f8),
+            onAccent: .white,
+            onAccentContainer: UIColor(sgRGB: 0x0e3d63),
+            incomingBubble: surface,
+            outgoingBubble: UIColor(sgRGB: dark ? 0x3f657e : 0xd0edc2),
+            outgoingBubbleContainer: surface,
+            incomingBubbleText: text,
+            outgoingBubbleText: text,
+            unreadBadge: UIColor(sgRGB: 0xff3b30),
+            unreadBadgeText: .white,
+            separator: UIColor(sgRGB: dark ? 0x4a454d : 0xdfdae1),
+            outline: UIColor(sgRGB: dark ? 0x4a454d : 0xdfdae1),
+            overlay: UIColor(sgRGB: 0x000000, alpha: 0.3),
+            destructive: UIColor(sgRGB: 0xff3b30),
+            destructiveContainer: UIColor(sgRGB: 0xffe1de),
+            success: UIColor(sgRGB: 0x34c759)
+        )
+        return ThemeTokens(style: .classic, isDark: dark, colors: colors, shapes: Shapes.classicShapes(), typography: Typography.system(), spacing: Spacing.standard(), borders: Borders.classic(), motion: Motion.classic())
+    }
+
+    static func material(dark: Bool, seed: MaterialSeed) -> ThemeTokens {
+        let palette = DesignTonalPalette(seed: seed.color)
+        let secondary = designRotatedHue(palette, by: -28.0)
+        let tertiary = designRotatedHue(palette, by: 58.0)
+
+        let primary = dark ? palette.tone(80) : palette.tone(40)
+        let onPrimary = dark ? palette.tone(20) : palette.tone(100)
+        let primaryContainer = dark ? palette.tone(30) : palette.tone(90)
+        let onPrimaryContainer = dark ? palette.tone(90) : palette.tone(10)
+
+        let secondaryColor = dark ? secondary.tone(80) : secondary.tone(40)
+        let secondaryContainer = dark ? secondary.tone(30) : secondary.tone(90)
+        let tertiaryColor = dark ? tertiary.tone(80) : tertiary.tone(40)
+        let tertiaryContainer = dark ? tertiary.tone(30) : tertiary.tone(90)
+
+        let background = dark ? palette.tone(6) : palette.tone(98)
+        let surfaceLow = dark ? palette.tone(10) : palette.tone(96)
+        let surfaceContainer = dark ? palette.tone(12) : palette.tone(94)
+        let surfaceHigh = dark ? palette.tone(17) : palette.tone(92)
+        let surfaceHighest = dark ? palette.tone(22) : palette.tone(90)
+        let text = dark ? palette.tone(90) : palette.tone(10)
+        let secondaryText = dark ? palette.tone(80) : palette.tone(30)
+        let tertiaryText = dark ? palette.tone(60) : palette.tone(50)
+        let outline = dark ? palette.tone(60) : palette.tone(50)
+        let outlineVariant = dark ? palette.tone(30) : palette.tone(80)
+
+        let colors = DesignColors(
+            background: background,
+            secondaryBackground: surfaceLow,
+            raisedSurface: surfaceContainer,
+            surfaceContainerLow: surfaceLow,
+            surfaceContainer: surfaceContainer,
+            surfaceContainerHigh: surfaceHigh,
+            surfaceContainerHighest: surfaceHighest,
+            text: text,
+            secondaryText: secondaryText,
+            tertiaryText: tertiaryText,
+            accent: primary,
+            accentContainer: primaryContainer,
+            onAccent: onPrimary,
+            onAccentContainer: onPrimaryContainer,
+            incomingBubble: dark ? surfaceHigh : surfaceHighest,
+            outgoingBubble: dark ? primaryContainer : primary,
+            outgoingBubbleContainer: primaryContainer,
+            incomingBubbleText: text,
+            outgoingBubbleText: onPrimary,
+            unreadBadge: primary,
+            unreadBadgeText: onPrimary,
+            separator: outlineVariant,
+            outline: outline,
+            overlay: UIColor(sgRGB: 0x000000, alpha: 0.32),
+            destructive: dark ? UIColor(sgRGB: 0xF2B8B5) : UIColor(sgRGB: 0xB3261E),
+            destructiveContainer: dark ? UIColor(sgRGB: 0x8C1D18) : UIColor(sgRGB: 0xF9DEDC),
+            success: dark ? UIColor(sgRGB: 0x6DD58C) : UIColor(sgRGB: 0x386A20)
+        )
+        var shapes = Shapes.materialShapes()
+        shapes.tabIndicator = 20.0
+        let typography = Typography.material()
+        return ThemeTokens(style: .materialExpressive, isDark: dark, colors: colors, shapes: shapes, typography: typography, spacing: Spacing.standard(), borders: Borders.material(tokens: colors), motion: Motion.material())
+    }
+
+    static func nothing(dark: Bool) -> ThemeTokens {
+        let black = UIColor(sgRGB: 0x000000)
+        let white = UIColor(sgRGB: 0xFFFFFF)
+        let windowGrey = UIColor(sgRGB: 0xB1B3B3)
+        let nGrey = UIColor(sgRGB: 0xDCD7D2)
+        let red = UIColor(sgRGB: 0xC8102E)
+
+        let background = dark ? black : white
+        let text = dark ? white : black
+        let secondary = dark ? windowGrey : UIColor(sgRGB: 0x5A5C5C)
+        let separator = dark ? windowGrey.withAlphaComponent(0.28) : nGrey
+        let incomingFill = dark ? black : UIColor(sgRGB: 0xEFEEEB)
+        let outgoingFill = dark ? white : black
+        let outgoingText = dark ? black : white
+
+        let colors = DesignColors(
+            background: background,
+            secondaryBackground: background,
+            raisedSurface: background,
+            surfaceContainerLow: background,
+            surfaceContainer: background,
+            surfaceContainerHigh: background,
+            surfaceContainerHighest: background,
+            text: text,
+            secondaryText: secondary,
+            tertiaryText: dark ? windowGrey.withAlphaComponent(0.7) : UIColor(sgRGB: 0x8C8E8E),
+            accent: red,
+            accentContainer: dark ? red.withAlphaComponent(0.18) : red.withAlphaComponent(0.12),
+            onAccent: white,
+            onAccentContainer: red,
+            incomingBubble: incomingFill,
+            outgoingBubble: outgoingFill,
+            outgoingBubbleContainer: outgoingFill,
+            incomingBubbleText: text,
+            outgoingBubbleText: outgoingText,
+            unreadBadge: red,
+            unreadBadgeText: white,
+            separator: separator,
+            outline: dark ? windowGrey : UIColor(sgRGB: 0x5A5C5C),
+            overlay: UIColor(sgRGB: 0x000000, alpha: 0.55),
+            destructive: red,
+            destructiveContainer: red.withAlphaComponent(0.18),
+            success: dark ? white : black
+        )
+        return ThemeTokens(style: .nothing, isDark: dark, colors: colors, shapes: Shapes.nothingShapes(), typography: Typography.nothing(), spacing: Spacing.nothing(), borders: Borders.nothing(colors: colors), motion: Motion.nothing())
+    }
+
+    static func iMessage(dark: Bool) -> ThemeTokens {
+        let blue = dark ? UIColor(sgRGB: 0x0A84FF) : UIColor(sgRGB: 0x007AFF)
+        let incoming = dark ? UIColor(sgRGB: 0x26262A) : UIColor(sgRGB: 0xE9E9EB)
+        let background = dark ? UIColor(sgRGB: 0x000000) : UIColor(sgRGB: 0xFFFFFF)
+        let text = dark ? UIColor(sgRGB: 0xFFFFFF) : UIColor(sgRGB: 0x000000)
+        let secondary = UIColor(sgRGB: 0x8E8E93)
+        let separator = dark ? UIColor(sgRGB: 0x3A3A3C) : UIColor(sgRGB: 0xC6C6C8)
+
+        let colors = DesignColors(
+            background: background,
+            secondaryBackground: dark ? UIColor(sgRGB: 0x1C1C1E) : UIColor(sgRGB: 0xF2F2F7),
+            raisedSurface: dark ? UIColor(sgRGB: 0x1C1C1E) : UIColor(sgRGB: 0xFFFFFF),
+            surfaceContainerLow: dark ? UIColor(sgRGB: 0x111113) : UIColor(sgRGB: 0xF7F7F9),
+            surfaceContainer: dark ? UIColor(sgRGB: 0x1C1C1E) : UIColor(sgRGB: 0xFFFFFF),
+            surfaceContainerHigh: dark ? UIColor(sgRGB: 0x2C2C2E) : UIColor(sgRGB: 0xEFEFF1),
+            surfaceContainerHighest: dark ? UIColor(sgRGB: 0x3A3A3C) : UIColor(sgRGB: 0xE9E9EB),
+            text: text,
+            secondaryText: secondary,
+            tertiaryText: dark ? UIColor(sgRGB: 0x636366) : UIColor(sgRGB: 0xAEAEB2),
+            accent: blue,
+            accentContainer: blue.withAlphaComponent(dark ? 0.24 : 0.12),
+            onAccent: .white,
+            onAccentContainer: blue,
+            incomingBubble: incoming,
+            outgoingBubble: blue,
+            outgoingBubbleContainer: blue,
+            incomingBubbleText: text,
+            outgoingBubbleText: .white,
+            unreadBadge: blue,
+            unreadBadgeText: .white,
+            separator: separator,
+            outline: separator,
+            overlay: UIColor(sgRGB: 0x000000, alpha: 0.2),
+            destructive: UIColor(sgRGB: 0xFF3B30),
+            destructiveContainer: UIColor(sgRGB: 0xFF3B30).withAlphaComponent(0.16),
+            success: UIColor(sgRGB: 0x34C759)
+        )
+        return ThemeTokens(style: .iMessage, isDark: dark, colors: colors, shapes: Shapes.iMessageShapes(), typography: Typography.iMessage(), spacing: Spacing.iMessage(), borders: Borders.iMessage(colors: colors), motion: Motion.iMessage())
+    }
+}
+
+public enum ThemeTokensProvider {
+    public static func tokens(style: DesignStyle, dark: Bool, seed: MaterialSeed) -> ThemeTokens {
+        switch style {
+        case .materialExpressive:
+            return ThemeTokensPresets.material(dark: dark, seed: seed)
+        case .nothing:
+            return ThemeTokensPresets.nothing(dark: dark)
+        case .iMessage:
+            return ThemeTokensPresets.iMessage(dark: dark)
+        case .classic:
+            return ThemeTokensPresets.classic(dark: dark)
+        }
+    }
+
+    public static func current(dark: Bool) -> ThemeTokens {
+        return tokens(style: DesignStyle.current, dark: dark, seed: MaterialSeed(rawValue: SkygramVisualStyle.accent) ?? .purple)
+    }
+}
+
+private enum Shapes {
+    static func classicShapes() -> DesignShapes {
+        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 28.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 14.0, groupedCorner: 8.0, tailRadius: 4.0, hasTail: true, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 14.0, groupedCorner: 8.0, tailRadius: 4.0, hasTail: true, isAsymmetric: true), cell: 10.0, card: 10.0, input: 18.0, search: 10.0, avatar: 22.0, badge: 9.0, button: 10.0, tabIndicator: 0.0, menu: 14.0, actionSheet: 14.0, modal: 14.0)
+    }
+
+    static func materialShapes() -> DesignShapes {
+        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 28.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 24.0, groupedCorner: 8.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 24.0, groupedCorner: 8.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), cell: 20.0, card: 24.0, input: 28.0, search: 28.0, avatar: 14.0, badge: 8.0, button: 20.0, tabIndicator: 20.0, menu: 20.0, actionSheet: 28.0, modal: 28.0)
+    }
+
+    static func nothingShapes() -> DesignShapes {
+        return DesignShapes(none: 0.0, extraSmall: 2.0, small: 4.0, medium: 6.0, large: 8.0, extraLarge: 8.0, full: 8.0, incomingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), outgoingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), cell: 0.0, card: 0.0, input: 0.0, search: 0.0, avatar: 0.0, badge: 0.0, button: 0.0, tabIndicator: 0.0, menu: 4.0, actionSheet: 8.0, modal: 8.0)
+    }
+
+    static func iMessageShapes() -> DesignShapes {
+        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 19.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 19.0, groupedCorner: 8.0, tailRadius: 6.0, hasTail: true, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 19.0, groupedCorner: 8.0, tailRadius: 6.0, hasTail: true, isAsymmetric: true), cell: 0.0, card: 10.0, input: 22.0, search: 10.0, avatar: 1000.0, badge: 1000.0, button: 1000.0, tabIndicator: 0.0, menu: 20.0, actionSheet: 14.0, modal: 14.0)
+    }
+}
+
+private enum Typography {
+    static func system() -> DesignTypography {
+        return DesignTypography(largeTitle: DesignTextStyle(size: 34.0, weight: .bold), screenTitle: DesignTextStyle(size: 20.0, weight: .semibold), chatTitle: DesignTextStyle(size: 17.0, weight: .semibold), listName: DesignTextStyle(size: 17.0, weight: .semibold), listPreview: DesignTextStyle(size: 15.0, weight: .regular), messageBody: DesignTextStyle(size: 17.0, weight: .regular), metadata: DesignTextStyle(size: 12.0, weight: .regular), footnote: DesignTextStyle(size: 11.0, weight: .regular), button: DesignTextStyle(size: 15.0, weight: .semibold), emphasizedTitle: DesignTextStyle(size: 28.0, weight: .bold), emphasizedAction: DesignTextStyle(size: 17.0, weight: .semibold), monospacedMetadata: false)
+    }
+
+    static func material() -> DesignTypography {
+        return DesignTypography(largeTitle: DesignTextStyle(size: 36.0, weight: .semibold, tracking: -0.8, lineHeight: 1.15), screenTitle: DesignTextStyle(size: 24.0, weight: .semibold, tracking: -0.4), chatTitle: DesignTextStyle(size: 22.0, weight: .semibold, tracking: -0.3), listName: DesignTextStyle(size: 17.0, weight: .medium), listPreview: DesignTextStyle(size: 14.0, weight: .regular), messageBody: DesignTextStyle(size: 17.0, weight: .regular, lineHeight: 1.28), metadata: DesignTextStyle(size: 12.0, weight: .medium), footnote: DesignTextStyle(size: 12.0, weight: .regular), button: DesignTextStyle(size: 15.0, weight: .medium), emphasizedTitle: DesignTextStyle(size: 40.0, weight: .bold, tracking: -1.0, lineHeight: 1.1), emphasizedAction: DesignTextStyle(size: 18.0, weight: .semibold), monospacedMetadata: false)
+    }
+
+    static func nothing() -> DesignTypography {
+        return DesignTypography(largeTitle: DesignTextStyle(size: 40.0, weight: .heavy, tracking: -0.8, lineHeight: 0.8), screenTitle: DesignTextStyle(size: 24.0, weight: .heavy, tracking: -0.4, lineHeight: 0.9), chatTitle: DesignTextStyle(size: 20.0, weight: .heavy, tracking: -0.3), listName: DesignTextStyle(size: 17.0, weight: .regular, tracking: 0.17, lineHeight: 1.15), listPreview: DesignTextStyle(size: 15.0, weight: .regular, tracking: 0.15, lineHeight: 1.15), messageBody: DesignTextStyle(size: 17.0, weight: .regular, tracking: 0.17, lineHeight: 1.15), metadata: DesignTextStyle(size: 12.0, weight: .regular, tracking: 0.0, lineHeight: 1.4, monospaced: true), footnote: DesignTextStyle(size: 9.0, weight: .regular, tracking: 0.0, lineHeight: 1.1, monospaced: true), button: DesignTextStyle(size: 15.0, weight: .regular, tracking: 0.15, lineHeight: 1.15), emphasizedTitle: DesignTextStyle(size: 34.0, weight: .heavy, tracking: -0.6, lineHeight: 0.85), emphasizedAction: DesignTextStyle(size: 15.0, weight: .regular, tracking: 0.0, lineHeight: 1.1, monospaced: true, isUppercased: true), monospacedMetadata: true)
+    }
+
+    static func iMessage() -> DesignTypography {
+        return DesignTypography(largeTitle: DesignTextStyle(size: 34.0, weight: .bold), screenTitle: DesignTextStyle(size: 20.0, weight: .semibold), chatTitle: DesignTextStyle(size: 17.0, weight: .semibold), listName: DesignTextStyle(size: 17.0, weight: .semibold), listPreview: DesignTextStyle(size: 15.0, weight: .regular), messageBody: DesignTextStyle(size: 17.0, weight: .regular, lineHeight: 1.3), metadata: DesignTextStyle(size: 12.0, weight: .regular), footnote: DesignTextStyle(size: 11.0, weight: .regular), button: DesignTextStyle(size: 17.0, weight: .regular), emphasizedTitle: DesignTextStyle(size: 22.0, weight: .bold), emphasizedAction: DesignTextStyle(size: 17.0, weight: .semibold), monospacedMetadata: false)
+    }
+}
+
+private enum Spacing {
+    static func standard() -> DesignSpacing {
+        return DesignSpacing(unit: 4.0, screenMargin: 16.0, rowHorizontal: 16.0, rowVertical: 8.0, cardPadding: 16.0, sectionGap: 16.0, bubblePaddingHorizontal: 12.0, bubblePaddingVertical: 7.0, bubbleMaxWidthRatio: 0.78)
+    }
+
+    static func nothing() -> DesignSpacing {
+        return DesignSpacing(unit: 4.0, screenMargin: 9.0, rowHorizontal: 9.0, rowVertical: 8.0, cardPadding: 9.0, sectionGap: 12.0, bubblePaddingHorizontal: 10.0, bubblePaddingVertical: 7.0, bubbleMaxWidthRatio: 0.76)
+    }
+
+    static func iMessage() -> DesignSpacing {
+        return DesignSpacing(unit: 4.0, screenMargin: 16.0, rowHorizontal: 16.0, rowVertical: 10.0, cardPadding: 16.0, sectionGap: 20.0, bubblePaddingHorizontal: 14.0, bubblePaddingVertical: 8.0, bubbleMaxWidthRatio: 0.75)
+    }
+}
+
+private enum Borders {
+    static func classic() -> DesignBorders {
+        return DesignBorders(width: 0.0, color: .clear, shadowRadius: 0.0, shadowOpacity: 0.0, shadowOffset: .zero, blurRadius: 0.0, usesShadows: false, usesBlur: false)
+    }
+
+    static func material(tokens: DesignColors) -> DesignBorders {
+        return DesignBorders(width: 0.0, color: .clear, shadowRadius: 12.0, shadowOpacity: 0.10, shadowOffset: CGSize(width: 0.0, height: 4.0), blurRadius: 24.0, usesShadows: true, usesBlur: true)
+    }
+
+    static func nothing(colors: DesignColors) -> DesignBorders {
+        return DesignBorders(width: 1.0, color: colors.outline, shadowRadius: 0.0, shadowOpacity: 0.0, shadowOffset: .zero, blurRadius: 0.0, usesShadows: false, usesBlur: false)
+    }
+
+    static func iMessage(colors: DesignColors) -> DesignBorders {
+        return DesignBorders(width: 0.0, color: .clear, shadowRadius: 8.0, shadowOpacity: 0.08, shadowOffset: CGSize(width: 0.0, height: 2.0), blurRadius: 20.0, usesShadows: true, usesBlur: true)
+    }
+}
+
+private enum Motion {
+    static func classic() -> DesignMotion {
+        return DesignMotion(spatialFast: DesignSpring(response: 0.25, damping: 0.86), spatialDefault: DesignSpring(response: 0.35, damping: 0.86), spatialSlow: DesignSpring(response: 0.45, damping: 0.9), effectsFast: 0.12, effectsDefault: 0.2, effectsEmphasized: 0.3, cornerMorphDuration: 0.2, usesOvershoot: false)
+    }
+
+    static func material() -> DesignMotion {
+        return DesignMotion(spatialFast: DesignSpring(response: 0.24, damping: 0.78), spatialDefault: DesignSpring(response: 0.38, damping: 0.72), spatialSlow: DesignSpring(response: 0.55, damping: 0.8), effectsFast: 0.12, effectsDefault: 0.2, effectsEmphasized: 0.35, cornerMorphDuration: 0.32, usesOvershoot: true)
+    }
+
+    static func nothing() -> DesignMotion {
+        return DesignMotion(spatialFast: DesignSpring(response: 0.18, damping: 1.0), spatialDefault: DesignSpring(response: 0.22, damping: 1.0), spatialSlow: DesignSpring(response: 0.3, damping: 1.0), effectsFast: 0.1, effectsDefault: 0.16, effectsEmphasized: 0.22, cornerMorphDuration: 0.16, usesOvershoot: false)
+    }
+
+    static func iMessage() -> DesignMotion {
+        return DesignMotion(spatialFast: DesignSpring(response: 0.22, damping: 0.92), spatialDefault: DesignSpring(response: 0.32, damping: 0.9), spatialSlow: DesignSpring(response: 0.42, damping: 0.94), effectsFast: 0.12, effectsDefault: 0.2, effectsEmphasized: 0.28, cornerMorphDuration: 0.24, usesOvershoot: true)
+    }
+}
+
+
+extension UIColor {
+    /// The fork's hex helper is defined in Display; SGSimpleSettings does not depend on it.
+    convenience init(sgRGB value: UInt32, alpha: CGFloat = 1.0) {
+        self.init(
+            red: CGFloat((value >> 16) & 0xFF) / 255.0,
+            green: CGFloat((value >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(value & 0xFF) / 255.0,
+            alpha: alpha
+        )
+    }
+}

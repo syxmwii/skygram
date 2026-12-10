@@ -391,7 +391,7 @@ public struct PresentationResourcesItemList {
                     corners.insert(.bottomRight)
                 }
                 let cornerRadius: CGFloat
-                switch SkygramVisualStyle.atLaunch {
+                switch SkygramVisualStyle.current {
                 case .material: cornerRadius = glass ? 26.0 : 22.0
                 case .nothing: cornerRadius = 6.0
                 case .iMessage: cornerRadius = glass ? 26.0 : 18.0

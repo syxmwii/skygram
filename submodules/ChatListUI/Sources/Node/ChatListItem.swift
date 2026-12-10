@@ -1599,7 +1599,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             // Material cards keep the chosen row opacity over the custom backdrop.
             if item.selected {
                 backgroundNode.backgroundColor = theme.itemSelectedBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity))
-            } else if SkygramVisualStyle.atLaunch == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
+            } else if SkygramVisualStyle.current == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
                 backgroundNode.backgroundColor = theme.itemBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity))
             } else {
                 backgroundNode.backgroundColor = .clear
@@ -1610,7 +1610,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             if case let .groupReference(data) = item.content, data.hiddenByDefault {
                 backgroundNode.backgroundColor = data.appearsPinned ? theme.pinnedItemBackgroundColor : theme.itemBackgroundColor
             } else { backgroundNode.backgroundColor = theme.pinnedItemBackgroundColor }
-        } else if SkygramVisualStyle.atLaunch == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
+        } else if SkygramVisualStyle.current == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
             backgroundNode.backgroundColor = theme.itemBackgroundColor
         } else { backgroundNode.backgroundColor = .clear }
     }
@@ -6077,7 +6077,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     let skygramCard: Bool
                     if case let .peer(peerData) = item.content {
-                        skygramCard = SkygramVisualStyle.atLaunch == .material && peerData.customMessageListData == nil && !item.interaction.isSideListMode && !item.interaction.isSearchMode
+                        skygramCard = SkygramVisualStyle.current == .material && peerData.customMessageListData == nil && !item.interaction.isSideListMode && !item.interaction.isSearchMode
                     } else {
                         skygramCard = false
                     }

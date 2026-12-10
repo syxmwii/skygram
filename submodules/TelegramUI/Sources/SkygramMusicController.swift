@@ -154,7 +154,7 @@ private struct SkygramMusicDesign {
 
     static func make(theme: PresentationTheme) -> SkygramMusicDesign {
         let spec = SkygramStyleSpecs.current(dark: theme.overallDarkAppearance)
-        switch SkygramVisualStyle.atLaunch {
+        switch SkygramVisualStyle.current {
         case .material:
             let tokens = SkygramMaterialTokens(spec: spec, dark: theme.overallDarkAppearance)
             return SkygramMusicDesign(
@@ -200,7 +200,7 @@ private struct SkygramMusicDesign {
                 icons: skygramMusicMaterialIcons
             )
         case .nothing:
-            let accent = SkygramVisualStyle.accentAtLaunch == 0 ? UIColor(red: 0.843, green: 0.063, blue: 0.125, alpha: 1.0) : spec.accent
+            let accent = SkygramVisualStyle.accent == 0 ? UIColor(red: 0.843, green: 0.063, blue: 0.125, alpha: 1.0) : spec.accent
             return SkygramMusicDesign(
                 chrome: .nothing,
                 background: spec.background,
@@ -939,7 +939,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         super.init(navigationBarPresentationData: nil)
         self.title = russian ? "Музыка" : "Music"
         self.tabBarItem.title = self.title
-        let tabSymbol = SkygramVisualStyle.atLaunch == .nothing ? "waveform.path" : "music.note"
+        let tabSymbol = SkygramVisualStyle.current == .nothing ? "waveform.path" : "music.note"
         self.tabBarItem.image = UIImage(systemName: tabSymbol)?.withRenderingMode(.alwaysTemplate)
         self.tabBarItem.selectedImage = UIImage(systemName: tabSymbol)?.withRenderingMode(.alwaysTemplate)
         self.statusBar.statusBarStyle = data.theme.rootController.statusBarStyle.style

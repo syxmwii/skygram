@@ -68,8 +68,9 @@ public struct SkygramStyleSpec {
     public var monospacedTitles: Bool
     public var tabIndicator: SkygramTabIndicator
     public var actionControlForeground: UIColor
+    public var bubbleTailRadius: CGFloat
 
-    public init(background: UIColor, surface: UIColor, raised: UIColor, border: UIColor, foreground: UIColor, secondary: UIColor, accent: UIColor, outgoingFill: UIColor, outgoingText: UIColor, incomingFill: UIColor, incomingText: UIColor, chatListBackground: UIColor, chatListRowBackground: UIColor, bubbleCorner: CGFloat, bubbleAuxiliaryCorner: CGFloat, bubbleTails: Bool, bubbleBorder: Bool, avatarDiameter: CGFloat?, titleWeight: SkygramTitleWeight, monospacedTitles: Bool, tabIndicator: SkygramTabIndicator, actionControlForeground: UIColor) {
+    public init(background: UIColor, surface: UIColor, raised: UIColor, border: UIColor, foreground: UIColor, secondary: UIColor, accent: UIColor, outgoingFill: UIColor, outgoingText: UIColor, incomingFill: UIColor, incomingText: UIColor, chatListBackground: UIColor, chatListRowBackground: UIColor, bubbleCorner: CGFloat, bubbleAuxiliaryCorner: CGFloat, bubbleTails: Bool, bubbleBorder: Bool, avatarDiameter: CGFloat?, titleWeight: SkygramTitleWeight, monospacedTitles: Bool, tabIndicator: SkygramTabIndicator, actionControlForeground: UIColor, bubbleTailRadius: CGFloat = 0.0) {
         self.background = background
         self.surface = surface
         self.raised = raised
@@ -92,6 +93,46 @@ public struct SkygramStyleSpec {
         self.monospacedTitles = monospacedTitles
         self.tabIndicator = tabIndicator
         self.actionControlForeground = actionControlForeground
+        self.bubbleTailRadius = bubbleTailRadius
+    }
+
+    /// The bridge from the design tokens to the palette the existing theme builder consumes.
+    /// Shapes and motion are read from the tokens directly by the screens as they are migrated.
+    public init(tokens: ThemeTokens) {
+        let colors = tokens.colors
+        let titleWeight: SkygramTitleWeight
+        switch tokens.typography.listName.font.fontDescriptor.symbolicTraits.contains(.traitBold) {
+        case true:
+            titleWeight = .bold
+        case false:
+            let size = tokens.typography.listName.font.pointSize
+            titleWeight = size >= 17.0 ? .semibold : .regular
+        }
+        self.init(
+            background: colors.background,
+            surface: colors.raisedSurface,
+            raised: colors.surfaceContainerHigh,
+            border: colors.outline,
+            foreground: colors.text,
+            secondary: colors.secondaryText,
+            accent: colors.accent,
+            outgoingFill: colors.outgoingBubble,
+            outgoingText: colors.outgoingBubbleText,
+            incomingFill: colors.incomingBubble,
+            incomingText: colors.incomingBubbleText,
+            chatListBackground: colors.background,
+            chatListRowBackground: colors.background,
+            bubbleCorner: tokens.shapes.outgoingBubble.corner,
+            bubbleAuxiliaryCorner: tokens.shapes.outgoingBubble.groupedCorner,
+            bubbleTails: tokens.shapes.outgoingBubble.hasTail,
+            bubbleBorder: tokens.borders.width > 0.0,
+            avatarDiameter: tokens.style == .nothing ? 40.0 : 46.0,
+            titleWeight: titleWeight,
+            monospacedTitles: tokens.typography.monospacedMetadata,
+            tabIndicator: tokens.shapes.tabIndicator > 0.0 ? .capsule : .none,
+            actionControlForeground: colors.onAccent,
+            bubbleTailRadius: tokens.shapes.outgoingBubble.tailRadius
+        )
     }
 }
 
@@ -99,11 +140,11 @@ public enum SkygramStyleSpecs {
     public static func spec(for style: SkygramVisualStyle, dark: Bool, accent: Int, brightness: Int32, saturation: Int32) -> SkygramStyleSpec {
         switch style {
         case .material:
-            return SkygramMaterialSpec.make(dark: dark, accent: accent, brightness: brightness, saturation: saturation)
+            return SkygramStyleSpec(tokens: ThemeTokensProvider.tokens(style: .materialExpressive, dark: dark, seed: MaterialSeed(rawValue: accent) ?? .purple))
         case .nothing:
-            return SkygramNothingSpec.make(dark: dark, accent: accent)
+            return SkygramStyleSpec(tokens: ThemeTokensProvider.tokens(style: .nothing, dark: dark, seed: .purple))
         case .iMessage:
-            return SkygramIMessageSpec.make(dark: dark)
+            return SkygramStyleSpec(tokens: ThemeTokensProvider.tokens(style: .iMessage, dark: dark, seed: .purple))
         case .skygram, .classic:
             return SkygramDefaultSpec.make(dark: dark, accent: accent)
         }
@@ -111,7 +152,7 @@ public enum SkygramStyleSpecs {
 
     /// The tokens of the style that was selected when the app launched.
     public static func current(dark: Bool) -> SkygramStyleSpec {
-        return SkygramStyleSpecs.spec(for: SkygramVisualStyle.atLaunch, dark: dark, accent: SkygramVisualStyle.accentAtLaunch, brightness: SkygramVisualStyle.materialBrightnessAtLaunch, saturation: SkygramVisualStyle.materialSaturationAtLaunch)
+        return SkygramStyleSpecs.spec(for: SkygramVisualStyle.current, dark: dark, accent: SkygramVisualStyle.accent, brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
     }
 
     public static var currentAccent: UIColor {

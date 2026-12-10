@@ -3843,7 +3843,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let inputCornerRadius: CGFloat
         if isAgentLayout && !isAgentCollapsed {
             inputCornerRadius = 20.0
-        } else if SkygramVisualStyle.atLaunch == .nothing {
+        } else if SkygramVisualStyle.current == .nothing {
             inputCornerRadius = min(8.0, floor(minimalInputHeight * 0.5))
         } else {
             inputCornerRadius = floor(minimalInputHeight * 0.5)

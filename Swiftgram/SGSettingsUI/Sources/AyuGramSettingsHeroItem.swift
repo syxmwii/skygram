@@ -10,7 +10,7 @@ import SGSimpleSettings
 func ayuGramRowIcon(_ symbol: String, color: UIColor) -> UIImage {
     let size = CGSize(width: 29.0, height: 29.0)
     return UIGraphicsImageRenderer(size: size).image { _ in
-        let style = SkygramVisualStyle.atLaunch
+        let style = SkygramVisualStyle.current
         (style == .nothing ? UIColor(white: 0.18, alpha: 1.0) : color).setFill()
         let radius: CGFloat = style == .material ? 14.5 : (style == .nothing ? 3.0 : 7.0)
         UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: radius).fill()

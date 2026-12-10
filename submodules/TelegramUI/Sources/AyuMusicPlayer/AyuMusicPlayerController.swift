@@ -115,11 +115,11 @@ private final class AyuQueueCell: UITableViewCell {
         self.contentView.backgroundColor = .clear
         let selected = UIView()
         selected.backgroundColor = UIColor(white: 1.0, alpha: 0.1)
-        selected.layer.cornerRadius = SkygramVisualStyle.atLaunch == .nothing ? 4.0 : (SkygramVisualStyle.atLaunch == .material ? 16.0 : 10.0)
+        selected.layer.cornerRadius = SkygramVisualStyle.current == .nothing ? 4.0 : (SkygramVisualStyle.current == .material ? 16.0 : 10.0)
         self.selectedBackgroundView = selected
         self.artworkView.contentMode = .scaleAspectFill
         self.artworkView.clipsToBounds = true
-        self.artworkView.layer.cornerRadius = SkygramVisualStyle.atLaunch == .nothing ? 3.0 : (SkygramVisualStyle.atLaunch == .material ? 10.0 : 5.0)
+        self.artworkView.layer.cornerRadius = SkygramVisualStyle.current == .nothing ? 3.0 : (SkygramVisualStyle.current == .material ? 10.0 : 5.0)
         self.artworkView.backgroundColor = UIColor(white: 1.0, alpha: 0.1)
         self.contentView.addSubview(self.artworkView)
         self.titleLabel.font = UIFont.systemFont(ofSize: 16.0, weight: .regular)
@@ -2123,7 +2123,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             self.artworkShadow.bounds = CGRect(origin: CGPoint(), size: artworkFrame.size)
             self.artworkShadow.center = CGPoint(x: artworkFrame.midX, y: artworkFrame.midY)
             self.artworkView.frame = CGRect(origin: CGPoint(), size: artworkFrame.size)
-            self.artworkView.layer.cornerRadius = SkygramVisualStyle.atLaunch == .nothing ? 5.0 : (SkygramVisualStyle.atLaunch == .material ? 24.0 : 10.0)
+            self.artworkView.layer.cornerRadius = SkygramVisualStyle.current == .nothing ? 5.0 : (SkygramVisualStyle.current == .material ? 24.0 : 10.0)
             self.spotifyPanel.frame = artworkFrame
             self.spotifyPanel.alpha = self.spotifyPanelVisible ? 1.0 : 0.0
             self.artworkShadow.alpha = self.spotifyPanelVisible ? 0.0 : 1.0
@@ -2149,7 +2149,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             self.artworkShadow.bounds = CGRect(origin: CGPoint(), size: artworkFrame.size)
             self.artworkShadow.center = CGPoint(x: artworkFrame.midX, y: artworkFrame.midY)
             self.artworkView.frame = CGRect(origin: CGPoint(), size: artworkFrame.size)
-            self.artworkView.layer.cornerRadius = SkygramVisualStyle.atLaunch == .nothing ? 4.0 : (SkygramVisualStyle.atLaunch == .material ? 14.0 : 6.0)
+            self.artworkView.layer.cornerRadius = SkygramVisualStyle.current == .nothing ? 4.0 : (SkygramVisualStyle.current == .material ? 14.0 : 6.0)
             self.spotifyPanel.alpha = 0.0
             self.artworkShadow.alpha = 1.0
 

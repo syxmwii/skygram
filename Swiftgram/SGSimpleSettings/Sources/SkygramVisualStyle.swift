@@ -66,6 +66,19 @@ public enum SkygramVisualStyle: String, CaseIterable {
     public static func select(_ style: SkygramVisualStyle) {
         UserDefaults.standard.set(style.rawValue, forKey: key)
         AyuGramSettings.shared.updateExtra { $0.disableLiquidGlass = style == .classic }
+        // One source of truth for the design: the legacy style maps back into it.
+        let design: DesignStyle
+        switch style {
+        case .material:
+            design = .materialExpressive
+        case .nothing:
+            design = .nothing
+        case .iMessage:
+            design = .iMessage
+        case .skygram, .classic:
+            design = .classic
+        }
+        UserDefaults.standard.set(design.rawValue, forKey: "skygram.designStyle.v1")
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 }

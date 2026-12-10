@@ -162,7 +162,7 @@ private enum AyuScreenEntry: ItemListNodeEntry {
 
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! AyuScreenArguments
-        let visualStyle = SkygramVisualStyle.atLaunch
+        let visualStyle = SkygramVisualStyle.current
         let systemStyle: ItemListSystemStyle = visualStyle == .nothing ? .legacy : .glass
         let rowStyle: ItemListStyle = visualStyle == .nothing ? .plain : .blocks
         switch self {

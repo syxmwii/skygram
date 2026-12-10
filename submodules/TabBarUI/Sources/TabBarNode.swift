@@ -18,7 +18,7 @@ private extension CGRect {
 private let separatorHeight: CGFloat = 1.0 / UIScreen.main.scale
 
 private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: UIColor, tintColor: UIColor, horizontal: Bool, imageMode: Bool, centered: Bool = false) -> (UIImage, CGFloat) {
-    let style = SkygramVisualStyle.atLaunch
+    let style = SkygramVisualStyle.current
     let spec = SkygramStyleSpecs.current(dark: false)
     let font: UIFont
     if spec.monospacedTitles {
@@ -602,7 +602,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
     }
     
     private func animateSkygramSelectionPop(node: ASDisplayNode) {
-        guard SkygramVisualStyle.atLaunch == .material else {
+        guard SkygramVisualStyle.current == .material else {
             return
         }
         let spring = CASpringAnimation(keyPath: "transform.scale")
@@ -618,7 +618,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
     private func skygramSelectionBackgroundColor() -> UIColor {
         let dark = self.theme.overallDarkAppearance
         let spec = SkygramStyleSpecs.current(dark: dark)
-        if SkygramVisualStyle.atLaunch == .material {
+        if SkygramVisualStyle.current == .material {
             return SkygramMaterialTokens(spec: spec, dark: dark).secondaryContainer
         }
         return self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(spec.tabIndicator == .underline ? 1.0 : 0.16)
@@ -792,7 +792,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             let internalWidth = distanceBetweenNodes * CGFloat(tabBarNodeContainers.count - 1)
             let leftNodeOriginX = (width - internalWidth) / 2.0
             
-            let isMaterial = SkygramVisualStyle.atLaunch == .material
+            let isMaterial = SkygramVisualStyle.current == .material
             let barHeight: CGFloat = self.bounds.height > 1.0 ? self.bounds.height : (isMaterial ? 80.0 + bottomInset : 49.0 + bottomInset)
             let contentHeight = max(0.0, barHeight - bottomInset)
             
