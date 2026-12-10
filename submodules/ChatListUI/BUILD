@@ -38,6 +38,7 @@ swift_library(
         "//submodules/PresentationDataUtils:PresentationDataUtils",
         "//submodules/UndoUI:UndoUI",
         "//submodules/PromptUI:PromptUI",
+        "//submodules/LocalAuth:LocalAuth",
         "//submodules/TelegramNotices:TelegramNotices",
         "//submodules/SearchUI:SearchUI",
         "//submodules/MergeLists:MergeLists",

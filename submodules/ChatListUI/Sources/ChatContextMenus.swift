@@ -19,6 +19,7 @@ import NotificationPeerExceptionController
 import SGSimpleSettings
 import SGStrings
 import PromptUI
+import LocalAuth
 
 private func skygramShowLocalChats(context: AccountContext, host: ChatListMenuHost, peerIds: [Int64], title: String, info: String) {
     let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -46,6 +47,36 @@ private func skygramShowLocalChats(context: AccountContext, host: ChatListMenuHo
     })
 }
 
+private func skygramRequestLocalFolderCode(context: AccountContext, host: ChatListMenuHost, folder: SkygramLocalFolder, label: String, locale: String, onUnlocked: @escaping () -> Void) {
+    let data = context.sharedContext.currentPresentationData.with { $0 }
+    let account = context.account.id.int64
+    host.present(securePromptController(context: context, text: i18n("Skygram.LocalFolders.EnterCode", locale), subtitle: label, placeholder: i18n("Skygram.LocalFolders.CodePlaceholder", locale), characterLimit: 64, apply: { [weak host] value in
+        guard let host, let value, !value.isEmpty else {
+            return
+        }
+        if SkygramLocalFolders.verify(code: value, id: folder.id, account: account) {
+            onUnlocked()
+        } else {
+            host.present(textAlertController(context: context, title: label, text: i18n("Skygram.LocalFolders.WrongCode", locale), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]), in: .window(.root))
+        }
+    }), in: .window(.root))
+}
+
+private func skygramUnlockLocalFolder(context: AccountContext, host: ChatListMenuHost, folder: SkygramLocalFolder, label: String, locale: String, onUnlocked: @escaping () -> Void) {
+    guard LocalAuth.biometricAuthentication != nil else {
+        skygramRequestLocalFolderCode(context: context, host: host, folder: folder, label: label, locale: locale, onUnlocked: onUnlocked)
+        return
+    }
+    let _ = (LocalAuth.auth(reason: i18n("Skygram.LocalFolders.FaceIDReason", locale))
+    |> deliverOnMainQueue).startStandalone(next: { success, _ in
+        if success {
+            onUnlocked()
+        } else {
+            skygramRequestLocalFolderCode(context: context, host: host, folder: folder, label: label, locale: locale, onUnlocked: onUnlocked)
+        }
+    })
+}
+
 private func skygramShowLocalFolders(context: AccountContext, host: ChatListMenuHost, peerId: EnginePeer.Id) {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let locale = data.strings.baseLanguageCode
@@ -56,24 +87,50 @@ private func skygramShowLocalFolders(context: AccountContext, host: ChatListMenu
     items.append(ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.Create", locale), color: .accent, action: { [weak host, weak sheet] in
         sheet?.dismissAnimated()
         guard let host else { return }
-        host.present(promptController(context: context, text: i18n("Skygram.LocalFolders.Name", locale), value: "", placeholder: "", characterLimit: 50, apply: { value in
-            guard let value else { return }
-            let _ = SkygramLocalFolders.create(name: value, account: account, peer: peerId.toInt64())
+        host.present(promptController(context: context, text: i18n("Skygram.LocalFolders.Name", locale), value: "", placeholder: "", characterLimit: 50, apply: { [weak host] value in
+            guard let host, let value else { return }
+            let protection = ActionSheetController(presentationData: data)
+            protection.setItemGroups([
+                ActionSheetItemGroup(items: [
+                    ActionSheetTextItem(title: i18n("Skygram.LocalFolders.ProtectPrompt", locale)),
+                    ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.NoPassword", locale), color: .accent, action: { [weak protection] in
+                        protection?.dismissAnimated()
+                        let _ = SkygramLocalFolders.create(name: value, account: account, peer: peerId.toInt64())
+                    }),
+                    ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.WithPassword", locale), color: .accent, action: { [weak protection, weak host] in
+                        protection?.dismissAnimated()
+                        guard let host else { return }
+                        host.present(securePromptController(context: context, text: i18n("Skygram.LocalFolders.CodePrompt", locale), placeholder: i18n("Skygram.LocalFolders.CodePlaceholder", locale), characterLimit: 64, apply: { code in
+                            guard let code, code.count >= 4 else { return }
+                            let _ = SkygramLocalFolders.create(name: value, account: account, peer: peerId.toInt64(), code: code)
+                        }), in: .window(.root))
+                    })
+                ]),
+                ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak protection] in protection?.dismissAnimated() })])
+            ])
+            host.present(protection, in: .window(.root))
         }), in: .window(.root))
     }))
     for folder in SkygramLocalFolders.folders(account: account) {
-        let label = colors[max(0, min(colors.count - 1, folder.color))] + " " + folder.name
+        let label = (folder.isProtected ? "🔒 " : "") + colors[max(0, min(colors.count - 1, folder.color))] + " " + folder.name
         items.append(ActionSheetButtonItem(title: label, color: .accent, action: { [weak host, weak sheet] in
             sheet?.dismissAnimated()
             guard let host else { return }
             let detail = ActionSheetController(presentationData: data)
             let isMember = folder.peers.contains(peerId.toInt64())
-            let options: [ActionSheetItem] = [
+            var options: [ActionSheetItem] = [
                 ActionSheetTextItem(title: label),
                 ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.Open", locale), color: .accent, action: { [weak host, weak detail] in
                     detail?.dismissAnimated()
                     guard let host else { return }
-                    skygramShowLocalChats(context: context, host: host, peerIds: folder.peers, title: label, info: i18n("Skygram.LocalFolders.Info", locale))
+                    let open: () -> Void = {
+                        skygramShowLocalChats(context: context, host: host, peerIds: folder.peers, title: label, info: i18n("Skygram.LocalFolders.Info", locale))
+                    }
+                    if folder.isProtected {
+                        skygramUnlockLocalFolder(context: context, host: host, folder: folder, label: label, locale: locale, onUnlocked: open)
+                    } else {
+                        open()
+                    }
                 }),
                 ActionSheetButtonItem(title: i18n(isMember ? "Skygram.LocalFolders.RemoveChat" : "Skygram.LocalFolders.AddChat", locale), color: .accent, action: { [weak detail] in
                     SkygramLocalFolders.toggle(peer: peerId.toInt64(), id: folder.id, account: account)
@@ -96,15 +153,30 @@ private func skygramShowLocalFolders(context: AccountContext, host: ChatListMenu
                     picker.setItemGroups([ActionSheetItemGroup(items: choices), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak picker] in picker?.dismissAnimated() })])])
                     host.present(picker, in: .window(.root))
                 }),
-                ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.Delete", locale), color: .destructive, action: { [weak host, weak detail] in
+                ActionSheetButtonItem(title: i18n(folder.isProtected ? "Skygram.LocalFolders.RemovePassword" : "Skygram.LocalFolders.SetPassword", locale), color: .accent, action: { [weak host, weak detail] in
                     detail?.dismissAnimated()
                     guard let host else { return }
-                    host.present(textAlertController(context: context, title: label, text: i18n("Skygram.LocalFolders.DeleteConfirm", locale), actions: [
-                        TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
-                        TextAlertAction(type: .destructiveAction, title: i18n("Skygram.LocalFolders.Delete", locale), action: { SkygramLocalFolders.remove(id: folder.id, account: account) })
-                    ]), in: .window(.root))
+                    if folder.isProtected {
+                        skygramRequestLocalFolderCode(context: context, host: host, folder: folder, label: label, locale: locale, onUnlocked: {
+                            SkygramLocalFolders.setPassword(nil, id: folder.id, account: account)
+                        })
+                    } else {
+                        host.present(securePromptController(context: context, text: i18n("Skygram.LocalFolders.CodePrompt", locale), placeholder: i18n("Skygram.LocalFolders.CodePlaceholder", locale), characterLimit: 64, apply: { code in
+                            guard let code, code.count >= 4 else { return }
+                            SkygramLocalFolders.setPassword(code, id: folder.id, account: account)
+                        }), in: .window(.root))
+                    }
                 })
             ]
+            let deleteItem = ActionSheetButtonItem(title: i18n("Skygram.LocalFolders.Delete", locale), color: .destructive, action: { [weak host, weak detail] in
+                detail?.dismissAnimated()
+                guard let host else { return }
+                host.present(textAlertController(context: context, title: label, text: i18n("Skygram.LocalFolders.DeleteConfirm", locale), actions: [
+                    TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                    TextAlertAction(type: .destructiveAction, title: i18n("Skygram.LocalFolders.Delete", locale), action: { SkygramLocalFolders.remove(id: folder.id, account: account) })
+                ]), in: .window(.root))
+            })
+            options.append(deleteItem)
             detail.setItemGroups([ActionSheetItemGroup(items: options), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak detail] in detail?.dismissAnimated() })])])
             host.present(detail, in: .window(.root))
         }))

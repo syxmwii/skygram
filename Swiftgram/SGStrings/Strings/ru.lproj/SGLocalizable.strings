@@ -1325,3 +1325,14 @@
 "Skygram.TapSounds.Custom" = "Свой звук";
 "Skygram.TapSounds.Choose" = "Выбрать аудиофайл…";
 "Skygram.TapSounds.Invalid" = "Не удалось открыть звук. Выберите WAV, AIFF или CAF в PCM или IMA4 длительностью до 30 секунд.";
+"Skygram.LocalFolders.ProtectPrompt" = "Защитить папку паролем?";
+"Skygram.LocalFolders.NoPassword" = "Без пароля";
+"Skygram.LocalFolders.WithPassword" = "Пароль + Face ID";
+"Skygram.LocalFolders.CodePrompt" = "Придумайте код папки";
+"Skygram.LocalFolders.EnterCode" = "Введите код папки";
+"Skygram.LocalFolders.CodePlaceholder" = "Код";
+"Skygram.LocalFolders.WrongCode" = "Неверный код.";
+"Skygram.LocalFolders.SetPassword" = "Установить пароль";
+"Skygram.LocalFolders.RemovePassword" = "Снять пароль";
+"Skygram.LocalFolders.FaceIDReason" = "Доступ к папке";
+"Skygram.LocalFolders.Locked" = "Заблокирована";

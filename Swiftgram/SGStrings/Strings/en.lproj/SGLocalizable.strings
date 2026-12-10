@@ -1324,6 +1324,17 @@
 "Skygram.LocalFolders.Color" = "Choose color";
 "Skygram.LocalFolders.Delete" = "Delete folder";
 "Skygram.LocalFolders.DeleteConfirm" = "Delete this local folder? Its chats will remain.";
+"Skygram.LocalFolders.ProtectPrompt" = "Protect this folder with a password?";
+"Skygram.LocalFolders.NoPassword" = "No password";
+"Skygram.LocalFolders.WithPassword" = "Password + Face ID";
+"Skygram.LocalFolders.CodePrompt" = "Create a folder code";
+"Skygram.LocalFolders.EnterCode" = "Enter the folder code";
+"Skygram.LocalFolders.CodePlaceholder" = "Code";
+"Skygram.LocalFolders.WrongCode" = "Wrong code.";
+"Skygram.LocalFolders.SetPassword" = "Set password";
+"Skygram.LocalFolders.RemovePassword" = "Remove password";
+"Skygram.LocalFolders.FaceIDReason" = "Unlock this folder";
+"Skygram.LocalFolders.Locked" = "Locked";
 "Skygram.SettingsSearch.Title" = "Search Skygram settings";
 "Skygram.SettingsSearch.Placeholder" = "Feature name";
 "Skygram.SettingsSearch.Empty" = "No results found.";
