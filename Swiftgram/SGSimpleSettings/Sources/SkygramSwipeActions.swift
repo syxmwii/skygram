@@ -30,6 +30,7 @@ public enum SkygramSwipeSettings {
     private static let upKey = "skygram.swipe.up"
     private static let rightKey = "skygram.swipe.right"
     private static let downKey = "skygram.swipe.down"
+    private static let orderKey = "skygram.swipe.order"
 
     public static var up: SkygramSwipeAction {
         get { SkygramSwipeAction(rawValue: UserDefaults.standard.string(forKey: upKey) ?? "") ?? .select }
@@ -44,6 +45,22 @@ public enum SkygramSwipeSettings {
     public static var down: SkygramSwipeAction {
         get { SkygramSwipeAction(rawValue: UserDefaults.standard.string(forKey: downKey) ?? "") ?? .contextMenu }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: downKey); post() }
+    }
+
+    /// The order the actions are listed in the picker; the user reorders this list.
+    public static var order: [SkygramSwipeAction] {
+        get {
+            let raw = UserDefaults.standard.stringArray(forKey: orderKey) ?? []
+            var result = raw.compactMap { SkygramSwipeAction(rawValue: $0) }
+            for action in SkygramSwipeAction.allCases where !result.contains(action) {
+                result.append(action)
+            }
+            return result
+        }
+        set {
+            UserDefaults.standard.set(newValue.map { $0.rawValue }, forKey: orderKey)
+            post()
+        }
     }
 
     private static func post() {

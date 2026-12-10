@@ -85,6 +85,7 @@ private enum AyuScreenLink: Equatable {
     case history, appearance, effects, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
     case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, tapSounds, snippets, refreshProxies
     case swipeUp, swipeDown, swipeHorizontal
+    case quickSwipes
     case cacheCleanup
     case spamFilter
     case widgets
@@ -317,9 +318,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 6113, section: .client, key: .proxyOffWiFi, symbol: "wifi", tint: .blue, title: locale.lowercased().hasPrefix("ru") ? "Отключать прокси в Wi-Fi" : "Disable proxy on Wi-Fi", subtitle: nil, value: SkygramProxyConditions.disableOnWiFi, enabled: true))
     entries.append(.link(id: 6114, section: .client, link: .refreshProxies, symbol: "arrow.clockwise", tint: .teal, title: locale.lowercased().hasPrefix("ru") ? "Обновить список прокси" : "Refresh proxy list", label: ""))
     let swipeRussian = locale.lowercased().hasPrefix("ru")
-    entries.append(.link(id: 6115, section: .client, link: .swipeUp, symbol: "arrow.up", tint: .indigo, title: swipeRussian ? "Свайп вверх" : "Swipe up", label: SkygramSwipeAction.title(SkygramSwipeSettings.up, russian: swipeRussian)))
-    entries.append(.link(id: 6116, section: .client, link: .swipeDown, symbol: "arrow.down", tint: .purple, title: swipeRussian ? "Свайп вниз" : "Swipe down", label: SkygramSwipeAction.title(SkygramSwipeSettings.down, russian: swipeRussian)))
-    entries.append(.link(id: 6117, section: .client, link: .swipeHorizontal, symbol: "arrow.left", tint: .blue, title: swipeRussian ? "Свайп по сообщению" : "Message swipe", label: SkygramSwipeAction.title(SkygramSwipeSettings.right, russian: swipeRussian)))
+    entries.append(.link(id: 6115, section: .client, link: .quickSwipes, symbol: "hand.draw.fill", tint: .indigo, title: swipeRussian ? "Быстрые свайпы" : "Quick swipes", label: ""))
     entries.append(.link(id: 6118, section: .client, link: .cacheCleanup, symbol: "trash.circle.fill", tint: .orange, title: swipeRussian ? "Автоочистка кэша" : "Auto cache cleanup", label: SkygramCacheCleanupInterval.title(SkygramCacheCleanupSettings.interval, russian: swipeRussian)))
     entries.append(.link(id: 6120, section: .client, link: .widgets, symbol: "square.grid.2x2.fill", tint: .blue, title: swipeRussian ? "Виджеты" : "Widgets", label: SkygramWidgetsSettings.enabled ? "" : (swipeRussian ? "выкл" : "off")))
     entries.append(.link(id: 6119, section: .client, link: .spamFilter, symbol: "hand.raised.fill", tint: .red, title: swipeRussian ? "Анти-спам" : "Anti-spam", label: SkygramSpamFilter.enabled ? "\(SkygramSpamFilter.words.count)" : (swipeRussian ? "выкл" : "off")))
@@ -653,6 +652,8 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         }
         sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])])
         present(sheet)
+    case .quickSwipes:
+        push(skygramSwipeSettingsController(context: context))
     case .swipeUp, .swipeDown, .swipeHorizontal:
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
