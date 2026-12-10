@@ -74,7 +74,7 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
 func skygramVisualWallpaper(_ wallpaper: TelegramWallpaper, theme: PresentationTheme) -> TelegramWallpaper {
     let style = SkygramVisualStyle.atLaunch
     if style == .material {
-        return .color(theme.overallDarkAppearance ? 0x141218 : 0xFEF7FF)
+        return .color(theme.overallDarkAppearance ? 0x141218 : 0xFFFBFE)
     }
     guard style == .iMessage else {
         return wallpaper
