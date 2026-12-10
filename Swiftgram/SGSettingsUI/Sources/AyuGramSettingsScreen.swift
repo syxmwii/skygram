@@ -312,6 +312,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.footer(id: 590, section: .video, text: s("Ayu.Video.SectionFooter")))
 
     entries.append(.header(id: 600, section: .client, text: s("Ayu.ClientSection")))
+    let swipeRussian = locale.lowercased().hasPrefix("ru")
     entries.append(.header(id: 6400, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Чаты и папки" : "Chats and folders"))
     entries.append(.link(id: 6121, section: .client, link: .localFolders, symbol: "folder.fill", tint: .orange, title: swipeRussian ? "Локальные папки" : "Local folders", label: "\(SkygramLocalFolders.folders(account: context.account.id.int64).count)"))
     entries.append(.link(id: 6115, section: .client, link: .quickSwipes, symbol: "hand.draw.fill", tint: .indigo, title: swipeRussian ? "Быстрые свайпы" : "Quick swipes", label: ""))
