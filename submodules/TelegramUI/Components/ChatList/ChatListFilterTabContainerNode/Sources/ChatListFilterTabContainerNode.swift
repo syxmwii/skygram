@@ -11,6 +11,22 @@ import GlassBackgroundComponent
 import ComponentFlow
 import ComponentDisplayAdapters
 
+/// Token weight → layout weight, without per-theme checks in the tab code.
+private func SkygramFolderTabWeight(_ weight: UIFont.Weight) -> Font.Weight {
+    switch weight {
+    case .ultraLight: return .ultraLight
+    case .thin: return .thin
+    case .light: return .light
+    case .regular: return .regular
+    case .medium: return .medium
+    case .semibold: return .semibold
+    case .bold: return .bold
+    case .heavy: return .heavy
+    case .black: return .black
+    default: return .regular
+    }
+}
+
 private final class ItemNodeDeleteButtonNode: HighlightableButtonNode {
     private let pressed: () -> Void
     
@@ -302,11 +318,14 @@ private final class ItemNode: ASDisplayNode {
         self.shortTitleActiveNode.visibility = title.enableAnimations
         
         if themeUpdated || titleUpdated {
-            self.titleNode.attributedText = title.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
-            self.titleActiveNode.attributedText = title.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
+            let tokens = ThemeTokensProvider.current(dark: presentationData.theme.overallDarkAppearance)
+            let tabFont = Font.with(size: tokens.typography.button.font.pointSize, design: tokens.typography.button.isMonospaced ? .monospace : .regular, weight: SkygramFolderTabWeight(tokens.typography.button.weight))
+            let tabColor = presentationData.theme.chat.inputPanel.panelControlColor
+            self.titleNode.attributedText = title.attributedString(font: tabFont, textColor: tabColor)
+            self.titleActiveNode.attributedText = title.attributedString(font: tabFont, textColor: tabColor)
             
-            self.shortTitleNode.attributedText = shortTitle.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
-            self.shortTitleActiveNode.attributedText = shortTitle.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
+            self.shortTitleNode.attributedText = shortTitle.attributedString(font: tabFont, textColor: tabColor)
+            self.shortTitleActiveNode.attributedText = shortTitle.attributedString(font: tabFont, textColor: tabColor)
         }
         
         if unreadCount != 0 {

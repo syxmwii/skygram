@@ -3843,10 +3843,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let inputCornerRadius: CGFloat
         if isAgentLayout && !isAgentCollapsed {
             inputCornerRadius = 20.0
-        } else if SkygramVisualStyle.current == .nothing {
-            inputCornerRadius = min(8.0, floor(minimalInputHeight * 0.5))
         } else {
-            inputCornerRadius = floor(minimalInputHeight * 0.5)
+            let inputTokens = ThemeTokensProvider.current(dark: interfaceState.theme.overallDarkAppearance)
+            inputCornerRadius = min(inputTokens.shapes.input, floor(minimalInputHeight * 0.5))
         }
         self.textInputContainerBackgroundView.update(size: textInputContainerBackgroundFrame.size, cornerRadius: inputCornerRadius, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: isTextInputGlassInteractive, isVisible: !(self.legacyChrome && !isAgentLayout), transition: textInputContainerBackgroundTransition)
         if isTextInputGlassInteractive != self.isTextInputGlassInteractive {
