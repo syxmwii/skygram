@@ -394,7 +394,8 @@ public struct PresentationResourcesItemList {
                 switch SkygramVisualStyle.atLaunch {
                 case .material: cornerRadius = glass ? 26.0 : 22.0
                 case .nothing: cornerRadius = 6.0
-                case .skygram, .classic, .iMessage: cornerRadius = glass ? 26.0 : 11.0
+                case .iMessage: cornerRadius = glass ? 26.0 : 18.0
+                case .skygram, .classic: cornerRadius = glass ? 26.0 : 11.0
                 }
                 let path = UIBezierPath(roundedRect: bounds, byRoundingCorners: corners, cornerRadii: CGSize(width: cornerRadius, height: cornerRadius))
                 context.addPath(path.cgPath)
