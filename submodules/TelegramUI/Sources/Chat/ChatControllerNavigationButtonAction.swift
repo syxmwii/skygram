@@ -271,6 +271,14 @@ extension ChatControllerImpl {
                     }
                     
                     var actions: [AlertScreen.Action] = []
+                    // MARK: Swiftgram — mass deletion of own messages for a period.
+                    let skygramRussian = strongSelf.presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+                    actions.append(AlertScreen.Action(title: skygramRussian ? "Удалить свои сообщения за период…" : "Delete my messages for a period…", type: .generic, action: {
+                        guard let strongSelf = self else { return }
+                        skygramDeleteOwnMessagesAlert(context: strongSelf.context, peerId: chatPeer.id, present: { [weak strongSelf] controller in
+                            strongSelf?.present(controller, in: .window(.root))
+                        })
+                    }))
                     let clearAlertController: AlertScreen
                     
                     if case .scheduledMessages = strongSelf.presentationInterfaceState.subject {
