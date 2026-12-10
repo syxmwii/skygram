@@ -14,6 +14,7 @@ import AccountContext
 import ShareController
 import ChatPresentationInterfaceState
 import LegacyComponents
+import LocalMediaResources
 import LegacyUI
 import AttachmentUI
 import MediaPickerUI
@@ -1459,41 +1460,39 @@ extension ChatControllerImpl {
         self.presentRecentMediaPopup()
     }
 
-    private var recentMediaPopup: SkygramRecentPhotoPopup?
-
     private func presentRecentMediaPopup() {
-        guard let window = self.chatDisplayNode.view.window, self.recentMediaPopup == nil else {
+        guard let window = self.chatDisplayNode.view.window, self.skygramRecentMediaPopup == nil else {
             return
         }
         var popup: SkygramRecentPhotoPopup!
         popup = SkygramRecentPhotoPopup(onSend: { [weak self] assets, index in
-            self?.recentMediaPopup = nil
+            self?.skygramRecentMediaPopup = nil
             self?.sendRecentPhoto(assets: assets, index: index)
         }, onReleaseOutside: { [weak self] in
-            self?.recentMediaPopup = nil
+            self?.skygramRecentMediaPopup = nil
         })
         if popup.isEmpty {
             self.presentAttachmentMenu(subject: .default, preferredInitialButton: .gallery)
             return
         }
-        self.recentMediaPopup = popup
+        self.skygramRecentMediaPopup = popup
         let buttonFrame = self.chatDisplayNode.frameForAttachmentButton().map { self.chatDisplayNode.view.convert($0, to: window) } ?? CGRect(x: 16.0, y: window.bounds.height - 60.0, width: 40.0, height: 40.0)
         popup.show(in: window, above: buttonFrame)
     }
 
     func updateRecentMedia(point: CGPoint) {
-        self.recentMediaPopup?.update(point: point)
+        self.skygramRecentMediaPopup?.update(point: point)
     }
 
     func finishRecentMedia(point: CGPoint?) {
-        guard let popup = self.recentMediaPopup else {
+        guard let popup = self.skygramRecentMediaPopup else {
             return
         }
         if let point {
             popup.update(point: point)
         }
         popup.finish()
-        self.recentMediaPopup = nil
+        self.skygramRecentMediaPopup = nil
     }
 
     private func sendRecentPhoto(assets: [PHAsset], index: Int) {

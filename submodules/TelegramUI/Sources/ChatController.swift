@@ -256,6 +256,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var validLayout: ContainerViewLayout?
     private var skygramChatLockCover: UIView?
     private var skygramChatLockPromptVisible = false
+    var skygramRecentMediaPopup: SkygramRecentPhotoPopup?
     
     public weak var parentController: ViewController?
     public weak var customNavigationController: NavigationController?
