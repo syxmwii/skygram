@@ -2363,15 +2363,21 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     self.avatarNode.font = avatarPlaceholderFont(size: avatarFontSize)
                 }
             }
+            let sgTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance)
             let avatarClipStyle: AvatarNodeClipStyle
             if peerIsMonoforum {
                 avatarClipStyle = .bubble
             } else if isForumAvatar {
                 avatarClipStyle = .roundedRect
-            } else if sgStyle.monospacedTitles {
-                avatarClipStyle = .roundedRect
             } else {
-                avatarClipStyle = .round
+                switch sgTokens.shapes.avatarShape {
+                case .circle:
+                    avatarClipStyle = .round
+                case .rounded:
+                    avatarClipStyle = .roundedRect
+                case .square:
+                    avatarClipStyle = .none
+                }
             }
 
             if item.useCommunityViewLayout {
@@ -2961,7 +2967,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             
-            let badgeDiameter = floor(item.presentationData.fontSize.baseDisplaySize * 20.0 / 17.0)
+            let sgBadgeTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance)
+            // iMessage marks an unread conversation with a dot instead of a number; Nothing keeps a mono count.
+            let sgDotOnlyBadge = sgBadgeTokens.style == .iMessage
+            let badgeDiameter = sgDotOnlyBadge ? 10.0 : floor(item.presentationData.fontSize.baseDisplaySize * 20.0 / 17.0)
             let avatarBadgeDiameter: CGFloat = floor(floor(item.presentationData.fontSize.itemListBaseFontSize * 22.0 / 17.0))
             let avatarTimerBadgeDiameter: CGFloat = floor(floor(item.presentationData.fontSize.itemListBaseFontSize * 24.0 / 17.0))
             
@@ -3882,7 +3891,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                 }
                 let unreadCountText = compactNumericCountString(Int(unreadCount.count), decimalSeparator: item.presentationData.dateTimeFormat.decimalSeparator)
-                if unreadCount.count > 0 {
+                if sgDotOnlyBadge {
+                    badgeContent = .blank
+                } else if unreadCount.count > 0 {
                     badgeContent = .text(NSAttributedString(string: unreadCountText, font: badgeFont, textColor: badgeTextColor))
                 } else if isPeerGroup {
                     badgeContent = .none

@@ -61,6 +61,12 @@ public struct DesignColors {
     }
 }
 
+public enum DesignAvatarShape {
+    case circle
+    case rounded
+    case square
+}
+
 /// Bubble geometry, including the grouped variants of consecutive messages.
 public struct DesignBubbleShape {
     public var corner: CGFloat
@@ -94,6 +100,7 @@ public struct DesignShapes {
     public var input: CGFloat
     public var search: CGFloat
     public var avatar: CGFloat
+    public var avatarShape: DesignAvatarShape
     public var badge: CGFloat
     public var button: CGFloat
     public var tabIndicator: CGFloat
@@ -101,7 +108,7 @@ public struct DesignShapes {
     public var actionSheet: CGFloat
     public var modal: CGFloat
 
-    public init(none: CGFloat, extraSmall: CGFloat, small: CGFloat, medium: CGFloat, large: CGFloat, extraLarge: CGFloat, full: CGFloat, incomingBubble: DesignBubbleShape, outgoingBubble: DesignBubbleShape, cell: CGFloat, card: CGFloat, input: CGFloat, search: CGFloat, avatar: CGFloat, badge: CGFloat, button: CGFloat, tabIndicator: CGFloat, menu: CGFloat, actionSheet: CGFloat, modal: CGFloat) {
+    public init(none: CGFloat, extraSmall: CGFloat, small: CGFloat, medium: CGFloat, large: CGFloat, extraLarge: CGFloat, full: CGFloat, incomingBubble: DesignBubbleShape, outgoingBubble: DesignBubbleShape, cell: CGFloat, card: CGFloat, input: CGFloat, search: CGFloat, avatar: CGFloat, avatarShape: DesignAvatarShape, badge: CGFloat, button: CGFloat, tabIndicator: CGFloat, menu: CGFloat, actionSheet: CGFloat, modal: CGFloat) {
         self.none = none
         self.extraSmall = extraSmall
         self.small = small
@@ -116,6 +123,7 @@ public struct DesignShapes {
         self.input = input
         self.search = search
         self.avatar = avatar
+        self.avatarShape = avatarShape
         self.badge = badge
         self.button = button
         self.tabIndicator = tabIndicator

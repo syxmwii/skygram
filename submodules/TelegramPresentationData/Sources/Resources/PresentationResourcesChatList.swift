@@ -3,6 +3,7 @@ import UIKit
 import Display
 import AppBundle
 import PresentationStrings
+import SGSimpleSettings
 
 private func generateStatusCheckImage(theme: PresentationTheme, single: Bool) -> UIImage? {
     return generateImage(CGSize(width: single ? 13.0 : 18.0, height: 13.0), rotatedContext: { size, context in
@@ -38,7 +39,15 @@ private func generateBadgeBackgroundImage(theme: PresentationTheme, diameter: CG
                 context.setFillColor(theme.chatList.unreadBadgeInactiveBackgroundColor.cgColor)
             }
         }
-        context.fillEllipse(in: CGRect(origin: CGPoint(), size: size))
+        let badgeRect = CGRect(origin: CGPoint(), size: size)
+        if DesignStyle.current == .nothing {
+            // Nothing: the unread marker is a hard square, not a circle.
+            let radius = min(2.0, size.width * 0.16)
+            context.addPath(UIBezierPath(roundedRect: badgeRect, cornerRadius: radius).cgPath)
+            context.fillPath()
+        } else {
+            context.fillEllipse(in: badgeRect)
+        }
         if let icon = icon, let cgImage = icon.cgImage {
             context.draw(cgImage, in: CGRect(origin: CGPoint(x: floor((size.width - icon.size.width) / 2.0), y: floor((size.height - icon.size.height) / 2.0)), size: icon.size))
         }

@@ -269,19 +269,19 @@ public enum ThemeTokensProvider {
 
 private enum Shapes {
     static func classicShapes() -> DesignShapes {
-        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 28.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 14.0, groupedCorner: 8.0, tailRadius: 4.0, hasTail: true, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 14.0, groupedCorner: 8.0, tailRadius: 4.0, hasTail: true, isAsymmetric: true), cell: 10.0, card: 10.0, input: 18.0, search: 10.0, avatar: 22.0, badge: 9.0, button: 10.0, tabIndicator: 0.0, menu: 14.0, actionSheet: 14.0, modal: 14.0)
+        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 28.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 14.0, groupedCorner: 8.0, tailRadius: 4.0, hasTail: true, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 14.0, groupedCorner: 8.0, tailRadius: 4.0, hasTail: true, isAsymmetric: true), cell: 10.0, card: 10.0, input: 18.0, search: 10.0, avatar: 22.0, avatarShape: .circle, badge: 9.0, button: 10.0, tabIndicator: 0.0, menu: 14.0, actionSheet: 14.0, modal: 14.0)
     }
 
     static func materialShapes() -> DesignShapes {
-        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 28.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 24.0, groupedCorner: 8.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 24.0, groupedCorner: 8.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), cell: 20.0, card: 24.0, input: 28.0, search: 28.0, avatar: 14.0, badge: 8.0, button: 20.0, tabIndicator: 20.0, menu: 20.0, actionSheet: 28.0, modal: 28.0)
+        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 28.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 24.0, groupedCorner: 8.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 24.0, groupedCorner: 8.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), cell: 20.0, card: 24.0, input: 28.0, search: 28.0, avatar: 14.0, avatarShape: .rounded, badge: 8.0, button: 20.0, tabIndicator: 20.0, menu: 20.0, actionSheet: 28.0, modal: 28.0)
     }
 
     static func nothingShapes() -> DesignShapes {
-        return DesignShapes(none: 0.0, extraSmall: 2.0, small: 4.0, medium: 6.0, large: 8.0, extraLarge: 8.0, full: 8.0, incomingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), outgoingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), cell: 0.0, card: 0.0, input: 0.0, search: 0.0, avatar: 0.0, badge: 0.0, button: 0.0, tabIndicator: 0.0, menu: 4.0, actionSheet: 8.0, modal: 8.0)
+        return DesignShapes(none: 0.0, extraSmall: 2.0, small: 4.0, medium: 6.0, large: 8.0, extraLarge: 8.0, full: 8.0, incomingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), outgoingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), cell: 0.0, card: 0.0, input: 0.0, search: 0.0, avatar: 0.0, avatarShape: .square, badge: 0.0, button: 0.0, tabIndicator: 0.0, menu: 4.0, actionSheet: 8.0, modal: 8.0)
     }
 
     static func iMessageShapes() -> DesignShapes {
-        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 19.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 19.0, groupedCorner: 8.0, tailRadius: 6.0, hasTail: true, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 19.0, groupedCorner: 8.0, tailRadius: 6.0, hasTail: true, isAsymmetric: true), cell: 0.0, card: 10.0, input: 22.0, search: 10.0, avatar: 1000.0, badge: 1000.0, button: 1000.0, tabIndicator: 0.0, menu: 20.0, actionSheet: 14.0, modal: 14.0)
+        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 19.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 19.0, groupedCorner: 8.0, tailRadius: 6.0, hasTail: true, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 19.0, groupedCorner: 8.0, tailRadius: 6.0, hasTail: true, isAsymmetric: true), cell: 0.0, card: 10.0, input: 22.0, search: 10.0, avatar: 1000.0, avatarShape: .circle, badge: 1000.0, button: 1000.0, tabIndicator: 0.0, menu: 20.0, actionSheet: 14.0, modal: 14.0)
     }
 }
 
