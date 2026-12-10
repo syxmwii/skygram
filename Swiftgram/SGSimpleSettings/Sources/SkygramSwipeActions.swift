@@ -5,6 +5,7 @@ public enum SkygramSwipeAction: String, CaseIterable {
     case reply
     case select
     case contextMenu
+    case quickReaction
     case none
 
     public static func title(_ action: SkygramSwipeAction, russian: Bool) -> String {
@@ -15,6 +16,8 @@ public enum SkygramSwipeAction: String, CaseIterable {
             return russian ? "Выбрать" : "Select"
         case .contextMenu:
             return russian ? "Меню сообщения" : "Message menu"
+        case .quickReaction:
+            return russian ? "Быстрая реакция ❤" : "Quick reaction ❤"
         case .none:
             return russian ? "Нет" : "None"
         }

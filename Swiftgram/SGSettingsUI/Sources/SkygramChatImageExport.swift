@@ -83,7 +83,7 @@ private enum SkygramImageRenderer {
             heights.append(height)
         }
         let contentHeight = heights.reduce(0.0, +) + verticalGap * CGFloat(max(0, rows.count - 1))
-        let height = contentHeight + horizontalInset * 2.0
+        let height = min(12000.0, contentHeight + horizontalInset * 2.0)
 
         let format = UIGraphicsImageRendererFormat()
         format.opaque = true
@@ -173,6 +173,7 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
             self.messages = Array(items)
             self.selected = Set(self.messages.map { $0.id })
             self.table.reloadData()
+            self.showEmptyState()
         }))
     }
 
@@ -278,7 +279,20 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
             activity.popoverPresentationController?.sourceView = view
             activity.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1.0, height: 1.0))
         }
-        self.context.sharedContext.mainWindow?.presentNative(activity)
+        self.present(activity, in: .window(.root))
+    }
+
+    private func showEmptyState() {
+        guard self.messages.isEmpty, self.table.backgroundView == nil else {
+            return
+        }
+        let label = UILabel()
+        label.text = self.russian ? "Сообщений для экспорта нет" : "No messages to export"
+        label.textAlignment = .center
+        label.textColor = .secondaryLabel
+        label.numberOfLines = 0
+        label.frame = CGRect(x: 24.0, y: 0.0, width: max(0.0, self.table.bounds.width - 48.0), height: 80.0)
+        self.table.backgroundView = label
     }
 
     private func showError(_ text: String) {

@@ -17,6 +17,7 @@ import UrlEscaping
 
 private final class ProxySettingsControllerArguments {
     let toggleLocalDNS: (Bool) -> Void
+    let toggleAutoProxy: (Bool) -> Void
     let toggleEnabled: (Bool) -> Void
     let addNewServer: () -> Void
     let activateServer: (ProxyServerSettings) -> Void
@@ -27,8 +28,9 @@ private final class ProxySettingsControllerArguments {
     let shareProxyList: () -> Void
     let serverMenu: (ProxyServerSettings) -> Void
     
-    init(toggleLocalDNS: @escaping (Bool) -> Void, toggleEnabled: @escaping (Bool) -> Void, addNewServer: @escaping () -> Void, activateServer: @escaping (ProxyServerSettings) -> Void, editServer: @escaping (ProxyServerSettings) -> Void, removeServer: @escaping (ProxyServerSettings) -> Void, setServerWithRevealedOptions: @escaping (ProxyServerSettings?, ProxyServerSettings?) -> Void, toggleUseForCalls: @escaping (Bool) -> Void, shareProxyList: @escaping () -> Void, serverMenu: @escaping (ProxyServerSettings) -> Void) {
+    init(toggleLocalDNS: @escaping (Bool) -> Void, toggleAutoProxy: @escaping (Bool) -> Void, toggleEnabled: @escaping (Bool) -> Void, addNewServer: @escaping () -> Void, activateServer: @escaping (ProxyServerSettings) -> Void, editServer: @escaping (ProxyServerSettings) -> Void, removeServer: @escaping (ProxyServerSettings) -> Void, setServerWithRevealedOptions: @escaping (ProxyServerSettings?, ProxyServerSettings?) -> Void, toggleUseForCalls: @escaping (Bool) -> Void, shareProxyList: @escaping () -> Void, serverMenu: @escaping (ProxyServerSettings) -> Void) {
         self.toggleLocalDNS = toggleLocalDNS
+        self.toggleAutoProxy = toggleAutoProxy
         self.toggleEnabled = toggleEnabled
         self.addNewServer = addNewServer
         self.activateServer = activateServer
@@ -87,13 +89,14 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
     case serversHeader(PresentationTheme, String)
     case addServer(PresentationTheme, String, Bool)
     case server(Int, PresentationTheme, PresentationStrings, ProxyServerSettings, Bool, DisplayProxyServerStatus, ProxySettingsServerItemEditing, Bool)
+    case autoProxy(PresentationTheme, String, Bool)
     case shareProxyList(PresentationTheme, String)
     case useForCalls(PresentationTheme, String, Bool)
     case useForCallsInfo(PresentationTheme, String)
     
     var section: ItemListSectionId {
         switch self {
-            case .localDNSToggle, .localDNSNotice:
+            case .localDNSToggle, .localDNSNotice, .autoProxy:
                 return ProxySettingsControllerSection.enabled.rawValue
             case .enabled:
                 return ProxySettingsControllerSection.enabled.rawValue
@@ -120,6 +123,8 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
                 return .index(2)
             case let .server(_, _, _, settings, _, _, _, _):
                 return .server(settings.host, settings.port, settings.connection)
+            case .autoProxy:
+                return .index(6)
             case .shareProxyList:
                 return .index(3)
             case .useForCalls:
@@ -163,6 +168,12 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
                 }
             case let .server(lhsIndex, lhsTheme, lhsStrings, lhsSettings, lhsActive, lhsStatus, lhsEditing, lhsEnabled):
                 if case let .server(rhsIndex, rhsTheme, rhsStrings, rhsSettings, rhsActive, rhsStatus, rhsEditing, rhsEnabled) = rhs, lhsIndex == rhsIndex, lhsTheme === rhsTheme, lhsStrings === rhsStrings, lhsSettings == rhsSettings, lhsActive == rhsActive, lhsStatus == rhsStatus, lhsEditing == rhsEditing, lhsEnabled == rhsEnabled {
+                    return true
+                } else {
+                    return false
+                }
+            case let .autoProxy(lhsTheme, lhsText, lhsValue):
+                if case let .autoProxy(rhsTheme, rhsText, rhsValue) = rhs, lhsTheme === rhsTheme, lhsText == rhsText, lhsValue == rhsValue {
                     return true
                 } else {
                     return false
@@ -250,6 +261,8 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
                 }
             case .useForCallsInfo:
                 return false
+            case .autoProxy:
+                return false
         }
     }
     
@@ -270,6 +283,10 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
                 })
             case let .localDNSNotice(_, text):
                 return ItemListTextItem(presentationData: presentationData, text: .markdown(text), sectionId: self.section)
+            case let .autoProxy(_, text, value):
+                return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: text, value: value, enabled: true, sectionId: self.section, style: .blocks, updated: { value in
+                    arguments.toggleAutoProxy(value)
+                })
             case let .serversHeader(_, text):
                 return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
             case let .addServer(_, text, _):
@@ -309,6 +326,7 @@ private func proxySettingsControllerEntries(theme: PresentationTheme, strings: P
     // MARK: Swiftgram
     entries.append(.localDNSToggle(theme, i18n("ProxySettings.UseSystemDNS", strings.baseLanguageCode), SGSimpleSettings.shared.localDNSForProxyHost))
     entries.append(.localDNSNotice(theme, i18n("ProxySettings.UseSystemDNS.Notice", strings.baseLanguageCode)))
+    entries.append(.autoProxy(theme, strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Автопрокси · @proxynet" : "Auto proxy · @proxynet", SkygramAutoProxySettings.enabled))
     entries.append(.serversHeader(theme, strings.SocksProxySetup_SavedProxies))
     entries.append(.addServer(theme, strings.SocksProxySetup_AddProxy, state.editing))
     var index = 0
@@ -451,6 +469,8 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
             })
         ])])
         presentControllerImpl?(actionSheet, ViewControllerPresentationArguments(presentationAnimation: .modalSheet))
+    }, toggleAutoProxy: { value in
+        SkygramAutoProxySettings.enabled = value
     }, toggleEnabled: { value in
         let _ = updateProxySettingsInteractively(accountManager: accountManager, { current in
             var current = current

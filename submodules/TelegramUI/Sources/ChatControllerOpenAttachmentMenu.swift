@@ -1468,7 +1468,7 @@ extension ChatControllerImpl {
         popup = SkygramRecentPhotoPopup(onSend: { [weak self] assets, index in
             self?.skygramRecentMediaPopup = nil
             self?.sendRecentPhoto(assets: assets, index: index)
-        }, onReleaseOutside: { [weak self] in
+        }, onClose: { [weak self] in
             self?.skygramRecentMediaPopup = nil
         })
         if popup.isEmpty {
@@ -1490,9 +1490,10 @@ extension ChatControllerImpl {
         }
         if let point {
             popup.update(point: point)
+            popup.finish()
+        } else {
+            popup.close()
         }
-        popup.finish()
-        self.skygramRecentMediaPopup = nil
     }
 
     private func sendRecentPhoto(assets: [PHAsset], index: Int) {
@@ -1502,8 +1503,17 @@ extension ChatControllerImpl {
         let asset = assets[index]
         var randomId: Int64 = 0
         arc4random_buf(&randomId, 8)
+        var pixelWidth = CGFloat(max(1, asset.pixelWidth))
+        var pixelHeight = CGFloat(max(1, asset.pixelHeight))
+        let maxSide: CGFloat = 1280.0
+        if max(pixelWidth, pixelHeight) > maxSide {
+            let scale = maxSide / max(pixelWidth, pixelHeight)
+            pixelWidth = floor(pixelWidth * scale)
+            pixelHeight = floor(pixelHeight * scale)
+        }
         let resource = PhotoLibraryMediaResource(localIdentifier: asset.localIdentifier, uniqueId: Int64.random(in: Int64.min ... Int64.max))
-        let media = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo.jpg")], alternativeRepresentations: [])
+        let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: Int32(pixelWidth), height: Int32(pixelHeight)), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+        let media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: randomId), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [], video: nil)
         let message = LegacyAssetPickerEnqueueMessage(message: .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: media), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []), uniqueId: String(Int64.random(in: Int64.min ... Int64.max)), isFile: false)
         self.enqueuePreparedMediaMessages(Signal { subscriber in
             subscriber.putNext([message])

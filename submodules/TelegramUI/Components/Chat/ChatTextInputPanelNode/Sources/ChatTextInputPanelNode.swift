@@ -7395,11 +7395,21 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     
     // MARK: Swiftgram
     @objc func attachmentButtonLongPressed(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began else { return }
-        if let presentationInterfaceState = self.presentationInterfaceState, presentationInterfaceState.interfaceState.mediaDraftState != nil {
-            return
+        switch gesture.state {
+        case .began:
+            if let presentationInterfaceState = self.presentationInterfaceState, presentationInterfaceState.interfaceState.mediaDraftState != nil {
+                return
+            }
+            self.displayRecentMedia()
+        case .changed:
+            self.updateRecentMedia?(gesture.location(in: nil))
+        case .ended:
+            self.finishRecentMedia?(gesture.location(in: nil))
+        case .cancelled, .failed:
+            self.finishRecentMedia?(nil)
+        default:
+            break
         }
-        self.displayRecentMedia()
     }
     
     @objc func searchLayoutClearButtonPressed() {

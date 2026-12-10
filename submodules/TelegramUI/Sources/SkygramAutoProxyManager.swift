@@ -39,6 +39,7 @@ final class SkygramAutoProxyManager {
     private var lastProbe = Date.distantPast
     private var lastChange = Date.distantPast
     private var connectionStateSince = Date()
+    private var failedServers: [ProxyServerSettings: Date] = [:]
 
     init(context: AccountContext) {
         self.context = context
@@ -169,10 +170,24 @@ final class SkygramAutoProxyManager {
         case .connecting: networkAvailable = true; healthy = false
         case .updating, .online: networkAvailable = true; healthy = true
         }
-        let graceElapsed = Date().timeIntervalSince(lastChange) >= 15 && Date().timeIntervalSince(connectionStateSince) >= 15
-        guard SkygramAutoProxyPolicy.maySwitch(enabled: SkygramAutoProxySettings.enabled, foreground: foreground, networkAvailable: networkAvailable, manualProxyActive: manualProxyActive, managedProxyActive: managedProxyActive, managedConnectionHealthy: healthy, graceElapsed: graceElapsed) else { return }
+        // A managed proxy that has been stuck in "connecting" for a while is treated as failed:
+        // the next probe candidate takes its place instead of waiting for a manual tap.
+        let stuckConnecting = managedProxyActive && Date().timeIntervalSince(connectionStateSince) >= 8.0
+        if !stuckConnecting {
+            let graceElapsed = Date().timeIntervalSince(lastChange) >= 15
+            guard SkygramAutoProxyPolicy.maySwitch(enabled: SkygramAutoProxySettings.enabled, foreground: foreground, networkAvailable: networkAvailable, manualProxyActive: manualProxyActive, managedProxyActive: managedProxyActive, managedConnectionHealthy: healthy, graceElapsed: graceElapsed) else { return }
+        } else if !networkAvailable {
+            return
+        }
+        if healthy {
+            self.failedServers.removeAll()
+        }
+        if stuckConnecting, let activeServer = settings.activeServer {
+            self.failedServers[activeServer] = Date()
+        }
         guard let next = candidates.first(where: { candidate in
             if candidate == settings.activeServer { return false }
+            if let failedAt = self.failedServers[candidate], Date().timeIntervalSince(failedAt) < 180.0 { return false }
             if case .available = statuses[candidate] { return true }
             return false
         }) else { return }

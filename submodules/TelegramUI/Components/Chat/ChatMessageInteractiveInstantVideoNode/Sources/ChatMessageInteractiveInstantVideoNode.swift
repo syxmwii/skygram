@@ -90,8 +90,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     private var videoNode: UniversalVideoNode?
     private var videoZoomScale: CGFloat = 1.0
     private var videoBaseSize: CGSize = .zero
-    private let videoZoomButton = UIButton(type: .system)
-    private let videoZoomSlider = UISlider()
+    private var videoPinchStartScale: CGFloat = 1.0
     private let secretVideoPlaceholderBackground: ASImageNode
     private let secretVideoPlaceholder: TransformImageNode
     
@@ -252,21 +251,12 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
         }
         self.view.addGestureRecognizer(recognizer)
 
-        // MARK: Swiftgram zoom
-        self.videoZoomButton.setImage(UIImage(systemName: "plus.magnifyingglass"), for: .normal)
-        self.videoZoomButton.tintColor = .white
-        self.videoZoomButton.backgroundColor = UIColor(white: 0.0, alpha: 0.35)
-        self.videoZoomButton.layer.cornerRadius = 14.0
-        self.videoZoomButton.isHidden = true
-        self.videoZoomButton.addTarget(self, action: #selector(self.toggleVideoZoom(_:)), for: .touchUpInside)
-        self.view.addSubview(self.videoZoomButton)
-        self.videoZoomSlider.minimumValue = 1.0
-        self.videoZoomSlider.maximumValue = 2.4
-        self.videoZoomSlider.value = 1.0
-        self.videoZoomSlider.tintColor = .white
-        self.videoZoomSlider.isHidden = true
-        self.videoZoomSlider.addTarget(self, action: #selector(self.videoZoomChanged(_:)), for: .valueChanged)
-        self.view.addSubview(self.videoZoomSlider)
+        // MARK: Swiftgram zoom: pinch scales the round video, a double tap toggles 1x and 2x.
+        let pinchRecognizer = UIPinchGestureRecognizer(target: self, action: #selector(self.videoPinched(_:)))
+        self.view.addGestureRecognizer(pinchRecognizer)
+        let doubleTapRecognizer = UITapGestureRecognizer(target: self, action: #selector(self.videoDoubleTapped(_:)))
+        doubleTapRecognizer.numberOfTapsRequired = 2
+        self.view.addGestureRecognizer(doubleTapRecognizer)
         
         let hierarchyTrackingLayer = HierarchyTrackingLayer()
         hierarchyTrackingLayer.didEnterHierarchy = { [weak self] in
@@ -1033,10 +1023,6 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                     if let videoNode = strongSelf.videoNode {
                         strongSelf.videoBaseSize = videoFrame.size
                         videoNode.bounds = CGRect(origin: CGPoint(), size: CGSize(width: videoFrame.size.width * strongSelf.videoZoomScale, height: videoFrame.size.height * strongSelf.videoZoomScale))
-                        let zoomButtonSize: CGFloat = 28.0
-                        strongSelf.videoZoomButton.frame = CGRect(x: floor(displayVideoFrame.maxX - zoomButtonSize - 6.0), y: floor(displayVideoFrame.minY + 6.0), width: zoomButtonSize, height: zoomButtonSize)
-                        strongSelf.videoZoomButton.isHidden = false
-                        strongSelf.videoZoomSlider.frame = CGRect(x: displayVideoFrame.minX - 6.0, y: floor(displayVideoFrame.maxY + 4.0), width: max(0.0, displayVideoFrame.width + 12.0), height: 22.0)
                         if strongSelf.imageScale != imageScale {
                             strongSelf.imageScale = imageScale
                             animation.animator.updateScale(layer: videoNode.layer, scale: imageScale, completion: nil)
@@ -1244,15 +1230,33 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     // own state (`scaleProgress`, from the chat's currently playing message), paused or not. Reading the
     // separately delivered playback status here instead raced the layout: a layout applied when playback
     // stopped, while the status still read "playing", left the headers hidden for good.
-    @objc private func toggleVideoZoom(_ sender: UIButton) {
-        self.videoZoomSlider.isHidden = !self.videoZoomSlider.isHidden
+    @objc private func videoPinched(_ gesture: UIPinchGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            self.videoPinchStartScale = self.videoZoomScale
+        case .changed:
+            self.applyVideoZoom(self.videoPinchStartScale * gesture.scale, animated: false)
+        default:
+            break
+        }
     }
 
-    @objc private func videoZoomChanged(_ sender: UISlider) {
-        self.videoZoomScale = max(1.0, min(2.4, CGFloat(sender.value)))
-        if let videoNode = self.videoNode {
-            let size = CGSize(width: self.videoBaseSize.width * self.videoZoomScale, height: self.videoBaseSize.height * self.videoZoomScale)
-            videoNode.bounds = CGRect(origin: CGPoint(), size: size)
+    @objc private func videoDoubleTapped(_ gesture: UITapGestureRecognizer) {
+        self.applyVideoZoom(self.videoZoomScale > 1.05 ? 1.0 : 2.0, animated: true)
+    }
+
+    private func applyVideoZoom(_ value: CGFloat, animated: Bool) {
+        let scale = max(1.0, min(2.4, value))
+        self.videoZoomScale = scale
+        guard let videoNode = self.videoNode, self.videoBaseSize.width > 0.0, self.videoBaseSize.height > 0.0 else {
+            return
+        }
+        let size = CGSize(width: self.videoBaseSize.width * scale, height: self.videoBaseSize.height * scale)
+        if animated {
+            let transition = ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInOut)
+            transition.updateBounds(node: videoNode, bounds: CGRect(origin: .zero, size: size))
+        } else {
+            videoNode.bounds = CGRect(origin: .zero, size: size)
         }
     }
 
