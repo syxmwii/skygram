@@ -4605,6 +4605,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         strongSelf.mainContextSourceNode.contentNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)
         strongSelf.contentContainersWrapperNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)
         
+        // MARK: Swiftgram streak — visible messages feed the local day counter.
+        SkygramStreakRecorder.record(message: item.message, accountPeerId: item.context.account.peerId)
+        // MARK: Swiftgram anti-spam — a stop word in an incoming message mutes its chat for a year.
+        if item.message.flags.contains(.Incoming), let text = item.message.text, !text.isEmpty, SkygramSpamFilter.matches(text), SkygramSpamFilter.shouldMute(peerId: item.message.id.peerId.toInt64()) {
+            let _ = item.context.engine.peers.updatePeerMuteSetting(peerId: item.message.id.peerId, threadId: nil, muteInterval: 31536000).startStandalone()
+        }
         strongSelf.appliedItem = item
         strongSelf.appliedForwardInfo = ChatMessageAppliedForwardInfo(messageId: item.content.firstMessage.id, source: forwardSource, authorSignature: forwardAuthorSignature)
         strongSelf.updateAccessibilityData(accessibilityData)
