@@ -166,6 +166,7 @@ precondition(allows(true, true, true, false, true, false, true))
 
     def test_visual_style_persistence_and_restart_snapshot(self):
         source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramVisualStyle.swift').read_text()
+        source += '\n' + (ROOT / 'Swiftgram/SGSimpleSettings/Sources/DesignStyle.swift').read_text()
         source = source.replace('UserDefaults.standard', 'defaults')
         source = source.replace('import Foundation', '''import Foundation
 let suite = "skygram.style.test." + UUID().uuidString

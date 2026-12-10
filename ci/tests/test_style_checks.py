@@ -48,15 +48,15 @@ class StyleChecksTests(unittest.TestCase):
     def test_dynamic_tokens_are_skipped_but_capped(self):
         imessage = checks.PRESENTATION / 'SkygramStyleIMessage.swift'
         self.edit(imessage, 'incomingFill: dark ? UIColor(rgb: 0x2c2c2e) : UIColor(rgb: 0xe9e9eb),', 'incomingFill: themeColor(dark: dark),')
-        self.edit(imessage, 'raised: dark ? UIColor(rgb: 0x2c2c2e) : UIColor(rgb: 0xffffff),', 'raised: darkened(dark: dark),')
+        self.edit(imessage, 'raised: dark ? UIColor(rgb: 0x2c2c2e) : UIColor(rgb: 0xf2f2f7),', 'raised: darkened(dark: dark),')
         self.assertIsNone(checks.check_palettes(self.source))
         self.edit(imessage, 'outgoingFill: outgoingFill,', 'outgoingFill: darkened(dark: dark),')
         with self.assertRaisesRegex(AssertionError, 'computes .*raised, outgoingFill, outgoingText, incomingFill'):
             checks.check_palettes(self.source)
 
     def test_style_reading_the_launch_snapshot_fails(self):
-        self.edit(checks.PRESENTATION / 'SkygramStyleNothing.swift', 'static func make(dark: Bool, accent: Int)', 'static func make(dark: Bool = SkygramVisualStyle.atLaunch == .nothing, accent: Int)')
-        with self.assertRaisesRegex(AssertionError, 'reads the selected style'):
+        self.edit(checks.SPEC_FILE, 'SkygramVisualStyle.current', 'SkygramVisualStyle.atLaunch')
+        with self.assertRaisesRegex(AssertionError, 'selected style|launch snapshot'):
             checks.check_style_specs(self.source)
 
     def test_uncovered_style_case_fails(self):
@@ -70,8 +70,7 @@ class StyleChecksTests(unittest.TestCase):
             checks.check_style_specs(self.source)
 
     def test_preview_literals_fail(self):
-        self.edit(checks.CONTROLLER_FILE, 'let spec = SkygramStyleSpecs.spec(', 'let isMaterial = style == .material\n        let spec = SkygramStyleSpecs.spec(')
-        self.edit(checks.CONTROLLER_FILE, 'let background = isCustom ?', 'let background = isMaterial ? UIColor.white : isCustom ?')
+        self.edit(checks.CONTROLLER_FILE, 'let colors = tokens.colors', 'let colors = tokens.colors\n        let background = isMaterial ? UIColor.white : colors.background')
         with self.assertRaisesRegex(AssertionError, 'isMaterial'):
             checks.check_style_specs(self.source)
 

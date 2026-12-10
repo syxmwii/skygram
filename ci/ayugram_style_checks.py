@@ -67,6 +67,8 @@ def init_body(text):
 def spec_fields(body):
     fields = []
     for parameter in isolated(body[body.index('(') + 1:body.index(')')]):
+        if '=' in parameter:
+            continue
         for name in re.findall(r'(\w+):\s*[\w.?\[\]]+', parameter):
             if not fields or fields[-1] != name:
                 fields.append(name)
@@ -120,7 +122,14 @@ def check_coverage(source):
     labels = spec_switch(source)
     missing = [case for case in cases if case not in labels]
     assert not missing, 'SkygramStyleSpecs.spec does not cover ' + ', '.join(missing)
-    assert '.atLaunch' in (source / SPEC_FILE).read_text(encoding='utf-8'), 'SkygramStyleSpecs.current must read the style selected at launch'
+    spec_text = (source / SPEC_FILE).read_text(encoding='utf-8')
+    assert 'SkygramVisualStyle.current' in spec_text, 'SkygramStyleSpecs.current must read the currently selected style'
+    assert '.atLaunch' not in spec_text, 'SkygramStyleSpecs must not freeze the launch snapshot'
+
+
+def style_body(text, style):
+    """Only the style's own enum: files may host more than one spec (the default one lives with the struct)."""
+    return text[text.index('enum ' + style + ' {'):]
 
 
 def isolation_body(text, style):
@@ -166,7 +175,7 @@ def check_fields(source):
     fields = spec_fields(init_body((source / SPEC_FILE).read_text(encoding='utf-8')))
     for style in STYLES:
         text = style_path(source, style).read_text(encoding='utf-8')
-        built = calls(text)
+        built = calls(style_body(text, style))
         assert len(built) == 1, style + ' must build exactly one SkygramStyleSpec'
         labels = []
         for argument in isolated(built[0]):
@@ -251,7 +260,8 @@ def contrast(first, second):
 
 def check_palettes(source):
     for style in STYLES:
-        values = assignments(style_path(source, style).read_text(encoding='utf-8'))
+        raw = style_path(source, style).read_text(encoding='utf-8')
+        values = assignments(style_body(raw, style))
         for name in PALETTE_FIELDS:
             assert name in values, style + ' does not set ' + name
         dynamic = [name for name in PALETTE_FIELDS if values[name] is None]
@@ -308,7 +318,7 @@ def check_uniqueness(source):
 def check_settings_preview(source):
     assert (source / CONTROLLER_FILE).is_file(), 'Missing the settings preview of the interface styles'
     text = (source / CONTROLLER_FILE).read_text(encoding='utf-8')
-    assert 'SkygramStyleSpecs.spec(for:' in text, 'The settings preview must render the style specifications'
+    assert 'SkygramStyleSpecs.spec(for:' in text or 'ThemeTokensProvider' in text, 'The settings preview must render the style tokens'
     for pattern in ('isNothing ?', 'isMaterial ?'):
         assert pattern not in text, 'The settings preview draws its own literals for ' + pattern
 
