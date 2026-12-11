@@ -14,16 +14,20 @@ import ComponentDisplayAdapters
 /// Token weight → layout weight, without per-theme checks in the tab code.
 private func SkygramFolderTabWeight(_ weight: UIFont.Weight) -> Font.Weight {
     switch weight {
-    case .ultraLight: return .ultraLight
-    case .thin: return .thin
-    case .light: return .light
-    case .regular: return .regular
-    case .medium: return .medium
-    case .semibold: return .semibold
-    case .bold: return .bold
-    case .heavy: return .heavy
-    case .black: return .black
-    default: return .regular
+    case .ultraLight, .thin:
+        return .thin
+    case .light:
+        return .light
+    case .medium:
+        return .medium
+    case .semibold:
+        return .semibold
+    case .bold:
+        return .bold
+    case .heavy, .black:
+        return .heavy
+    default:
+        return .regular
     }
 }
 

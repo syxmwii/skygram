@@ -798,16 +798,20 @@ private let readIcon = ItemListRevealOptionIcon.animation(animation: "anim_read_
 /// Maps a token weight to the layout font weight once, so screens never switch on the design themselves.
 private func SkygramFontWeight(_ weight: UIFont.Weight) -> Font.Weight {
     switch weight {
-    case .ultraLight: return .ultraLight
-    case .thin: return .thin
-    case .light: return .light
-    case .regular: return .regular
-    case .medium: return .medium
-    case .semibold: return .semibold
-    case .bold: return .bold
-    case .heavy: return .heavy
-    case .black: return .black
-    default: return .regular
+    case .ultraLight, .thin:
+        return .thin
+    case .light:
+        return .light
+    case .medium:
+        return .medium
+    case .semibold:
+        return .semibold
+    case .bold:
+        return .bold
+    case .heavy, .black:
+        return .heavy
+    default:
+        return .regular
     }
 }
 
