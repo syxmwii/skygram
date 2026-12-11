@@ -603,7 +603,7 @@ public class ChatListItem: ListViewItem {
                 return true
             }
             if case let .peer(peerId) = self.content.chatLocation {
-                return SkygramLocalPins.contains(account: self.content.context.account.id.int64, peer: peerId.toInt64())
+                return SkygramLocalPins.contains(account: self.context.account.id.int64, peer: peerId.toInt64())
             }
             return false
         case let .forum(pinnedIndex, _, _, _, _):
