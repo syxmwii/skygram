@@ -279,7 +279,7 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
             activity.popoverPresentationController?.sourceView = view
             activity.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1.0, height: 1.0))
         }
-        self.present(activity, in: .window(.root))
+        self.present(activity, animated: true)
     }
 
     private func showEmptyState() {

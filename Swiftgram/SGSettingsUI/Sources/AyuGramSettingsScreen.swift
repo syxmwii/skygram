@@ -314,7 +314,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.header(id: 600, section: .client, text: s("Ayu.ClientSection")))
     let swipeRussian = locale.lowercased().hasPrefix("ru")
     entries.append(.header(id: 6400, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Чаты и папки" : "Chats and folders"))
-    entries.append(.link(id: 6121, section: .client, link: .localFolders, symbol: "folder.fill", tint: .orange, title: swipeRussian ? "Локальные папки" : "Local folders", label: "NEW · \(SkygramLocalFolders.folders(account: context.account.id.int64).count)"))
+    entries.append(.link(id: 6121, section: .client, link: .localFolders, symbol: "folder.fill", tint: .orange, title: swipeRussian ? "Локальные папки" : "Local folders", label: "NEW"))
     entries.append(.link(id: 6115, section: .client, link: .quickSwipes, symbol: "hand.draw.fill", tint: .indigo, title: swipeRussian ? "Быстрые свайпы" : "Quick swipes", label: "NEW"))
     entries.append(.link(id: 6119, section: .client, link: .spamFilter, symbol: "hand.raised.fill", tint: .red, title: swipeRussian ? "Анти-спам" : "Anti-spam", label: SkygramSpamFilter.enabled ? "NEW · \(SkygramSpamFilter.words.count)" : (swipeRussian ? "NEW · выкл" : "NEW · off")))
     entries.append(.header(id: 6401, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Интерфейс" : "Interface"))
