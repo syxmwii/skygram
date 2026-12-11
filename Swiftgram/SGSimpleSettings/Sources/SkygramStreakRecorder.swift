@@ -20,7 +20,8 @@ public enum SkygramStreakRecorder {
         seenSet.insert(key)
         seen.append(key)
         if seen.count > 2000 {
-            let dropped = seen.removeFirst(500)
+            let dropped = Array(seen.prefix(500))
+            seen.removeFirst(500)
             seenSet.subtract(dropped)
         }
         lock.unlock()
