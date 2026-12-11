@@ -4606,9 +4606,16 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         strongSelf.contentContainersWrapperNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)
         
         // MARK: Swiftgram streak — visible messages feed the local day counter.
-        SkygramStreakRecorder.record(message: item.message, accountPeerId: item.context.account.peerId)
+        SkygramStreakRecorder.record(
+            account: item.context.account.id.int64,
+            peer: item.message.id.peerId.toInt64(),
+            messageId: item.message.id.id,
+            timestamp: item.message.timestamp,
+            outgoing: !item.message.flags.contains(.Incoming),
+            isService: item.message.media.contains(where: { $0 is TelegramMediaAction })
+        )
         // MARK: Swiftgram anti-spam — a stop word in an incoming message mutes its chat for a year.
-        if item.message.flags.contains(.Incoming), let text = item.message.text, !text.isEmpty, SkygramSpamFilter.matches(text), SkygramSpamFilter.shouldMute(peerId: item.message.id.peerId.toInt64()) {
+        if item.message.flags.contains(.Incoming), !item.message.text.isEmpty, SkygramSpamFilter.matches(item.message.text), SkygramSpamFilter.shouldMute(peerId: item.message.id.peerId.toInt64()) {
             let _ = item.context.engine.peers.updatePeerMuteSetting(peerId: item.message.id.peerId, threadId: nil, muteInterval: 31536000).startStandalone()
         }
         strongSelf.appliedItem = item
