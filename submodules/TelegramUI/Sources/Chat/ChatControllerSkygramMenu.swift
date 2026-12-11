@@ -7,6 +7,7 @@ import TelegramPresentationData
 import PresentationDataUtils
 import AccountContext
 import UndoUI
+import SGSimpleSettings
 
 extension ChatControllerImpl {
     /// The chat header "…": the same actions the chat list offers, reachable without leaving the chat.
@@ -28,13 +29,13 @@ extension ChatControllerImpl {
         }))
         items.append(ActionSheetButtonItem(title: russian ? "Экспорт в изображение" : "Export to image", color: .accent, action: { [weak self] in
             guard let self else { return }
-            skygramPresentImageExport(context: self.context, peerId: peerId, present: { [weak self] controller in
+            SkygramChatExportHooks.imageExport?(self.context, peerId, { [weak self] controller in
                 self?.present(controller, in: .window(.root))
             })
         }))
         items.append(ActionSheetButtonItem(title: russian ? "Экспорт истории" : "Export history", color: .accent, action: { [weak self] in
             guard let self else { return }
-            ayuGramExportChat(context: self.context, peerId: peerId, title: nil, present: { [weak self] controller in
+            SkygramChatExportHooks.historyExport?(self.context, peerId, nil, { [weak self] controller in
                 self?.present(controller, in: .window(.root))
             })
         }))

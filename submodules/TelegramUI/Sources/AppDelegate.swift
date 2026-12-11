@@ -1625,6 +1625,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     ayuGramMakeSpotifyPlayer = { context, navigationController in
                         return AyuMusicPlayerController.spotify(context: context, parentNavigationController: navigationController)
                     }
+                    SkygramChatExportHooks.imageExport = { context, peerId, present in
+                        skygramPresentImageExport(context: context, peerId: peerId, present: present)
+                    }
+                    SkygramChatExportHooks.historyExport = { context, peerId, title, present in
+                        ayuGramExportChat(context: context, peerId: peerId, title: title, present: present)
+                    }
                     ayuSpotifyHeaderOpenPlayer = { context, controller in
                         let player = AyuMusicPlayerController.spotify(context: context, parentNavigationController: controller.navigationController as? NavigationController)
                         player.navigationPresentation = .flatModal

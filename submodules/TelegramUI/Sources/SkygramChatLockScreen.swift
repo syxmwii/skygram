@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import AsyncDisplayKit
 import Display
 import AccountContext
 import TelegramPresentationData
@@ -11,7 +12,7 @@ import LocalAuthentication
 final class SkygramChatLockScreen: ViewController {
     private let context: AccountContext
     private let peerId: Int64
-    private let title: String
+    private let peerTitle: String
     private let russian: Bool
     private let onUnlocked: () -> Void
     var onCancelled: (() -> Void)?
@@ -27,7 +28,7 @@ final class SkygramChatLockScreen: ViewController {
     init(context: AccountContext, peerId: Int64, title: String, russian: Bool, onUnlocked: @escaping () -> Void) {
         self.context = context
         self.peerId = peerId
-        self.title = title
+        self.peerTitle = title
         self.russian = russian
         self.onUnlocked = onUnlocked
         let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -63,7 +64,7 @@ final class SkygramChatLockScreen: ViewController {
         self.titleLabel.textColor = .label
         view.addSubview(self.titleLabel)
 
-        self.subtitleLabel.text = self.title
+        self.subtitleLabel.text = self.peerTitle
         self.subtitleLabel.font = .systemFont(ofSize: 15.0, weight: .regular)
         self.subtitleLabel.textAlignment = .center
         self.subtitleLabel.textColor = .secondaryLabel
