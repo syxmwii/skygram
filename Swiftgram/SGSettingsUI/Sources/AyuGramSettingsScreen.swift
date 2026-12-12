@@ -264,6 +264,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
         return i18n(key, locale)
     }
     let ghost = privacy.ghostMode
+    let swipeRussian = locale.lowercased().hasPrefix("ru")
     var entries: [AyuScreenEntry] = []
 
     entries.append(.hero(id: 0, title: "Skygram", status: "", detail: "", active: false))
@@ -370,7 +371,6 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.footer(id: 596, section: .readAll, text: s("Ayu.ReadAll.Footer")))
 
     entries.append(.header(id: 600, section: .client, text: s("Ayu.ClientSection")))
-    let swipeRussian = locale.lowercased().hasPrefix("ru")
     entries.append(.header(id: 6400, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Чаты и папки" : "Chats and folders"))
     entries.append(.link(id: 6121, section: .client, link: .localFolders, symbol: "folder.fill", tint: .orange, title: swipeRussian ? "Локальные папки" : "Local folders", label: ""))
     entries.append(.toggle(id: 6410, section: .client, key: .customSwipes, symbol: "hand.draw.fill", tint: .blue, title: swipeRussian ? "Свои действия при свайпе" : "Custom swipe actions", subtitle: nil, value: SkygramSwipeSettings.enabled, enabled: true))
