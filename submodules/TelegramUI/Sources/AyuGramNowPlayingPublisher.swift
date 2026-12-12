@@ -39,6 +39,7 @@ final class AyuGramNowPlayingPublisher {
     }
 
     func attach(context: AccountContext) {
+        guard AyuGramSecurity.relayEnabled else { return }
         let accountId = context.account.peerId.id._internalGetInt64Value()
         if self.accountId == accountId, self.disposable != nil {
             return
@@ -142,7 +143,7 @@ final class AyuGramNowPlayingPublisher {
         self.sent = track
         self.sentAt = now
         self.resolveCover(track: track, completion: { [weak self] cover in
-            guard let self, self.current == track, self.accountId == accountId else {
+            guard let self, AyuGramSecurity.relayEnabled, AyuGramSettings.shared.extra.profileNowPlaying, self.current == track, self.accountId == accountId else {
                 return
             }
             let value = AyuGramProfileNowPlaying(title: track.title, artist: track.artist, cover: cover, source: track.source, duration: track.duration, at: now * 1000.0)

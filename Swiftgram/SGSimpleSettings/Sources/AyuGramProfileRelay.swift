@@ -1704,6 +1704,10 @@ public final class AyuGramProfileRelay {
     }
 
     public func setNowPlaying(accountId: Int64, value: AyuGramProfileNowPlaying?, completion: @escaping (Bool) -> Void) {
+        guard AyuGramSecurity.relayEnabled else {
+            completion(false)
+            return
+        }
         guard var request = self.authorizedRequest(path: "/profile/nowplaying", method: value == nil ? "DELETE" : "PUT", accountId: accountId) else {
             completion(false)
             return

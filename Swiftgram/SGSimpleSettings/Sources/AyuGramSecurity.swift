@@ -159,6 +159,7 @@ public struct AyuGramOrigin: Equatable {
 public final class AyuGramSecurity {
     public static let shared = AyuGramSecurity()
     public static let didChange = Notification.Name("AyuGram.Security.didChange")
+    public static let relayEnabled = false
     public static let relayURL = "https://skygram.invalid"
     public static let releaseURL = "https://github.com/syxmwii/skygram/releases/download/build-"
 
