@@ -1,6 +1,6 @@
 import Foundation
 
-/// Cards above the chat list: currency rates and the weather, each switchable.
+/// Search accessory pills with a master switch and independent source preferences.
 public enum SkygramWidgetsSettings {
     public static let didChange = Notification.Name("Skygram.Widgets.didChange")
 
@@ -19,6 +19,10 @@ public enum SkygramWidgetsSettings {
     private static func setFlag(_ key: String, _ value: Bool) {
         UserDefaults.standard.set(value, forKey: key)
         NotificationCenter.default.post(name: self.didChange, object: nil)
+    }
+
+    public static func isVisible(searching: Bool) -> Bool {
+        return self.enabled && (self.currency || self.weather) && !(searching && self.hideInSearch)
     }
 
     public static var enabled: Bool {

@@ -11,7 +11,7 @@ func skygramWidgetsMenu(context: AccountContext, present: @escaping (ViewControl
     let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
     let sheet = ActionSheetController(presentationData: data)
     var items: [ActionSheetItem] = []
-    items.append(ActionSheetTextItem(title: russian ? "Карточки над списком чатов." : "Cards above the chat list."))
+    items.append(ActionSheetTextItem(title: russian ? "Компактные виджеты под строкой поиска. Общий переключатель сохраняет выбор каждого виджета." : "Compact pills below search. The master switch preserves each widget’s preference."))
     func row(_ title: String, _ value: Bool, _ action: @escaping () -> Void) -> ActionSheetButtonItem {
         return ActionSheetButtonItem(title: (value ? "✓ " : "") + title, color: .accent, action: { [weak sheet] in
             sheet?.dismissAnimated()
@@ -24,7 +24,7 @@ func skygramWidgetsMenu(context: AccountContext, present: @escaping (ViewControl
     items.append(row(russian ? "Курсы ЦБ" : "Currency rates", SkygramWidgetsSettings.currency, {
         SkygramWidgetsSettings.currency = !SkygramWidgetsSettings.currency
     }))
-    items.append(row(russian ? "Погода" : "Weather", SkygramWidgetsSettings.weather, {
+    items.append(row(russian ? "Погода · Москва" : "Weather · Moscow", SkygramWidgetsSettings.weather, {
         SkygramWidgetsSettings.weather = !SkygramWidgetsSettings.weather
     }))
     items.append(row(russian ? "Скрывать в поиске" : "Hide while searching", SkygramWidgetsSettings.hideInSearch, {

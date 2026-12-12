@@ -1324,7 +1324,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     var navigationBar: NavigationBar?
     let navigationBarView = ComponentView<Empty>()
     let sgFoldersView = ComponentView<Empty>()
-    private var sgSearchWidgetsView: SkygramSearchWidgetsView?
+    private var sgWidgetsObserver: NSObjectProtocol?
     weak var controller: ChatListControllerImpl?
     
     private var toolbar: ComponentView<Empty>?
@@ -1503,8 +1503,17 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.view.addGestureRecognizer(inlineContentPanRecognizer)
     }
     
+    deinit {
+        if let observer = self.sgWidgetsObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
     override func didLoad() {
         super.didLoad()
+        self.sgWidgetsObserver = NotificationCenter.default.addObserver(forName: SkygramWidgetsSettings.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.controller?.requestLayout(transition: .immediate)
+        }
         let backdrop = AyuGramBackdropView(scope: .chatList)
         backdrop.frame = self.bounds
         backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -1918,9 +1927,6 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         
         // A forum's side list: its top topic icons as tags, right under the search field, in and out of the search.
         var searchAccessory: AnyComponent<Empty>?
-        defer {
-            (self.searchDisplayController?.contentNode as? ChatListSearchContainerNode)?.additionalTopInset = searchAccessory == nil ? 0.0 : ChatListTopicIconTagsComponent.slotHeight
-        }
         if let controller = self.controller, controller.isSideList, case .forum = controller.location, !controller.sideListTopicIconFileIds.isEmpty, self.isSearchDisplayControllerActive?.isExternal != true {
             searchAccessory = AnyComponent(ChatListTopicIconTagsComponent(
                 context: self.context,
@@ -1933,6 +1939,22 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 }
             ))
         }
+
+        var searchAccessoryHeight: CGFloat = searchAccessory == nil ? 0.0 : ChatListTopicIconTagsComponent.slotHeight
+        let showWidgets = SkygramWidgetsSettings.isVisible(searching: self.isSearchDisplayControllerActive != nil) && self.isSearchDisplayControllerActive?.isExternal != true
+        if showWidgets {
+            let hasTopicTags = searchAccessory != nil
+            searchAccessory = AnyComponent(SkygramSearchAccessoryComponent(
+                theme: self.presentationData.theme,
+                topicTags: searchAccessory,
+                currency: SkygramWidgetsSettings.currency,
+                weather: SkygramWidgetsSettings.weather,
+                russian: self.presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+            ))
+            // The accessory reaches 8pt into the search field's bottom padding.
+            searchAccessoryHeight = SkygramSearchWidgetsView.preferredHeight - 8.0 + (hasTopicTags ? ChatListTopicIconTagsComponent.height : 0.0)
+        }
+        (self.searchDisplayController?.contentNode as? ChatListSearchContainerNode)?.additionalTopInset = searchAccessoryHeight
 
         var effectiveStorySubscriptions: EngineStorySubscriptions?
         if let controller = self.controller, case .forum = controller.location {
@@ -1981,7 +2003,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 accessoryPanelContainer: self.controller?.accessoryPanelContainer,
                 accessoryPanelContainerHeight: self.controller?.accessoryPanelContainerHeight ?? 0.0,
                 searchAccessory: searchAccessory,
-                searchAccessoryHeight: searchAccessory == nil ? 0.0 : ChatListTopicIconTagsComponent.slotHeight,
+                searchAccessoryHeight: searchAccessoryHeight,
                 hasEdgeEffect: AyuLegacyUI.isEnabled || !AyuGramAppearance.shared.showsChatList || self.isSearchDisplayControllerActive != nil,
                 // The chat side list's header fades into the list's own background, whatever row is first (a pinned
                 // row's tint would colour the header).
@@ -2175,34 +2197,6 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         insets.left += layout.safeInsets.left
         insets.right += layout.safeInsets.right
 
-        // MARK: Swiftgram search widgets
-        let sgSearchWidgetsView: SkygramSearchWidgetsView
-        if let current = self.sgSearchWidgetsView {
-            sgSearchWidgetsView = current
-        } else {
-            let created = SkygramSearchWidgetsView()
-            self.sgSearchWidgetsView = created
-            self.view.addSubview(created)
-            sgSearchWidgetsView = created
-        }
-        // While the search is open the widgets float as a compact card in the top right corner.
-        let sgWidgetsEnabled = SkygramWidgetsSettings.enabled && !sgSearchWidgetsView.isConfiguredHidden
-        let sgWidgetsVisible = sgWidgetsEnabled && (self.isSearchDisplayControllerActive == nil || !SkygramWidgetsSettings.hideInSearch)
-        sgSearchWidgetsView.isHidden = !sgWidgetsVisible
-        if !sgWidgetsVisible {
-            // Nothing to place above the list.
-        } else if self.isSearchDisplayControllerActive != nil {
-            let sgSearchWidgetsWidth = min(200.0, max(120.0, layout.size.width - layout.safeInsets.left - layout.safeInsets.right - 80.0))
-            sgSearchWidgetsView.frame = CGRect(x: layout.size.width - layout.safeInsets.right - 12.0 - sgSearchWidgetsWidth, y: insets.top + 6.0, width: sgSearchWidgetsWidth, height: 64.0)
-            sgSearchWidgetsView.update()
-            self.view.bringSubviewToFront(sgSearchWidgetsView)
-        } else {
-            let sgSearchWidgetsHeight = SkygramSearchWidgetsView.preferredHeight
-            sgSearchWidgetsView.frame = CGRect(x: layout.safeInsets.left + 12.0, y: insets.top + 6.0, width: max(0.0, layout.size.width - layout.safeInsets.left - layout.safeInsets.right - 24.0), height: sgSearchWidgetsHeight)
-            sgSearchWidgetsView.update()
-            insets.top += sgSearchWidgetsHeight + 12.0
-        }
-        
         if AyuLegacyUI.isEnabled, let toolbarData = self.toolbarData {
             if let toolbar = self.toolbar {
                 self.toolbar = nil
