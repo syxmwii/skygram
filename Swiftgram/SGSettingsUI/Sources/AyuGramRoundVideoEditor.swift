@@ -95,7 +95,7 @@ final class AyuGramRoundVideoEditorView: UIView {
         self.spinner.startAnimating()
         self.addSubview(self.spinner)
 
-        self.hintLabel.font = UIFont.systemFont(ofSize: 13.0)
+        self.hintLabel.font = ayuUIFont(13.0)
         self.hintLabel.textColor = UIColor(white: 1.0, alpha: 0.6)
         self.hintLabel.textAlignment = .center
         self.hintLabel.numberOfLines = 0
@@ -103,12 +103,12 @@ final class AyuGramRoundVideoEditorView: UIView {
         self.addSubview(self.hintLabel)
 
         for label in [self.startTitle, self.lengthTitle] {
-            label.font = UIFont.systemFont(ofSize: 15.0, weight: .medium)
+            label.font = ayuUIFont(15.0, .medium)
             label.textColor = .white
             self.addSubview(label)
         }
         for label in [self.startValue, self.lengthValue] {
-            label.font = UIFont.monospacedDigitSystemFont(ofSize: 15.0, weight: .regular)
+            label.font = (AyuGramFontOverride.font(size: 15.0, weight: .regular) ?? UIFont.monospacedDigitSystemFont(ofSize: 15.0, weight: .regular))
             label.textColor = UIColor(white: 1.0, alpha: 0.7)
             label.textAlignment = .right
             self.addSubview(label)

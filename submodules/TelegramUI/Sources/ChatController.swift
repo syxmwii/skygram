@@ -7765,6 +7765,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         super.viewWillAppear(animated)
         self.skygramChatLockChanged()
         self.forwardSideListAppearance(.willAppear, animated: animated)
+        if let peerId = self.chatLocation.peerId {
+            AyuGramSettings.shared.enterGhostChat(peerId: peerId.toInt64())
+        }
 
         // The companion slides in with the chat, and out with it (hidden only once it is gone).
         self.chatDisplayNode.companionIsVisible = true
@@ -8412,6 +8415,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
         if let peerId = self.chatLocation.peerId {
             NotificationCenter.default.post(name: Notification.Name("AyuGramChatClosed"), object: nil, userInfo: ["peerId": peerId])
+            AyuGramSettings.shared.leaveGhostChat(peerId: peerId.toInt64())
         }
 
         self.walletTransferAnimationsVisible = false
@@ -9552,6 +9556,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 }
                 if !animateTransition {
                     skipAddingTransitions = true
+                }
+                if AyuGramSettings.shared.extra.scheduleInGhost && AyuGramSettings.shared.snapshot.ghostMode {
+                    if case .scheduledMessages = strongSelf.presentationInterfaceState.subject {
+                    } else {
+                        skipAddingTransitions = true
+                    }
                 }
                 
                 for item in items {

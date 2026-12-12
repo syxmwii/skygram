@@ -2530,7 +2530,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             guard let self else {
                 return
             }
-            self.controller?.push(ayuGramFakeNftViewScreen(context: self.context, gift: gift))
+            self.controller?.push(ayuGramFakeNftViewScreen(context: self.context, gift: gift, ownerPeerId: self.peerId))
         }
         
         self.headerNode.openUniqueGift = { [weak self] _, slug in
@@ -7548,6 +7548,10 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
         self.controllerNode.performNavigationButtonAction?(.edit, nil, nil)
     }
     
+    override public var ayuSupportsTabBarSearch: Bool {
+        return self.isSettings
+    }
+
     override public func tabBarActivateSearch() {
         self.controllerNode.activateSearch()
     }

@@ -13,6 +13,9 @@ import UndoUI
 import OverlayStatusController
 import TelegramUIPreferences
 import PresentationDataUtils
+import TelegramStringFormatting
+import SGSimpleSettings
+import SGStrings
 
 public final class MediaPlaybackHeaderPanelComponent: Component {
     public let context: AccountContext
@@ -21,6 +24,7 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
     public let data: GlobalControlPanelsContext.MediaPlayback
     public let controller: () -> ViewController?
     public let shouldPerformAction: ((@escaping () -> Void) -> Void)?
+    let islandVersion: Int
     
     public init(
         context: AccountContext,
@@ -36,9 +40,13 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
         self.data = data
         self.controller = controller
         self.shouldPerformAction = shouldPerformAction
+        self.islandVersion = AyuMusicIslandStore.version
     }
     
     public static func ==(lhs: MediaPlaybackHeaderPanelComponent, rhs: MediaPlaybackHeaderPanelComponent) -> Bool {
+        if lhs.islandVersion != rhs.islandVersion {
+            return false
+        }
         if lhs.context !== rhs.context {
             return false
         }
@@ -61,9 +69,21 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
         private weak var state: EmptyComponentState?
         
         private var playlistPreloadDisposable: Disposable?
+        private var isExpanded = false
+        private var island: AyuMusicIslandView?
+        private var latestPlaybackStatus: MediaPlayerStatus?
+        private var islandStatusDisposable: Disposable?
+        private var loadedArtworkTrackId: String?
+        private var cachedArtworkImage: UIImage?
+        private var artworkDataDisposable: Disposable?
+        private var artworkFetchDisposable: Disposable?
+        private var keyboardObserver: NSObjectProtocol?
         
         public override init(frame: CGRect) {
             super.init(frame: frame)
+            self.keyboardObserver = NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main, using: { [weak self] _ in
+                self?.setExpanded(false, animated: true)
+            })
         }
         
         required public init?(coder: NSCoder) {
@@ -72,6 +92,229 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
         
         deinit {
             self.playlistPreloadDisposable?.dispose()
+            self.artworkDataDisposable?.dispose()
+            self.artworkFetchDisposable?.dispose()
+            self.islandStatusDisposable?.dispose()
+            if let keyboardObserver = self.keyboardObserver {
+                NotificationCenter.default.removeObserver(keyboardObserver)
+            }
+        }
+
+        public override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if self.window == nil && self.isExpanded {
+                self.setExpanded(false, animated: false)
+            }
+        }
+
+        private func setExpanded(_ expanded: Bool, animated: Bool) {
+            guard self.isExpanded != expanded else {
+                return
+            }
+            if expanded {
+                guard AyuGramSettings.shared.extra.musicIsland, let component = self.component, case .music = component.data.kind, self.island != nil else {
+                    return
+                }
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            }
+            self.isExpanded = expanded
+            self.island?.setExpanded(expanded)
+            AyuMusicIslandStore.bump()
+            guard let component = self.component else {
+                return
+            }
+            if let controller = component.controller(), self.window != nil {
+                controller.requestLayout(transition: animated ? .animated(duration: 0.45, curve: .spring) : .immediate)
+            }
+        }
+
+        private func handleIslandStatus(_ status: MediaPlayerStatus) {
+            self.latestPlaybackStatus = status
+            self.syncIsland()
+        }
+
+        private func syncIsland() {
+            guard let island = self.island, let component = self.component else {
+                return
+            }
+            let strings = component.strings
+            island.apply(state: self.makeInlineState(component: component), strings: (
+                hide: i18n("Ayu.MusicIsland.Hide", strings.baseLanguageCode),
+                stop: strings.VoiceOver_Media_PlaybackStop,
+                play: strings.VoiceOver_Media_PlaybackPlay,
+                pause: strings.VoiceOver_Media_PlaybackPause,
+                previous: i18n("Ayu.MusicIsland.Previous", strings.baseLanguageCode),
+                next: i18n("Ayu.MusicIsland.Next", strings.baseLanguageCode)
+            ))
+            self.syncIslandArtwork(component: component)
+        }
+
+        private func syncIslandArtwork(component: MediaPlaybackHeaderPanelComponent) {
+            guard let island = self.island else {
+                return
+            }
+            let trackId = String(describing: component.data.item.stableId)
+            if self.loadedArtworkTrackId == trackId {
+                if let cached = self.cachedArtworkImage {
+                    island.applyArtwork(cached, key: trackId, animated: false)
+                }
+                return
+            }
+            self.loadedArtworkTrackId = trackId
+            self.cachedArtworkImage = nil
+            self.artworkDataDisposable?.dispose()
+            self.artworkFetchDisposable?.dispose()
+            let fallback = ayuInlineMakeFallbackArtwork(title: "", isVoiceOrVideo: false, isDark: component.theme.overallDarkAppearance)
+            island.applyArtwork(fallback, key: trackId, animated: true)
+            let (dataDisposable, fetchDisposable) = ayuInlineLoadTelegramArtwork(account: component.data.account, item: component.data.item, completion: { [weak self] image in
+                guard let self, self.loadedArtworkTrackId == trackId, let image else {
+                    return
+                }
+                self.cachedArtworkImage = image
+                self.island?.applyArtwork(image, key: trackId, animated: true)
+            })
+            self.artworkDataDisposable = dataDisposable
+            self.artworkFetchDisposable = fetchDisposable
+        }
+
+        private func makeIsland(component: MediaPlaybackHeaderPanelComponent) -> AyuMusicIslandView {
+            let island = AyuMusicIslandView(frame: CGRect())
+            island.onTap = { [weak self] in
+                self?.panel?.tapAction?()
+            }
+            island.onLongPress = { [weak self] in
+                guard let self else {
+                    return
+                }
+                self.setExpanded(!self.isExpanded, animated: true)
+            }
+            island.onRequestCollapse = { [weak self] in
+                self?.setExpanded(false, animated: true)
+            }
+            island.onTogglePlayPause = { [weak self] in
+                self?.panel?.togglePlayPause?()
+            }
+            island.onPrevious = { [weak self] in
+                self?.panel?.playPrevious?()
+            }
+            island.onNext = { [weak self] in
+                self?.panel?.playNext?()
+            }
+            island.onSeek = { [weak self] seconds in
+                guard let self, let component = self.component else {
+                    return
+                }
+                component.context.sharedContext.mediaManager.playlistControl(.seek(seconds), type: component.data.kind)
+            }
+            island.onHide = { [weak self] in
+                guard let self, let component = self.component else {
+                    return
+                }
+                self.setExpanded(false, animated: false)
+                component.context.sharedContext.mediaManager.setPlaylist(nil, type: component.data.kind, control: SharedMediaPlayerControlAction.playback(.pause))
+            }
+            self.islandStatusDisposable?.dispose()
+            self.islandStatusDisposable = (component.context.sharedContext.mediaManager.globalMediaPlayerState
+            |> deliverOnMainQueue).start(next: { [weak self] value in
+                guard let self else {
+                    return
+                }
+                if let value, case let .state(state) = value.1 {
+                    self.handleIslandStatus(state.status)
+                }
+            })
+            return island
+        }
+
+        private func makeInlineState(component: MediaPlaybackHeaderPanelComponent) -> AyuInlineMusicState {
+            let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
+            let strings = component.strings
+            let item = component.data.item
+            var title = strings.MediaPlayer_UnknownTrack
+            var subtitle = strings.MediaPlayer_UnknownArtist
+            if let displayData = item.displayData {
+                switch displayData {
+                case let .music(trackTitle, performer, _, _, _):
+                    title = trackTitle ?? strings.MediaPlayer_UnknownTrack
+                    subtitle = performer ?? strings.MediaPlayer_UnknownArtist
+                case let .voice(author, peer):
+                    title = author?.displayTitle(strings: strings, displayOrder: presentationData.nameDisplayOrder) ?? ""
+                    if let peer {
+                        if case let .channel(channel) = peer, case .broadcast = channel.info {
+                            subtitle = strings.MusicPlayer_VoiceNote
+                        } else if case .legacyGroup = peer {
+                            subtitle = peer.displayTitle(strings: strings, displayOrder: presentationData.nameDisplayOrder)
+                        } else if case .channel = peer {
+                            subtitle = peer.displayTitle(strings: strings, displayOrder: presentationData.nameDisplayOrder)
+                        } else {
+                            subtitle = strings.MusicPlayer_VoiceNote
+                        }
+                    } else {
+                        subtitle = strings.MusicPlayer_VoiceNote
+                    }
+                case let .instantVideo(author, peer, timestamp):
+                    title = author?.displayTitle(strings: strings, displayOrder: presentationData.nameDisplayOrder) ?? ""
+                    if let peer {
+                        switch peer {
+                        case .legacyGroup, .channel:
+                            subtitle = peer.displayTitle(strings: strings, displayOrder: presentationData.nameDisplayOrder)
+                        default:
+                            subtitle = strings.Message_VideoMessage
+                        }
+                    } else {
+                        subtitle = strings.Message_VideoMessage
+                    }
+                    if title == subtitle {
+                        subtitle = humanReadableStringForTimestamp(strings: strings, dateTimeFormat: presentationData.dateTimeFormat, timestamp: timestamp).string
+                    }
+                }
+            }
+
+            let status = self.latestPlaybackStatus ?? MediaPlayerStatus(generationTimestamp: 0.0, duration: 0.0, dimensions: CGSize(), timestamp: 0.0, baseRate: 1.0, seekId: 0, status: .paused, soundEnabled: true)
+            let isPlaying: Bool
+            switch status.status {
+            case .playing:
+                isPlaying = true
+            case let .buffering(_, whilePlaying, _, _):
+                isPlaying = whilePlaying
+            case .paused:
+                isPlaying = false
+            }
+
+            let hasPrevious: Bool
+            let hasNext: Bool
+            switch component.data.playbackOrder {
+            case .regular:
+                hasPrevious = component.data.previousItem != nil
+                hasNext = component.data.nextItem != nil
+            case .reversed:
+                hasPrevious = component.data.nextItem != nil
+                hasNext = component.data.previousItem != nil
+            case .random:
+                hasPrevious = false
+                hasNext = false
+            }
+
+            let canSeek = item.playbackData?.type != .instantVideo && status.duration > 0.0
+            let theme = component.theme
+            return AyuInlineMusicState(
+                trackId: String(describing: item.stableId),
+                title: title,
+                subtitle: subtitle,
+                isPlaying: isPlaying,
+                duration: status.duration,
+                timestamp: status.timestamp,
+                generationTimestamp: status.generationTimestamp,
+                baseRate: status.baseRate > 0.0 ? status.baseRate : 1.0,
+                canSeek: canSeek,
+                hasPrevious: hasPrevious,
+                hasNext: hasNext,
+                isDark: theme.overallDarkAppearance,
+                primaryTextColor: theme.rootController.navigationBar.primaryTextColor,
+                secondaryTextColor: theme.rootController.navigationBar.secondaryTextColor,
+                controlColor: theme.chat.inputPanel.panelControlColor,
+                glassTintColor: theme.rootController.navigationBar.opaqueBackgroundColor
+            )
         }
 
         private func performAction(_ action: @escaping () -> Void) {
@@ -126,12 +369,15 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
                 }
                 
                 panel.containerNode.headerNode.playbackStatus = delayedStatus
+                |> deliverOnMainQueue
                 |> map { state -> MediaPlayerStatus in
+                    let status: MediaPlayerStatus
                     if let stateOrLoading = state?.1, case let .state(state) = stateOrLoading {
-                        return state.status
+                        status = state.status
                     } else {
-                        return MediaPlayerStatus(generationTimestamp: 0.0, duration: 0.0, dimensions: CGSize(), timestamp: 0.0, baseRate: 1.0, seekId: 0, status: .paused, soundEnabled: true)
+                        status = MediaPlayerStatus(generationTimestamp: 0.0, duration: 0.0, dimensions: CGSize(), timestamp: 0.0, baseRate: 1.0, seekId: 0, status: .paused, soundEnabled: true)
                     }
+                    return status
                 }
                 
                 panel.containerNode.headerNode.displayScrubber = component.data.item.playbackData?.type != .instantVideo
@@ -256,34 +502,6 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
                         component.context.sharedContext.mediaManager.playlistControl(.previous, type: component.data.kind)
                     })
                 }
-                panel.longPressAction = { [weak self] in
-                    self?.performAction({ [weak self] in
-                        guard let self, let component = self.component, let controller = component.controller() else {
-                            return
-                        }
-                        let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
-                        AyuMusicIslandPresenter.shared.presentTelegram(
-                            context: component.context,
-                            hostController: controller,
-                            data: component.data,
-                            strings: component.strings,
-                            nameDisplayOrder: presentationData.nameDisplayOrder,
-                            dateTimeFormat: presentationData.dateTimeFormat,
-                            openPlayer: { [weak self] in
-                                self?.panel?.tapAction?()
-                            },
-                            setRate: { [weak self] rate, changeType in
-                                self?.panel?.setRate?(rate, changeType)
-                            },
-                            playPrevious: { [weak self] in
-                                self?.panel?.playPrevious?()
-                            },
-                            playNext: { [weak self] in
-                                self?.panel?.playNext?()
-                            }
-                        )
-                    })
-                }
                 panel.tapAction = { [weak self] in
                     self?.performAction({ [weak self] in
                         guard let self, let component = self.component, let controller = component.controller(), let navigationController = controller.navigationController as? NavigationController else {
@@ -405,8 +623,19 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
                 }
             }
             
-            let size = CGSize(width: availableSize.width, height: 40.0)
-            let panelFrame = CGRect(origin: CGPoint(), size: size)
+            let useIsland: Bool
+            if AyuGramSettings.shared.extra.musicIsland, case .music = component.data.kind {
+                useIsland = true
+            } else {
+                useIsland = false
+            }
+            if !useIsland && self.isExpanded {
+                self.isExpanded = false
+                self.island?.setExpanded(false)
+            }
+
+            let size = CGSize(width: availableSize.width, height: useIsland && self.isExpanded ? AyuMusicIslandView.expandedHeight : AyuMusicIslandView.collapsedHeight)
+            let panelFrame = CGRect(origin: CGPoint(), size: CGSize(width: availableSize.width, height: 40.0))
             transition.setFrame(view: panel.view, frame: panelFrame)
             panel.updateLayout(size: panelFrame.size, leftInset: 0.0, rightInset: 0.0, transition: transition.containedViewLayoutTransition)
             
@@ -435,7 +664,42 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
                     largeEmoji: false
                 ))
             }
-            
+
+            if useIsland {
+                let island: AyuMusicIslandView
+                var islandIsNew = false
+                if let current = self.island {
+                    island = current
+                } else {
+                    island = self.makeIsland(component: component)
+                    self.island = island
+                    self.addSubview(island)
+                    islandIsNew = true
+                }
+                panel.view.isHidden = true
+                island.isHidden = false
+                island.setExpanded(self.isExpanded)
+                let islandFrame = CGRect(origin: CGPoint(), size: size)
+                let animated = !islandIsNew && island.frame.size.height != islandFrame.size.height
+                if animated {
+                    UIView.animate(withDuration: 0.45, delay: 0.0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                        island.frame = islandFrame
+                    }, completion: nil)
+                } else {
+                    island.frame = islandFrame
+                }
+                island.layout(size: size, animated: animated)
+                self.syncIsland()
+            } else {
+                panel.view.isHidden = false
+                if let island = self.island {
+                    self.island = nil
+                    island.removeFromSuperview()
+                    self.islandStatusDisposable?.dispose()
+                    self.islandStatusDisposable = nil
+                }
+            }
+
             return size
         }
     }

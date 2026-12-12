@@ -229,7 +229,7 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
     // let locale = presentationData.strings.baseLanguageCode
     // MARK: Swiftgram
     let sgWebSettings = context.currentAppConfiguration.with({ $0 }).sgWebSettings
-    items[.swiftgram]!.append(PeerInfoScreenDisclosureItem(id: 0, text: "Skygram", icon: ayuGramSettingsIcon(), action: {
+    items[.swiftgram]!.append(PeerInfoScreenDisclosureItem(id: 2, text: "Skygram", icon: ayuGramSettingsIcon(), action: {
         interaction.openSettings(.ayuGramPrivacy)
     }))
 

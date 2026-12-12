@@ -84,6 +84,8 @@ struct CompatibilityValue { func with<T>(_ f: (CompatibilityPresentationData) ->
 struct CompatibilitySharedContext { var currentPresentationData = CompatibilityValue() }
 final class AccountContext { var sharedContext = CompatibilitySharedContext() }
 func i18n(_ key: String, _ language: String) -> String { key }
+func ayuUIFont(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { UIFont.systemFont(ofSize: size, weight: weight) }
+func ayuStyleSegmented(_ control: UISegmentedControl, size: CGFloat = 13.0) {}
 '''
     if preview.exists():
         declarations += '''
@@ -199,13 +201,13 @@ let first = AyuGramAppearance(defaults: firstDefaults, directory: root.appending
 let video = root.appendingPathComponent("first.mp4")
 try Data([1, 2, 3]).write(to: video)
 try first.importMedia(video, isVideo: true, scope: .chatList)
-expect(first.mediaURL(for: .conversation) == first.mediaURL(for: .chatList) && first.effectiveSettings(for: .conversation).isVideo, "First list video also appears in conversations")
-expect(first.showsConversations, "First import enables actual conversation wallpaper")
+expect(first.mediaURL(for: .conversation) == nil && first.mediaURL(for: .chatList) != nil && first.effectiveSettings(for: .chatList).isVideo, "First list video stays out of conversations")
+expect(!first.showsConversations, "List import leaves conversations on the Telegram wallpaper")
 first.reset(scope: .conversation)
 expect(first.mediaURL(for: .conversation) == nil && first.mediaURL(for: .chatList) != nil, "Explicit reset restores Telegram wallpaper without removing list media")
 let build21 = Data(#"{"wallpaper":{"isVideo":false,"dim":0.6,"blur":0.2,"animateVideo":true},"fileName":"legacy.jpg","isVideo":false,"chatList":true,"conversations":true,"dim":0.6,"blur":0.2,"rowOpacity":0.65,"animateVideo":true}"#.utf8)
 defaults.set(build21, forKey: "swiftgram.ayuGram.appearance.v1")
-expect(store.mediaURL(for: .conversation)?.lastPathComponent == "legacy.jpg", "Build 21 empty override inherits the selected photo")
+expect(store.mediaURL(for: .conversation) == nil, "Empty conversation override does not borrow the list photo")
 defaults.set(legacy, forKey: "swiftgram.ayuGram.appearance.v1")
 store.updateForScope(.chatList) { $0.dim = 0.75 }
 expect(store.effectiveSettings(for: .conversation).dim == 0.6, "List adjustment preserves existing conversation")

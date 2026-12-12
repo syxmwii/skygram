@@ -9,6 +9,7 @@ import ViewControllerComponent
 import TelegramCore
 import TelegramPresentationData
 import AccountContext
+import UniversalMediaPlayer
 import TelegramUIPreferences
 import TranslateUI
 import ContextUI
@@ -37,6 +38,45 @@ import LensTransition
 
 /// The club's night as the page's card colours read it: a box, so the stored colour sampler reads the latest value without
 /// a capture list.
+final class AyuProfileGradientView: UIView {
+    override class var layerClass: AnyClass {
+        return CAGradientLayer.self
+    }
+
+    private var applied: AyuGramProfileGradient?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func apply(_ gradient: AyuGramProfileGradient) {
+        if self.applied == gradient {
+            return
+        }
+        self.applied = gradient
+        guard let layer = self.layer as? CAGradientLayer else {
+            return
+        }
+        let sorted = gradient.sorted
+        let radians = gradient.angle * Double.pi / 180.0
+        let dx = CGFloat(sin(radians)) * 0.5
+        let dy = CGFloat(-cos(radians)) * 0.5
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.colors = sorted.map { UIColor(rgb: $0.0).cgColor }
+        layer.locations = sorted.map { NSNumber(value: $0.1) }
+        layer.startPoint = CGPoint(x: 0.5 - dx, y: 0.5 - dy)
+        layer.endPoint = CGPoint(x: 0.5 + dx, y: 0.5 + dy)
+        layer.opacity = Float(gradient.opacity)
+        CATransaction.commit()
+    }
+}
+
 final class ProfileClubNightBox {
     var value: CGFloat = 0.0
 }
@@ -831,6 +871,7 @@ final class ProfileScreenComponent: Component {
         }
         /// The bar's height in the last layout: the band the collapsed header hides.
         private var navigationHeight: CGFloat = 0.0
+        private var ayuLegacyBarColor: UIColor?
         private var cardColorAtScreenY: ((CGFloat) -> UIColor)? {
             get {
                 return self.core.cardColorAtScreenY
@@ -1147,6 +1188,9 @@ final class ProfileScreenComponent: Component {
 
         deinit {
             self.paneStatusDisposable?.dispose()
+            if let type = self.ayuPausedMusicType, let context = self.ayuPausedMusicContext {
+                AyuProfileMusicResume.schedule(context: context, type: type)
+            }
         }
 
         func update(component: ProfileScreenComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
@@ -1284,6 +1328,7 @@ final class ProfileScreenComponent: Component {
                 let ayuCoverMedia = snapshot.isMediaOnly ? nil : ayuPeerId.flatMap { ayuProfileCoverMedia(peerId: $0) }
                 let ayuListMode = ayuStyle?.list ?? .none
                 let ayuExtends = ayuListMode == .extend && ayuCoverMedia != nil
+                let ayuAmbient = ayuListMode == .ambient && ayuCoverMedia != nil
                 let ayuBackdropMedia: AyuGramProfileLocalMedia?
                 if ayuExtends {
                     ayuBackdropMedia = ayuCoverMedia
@@ -1292,7 +1337,8 @@ final class ProfileScreenComponent: Component {
                 } else {
                     ayuBackdropMedia = nil
                 }
-                let ayuBackdropActive = ayuBackdropMedia != nil
+                let ayuGradientBottom = ayuListMode == .gradient ? ayuStyle?.bottom : nil
+                let ayuBackdropActive = ayuBackdropMedia != nil || ayuAmbient || ayuGradientBottom != nil
                 let ayuAccentColor = ayuStyle?.accent.map { UIColor(rgb: $0) }
                 let ayuPlateColor: UIColor?
                 if ayuBackdropActive {
@@ -1542,7 +1588,10 @@ final class ProfileScreenComponent: Component {
                 if let linkedCommunityData = component.data?.linkedCommunityData {
                     linkedCommunity = (EnginePeer(linkedCommunityData.peer), linkedCommunityData.cachedData?.linkedPeers.count)
                 }
-                let leadingCards = ProfileScreenComponent.leadingCards(content, peerName: component.data?.peer?.compactDisplayTitle ?? "", strings: environment.strings, dateTimeFormat: component.presentationData.dateTimeFormat, linkedCommunity: linkedCommunity, fontSize: component.presentationData.listsFontSize.itemListBaseFontSize)
+                var leadingCards = ProfileScreenComponent.leadingCards(content, peerName: component.data?.peer?.compactDisplayTitle ?? "", strings: environment.strings, dateTimeFormat: component.presentationData.dateTimeFormat, linkedCommunity: linkedCommunity, fontSize: component.presentationData.listsFontSize.itemListBaseFontSize)
+                if let nowPlayingCard = ayuProfileNowPlayingCard(peerId: component.data?.peer?.id, languageCode: environment.strings.baseLanguageCode) {
+                    leadingCards.insert((id: "ayuNowPlaying", content: nowPlayingCard), at: 0)
+                }
                 let leadingColors = ProfileLeadingCardView.Colors(text: cardColors.value, destructive: theme.list.itemDestructiveColor, label: cardColors.label, highlight: cardColors.highlight)
                 var leadingCardHeights: [CGFloat] = []
                 let leadingIds = Set(leadingCards.map(\.id))
@@ -1612,7 +1661,7 @@ final class ProfileScreenComponent: Component {
                     snapshot: snapshot,
                     cardRowHeights: infoRowHeights,
                     leadingCardHeights: leadingCardHeights,
-                    reservesButtonsBand: !snapshot.isMyProfile,
+                    reservesButtonsBand: !snapshot.isMyProfile || !snapshot.buttons.isEmpty,
                     look: look,
                     gradient: gradient,
                     theme: theme,
@@ -1635,7 +1684,8 @@ final class ProfileScreenComponent: Component {
                 let bandMinY = layout.buttonFrames.map(\.minY).min() ?? layout.contentBottom
                 let bandMaxY = max(layout.buttonFrames.map(\.maxY).max() ?? bandMinY, layout.buttonLabelCenterY + ProfileActionButtonsView.labelHeight / 2.0)
                 let buttonsBand = CGRect(x: 0.0, y: bandMinY, width: availableSize.width, height: layout.buttonFrames.isEmpty ? 0.0 : bandMaxY - bandMinY)
-                transition.setFrame(view: self.buttonsView, frame: buttonsBand)
+                transition.setBounds(view: self.buttonsView, bounds: CGRect(origin: CGPoint(), size: buttonsBand.size))
+                transition.setPosition(view: self.buttonsView, position: CGPoint(x: buttonsBand.midX, y: buttonsBand.midY))
                 let buttonInk = ayuAccentColor ?? ink
                 let buttonPlateTint: UIColor? = ayuStyle?.plate.map { UIColor(rgb: $0).withAlphaComponent(CGFloat(max(0.08, ayuStyle?.opacity ?? 0.55))) }
                 self.buttonsView.update(kinds: snapshot.buttons, frames: layout.buttonFrames.map { $0.offsetBy(dx: 0.0, dy: -bandMinY) }, columnWidth: layout.buttonColumnWidth, labelCenterY: layout.buttonLabelCenterY - bandMinY, ink: buttonInk, tint: { frame in
@@ -1669,8 +1719,8 @@ final class ProfileScreenComponent: Component {
                 }
                 self.headerColorGradient = ownGradient
                 self.headerColorFade = View.colorExtent == .header && ownGradient != nil ? headerColorFade : nil
-                self.updateHeaderColor(gradient: (View.colorExtent == .header && !ayuExtends) ? ownGradient : nil, fade: headerColorFade, width: availableSize.width, transition: self.isSwitchingLook ? transition : .immediate)
-                self.ayuUpdateCover(peerId: ayuPeerId, coverMedia: ayuCoverMedia, backdropMedia: ayuBackdropMedia, extends: ayuExtends, style: ayuStyle, height: firstCardMinY, viewportSize: availableSize, isDark: theme.overallDarkAppearance, topInset: environment.statusBarHeight)
+                self.updateHeaderColor(gradient: (View.colorExtent == .header && !ayuExtends && !ayuAmbient) ? ownGradient : nil, fade: headerColorFade, width: availableSize.width, transition: self.isSwitchingLook ? transition : .immediate)
+                self.ayuUpdateCover(peerId: ayuPeerId, coverMedia: ayuCoverMedia, backdropMedia: ayuBackdropMedia, extends: ayuExtends, ambient: ayuAmbient, style: ayuStyle, height: firstCardMinY, viewportSize: availableSize, isDark: theme.overallDarkAppearance, topInset: environment.statusBarHeight)
 
                 for (index, card) in leadingCards.enumerated() where index < layout.leadingCardFrames.count {
                     guard let view = self.leadingCardViews[card.id] else {
@@ -1817,6 +1867,7 @@ final class ProfileScreenComponent: Component {
             // R − 14, half at R + 22, clear by R + 58; the page's top colour at 85 %.
             self.pocketHeight = rowCenterY + 58.0
             self.navigationHeight = environment.navigationHeight
+            self.ayuLegacyBarColor = environment.theme.rootController.navigationBar.opaqueBackgroundColor
             // Applied with the reveal below (`applyChatWallpaperReveal`), which fades it on a pinned chat tab.
             self.pageLayoutSize = availableSize
             if self.headerColorFade != nil, let headerColorGradient = self.headerColorGradient {
@@ -2148,10 +2199,52 @@ final class ProfileScreenComponent: Component {
         private var ayuBackdropBlurView: UIVisualEffectView?
         private var ayuBackdropDimView: UIView?
         private var ayuBackdropUsesMain = false
+        private var ayuAmbientView: AyuGramAmbientView?
+        private var ayuGradientBackdropView: AyuProfileGradientView?
+        private var ayuTopGradientView: AyuProfileGradientView?
         private var ayuBackdropDark = false
         private var ayuSoundButton: UIButton?
         private var ayuSoundMuted = true
         private var ayuDesignerPaused = false
+        private var ayuPausedMusicType: MediaManagerPlayerType?
+        private var ayuPausedMusicContext: AccountContext?
+
+        private func ayuPauseAppMusic() {
+            guard let context = self.component?.context else {
+                return
+            }
+            let _ = (context.sharedContext.mediaManager.musicMediaPlayerState
+            |> take(1)
+            |> deliverOnMainQueue).startStandalone(next: { [weak self] value in
+                guard let self, !self.ayuSoundMuted, self.ayuPausedMusicType == nil, let (_, state, type) = value, case let .state(playback) = state else {
+                    return
+                }
+                let isPlaying: Bool
+                switch playback.status.status {
+                case .playing:
+                    isPlaying = true
+                case let .buffering(_, whilePlaying, _, _):
+                    isPlaying = whilePlaying
+                default:
+                    isPlaying = false
+                }
+                guard isPlaying else {
+                    return
+                }
+                self.ayuPausedMusicType = type
+                self.ayuPausedMusicContext = context
+                context.sharedContext.mediaManager.playlistControl(.playback(.pause), type: type)
+            })
+        }
+
+        private func ayuResumeAppMusic() {
+            guard let type = self.ayuPausedMusicType, let context = self.ayuPausedMusicContext else {
+                return
+            }
+            self.ayuPausedMusicType = nil
+            self.ayuPausedMusicContext = nil
+            AyuProfileMusicResume.schedule(context: context, type: type)
+        }
 
         private func ayuUpdateBackdropDim() {
             guard let dimView = self.ayuBackdropDimView else {
@@ -2162,11 +2255,51 @@ final class ProfileScreenComponent: Component {
             dimView.alpha = dimBase + dimScroll
         }
 
-        private func ayuUpdateCover(peerId: EnginePeer.Id?, coverMedia: AyuGramProfileLocalMedia?, backdropMedia: AyuGramProfileLocalMedia?, extends: Bool, style: AyuGramProfileStyle?, height: CGFloat, viewportSize: CGSize, isDark: Bool, topInset: CGFloat) {
+        private func ayuUpdateCover(peerId: EnginePeer.Id?, coverMedia: AyuGramProfileLocalMedia?, backdropMedia: AyuGramProfileLocalMedia?, extends: Bool, ambient: Bool, style: AyuGramProfileStyle?, height: CGFloat, viewportSize: CGSize, isDark: Bool, topInset: CGFloat) {
             let width = viewportSize.width
             let active = !self.isPhotoExpanded && !self.ayuDesignerPaused
             let brightness = peerId.map { ayuProfileCoverBrightness(peerId: $0) } ?? 0.0
             let reveal = self.currentChatWallpaperReveal()
+
+            if ambient, let coverMedia {
+                let ambientView: AyuGramAmbientView
+                if let current = self.ayuAmbientView {
+                    ambientView = current
+                } else {
+                    ambientView = AyuGramAmbientView(frame: CGRect(origin: CGPoint(), size: viewportSize))
+                    self.insertSubview(ambientView, aboveSubview: self.backdropView)
+                    self.ayuAmbientView = ambientView
+                }
+                ambientView.frame = CGRect(origin: CGPoint(), size: viewportSize)
+                ambientView.playbackTime = { [weak self] in
+                    return self?.ayuCoverView?.playbackTime
+                }
+                ambientView.isDark = isDark
+                ambientView.setMedia(url: coverMedia.url, isVideo: coverMedia.isVideo)
+                ambientView.isActive = active
+                ambientView.alpha = (self.isPhotoExpanded ? 0.0 : 1.0) * (1.0 - reveal)
+            } else if let ambientView = self.ayuAmbientView {
+                self.ayuAmbientView = nil
+                ambientView.isActive = false
+                ambientView.removeFromSuperview()
+            }
+
+            if style?.list == .gradient, let bottom = style?.bottom {
+                let gradientView: AyuProfileGradientView
+                if let current = self.ayuGradientBackdropView {
+                    gradientView = current
+                } else {
+                    gradientView = AyuProfileGradientView(frame: CGRect(origin: CGPoint(), size: viewportSize))
+                    self.insertSubview(gradientView, aboveSubview: self.backdropView)
+                    self.ayuGradientBackdropView = gradientView
+                }
+                gradientView.frame = CGRect(origin: CGPoint(), size: viewportSize)
+                gradientView.apply(bottom)
+                gradientView.alpha = (self.isPhotoExpanded ? 0.0 : 1.0) * (1.0 - reveal)
+            } else if let gradientView = self.ayuGradientBackdropView {
+                self.ayuGradientBackdropView = nil
+                gradientView.removeFromSuperview()
+            }
 
             if let backdropMedia {
                 let container: UIView
@@ -2290,6 +2423,38 @@ final class ProfileScreenComponent: Component {
                 }
             }
 
+            if coverMedia == nil, let top = style?.top {
+                let coverRest = CGRect(x: 0.0, y: 0.0, width: width, height: max(1.0, height))
+                let gradientView: AyuProfileGradientView
+                if let current = self.ayuTopGradientView {
+                    gradientView = current
+                } else {
+                    gradientView = AyuProfileGradientView(frame: coverRest)
+                    gradientView.clipsToBounds = true
+                    self.ayuTopGradientView = gradientView
+                }
+                if let headerColorView = self.headerColorView, headerColorView.superview === contentView {
+                    let viewIndex = gradientView.superview === contentView ? contentView.subviews.firstIndex(of: gradientView) : nil
+                    let colorIndex = contentView.subviews.firstIndex(of: headerColorView)
+                    if viewIndex == nil || colorIndex == nil || viewIndex! < colorIndex! {
+                        contentView.insertSubview(gradientView, aboveSubview: headerColorView)
+                    }
+                } else if gradientView.superview !== contentView {
+                    contentView.insertSubview(gradientView, at: 0)
+                }
+                self.core.ayuCoverRestFrame = coverRest
+                self.core.ayuCoverMotionView = gradientView
+                gradientView.frame = coverRest.offsetBy(dx: 0.0, dy: shift)
+                gradientView.apply(top)
+                gradientView.alpha = (self.isPhotoExpanded ? 0.0 : 1.0) * (1.0 - reveal)
+            } else if let gradientView = self.ayuTopGradientView {
+                self.ayuTopGradientView = nil
+                if self.core.ayuCoverMotionView === gradientView {
+                    self.core.ayuCoverMotionView = nil
+                }
+                gradientView.removeFromSuperview()
+            }
+
             let audioView = extends ? self.ayuBackdropMediaView : self.ayuCoverView
             let soundAvailable = coverMedia?.isVideo == true && (audioView?.hasAudio ?? false) && !self.isPhotoExpanded
             if soundAvailable {
@@ -2337,16 +2502,23 @@ final class ProfileScreenComponent: Component {
                 if !self.ayuSoundMuted {
                     self.ayuSoundMuted = true
                     audioView?.isMuted = true
+                    self.ayuResumeAppMusic()
                 }
             }
         }
 
         @objc private func ayuSoundPressed() {
             self.ayuSoundMuted = !self.ayuSoundMuted
+            if !self.ayuSoundMuted {
+                self.ayuPauseAppMusic()
+            }
             if self.ayuBackdropUsesMain {
                 self.ayuBackdropMediaView?.isMuted = self.ayuSoundMuted
             } else {
                 self.ayuCoverView?.isMuted = self.ayuSoundMuted
+            }
+            if self.ayuSoundMuted {
+                self.ayuResumeAppMusic()
             }
             if let button = self.ayuSoundButton {
                 button.setImage(UIImage(systemName: self.ayuSoundMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)), for: .normal)
@@ -2426,6 +2598,27 @@ final class ProfileScreenComponent: Component {
 
         var pageCoreIslandAnchorView: UIView? {
             return self.buttonsView
+        }
+
+        var pageCoreAyuDesignCards: [String: UIView] {
+            var result: [String: UIView] = [:]
+            if let view = self.leadingCardViews["ayuNowPlaying"], view.superview != nil, !view.isHidden {
+                result["nowplaying"] = view
+            }
+            if let view = self.personalChannelCardView, view.superview != nil, !view.isHidden {
+                result["channel"] = view
+            }
+            if !self.isEditing && !self.infoCardView.isHidden && self.infoCardView.superview != nil {
+                result["info"] = self.infoCardView
+            }
+            if !self.isEditing && !self.sectionStackView.isHidden && self.sectionStackView.superview != nil {
+                result["sections"] = self.sectionStackView
+            }
+            return result
+        }
+
+        var pageCoreAyuStickerAnchorView: UIView? {
+            return self.pocketView
         }
 
         func pageCoreUpdateIslandSource(look: ProfileLook, colors: [UIColor], locations: [CGFloat]) {
@@ -4155,7 +4348,7 @@ final class ProfileScreenComponent: Component {
                 if let channel = snapshot.channel {
                     // A channel's More menu (slice 6b).
                     if let menu = channel.menu {
-                        self.presentButtonMenu(profileGroupMoreMenu(menu), kind: kind, view: view, gesture: gesture, controller: controller)
+                        self.presentButtonMenu(ayuProfileInsertMenuEntries(profileGroupMoreMenu(menu), facts: ayuProfileMenuFacts(data: controller.actionEnvironment.data, accountPeerId: controller.actionEnvironment.context.account.peerId)), kind: kind, view: view, gesture: gesture, controller: controller)
                     } else {
                         gesture?.cancel()
                     }
@@ -4164,12 +4357,12 @@ final class ProfileScreenComponent: Component {
                 if let group = snapshot.group {
                     // A group's More menu (slice 5b).
                     if let menu = group.menu {
-                        self.presentButtonMenu(profileGroupMoreMenu(menu), kind: kind, view: view, gesture: gesture, controller: controller)
+                        self.presentButtonMenu(ayuProfileInsertMenuEntries(profileGroupMoreMenu(menu), facts: ayuProfileMenuFacts(data: controller.actionEnvironment.data, accountPeerId: controller.actionEnvironment.context.account.peerId)), kind: kind, view: view, gesture: gesture, controller: controller)
                         return
                     }
                     action = nil
                 } else {
-                    self.presentButtonMenu(profileUserMoreMenu(snapshot.moreMenu), kind: kind, view: view, gesture: gesture, controller: controller)
+                    self.presentButtonMenu(ayuProfileInsertMenuEntries(profileUserMoreMenu(snapshot.moreMenu), facts: ayuProfileMenuFacts(data: controller.actionEnvironment.data, accountPeerId: controller.actionEnvironment.context.account.peerId)), kind: kind, view: view, gesture: gesture, controller: controller)
                     return
                 }
             case .stop:
@@ -4263,7 +4456,7 @@ final class ProfileScreenComponent: Component {
                 return
             }
             if component.data?.savedMessagesPeer == nil, case let .user(user)? = component.data?.peer, let gift = ayuProfileFakeStatusGift(user: user, accountPeerId: component.context.account.peerId) {
-                controller.push(ayuGramFakeNftViewScreen(context: component.context, gift: gift))
+                controller.push(ayuGramFakeNftViewScreen(context: component.context, gift: gift, ownerPeerId: user.id))
                 return
             }
             var uniqueGiftSlug: String?
@@ -4485,10 +4678,26 @@ final class ProfileScreenComponent: Component {
             if let ayuBackdropContainer = self.ayuBackdropContainer {
                 transition.setAlpha(view: ayuBackdropContainer, alpha: (self.isPhotoExpanded ? 0.0 : 1.0) * (1.0 - reveal))
             }
+            if let ayuGradientBackdropView = self.ayuGradientBackdropView {
+                transition.setAlpha(view: ayuGradientBackdropView, alpha: (self.isPhotoExpanded ? 0.0 : 1.0) * (1.0 - reveal))
+            }
+            if let ayuTopGradientView = self.ayuTopGradientView {
+                transition.setAlpha(view: ayuTopGradientView, alpha: (self.isPhotoExpanded ? 0.0 : 1.0) * (1.0 - reveal))
+            }
             if let headerColorView = self.headerColorView {
                 transition.setAlpha(view: headerColorView, alpha: self.isHeaderColorShown ? 1.0 - reveal : 0.0)
             }
-            if let pocketContent = self.pocketContent {
+            if AyuLegacyUI.isEnabled, let pocketContent = self.pocketContent {
+                self.pocketView.legacyUIBehavior = .keep
+                let barRect = CGRect(origin: CGPoint(), size: CGSize(width: pocketContent.rect.width, height: max(1.0, self.navigationHeight)))
+                self.pocketView.update(content: self.ayuLegacyBarColor ?? pocketContent.color, blur: false, alpha: 1.0 - reveal, rect: barRect, edge: .top, edgeSize: 1.0, transition: transition)
+                self.headerColorPocketView.isHidden = true
+                if let chatWallpaper = self.chatWallpaper, let edge = self.chatWallpaperEdge {
+                    edge.frame = CGRect(origin: CGPoint(), size: pocketContent.rect.size)
+                    edge.update(rect: pocketContent.rect, edge: WallpaperEdgeEffectEdge(edge: .top, size: 72.0), alpha: chatWallpaper.edgeEffectAlpha, blur: true, containerSize: self.pageLayoutSize ?? self.bounds.size, transition: transition.containedViewLayoutTransition)
+                    transition.setAlpha(view: edge.view, alpha: reveal)
+                }
+            } else if let pocketContent = self.pocketContent {
                 self.pocketView.update(content: pocketContent.color, blur: true, alpha: (self.ayuBackdropUsesMain ? 0.0 : 0.85) * (1.0 - reveal), rect: pocketContent.rect, edge: .top, edgeSize: 72.0, transition: transition)
                 self.headerColorPocketView.frame = CGRect(origin: CGPoint(), size: pocketContent.rect.size)
                 self.headerColorPocketView.isHidden = self.headerColorPocketColor == nil
@@ -5328,5 +5537,13 @@ final class ProfileScreenComponent: Component {
 
     func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
         return view.update(component: self, availableSize: availableSize, state: state, environment: environment, transition: transition)
+    }
+}
+
+private enum AyuProfileMusicResume {
+    static func schedule(context: AccountContext, type: MediaManagerPlayerType) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            context.sharedContext.mediaManager.playlistControl(.playback(.play), type: type)
+        }
     }
 }

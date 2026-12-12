@@ -20,6 +20,13 @@ func ayuProfileFormattedNumber(_ number: String) -> String {
     return AyuGramProfileEntry.formatNumber(number)
 }
 
+public func ayuProfileFakePhoneNumber(peerId: EnginePeer.Id) -> String? {
+    guard let entry = ayuGramProfileEntry(peerId: peerId, refresh: false), let number = entry.number, !number.isEmpty else {
+        return nil
+    }
+    return AyuGramProfileEntry.formatNumber(number)
+}
+
 private func ayuProfileIdText(_ peer: EnginePeer) -> String {
     let raw = String(peer.id.id._internalGetInt64Value())
     switch peer {
@@ -81,6 +88,11 @@ private func ayuProfileRegDateText(data: PeerInfoScreenData, context: AccountCon
 
 extension ProfileSnapshot {
     mutating func ayuApplyInfoExtras(data: PeerInfoScreenData, context: AccountContext, presentationData: PresentationData) {
+        if let peer = data.peer {
+            let badgePeerId: Int64 = peer.id.namespace == Namespaces.Peer.CloudUser ? peer.id.toInt64() : 0
+            self.ayuBadgePeerId = badgePeerId
+            self.ayuBadgeKind = AyuGramClientBadges.shared.badge(peerId: badgePeerId, username: peer.addressName)
+        }
         guard !self.isMediaOnly, let peer = data.peer else {
             return
         }

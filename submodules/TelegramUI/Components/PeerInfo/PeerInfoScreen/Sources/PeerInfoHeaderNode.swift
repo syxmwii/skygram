@@ -208,11 +208,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
 
     private func ayuApplyFakeStatus(peer: EnginePeer?) -> EnginePeer? {
         self.ayuFakeStatusGift = nil
-        guard case let .user(user) = peer, !self.isSettings, ayuGramProfileExtrasSupported(user.id), let entry = ayuGramProfileEntry(peerId: user.id, refresh: false) else {
+        guard case let .user(user) = peer, ayuGramProfileExtrasSupported(user.id), let entry = ayuGramProfileEntry(peerId: user.id, refresh: false) else {
             return peer
         }
         let hidesReal = ayuGramProfileHidesRealGifts(entry: entry, peerId: user.id, accountPeerId: self.context.account.peerId)
-        if let slug = entry.statusSlug?.lowercased(), user.emojiStatus == nil || hidesReal, let gift = self.ayuFakeItems.first(where: { $0.nft.slug?.lowercased() == slug })?.displayGift, let status = ayuGramFakeEmojiStatus(gift: gift) {
+        if let slug = entry.statusSlug?.lowercased(), let gift = self.ayuFakeItems.first(where: { $0.nft.slug?.lowercased() == slug })?.displayGift, let status = ayuGramFakeEmojiStatus(gift: gift) {
             self.ayuFakeStatusGift = gift
             return .user(user.withUpdatedEmojiStatus(status))
         }
@@ -230,7 +230,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     }
 
     private func ayuUpdateExtrasSubscription(peer: EnginePeer?, profileGiftsContext: ProfileGiftsContext?) {
-        guard let peer, ayuGramProfileExtrasSupported(peer.id), !self.isSettings else {
+        guard let peer, ayuGramProfileExtrasSupported(peer.id) else {
             if self.ayuExtrasPeerId != nil {
                 self.ayuExtrasPeerId = nil
                 self.ayuExtrasGiftsContextId = nil
@@ -3195,7 +3195,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
             ayuBubbleItems = pinnedFakeItems + realItems + otherFakeItems
         }
-        let ayuBubblesActive = !ayuBubbleItems.isEmpty && ayuGramProfileBubblesVisible(entry: ayuEntry) && !self.isSettings && !state.isEditing && !isSearching && self.customNavigationContentNode == nil
+        let ayuBubblesActive = !ayuBubbleItems.isEmpty && ayuGramProfileBubblesVisible(entry: ayuEntry) && !state.isEditing && !isSearching && self.customNavigationContentNode == nil
         
         self.ayuMediaView?.dimAlpha = ayuBubblesActive ? 0.22 : 0.0
         

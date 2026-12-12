@@ -1,7 +1,67 @@
 import SGSimpleSettings
 import UIKit
 
-private func ayuPlane(_ rect: CGRect, foreground: UIColor, secondary: UIColor) {
+private let ayuMarkLeftWing: [CGPoint] = [CGPoint(x: 215.0, y: 81.0), CGPoint(x: 165.4, y: 312.0), CGPoint(x: 70.5, y: 312.0)]
+private let ayuMarkLeftBlade: [CGPoint] = [CGPoint(x: 211.5, y: 188.0), CGPoint(x: 220.5, y: 182.0), CGPoint(x: 220.5, y: 364.0), CGPoint(x: 184.0, y: 322.0)]
+
+enum AyuGramAppBadgeHooks {
+    static var studioImage: (String) -> UIImage? = { _ in nil }
+    static var recolor: (UIImage, String) -> UIImage? = { _, _ in nil }
+}
+
+private func ayuMarkMirror(_ points: [CGPoint]) -> [CGPoint] {
+    return points.reversed().map { CGPoint(x: 460.0 - $0.x, y: $0.y) }
+}
+
+private func ayuRoundedPolygon(_ points: [CGPoint], radius: CGFloat) -> UIBezierPath {
+    let path = CGMutablePath()
+    guard points.count > 2 else {
+        return UIBezierPath()
+    }
+    let last = points[points.count - 1]
+    let first = points[0]
+    path.move(to: CGPoint(x: (last.x + first.x) / 2.0, y: (last.y + first.y) / 2.0))
+    for index in 0 ..< points.count {
+        let corner = points[index]
+        let next = points[(index + 1) % points.count]
+        path.addArc(tangent1End: corner, tangent2End: next, radius: radius)
+    }
+    path.closeSubpath()
+    return UIBezierPath(cgPath: path)
+}
+
+func ayuMarkPaths(in rect: CGRect) -> [UIBezierPath] {
+    let scale = min(rect.width / 308.0, rect.height / 263.0)
+    let transform = CGAffineTransform(translationX: rect.midX, y: rect.midY).scaledBy(x: scale, y: scale).translatedBy(x: -230.0, y: -228.5)
+    let shapes: [([CGPoint], CGFloat)] = [
+        (ayuMarkLeftWing, 9.0),
+        (ayuMarkLeftBlade, 4.0),
+        (ayuMarkMirror(ayuMarkLeftBlade), 4.0),
+        (ayuMarkMirror(ayuMarkLeftWing), 9.0)
+    ]
+    return shapes.map { points, radius in
+        let path = ayuRoundedPolygon(points, radius: radius)
+        path.apply(transform)
+        return path
+    }
+}
+
+private func ayuMix(_ a: UIColor, _ b: UIColor) -> UIColor {
+    var r1: CGFloat = 0.0
+    var g1: CGFloat = 0.0
+    var b1: CGFloat = 0.0
+    var a1: CGFloat = 0.0
+    var r2: CGFloat = 0.0
+    var g2: CGFloat = 0.0
+    var b2: CGFloat = 0.0
+    var a2: CGFloat = 0.0
+    a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+    b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+    return UIColor(red: (r1 + r2) / 2.0, green: (g1 + g2) / 2.0, blue: (b1 + b2) / 2.0, alpha: (a1 + a2) / 2.0)
+}
+
+func ayuPlane(_ rect: CGRect, foreground: UIColor, secondary: UIColor) {
+    // Skygram's mark: two wings meeting at the bottom point, the right one in the secondary tone.
     let shapes: [([(CGFloat, CGFloat)], UIColor)] = [
         ([(0.02, 0.02), (0.48, 0.12), (0.50, 0.98)], foreground),
         ([(0.98, 0.02), (0.52, 0.12), (0.50, 0.98)], secondary)
@@ -18,8 +78,40 @@ private func ayuPlane(_ rect: CGRect, foreground: UIColor, secondary: UIColor) {
     }
 }
 
+private let ayuIconBackground = UIColor(red: 43.0 / 255.0, green: 34.0 / 255.0, blue: 65.0 / 255.0, alpha: 1.0)
+private let ayuIconRay = UIColor(red: 58.0 / 255.0, green: 49.0 / 255.0, blue: 80.0 / 255.0, alpha: 1.0)
+private let ayuIconLilac = UIColor(red: 196.0 / 255.0, green: 174.0 / 255.0, blue: 1.0, alpha: 1.0)
+private let ayuIconWhite = UIColor(white: 0.96, alpha: 1.0)
+
+public func ayuDrawAppIcon(_ rect: CGRect, cornerRadius: CGFloat) {
+    // The app icon drawn in code is Skygram's: the white mark on black.
+    guard let context = UIGraphicsGetCurrentContext() else {
+        return
+    }
+    context.saveGState()
+    UIBezierPath(roundedRect: rect, cornerRadius: cornerRadius).addClip()
+    UIColor.black.setFill()
+    context.fill(rect)
+    skygramMark(in: rect)
+    context.restoreGState()
+}
+
+private var ayuOwnerBadgeCache: UIImage?
+
 public func ayuGramOwnerBadgeImage() -> UIImage {
-    return ayuSealBadgeImage(fill: UIColor(red: 0.56, green: 0.38, blue: 0.95, alpha: 1), secondary: UIColor(red: 0.85, green: 0.77, blue: 1, alpha: 1))
+    if let cached = ayuOwnerBadgeCache {
+        return cached
+    }
+    let image = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in
+        let paths = ayuMarkPaths(in: CGRect(x: 1.0, y: 2.0, width: 20.0, height: 18.0))
+        let colors = [UIColor(red: 0.49, green: 0.36, blue: 0.98, alpha: 1.0), UIColor(red: 0.49, green: 0.36, blue: 0.98, alpha: 1.0), UIColor(red: 0.62, green: 0.50, blue: 1.0, alpha: 1.0), UIColor(red: 0.72, green: 0.62, blue: 1.0, alpha: 1.0)]
+        for (path, color) in zip(paths, colors) {
+            color.setFill()
+            path.fill()
+        }
+    }
+    ayuOwnerBadgeCache = image
+    return image
 }
 
 public func ayuGramChannelBadgeImage() -> UIImage {
@@ -79,6 +171,47 @@ private func ayuBadgeStyle(_ name: String) -> AyuBadgeStyle {
         switch AyuGramIconSettings.selectedName ?? UIApplication.shared.alternateIconName {
         case "AyuRed": color = ayuBadgeColor(0.91, 0.15, 0.17)
         case "AyuPurple": color = ayuBadgeColor(0.50, 0.25, 0.96)
+        case "AyuWhite": color = ayuBadgeColor(0.62, 0.42, 0.86)
+        case "AyuMono": color = ayuBadgeColor(0.05, 0.05, 0.06)
+        case "AyuSunset": color = ayuBadgeColor(0.94, 0.36, 0.47)
+        case "AyuNeon": color = ayuBadgeColor(0.04, 0.03, 0.09)
+        case "AyuGlass": color = ayuBadgeColor(0.62, 0.42, 1.00)
+        case "AyuGold": color = ayuBadgeColor(0.55, 0.40, 0.14)
+        case "AyuWinter": color = ayuBadgeColor(0.16, 0.30, 0.58)
+        case "AyuOcean": color = ayuBadgeColor(0.13, 0.55, 0.84)
+        case "AyuSakura": color = ayuBadgeColor(0.93, 0.55, 0.70)
+        case "AyuTerminal": color = ayuBadgeColor(0.02, 0.30, 0.14)
+        case "AyuFire": color = ayuBadgeColor(0.92, 0.30, 0.12)
+        case "AyuHolo": color = ayuBadgeColor(0.70, 0.60, 0.95)
+        case "AyuCarbon": color = ayuBadgeColor(0.14, 0.14, 0.16)
+        case "AyuGhost": color = ayuBadgeColor(0.14, 0.11, 0.22)
+        case "AyuBlueprint": color = ayuBadgeColor(0.08, 0.27, 0.63)
+        case "AyuPixel": color = ayuBadgeColor(0.24, 0.12, 0.47)
+        case "AyuArrowWhitePurple": color = ayuBadgeColor(0.62, 0.42, 1.00)
+        case "AyuArrowWhiteRed": color = ayuBadgeColor(0.90, 0.20, 0.22)
+        case "AyuArrowSunset": color = ayuBadgeColor(0.94, 0.36, 0.47)
+        case "AyuArrowAurora": color = ayuBadgeColor(0.18, 0.20, 0.45)
+        case "AyuArrowNeon": color = ayuBadgeColor(0.04, 0.03, 0.09)
+        case "AyuArrowChrome": color = ayuBadgeColor(0.20, 0.22, 0.27)
+        case "AyuArrowGlass": color = ayuBadgeColor(0.62, 0.42, 1.00)
+        case "AyuArrowHolo": color = ayuBadgeColor(0.70, 0.60, 0.95)
+        case "AyuArrowWinter": color = ayuBadgeColor(0.16, 0.30, 0.58)
+        case "AyuArrowCarbon": color = ayuBadgeColor(0.14, 0.14, 0.16)
+        case "AyuArrowTerminal": color = ayuBadgeColor(0.02, 0.30, 0.14)
+        case "AyuArrowPixel": color = ayuBadgeColor(0.27, 0.14, 0.55)
+        case "AyuArrowOrange": color = ayuBadgeColor(0.96, 0.45, 0.13)
+        case "AyuArrowAmber": color = ayuBadgeColor(0.97, 0.68, 0.13)
+        case "AyuArrowLime": color = ayuBadgeColor(0.45, 0.76, 0.18)
+        case "AyuArrowEmerald": color = ayuBadgeColor(0.10, 0.68, 0.42)
+        case "AyuArrowTeal": color = ayuBadgeColor(0.08, 0.66, 0.67)
+        case "AyuArrowSky": color = ayuBadgeColor(0.22, 0.64, 0.98)
+        case "AyuArrowBlue": color = ayuBadgeColor(0.20, 0.40, 0.95)
+        case "AyuArrowIndigo": color = ayuBadgeColor(0.33, 0.27, 0.90)
+        case "AyuArrowMagenta": color = ayuBadgeColor(0.82, 0.25, 0.80)
+        case "AyuArrowPink": color = ayuBadgeColor(0.98, 0.40, 0.66)
+        case "AyuArrowCrimson": color = ayuBadgeColor(0.73, 0.08, 0.24)
+        case "AyuArrowGraphite": color = ayuBadgeColor(0.20, 0.21, 0.24)
+        case "AyuArrowBlack": color = ayuBadgeColor(0.03, 0.03, 0.04)
         default: color = ayuBadgeColor(0.19, 0.15, 0.28)
         }
         return AyuBadgeStyle(colors: [color, color], foreground: .white, secondary: ayuBadgeColor(0.83, 0.73, 1), text: .white, watermark: 0.2, dots: [], dotRadius: 0 ... 0, dotCount: 0, glow: nil)
@@ -96,10 +229,8 @@ public let ayuGramAppBadgeStyles: [(name: String, title: String)] = [
     ("SparklingAppBadge", "Sparkling")
 ]
 
-/// Swiftgram's original badges, kept as images; their stored name has this prefix.
 public let swiftgramAppBadgePrefix = "SG:"
 
-/// Loads a bundled image by its asset name; set by the app window.
 public var ayuGramBundleImageLoader: ((String) -> UIImage?)?
 
 public let swiftgramAppBadgeStyles: [(name: String, title: String)] = [
@@ -161,6 +292,9 @@ public func ayuGramAppBadgeImage(style: String, scale: CGFloat) -> UIImage {
 func ayuGramAppBadgeImage() -> UIImage {
     let personal = AyuGramPersonalization.shared.settings
     if personal.appBadgeEnabled {
+        if !personal.appBadgeStudio.isEmpty, let image = AyuGramAppBadgeHooks.studioImage(personal.appBadgeStudio) {
+            return image
+        }
         return ayuGramCustomAppBadgeImage(personal, scale: 0)
     }
     return ayuGramAppBadgeImage(style: UserDefaults.standard.string(forKey: "customAppBadge") ?? "", scale: 0)
@@ -234,15 +368,15 @@ public func ayuGramCustomAppBadgeImage(_ settings: AyuGramPersonalizationSetting
 }
 
 public func ayuGramSettingsIcon() -> UIImage {
-    return ayuGramLargeIcon(size: 29)
+    let image = UIGraphicsImageRenderer(size: CGSize(width: 29, height: 29)).image { _ in
+        ayuDrawAppIcon(CGRect(x: 0, y: 0, width: 29, height: 29), cornerRadius: 7)
+    }
+    return AyuGramAppBadgeHooks.recolor(image, "ayugram") ?? image
 }
 
 public func ayuGramLargeIcon(size: CGFloat) -> UIImage {
     return UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
-        UIColor.black.setFill()
-        let rect = CGRect(x: 0, y: 0, width: size, height: size)
-        UIBezierPath(roundedRect: rect, cornerRadius: size * 0.24).fill()
-        skygramMark(in: rect)
+        ayuDrawAppIcon(CGRect(x: 0, y: 0, width: size, height: size), cornerRadius: size * 0.24)
     }
 }
 

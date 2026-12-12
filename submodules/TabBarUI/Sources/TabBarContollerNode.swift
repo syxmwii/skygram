@@ -153,13 +153,13 @@ final class TabBarControllerNode: ASDisplayNode {
         self.activateSearch = activateSearch
         self.deactivateSearch = deactivateSearch
         let skygramStyle = SkygramVisualStyle.current
-        if AyuLegacyUI.isEnabled || skygramStyle == .material || skygramStyle == .nothing {
+        if !AyuAndroidUI.isEnabled && (AyuLegacyUI.isEnabled || skygramStyle == .material || skygramStyle == .nothing) {
             self.legacyTabBarNode = TabBarNode(theme: theme, itemSelected: itemSelected, contextAction: contextAction, swipeAction: swipeAction)
         } else {
             self.legacyTabBarNode = nil
         }
-        self.usesMaterialTabBar = skygramStyle == .material
-        SkygramTabBarMetrics.materialBarActive = skygramStyle == .material
+        self.usesMaterialTabBar = self.legacyTabBarNode != nil && skygramStyle == .material
+        SkygramTabBarMetrics.materialBarActive = self.usesMaterialTabBar
 
         super.init()
         
@@ -226,7 +226,7 @@ final class TabBarControllerNode: ASDisplayNode {
     /// Where the bar goes in `layout` when it is vertical, nil for the horizontal bar. Every path that lays
     /// out a tab asks this, so they agree on whether the bar's inset applies.
     func sidePlacement(for layout: ContainerViewLayout) -> TabBarSidePlacement? {
-        if self.legacyTabBarNode != nil {
+        if AyuAndroidUI.isEnabled || self.legacyTabBarNode != nil {
             return nil
         }
         return tabBarSidePlacement(layout: layout, itemCount: self.tabBarItems.count)
@@ -253,6 +253,9 @@ final class TabBarControllerNode: ASDisplayNode {
     }
     
     func legacyTabBarHeight(layout: ContainerViewLayout) -> CGFloat? {
+        if AyuAndroidUI.isEnabled {
+            return 0.0
+        }
         guard self.legacyTabBarNode != nil else {
             return nil
         }
@@ -313,8 +316,52 @@ final class TabBarControllerNode: ASDisplayNode {
         }
         return layout.size.height - tabBarFrame.minY
     }
+
+    private func updateAndroidImpl(params: Params, transition: ContainedViewLayoutTransition) -> CGFloat? {
+        self.tabBarView.view?.isHidden = true
+        self.tabBarView.view?.accessibilityElementsHidden = true
+        let layout = params.layout
+        var options: ContainerViewLayoutInsetOptions = []
+        if layout.metrics.widthClass == .regular {
+            options.insert(.input)
+        }
+        let bottomInset = layout.insets(options: options).bottom
+        let toolbarHeight: CGFloat = 49.0 + bottomInset
+        let toolbarFrame = CGRect(origin: CGPoint(x: 0.0, y: layout.size.height - toolbarHeight), size: CGSize(width: layout.size.width, height: toolbarHeight))
+        if let toolbar = params.toolbar {
+            if let toolbarNode = self.legacyToolbarNode {
+                transition.updateFrame(node: toolbarNode, frame: toolbarFrame)
+                toolbarNode.updateLayout(size: toolbarFrame.size, leftInset: layout.safeInsets.left, rightInset: layout.safeInsets.right, additionalSideInsets: layout.additionalInsets, bottomInset: bottomInset, toolbar: toolbar, transition: transition)
+            } else {
+                let toolbarNode = ToolbarNode(theme: ToolbarTheme(rootControllerTheme: self.theme), displaySeparator: true, left: { [weak self] in
+                    self?.toolbarActionSelected(.left)
+                }, right: { [weak self] in
+                    self?.toolbarActionSelected(.right)
+                }, middle: { [weak self] in
+                    self?.toolbarActionSelected(.middle)
+                })
+                toolbarNode.frame = toolbarFrame
+                toolbarNode.updateLayout(size: toolbarFrame.size, leftInset: layout.safeInsets.left, rightInset: layout.safeInsets.right, additionalSideInsets: layout.additionalInsets, bottomInset: bottomInset, toolbar: toolbar, transition: .immediate)
+                self.addSubnode(toolbarNode)
+                self.legacyToolbarNode = toolbarNode
+                if transition.isAnimated {
+                    toolbarNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+                }
+            }
+            return toolbarHeight
+        } else if let toolbarNode = self.legacyToolbarNode {
+            self.legacyToolbarNode = nil
+            transition.updateAlpha(node: toolbarNode, alpha: 0.0, completion: { [weak toolbarNode] _ in
+                toolbarNode?.removeFromSupernode()
+            })
+        }
+        return 0.0
+    }
     
     private func updateImpl(params: Params, transition: ContainedViewLayoutTransition) -> CGFloat? {
+        if AyuAndroidUI.isEnabled {
+            return self.updateAndroidImpl(params: params, transition: transition)
+        }
         if let legacyTabBarNode = self.legacyTabBarNode {
             return self.updateLegacyImpl(params: params, tabBarNode: legacyTabBarNode, transition: transition)
         }
@@ -427,7 +474,7 @@ final class TabBarControllerNode: ASDisplayNode {
                         }
                     )
                 },
-                search: (sidePlacement != nil || !SGSimpleSettings.shared.tabBarSearchEnabled) ? nil : self.currentController?.tabBarSearchState.flatMap { tabBarSearchState in
+                search: (sidePlacement != nil || !SGSimpleSettings.shared.tabBarSearchEnabled) ? nil : (self.currentController?.tabBarSearchState ?? ((self.currentController?.ayuSupportsTabBarSearch ?? false) ? ViewController.TabBarSearchState(isActive: false) : nil)).flatMap { tabBarSearchState in
                     return TabBarComponent.Search(
                         isActive: tabBarSearchState.isActive,
                         activate: { [weak self] in
@@ -464,7 +511,7 @@ final class TabBarControllerNode: ASDisplayNode {
             } else {
                 centeredX = floor((params.layout.size.width - tabBarSize.width) * 0.5)
             }
-            tabBarFrame = CGRect(origin: CGPoint(x: centeredX, y: params.layout.size.height - (self.tabBarHidden ? 0.0 : (tabBarSize.height + tabBarBottomInset))), size: tabBarSize)
+            tabBarFrame = CGRect(origin: CGPoint(x: centeredX, y: params.layout.size.height - (self.tabBarHidden ? 0.0 : (tabBarSize.height + tabBarBottomInset + (keyboardBottomInset > 0.0 ? 0.0 : CGFloat(AyuGramTabBarLayout.lift))))), size: tabBarSize)
         }
         
         if let tabBarComponentView = self.tabBarView.view {
@@ -611,6 +658,12 @@ final class TabBarControllerNode: ASDisplayNode {
     }
     
     func isPointInsideContentArea(point: CGPoint) -> Bool {
+        if AyuAndroidUI.isEnabled {
+            if let toolbarNode = self.legacyToolbarNode {
+                return point.y < toolbarNode.frame.minY
+            }
+            return true
+        }
         if let legacyTabBarNode = self.legacyTabBarNode {
             return point.y < legacyTabBarNode.frame.minY
         }

@@ -23,6 +23,7 @@ public struct AyuGramVideoSettings: Codable, Equatable {
     public var frontVideoWidth: Int32 = 1920
     public var backVideoFPS: Int32 = 30
     public var frontVideoFPS: Int32 = 30
+    public var roundBitrateKbps: Int32 = 0
 
     public init() {}
 
@@ -51,6 +52,7 @@ public struct AyuGramVideoSettings: Codable, Equatable {
         self.frontVideoWidth = try container.decodeIfPresent(Int32.self, forKey: .frontVideoWidth) ?? 1920
         self.backVideoFPS = try container.decodeIfPresent(Int32.self, forKey: .backVideoFPS) ?? 30
         self.frontVideoFPS = try container.decodeIfPresent(Int32.self, forKey: .frontVideoFPS) ?? 30
+        self.roundBitrateKbps = try container.decodeIfPresent(Int32.self, forKey: .roundBitrateKbps) ?? defaults.roundBitrateKbps
     }
 
     public static let roundSides: [Int] = [480, 640]
@@ -58,7 +60,8 @@ public struct AyuGramVideoSettings: Codable, Equatable {
         return choice ?? (self.rememberRoundCamera ? (self.lastRoundCameraBack ?? defaultBack) : defaultBack)
     }
     public static let roundFrameRates: [Int32] = [30, 60, 120]
-    public static let roundBitrateChoices: [Int32] = [0, 2, 4, 6, 8, 10]
+    public static let roundBitrateChoices: [Int32] = [0, 600, 800, 1000, 1200, 1400]
+    public static let roundBitrateLimit = 1_400_000
 
     public var roundQualityIndex: Int32 {
         return max(0, min(Int32(AyuGramVideoSettings.roundSides.count - 1), self.roundQuality))
@@ -69,10 +72,10 @@ public struct AyuGramVideoSettings: Codable, Equatable {
     }
 
     public var roundBitrateOverride: Int? {
-        guard self.roundBitrateMbps > 0, AyuGramVideoSettings.roundBitrateChoices.contains(self.roundBitrateMbps) else {
+        guard self.roundBitrateKbps > 0, AyuGramVideoSettings.roundBitrateChoices.contains(self.roundBitrateKbps) else {
             return nil
         }
-        return Int(self.roundBitrateMbps) * 1_000_000
+        return Int(self.roundBitrateKbps) * 1000
     }
 
     public var roundFps: Double {
@@ -90,7 +93,7 @@ public struct AyuGramVideoSettings: Codable, Equatable {
         let area = Double(side * side) / Double(480 * 480)
         let motion = fps > 30.0 ? pow(fps / 30.0, 0.6) : 1.0
         let value = 1_200_000.0 * area * motion
-        return Int(min(16_000_000.0, max(1_200_000.0, value)))
+        return Int(min(Double(AyuGramVideoSettings.roundBitrateLimit), max(1_000_000.0, value)))
     }
 }
 

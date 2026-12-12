@@ -86,7 +86,7 @@ final class AyuGramBadgeView: UIView, UITextFieldDelegate {
         self.preview.contentMode = .scaleAspectFit
         self.previewBack.addSubview(self.preview)
         self.sampleName.text = name
-        self.sampleName.font = UIFont.systemFont(ofSize: 17.0, weight: .semibold)
+        self.sampleName.font = ayuUIFont(17.0, .semibold)
         self.sampleName.textColor = theme.list.itemPrimaryTextColor
         self.previewBack.addSubview(self.sampleName)
         self.previewBack.addSubview(self.sampleBadge)
@@ -95,11 +95,12 @@ final class AyuGramBadgeView: UIView, UITextFieldDelegate {
         for (index, key) in ["Ayu.BadgeSquircle", "Ayu.BadgeCircle", "Ayu.BadgeSeal", "Ayu.BadgeNoBackground"].enumerated() {
             self.shapeControl.insertSegment(withTitle: i18n(key, locale), at: index, animated: false)
         }
+        ayuStyleSegmented(self.shapeControl)
         self.shapeControl.addTarget(self, action: #selector(self.shapeChanged), for: .valueChanged)
         self.scroll.addSubview(self.shapeControl)
 
         for label in [self.iconsTitle, self.colorsTitle] {
-            label.font = UIFont.systemFont(ofSize: 13.0, weight: .semibold)
+            label.font = ayuUIFont(13.0, .semibold)
             label.textColor = theme.list.sectionHeaderTextColor
             self.scroll.addSubview(label)
         }
@@ -155,7 +156,7 @@ final class AyuGramBadgeView: UIView, UITextFieldDelegate {
         self.scroll.addSubview(self.darkSwitch)
 
         self.hint.text = i18n("Ayu.BadgeHint", locale)
-        self.hint.font = UIFont.systemFont(ofSize: 13.0)
+        self.hint.font = ayuUIFont(13.0)
         self.hint.textColor = theme.list.freeTextColor
         self.hint.numberOfLines = 0
         self.scroll.addSubview(self.hint)
@@ -348,11 +349,11 @@ private final class AyuGramSupporterView: UIView {
         sample.bottom = "FF9EAE"
         self.icon.image = ayuGramCustomBadgeImage(sample, size: 84.0)
         self.icon.contentMode = .scaleAspectFit
-        self.titleLabel.font = UIFont.systemFont(ofSize: 22.0, weight: .bold)
+        self.titleLabel.font = ayuUIFont(22.0, .bold)
         self.titleLabel.textColor = theme.list.itemPrimaryTextColor
         self.titleLabel.textAlignment = .center
         self.titleLabel.text = i18n("Ayu.SupporterBadge", locale)
-        self.textLabel.font = UIFont.systemFont(ofSize: 15.0)
+        self.textLabel.font = ayuUIFont(15.0)
         self.textLabel.textColor = theme.list.itemSecondaryTextColor
         self.textLabel.textAlignment = .center
         self.textLabel.numberOfLines = 0
@@ -361,12 +362,12 @@ private final class AyuGramSupporterView: UIView {
         self.codeLabel.textAlignment = .center
         self.codeLabel.isUserInteractionEnabled = true
         self.codeLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.codeTapped)))
-        self.statusLabel.font = UIFont.systemFont(ofSize: 13.0)
+        self.statusLabel.font = ayuUIFont(13.0)
         self.statusLabel.textColor = theme.list.itemSecondaryTextColor
         self.statusLabel.textAlignment = .center
         self.statusLabel.numberOfLines = 0
         for button in [self.payButton, self.paidButton] {
-            button.titleLabel?.font = UIFont.systemFont(ofSize: 17.0, weight: .semibold)
+            button.titleLabel?.font = ayuUIFont(17.0, .semibold)
             button.layer.cornerRadius = 14.0
             button.layer.cornerCurve = .continuous
         }
@@ -406,6 +407,9 @@ private final class AyuGramSupporterView: UIView {
         super.didMoveToWindow()
         if self.window != nil, case .pending = self.state {
             self.poll()
+        }
+        if self.window != nil, case .none = self.state, AyuGramBadgeSync.shared.takenByOtherInstall {
+            self.check()
         }
         self.updatePolling()
     }
@@ -467,9 +471,15 @@ private final class AyuGramSupporterView: UIView {
         case .unknown:
             showsIntro = false
         case .none:
-            self.textLabel.text = i18n("Ayu.SupporterInfo", self.locale, price)
-            self.payButton.setTitle(i18n("Ayu.SupporterPay", self.locale, price), for: .normal)
-            self.paidButton.setTitle(i18n("Ayu.SupporterPaid", self.locale), for: .normal)
+            if AyuGramBadgeSync.shared.takenByOtherInstall {
+                self.textLabel.text = i18n("Ayu.SupporterRestoreInfo", self.locale)
+                self.payButton.setTitle(i18n("Ayu.SupporterPay", self.locale, price), for: .normal)
+                self.paidButton.setTitle(i18n("Ayu.SupporterRestore", self.locale), for: .normal)
+            } else {
+                self.textLabel.text = i18n("Ayu.SupporterInfo", self.locale, price)
+                self.payButton.setTitle(i18n("Ayu.SupporterPay", self.locale, price), for: .normal)
+                self.paidButton.setTitle(i18n("Ayu.SupporterPaid", self.locale), for: .normal)
+            }
         case let .pending(code):
             self.textLabel.text = i18n("Ayu.SupporterPending", self.locale, price)
             self.codeLabel.text = code
@@ -545,6 +555,10 @@ private final class AyuGramSupporterView: UIView {
     }
 
     @objc private func paidPressed() {
+        if case .none = self.state, AyuGramBadgeSync.shared.takenByOtherInstall {
+            self.push?(ayuGramProfileExtrasController(context: self.context))
+            return
+        }
         self.paidButton.isEnabled = false
         let finish: (AyuGramSupporterState) -> Void = { [weak self] state in
             guard let self else {

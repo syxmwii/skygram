@@ -915,15 +915,12 @@ extension ChatControllerImpl {
                 ayuGhostSchedule = false
             }
             if ayuGhostSchedule {
-                let token = self.ayuSendActionToken
-                Queue.mainQueue().after(0.3, { [weak self] in
-                    guard let self, self.ayuSendActionToken == token, self.layoutActionOnViewTransitionAction != nil else {
-                        return
-                    }
-                    self.layoutActionOnViewTransitionAction = nil
-                    self.chatDisplayNode.historyNode.layoutActionOnViewTransition = nil
+                self.layoutActionOnViewTransitionAction = nil
+                self.chatDisplayNode.historyNode.layoutActionOnViewTransition = nil
+                DispatchQueue.main.async {
                     f()
-                })
+                }
+                return
             }
             
             if !enableSendAnimationV2 {
@@ -1685,10 +1682,11 @@ extension ChatControllerImpl {
                 if canSendMessagesHere {
                     let _ = strongSelf.presentVoiceMessageDiscardAlert(action: {
                         if let message = strongSelf.chatDisplayNode.historyNode.messageInCurrentHistoryView(messageId)?._asMessage() {
+                            let ayuQuote = innerSubject == nil ? ayuAutoReplyQuote(text: message.text, entities: message.textEntitiesAttribute?.entities ?? [], context: strongSelf.context, chatLocation: strongSelf.chatLocation) : nil
                             strongSelf.updateChatPresentationInterfaceState(animated: true, interactive: true, { $0.updatedInterfaceState({
                                 $0.withUpdatedReplyMessageSubject(ChatInterfaceState.ReplyMessageSubject(
                                     messageId: message.id,
-                                    quote: nil,
+                                    quote: ayuQuote,
                                     innerSubject: innerSubject
                                 ))
                             }).updatedReplyMessage(message).updatedSearch(nil).updatedShowCommands(false) }, completion: { t in
@@ -2268,7 +2266,7 @@ extension ChatControllerImpl {
                     if let value = value as? ChatTextInputTextCustomEmojiAttribute {
                         if let file = value.file {
                             inlineStickers[file.fileId] = file
-                            if file.isPremiumEmoji && !strongSelf.presentationInterfaceState.isPremium && strongSelf.chatLocation.peerId != strongSelf.context.account.peerId {
+                            if file.isPremiumEmoji && !AyuGramSettings.shared.client.localPremium && !strongSelf.presentationInterfaceState.isPremium && strongSelf.chatLocation.peerId != strongSelf.context.account.peerId {
                                 if firstLockedPremiumEmoji == nil {
                                     firstLockedPremiumEmoji = file
                                 }

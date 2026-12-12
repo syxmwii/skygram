@@ -10,8 +10,8 @@
 "Ayu.BuildModified" = "Змінена";
 "Ayu.BuildChecking" = "Перевіряється…";
 "Ayu.BuildUnknown" = "Не перевірена";
-"Ayu.BuildInfoOfficial" = "Це офіційна збірка AyuGram з каналу @ayugramiosupdates.";
-"Ayu.BuildInfoModified" = "Ця збірка відрізняється від офіційної: її міг змінити будь-хто. Завантажуй AyuGram лише з каналу @ayugramiosupdates і ніколи не входь у чужий Apple ID.";
+"Ayu.BuildInfoOfficial" = "Це офіційна збірка Skygram з каналу @ayugramiosupdates.";
+"Ayu.BuildInfoModified" = "Ця збірка відрізняється від офіційної: її міг змінити будь-хто. Завантажуй Skygram лише з каналу @ayugramiosupdates і ніколи не входь у чужий Apple ID.";
 "Ayu.BuildInfoUnknown" = "Збірку поки не вдалося перевірити. Перевірка повториться під час наступного запуску.";
 "Ayu.BuildDetails" = "Збірка: %@\nВстановлена через: %@\nСертифікат: %@\nTeam ID: %@";
 "Ayu.SourceSideload" = "Власний сертифікат (SideStore)";
@@ -23,7 +23,7 @@
 "Ayu.AnonymousStats" = "Анонімна статистика";
 "Ayu.AnonymousStatsInfo" = "Раз на день Skygram надсилає номер збірки, спосіб встановлення та країну, а для змінених або чужих копій ще й сертифікат підпису. ID акаунта надсилається лише як незворотний хеш: його можна звірити тільки з шахраєм, на якого поскаржилися. Номер телефону й листування ніколи не надсилаються. Це допомагає знаходити шахрайські копії Skygram і шахраїв.";
 "Ayu.ScamTitle" = "Шахрайська копія Skygram";
-"Ayu.ScamText" = "Цю копію AyuGram поширюють шахраї, наприклад через чужий Apple ID. Вийди з чужого Apple ID у налаштуваннях iPhone, видали цю програму й завантаж AyuGram лише з каналу @ayugramiosupdates.";
+"Ayu.ScamText" = "Цю копію Skygram поширюють шахраї, наприклад через чужий Apple ID. Вийди з чужого Apple ID у налаштуваннях iPhone, видали цю програму й завантаж Skygram лише з каналу @ayugramiosupdates.";
 "Ayu.ScamChannel" = "Офіційний канал";
 "Ayu.Block.Developer" = "Написати розробнику";
 "Ayu.CheckUpdates" = "Перевірити оновлення";
@@ -541,6 +541,8 @@
 "Ayu.AIPersonaHint" = "Відповідай коротко, клич мене Макс…";
 "Ayu.SupporterBadge" = "Бейдж підтримки";
 "Ayu.SupporterInfo" = "Підтримай Skygram iOS на $%@ і отримай свій бейдж поруч з іменем. Його бачать усі користувачі Skygram на будь-якій збірці. Оплата підтверджується автоматично.";
+"Ayu.SupporterRestore" = "Відновити бейдж";
+"Ayu.SupporterRestoreInfo" = "У цього акаунта вже є бейдж підтримки, але він прив’язаний до попередньої установки. Підтверди акаунт через бота у «Прикрасах профілю», повернися сюди, і бейдж повернеться.";
 "Ayu.SupporterPay" = "Підтримати за $%@";
 "Ayu.SupporterPaid" = "Я оплатив";
 "Ayu.SupporterCheck" = "Перевірити статус";
@@ -711,7 +713,7 @@
 "Ayu.ProfileExtras.BubblesInfoStandard" = "Бульбашки на чужих профілях Skygram видно і тобі. Увімкнути їх у себе та поставити фото чи відео на фон можна у збірці Skygram Custom.";
 "Ayu.ProfileExtras.Reorder" = "Змінити порядок";
 "Ayu.ProfileExtras.ReorderDone" = "Готово";
-"Ayu.ProfileExtras.ReorderInfo" = "Перетягуй за ручки, щоб змінити порядок, потім натисни «Зберегти».";
+"Ayu.ProfileExtras.ReorderInfo" = "Затисни подарунок і перетягни на нове місце, потім натисни «Зберегти».";
 "Ayu.ProfileExtras.Error.NftLimit" = "Можна додати не більше %@ NFT.";
 "Ayu.ProfileExtras.EnterNumber" = "Ввести номер";
 "Ayu.ProfileExtras.RandomNumber" = "Випадковий номер";
@@ -775,7 +777,7 @@
 "Ayu.Effects.Send.Sparkles" = "Іскри";
 "Ayu.Effects.Send.Warp" = "Варп";
 "Ayu.Effects.TextReveal" = "Проявлення тексту";
-"Ayu.Effects.TextRevealInfo" = "Нові вхідні повідомлення з'являються слово за словом";
+"Ayu.Effects.TextRevealInfo" = "Нові вхідні повідомлення проявляються по літерах, рядок за рядком; довгі — трохи довше";
 "Ayu.Effects.AnimationsFooter" = "Коли увімкнено «Зменшення руху», використовуються стандартні анімації Telegram.";
 "Ayu.Effects.InterfaceSection" = "Інтерфейс";
 "Ayu.Effects.AvatarRings" = "Кільця «в мережі»";
@@ -798,6 +800,7 @@
 "Ayu.Effects.RingColor.Neon" = "Градієнт: Неон";
 "Ayu.Effects.RingColor.Fire" = "Градієнт: Вогонь";
 "Ayu.Effects.RingColor.Rainbow" = "Градієнт: Веселка";
+"Ayu.Effects.RingColor.Custom" = "Свій";
 "Ayu.Effects.ProfileBubbles" = "Бульбашки в профілі";
 "Ayu.Effects.ProfileBubblesInfo" = "У профілях, де їх увімкнули, подарунки плавають навколо аватара у скляних бульбашках";
 "Ayu.AIStyleLearn" = "Вчити мій стиль спілкування";
@@ -957,6 +960,15 @@
 "Ayu.ProfileStyle.ListNone" = "Звичайний";
 "Ayu.ProfileStyle.ListExtend" = "Розтягнути фон профілю";
 "Ayu.ProfileStyle.ListMedia" = "Окреме фото чи відео";
+"Ayu.ProfileStyle.TopGradient" = "Градієнт зверху";
+"Ayu.ProfileStyle.ListGradient" = "Градієнт";
+"Ayu.ProfileStyle.EditGradient" = "Налаштувати градієнт";
+"Ayu.ProfileStyle.GradientRemove" = "Прибрати градієнт";
+"Ayu.ProfileStyle.GradientOn" = "Увімк";
+"Ayu.ProfileStyle.GradientOff" = "Вимк";
+"Ayu.ProfileStyle.GradientTop" = "Фон зверху";
+"Ayu.ProfileStyle.GradientBottom" = "Фон під плашками";
+"Ayu.ProfileStyle.GradientInfo" = "Градієнт зверху заливає шапку, коли немає фото чи відео профілю. У палітрі натисни на прев’ю, щоб повернути градієнт, рухай мітки й додавай до шести кольорів.";
 "Ayu.ProfileStyle.ListCurrent" = "Поточний фон";
 "Ayu.ProfileStyle.ListRemove" = "Видалити фон під плашками";
 "Ayu.ProfileStyle.ListRemoveConfirm" = "Видалити фото чи відео під плашками?";
@@ -982,7 +994,7 @@
 "Ayu.ProfileStyle.Color.Navy" = "Темно-синій";
 "Ayu.ProfileStyle.Color.Forest" = "Хвойний";
 "Ayu.Prerelease.Title" = "Це бета-збірка Skygram для розробки, у вас немає до неї доступу";
-"Ayu.Prerelease.Text" = "Перейдіть на останню випущену збірку AyuGram у t.me/ayugramiosupdates";
+"Ayu.Prerelease.Text" = "Перейдіть на останню випущену збірку Skygram у t.me/ayugramiosupdates";
 "Ayu.Prerelease.Open" = "Відкрити t.me/ayugramiosupdates";
 "Ayu.Guard.CheckLinks" = "Перевіряти посилання";
 "Ayu.Guard.CheckLinksInfo" = "Попереджає перед відкриттям відомого сайту з експлойтом або фішингом. Надсилається лише короткий хеш домену.";
@@ -1070,6 +1082,7 @@
 "Ayu.Spotify.Copied" = "Скопійовано";
 "Ayu.Spotify.UnavailableInfo" = "У цій збірці Spotify недоступний.";
 "Ayu.Spotify.PlayingFrom" = "Грає зі Spotify";
+"Ayu.Player.PlayingFromAppleMusic" = "Грає з Apple Music";
 "Ayu.Spotify.QueueUnavailable" = "Spotify не віддає чергу іншим застосункам. Перемішування й повтор працюють.";
 "Ayu.Spotify.SwitchToTelegram" = "Плеєр Telegram";
 "Ayu.Spotify.SwitchToSpotify" = "Spotify";
@@ -1103,3 +1116,6 @@
 "Ayu.Py.SettingsUnavailable" = "Увімкни плагін, щоб змінювати його налаштування.";
 
 "Skygram.AdditionalSettings" = "More settings";
+"Ayu.LoudWarning" = "Попередження про гучність";
+"Ayu.LoudWarningInfo" = "Показує ⚠ Гучно на відео, кружечках, голосових і аудіо, які дуже гучні з самого початку або гучні повністю, щоб встигнути зменшити звук. Перевіряється на телефоні після завантаження файлу.";
+"Ayu.LoudWarning.Badge" = "Гучно";

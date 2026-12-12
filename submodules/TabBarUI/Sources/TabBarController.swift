@@ -242,6 +242,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     }
     
     private var debugTapCounter: (Double, Int) = (0.0, 0)
+    private var debugTapIndex: Int = -1
     
     public func frameForControllerTab(controller: ViewController) -> CGRect? {
         if let index = self.controllers.firstIndex(of: controller) {
@@ -282,6 +283,10 @@ open class TabBarControllerImpl: ViewController, TabBarController {
                 }
 
                 let timestamp = CACurrentMediaTime()
+                if strongSelf.debugTapIndex != index {
+                    strongSelf.debugTapIndex = index
+                    strongSelf.debugTapCounter = (timestamp, 0)
+                }
                 if strongSelf.debugTapCounter.0 < timestamp - 0.4 {
                     strongSelf.debugTapCounter.0 = timestamp
                     strongSelf.debugTapCounter.1 = 0
@@ -997,7 +1002,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             currentController.view.frame = CGRect(origin: CGPoint(), size: layout.size)
             
             var updatedLayout = layout
-            if !self.tabBarControllerNode.tabBarHidden, let bottomInset {
+            if (!AyuAndroidUI.isEnabled || currentController.toolbar != nil), !self.tabBarControllerNode.tabBarHidden, let bottomInset {
                 updatedLayout.intrinsicInsets.bottom = bottomInset
             }
             
@@ -1037,7 +1042,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             if let legacyHeight = self.tabBarControllerNode.legacyTabBarHeight(layout: updatedLayout) {
                 tabBarHeight = legacyHeight
             }
-            if !self.tabBarControllerNode.tabBarHidden && self.tabBarControllerNode.sidePlacement(for: layout) == nil {
+            if !AyuAndroidUI.isEnabled && !self.tabBarControllerNode.tabBarHidden && self.tabBarControllerNode.sidePlacement(for: layout) == nil {
                 updatedLayout.intrinsicInsets.bottom = tabBarHeight
             }
             

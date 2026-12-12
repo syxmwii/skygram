@@ -16,29 +16,31 @@ import SGStrings
 import AyuSpotify
 
 private enum AyuScreenSection: Int32 {
-    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, appearance, music, power, security, support, assistant, donate, pages
+    case hero, ghost, hide, behavior, content, chats, sending, history, transfer, video, readAll, client, appearance, music, power, powerRules, update, security, support, assistant, donate, pages, other
 }
 
 private enum AyuScreenPage: Equatable {
-    case main, privacy, chats, ai, client, appearance, security, support
+    case main, privacy, chats, ai, client, appearance, security, support, power
 
     var sections: [AyuScreenSection] {
         switch self {
         case .main:
             if AyuGramLegacySettingsLayout.isEnabled {
-                return [.hero, .pages] + AyuScreenPage.subpages.flatMap { $0.sections }
+                return [.hero, .update, .pages] + AyuScreenPage.subpages.flatMap { $0.sections } + [.other]
             }
-            return [.hero, .pages]
+            return [.hero, .update, .pages, .other]
         case .privacy:
             return [.ghost, .hide, .behavior, .content]
         case .chats:
-            return [.chats, .history, .transfer, .video]
+            return [.chats, .sending, .history, .transfer, .video, .readAll]
         case .ai:
             return [.assistant]
         case .client:
-            return [.client, .music, .power]
+            return AyuGramLegacySettingsLayout.isEnabled ? [.client, .music, .power, .powerRules] : [.client, .music]
         case .appearance:
             return [.appearance]
+        case .power:
+            return [.power, .powerRules]
         case .security:
             return [.security]
         case .support:
@@ -64,6 +66,8 @@ private enum AyuScreenPage: Equatable {
             return "Ayu.SecuritySection"
         case .support:
             return "Ayu.SupportSection"
+        case .power:
+            return "Ayu.Power.Section"
         }
     }
 
@@ -73,11 +77,11 @@ private enum AyuScreenPage: Equatable {
 private enum AyuScreenToggle: Equatable {
     case ghost, read, online, typing, recording, uploading, stories
     case offlineAfterSending, readOnSend, quickToggle
-    case ignoreProtection, screenshots, ignoreIOSRestrictions
+    case ignoreProtection, screenshots, ignoreIOSRestrictions, sensitiveContent, nsfwFilter, loudWarning
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
-    case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
-    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard
+    case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
+    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
     case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
     case showSeconds, chatLockGrace
 }
@@ -91,6 +95,7 @@ private enum AyuScreenLink: Equatable {
     case cacheCleanup
     case spamFilter
     case widgets
+    case update, checkUpdates, exportSettings, importSettings, ghostExceptions, sendingSettings, panels, readAllMessages
     case page(AyuScreenPage)
     case profileDesigner
     case spotify
@@ -118,10 +123,14 @@ private enum AyuScreenTint: Equatable {
 private final class AyuScreenArguments {
     let toggle: (AyuScreenToggle, Bool) -> Void
     let open: (AyuScreenLink) -> Void
+    let rule: (AyuGramPowerRule, Bool) -> Void
+    let configureRule: (AyuGramPowerRule) -> Void
 
-    init(toggle: @escaping (AyuScreenToggle, Bool) -> Void, open: @escaping (AyuScreenLink) -> Void) {
+    init(toggle: @escaping (AyuScreenToggle, Bool) -> Void, open: @escaping (AyuScreenLink) -> Void, rule: @escaping (AyuGramPowerRule, Bool) -> Void, configureRule: @escaping (AyuGramPowerRule) -> Void) {
         self.toggle = toggle
         self.open = open
+        self.rule = rule
+        self.configureRule = configureRule
     }
 }
 
@@ -130,6 +139,7 @@ private enum AyuScreenEntry: ItemListNodeEntry {
     case header(id: Int, section: AyuScreenSection, text: String)
     case toggle(id: Int, section: AyuScreenSection, key: AyuScreenToggle, symbol: String, tint: AyuScreenTint, title: String, subtitle: String?, value: Bool, enabled: Bool)
     case link(id: Int, section: AyuScreenSection, link: AyuScreenLink, symbol: String, tint: AyuScreenTint, title: String, label: String)
+    case rule(id: Int, rule: AyuGramPowerRule, symbol: String, tint: AyuScreenTint, title: String, subtitle: String, value: Bool, enabled: Bool)
     case footer(id: Int, section: AyuScreenSection, text: String)
 
     var section: ItemListSectionId {
@@ -142,6 +152,8 @@ private enum AyuScreenEntry: ItemListNodeEntry {
             return section.rawValue
         case let .link(_, section, _, _, _, _, _):
             return section.rawValue
+        case .rule:
+            return AyuScreenSection.powerRules.rawValue
         }
     }
 
@@ -152,6 +164,8 @@ private enum AyuScreenEntry: ItemListNodeEntry {
         case let .toggle(id, _, _, _, _, _, _, _, _):
             return id
         case let .link(id, _, _, _, _, _, _):
+            return id
+        case let .rule(id, _, _, _, _, _, _, _):
             return id
         }
     }
@@ -171,13 +185,45 @@ private enum AyuScreenEntry: ItemListNodeEntry {
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .toggle(_, _, key, symbol, tint, title, subtitle, value, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: systemStyle, icon: ayuGramRowIcon(symbol, color: tint.color), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: rowStyle, updated: { value in
+            let toggleIcon: UIImage
+            if case .premium = key, let real = ayuGramFittedRowImage(PresentationResourcesSettings.premium) {
+                toggleIcon = real
+            } else {
+                toggleIcon = ayuGramRowIcon(symbol, color: tint.color)
+            }
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: systemStyle, icon: toggleIcon, title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: rowStyle, updated: { value in
                 arguments.toggle(key, value)
             })
         case let .link(_, _, link, symbol, tint, title, label):
-            let icon = (link == .channel ? ayuGramRowImage("SkygramIcon") : nil) ?? ayuGramRowIcon(symbol, color: tint.color)
+            if case .readAllMessages = link {
+                return ItemListActionItem(presentationData: presentationData, systemStyle: systemStyle, title: title, kind: .destructive, alignment: .natural, sectionId: self.section, style: rowStyle, action: {
+                    arguments.open(link)
+                })
+            }
+            let special: UIImage?
+            switch link {
+            case .channel:
+                special = ayuGramRowImage("SkygramIcon")
+            case .additionalSettings:
+                special = PresentationResourcesSettings.swiftgram
+            case .upstreamPro:
+                special = PresentationResourcesSettings.swiftgramPro
+            case .larpStars:
+                special = ayuGramFittedRowImage(PresentationResourcesSettings.stars)
+            case .larpTon:
+                special = ayuGramFittedRowImage(PresentationResourcesSettings.ton)
+            default:
+                special = nil
+            }
+            let icon = special ?? ayuGramRowIcon(symbol, color: tint.color)
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: systemStyle, icon: icon, title: title, titleFont: visualStyle == .material ? .bold : .regular, label: label, sectionId: self.section, style: rowStyle, action: {
                 arguments.open(link)
+            })
+        case let .rule(_, rule, symbol, tint, title, subtitle, value, enabled):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: systemStyle, icon: ayuGramRowIcon(symbol, color: tint.color), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: rowStyle, updated: { value in
+                arguments.rule(rule, value)
+            }, longTapAction: {
+                arguments.configureRule(rule)
             })
         case let .footer(_, _, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
@@ -185,8 +231,8 @@ private enum AyuScreenEntry: ItemListNodeEntry {
     }
 }
 
-private func ayuScreenEntries(page: AyuScreenPage, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool) -> [AyuScreenEntry] {
-    let all = ayuScreenAllEntries(data: data, privacy: privacy, extra: extra, client: client, hasAppearance: hasAppearance)
+private func ayuScreenEntries(page: AyuScreenPage, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
+    let all = ayuScreenAllEntries(data: data, privacy: privacy, extra: extra, client: client, hasAppearance: hasAppearance, update: update)
     let sections = Set(page.sections.map { $0.rawValue })
     return all.filter { sections.contains($0.section) }
 }
@@ -197,8 +243,8 @@ private func ayuScreenPage(for key: AyuScreenToggle, context: AccountContext) ->
     }
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let settings = AyuGramSettings.shared
-    let all = ayuScreenAllEntries(data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry)
-    for page in AyuScreenPage.subpages {
+    let all = ayuScreenAllEntries(data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
+    for page in AyuScreenPage.subpages + [.power] {
         let sections = Set(page.sections.map { $0.rawValue })
         let contains = all.contains(where: { entry in
             if case let .toggle(_, _, entryKey, _, _, _, _, _, _) = entry, entryKey == key {
@@ -213,7 +259,7 @@ private func ayuScreenPage(for key: AyuScreenToggle, context: AccountContext) ->
     return .main
 }
 
-private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool) -> [AyuScreenEntry] {
+private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
     let locale = data.strings.baseLanguageCode
     func s(_ key: String) -> String {
         return i18n(key, locale)
@@ -222,12 +268,16 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     var entries: [AyuScreenEntry] = []
 
     entries.append(.hero(id: 0, title: "Skygram", status: "", detail: "", active: false))
+    if let update {
+        entries.append(.link(id: 50, section: .update, link: .update, symbol: "arrow.down.circle.fill", tint: .green, title: s("Ayu.UpdateAvailable") + " · " + update.version, label: ""))
+    }
 
     let pageItems: [(AyuScreenPage, String, AyuScreenTint, String)] = [
         (.privacy, "eye.slash.fill", .purple, ""),
         (.chats, "bubble.left.and.bubble.right.fill", .blue, ""),
         (.ai, "sparkles", .pink, ""),
         (.client, "paintbrush.fill", .orange, ""),
+        (.appearance, "paintpalette.fill", .purple, ""),
         (.security, "lock.shield.fill", .green, ""),
         (.support, "questionmark.circle.fill", .gray, "")
     ]
@@ -235,12 +285,14 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
         entries.append(.link(id: 60 + index, section: .pages, link: .page(item.0), symbol: item.1, tint: item.2, title: s(item.0.titleKey), label: item.3))
     }
 
-    entries.append(.link(id: 66, section: .pages, link: .information, symbol: "info.circle.fill", tint: .blue, title: s("Settings.Info.Title"), label: ""))
-    entries.append(.link(id: 67, section: .pages, link: .camera, symbol: "camera.fill", tint: .gray, title: s("Skygram.Camera.Title"), label: ""))
+    entries.append(.link(id: 68, section: .pages, link: .information, symbol: "info.circle.fill", tint: .blue, title: s("Settings.Info.Title"), label: ""))
+    entries.append(.link(id: 69, section: .pages, link: .camera, symbol: "camera.fill", tint: .gray, title: s("Skygram.Camera.Title"), label: ""))
     entries.append(.link(id: 70, section: .pages, link: .additionalSettings, symbol: "slider.horizontal.3", tint: .blue, title: s("Skygram.AdditionalSettings"), label: ""))
 
     entries.append(.header(id: 100, section: .ghost, text: s("Ayu.Ghost")))
     entries.append(.toggle(id: 110, section: .ghost, key: .ghost, symbol: "eye.slash.fill", tint: .purple, title: s("Ayu.Ghost"), subtitle: s("Ayu.GhostSubtitle"), value: ghost, enabled: true))
+    let ghostExceptionCount = AyuGramSettings.shared.ghostExceptions.count
+    entries.append(.link(id: 115, section: .ghost, link: .ghostExceptions, symbol: "person.crop.circle.badge.checkmark", tint: .indigo, title: s("Ayu.GhostExceptions.Title"), label: ghostExceptionCount > 0 ? "\(ghostExceptionCount)" : ""))
     entries.append(.footer(id: 120, section: .ghost, text: s("Ayu.GhostFooter")))
 
     entries.append(.header(id: 200, section: .hide, text: s("Ayu.HideSection")))
@@ -254,19 +306,19 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.header(id: 300, section: .behavior, text: s("Ayu.BehaviorSection")))
     entries.append(.toggle(id: 310, section: .behavior, key: .offlineAfterSending, symbol: "moon.fill", tint: .indigo, title: s("Ayu.OfflineAfterSending"), subtitle: s("Ayu.OfflineAfterSendingInfo"), value: extra.offlineAfterSending, enabled: true))
     entries.append(.toggle(id: 320, section: .behavior, key: .readOnSend, symbol: "arrowshape.turn.up.left.fill", tint: .blue, title: s("Ayu.ReadOnSend"), subtitle: s("Ayu.ReadOnSendInfo"), value: extra.readOnSend, enabled: true))
-    entries.append(.toggle(id: 330, section: .behavior, key: .quickToggle, symbol: "hand.tap.fill", tint: .orange, title: s("Ayu.QuickToggle"), subtitle: nil, value: extra.ghostQuickToggle, enabled: true))
     entries.append(.footer(id: 340, section: .behavior, text: s("Ayu.QuickToggleInfo")))
     let silentLabels = ["Ayu.SilentNever", "Ayu.SilentInGhost", "Ayu.SilentAlways"]
     entries.append(.link(id: 350, section: .behavior, link: .silentSending, symbol: "bell.slash.fill", tint: .gray, title: s("Ayu.SilentSending"), label: s(silentLabels[Int(max(0, min(2, extra.silentSending)))])))
     entries.append(.toggle(id: 360, section: .behavior, key: .scheduleInGhost, symbol: "clock.badge.checkmark.fill", tint: .teal, title: s("Ayu.ScheduleInGhost"), subtitle: s("Ayu.ScheduleInGhostInfo"), value: extra.scheduleInGhost, enabled: true))
-    entries.append(.toggle(id: 370, section: .behavior, key: .confirmRead, symbol: "checkmark.bubble.fill", tint: .blue, title: s("Ayu.ConfirmReadReceipt"), subtitle: nil, value: extra.confirmReadReceipt, enabled: true))
 
     entries.append(.header(id: 400, section: .content, text: s("Ayu.ContentSection")))
     entries.append(.toggle(id: 410, section: .content, key: .ignoreProtection, symbol: "lock.open.fill", tint: .orange, title: s("Ayu.IgnoreProtection"), subtitle: s("Ayu.IgnoreProtectionInfo"), value: extra.ignoreCopyProtection, enabled: true))
     entries.append(.toggle(id: 420, section: .content, key: .screenshots, symbol: "camera.fill", tint: .gray, title: s("Ayu.AllowScreenshots"), subtitle: s("Ayu.AllowScreenshotsInfo"), value: extra.allowScreenshots, enabled: true))
     entries.append(.toggle(id: 425, section: .content, key: .ignoreIOSRestrictions, symbol: "eye.fill", tint: .blue, title: s("Ayu.IgnoreIOSRestrictions"), subtitle: s("Ayu.IgnoreIOSRestrictionsInfo"), value: extra.ignoreIOSRestrictions, enabled: true))
     entries.append(.link(id: 428, section: .content, link: .sensitiveContent, symbol: "exclamationmark.shield.fill", tint: .red, title: s("Ayu.SensitiveContent"), label: ""))
-    entries.append(.footer(id: 429, section: .content, text: s("Ayu.ContentFooter")))
+    entries.append(.toggle(id: 429, section: .content, key: .nsfwFilter, symbol: "eye.trianglebadge.exclamationmark.fill", tint: .pink, title: s("Ayu.NSFWFilter"), subtitle: s("Ayu.NSFWFilterInfo"), value: extra.nsfwFilter, enabled: true))
+    entries.append(.toggle(id: 427, section: .content, key: .loudWarning, symbol: "speaker.wave.3.fill", tint: .orange, title: s("Ayu.LoudWarning"), subtitle: s("Ayu.LoudWarningInfo"), value: extra.loudWarning, enabled: true))
+    entries.append(.footer(id: 430, section: .content, text: s("Ayu.ContentFooter")))
 
     entries.append(.header(id: 431, section: .chats, text: s("Ayu.ChatsSection")))
     entries.append(.toggle(id: 432, section: .chats, key: .disableAds, symbol: "megaphone.fill", tint: .orange, title: s("Ayu.DisableAds"), subtitle: nil, value: extra.disableAds, enabled: true))
@@ -299,6 +351,8 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 456, section: .assistant, link: .aiTypingSpeed, symbol: "gauge.medium", tint: .blue, title: s("Ayu.AITypingSpeed"), label: speedLabel))
     entries.append(.footer(id: 448, section: .assistant, text: s("Ayu.AIFooter")))
 
+    entries.append(.link(id: 490, section: .sending, link: .sendingSettings, symbol: "paperplane.fill", tint: .blue, title: s("Ayu.Sending.Title"), label: ""))
+    entries.append(.footer(id: 491, section: .sending, text: s("Ayu.Sending.LinkInfo")))
     entries.append(.header(id: 500, section: .history, text: s("Ayu.History")))
     entries.append(.toggle(id: 510, section: .history, key: .history, symbol: "clock.arrow.circlepath", tint: .teal, title: s("Ayu.History"), subtitle: nil, value: privacy.messageHistory, enabled: true))
     entries.append(.link(id: 520, section: .history, link: .history, symbol: "trash.fill", tint: .red, title: s("Ayu.ViewDeleted"), label: ""))
@@ -310,6 +364,8 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.header(id: 580, section: .video, text: s("Ayu.Video.Section")))
     entries.append(.link(id: 585, section: .video, link: .video, symbol: "video.fill", tint: .orange, title: s("Ayu.Video.Title"), label: ""))
     entries.append(.footer(id: 590, section: .video, text: s("Ayu.Video.SectionFooter")))
+    entries.append(.link(id: 595, section: .readAll, link: .readAllMessages, symbol: "envelope.open.fill", tint: .red, title: s("Ayu.ReadAll.Title"), label: ""))
+    entries.append(.footer(id: 596, section: .readAll, text: s("Ayu.ReadAll.Footer")))
 
     entries.append(.header(id: 600, section: .client, text: s("Ayu.ClientSection")))
     let swipeRussian = locale.lowercased().hasPrefix("ru")
@@ -336,6 +392,9 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 614, section: .client, link: .larpTon, symbol: "diamond.fill", tint: .blue, title: s("Ayu.LarpTon"), label: AyuGramLarpBalance.tonNano.map { AyuGramLarpBalance.formatTon($0) } ?? s("Ayu.LarpOff")))
     entries.append(.header(id: 618, section: .appearance, text: s("Skygram.Appearance.Title")))
     entries.append(.link(id: 619, section: .appearance, link: .visualStyle, symbol: "paintpalette.fill", tint: .purple, title: locale.lowercased().hasPrefix("ru") ? "Стиль интерфейса" : "Interface style", label: ""))
+    entries.append(.link(id: 625, section: .appearance, link: .profileExtras, symbol: "person.crop.circle.badge.plus", tint: .blue, title: s("Ayu.ProfileExtras.Title"), label: ""))
+    entries.append(.link(id: 626, section: .appearance, link: .panels, symbol: "dock.rectangle", tint: .indigo, title: s("Ayu.Panels.Title"), label: ""))
+    entries.append(.link(id: 627, section: .appearance, link: .profileDesigner, symbol: "square.on.square.dashed", tint: .purple, title: s("Ayu.Designer.Title"), label: ""))
     if hasAppearance {
         entries.append(.link(id: 620, section: .appearance, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
     }
@@ -361,14 +420,29 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 644, section: .music, key: .musicLinkCards, symbol: "music.note.list", tint: .pink, title: s("Ayu.MusicLinkCards"), subtitle: s("Ayu.MusicLinkCardsInfo"), value: extra.musicLinkCards, enabled: true))
     entries.append(.toggle(id: 645, section: .music, key: .musicIsland, symbol: "waveform.circle.fill", tint: .indigo, title: s("Ayu.MusicIsland"), subtitle: s("Ayu.MusicIslandInfo"), value: extra.musicIsland, enabled: true))
     entries.append(.footer(id: 650, section: .music, text: s("Ayu.LocalOnly")))
-    entries.append(.header(id: 651, section: .power, text: s("Ayu.Power.Section")))
-    if UIScreen.main.maximumFramesPerSecond > 60 {
-        entries.append(.toggle(id: 652, section: .power, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
+    if !AyuGramLegacySettingsLayout.isEnabled {
+        entries.append(.link(id: 648, section: .client, link: .page(.power), symbol: "battery.100percent", tint: .green, title: s("Ayu.Power.Section"), label: ""))
+    } else {
+        entries.append(.header(id: 6600, section: .power, text: s("Ayu.Power.Section")))
     }
-    entries.append(.toggle(id: 653, section: .power, key: .thermalAdaptive, symbol: "thermometer.medium", tint: .orange, title: s("Ayu.Power.Thermal"), subtitle: s("Ayu.Power.ThermalInfo"), value: AyuGramPower.thermalAdaptive, enabled: true))
-    entries.append(.toggle(id: 654, section: .power, key: .backgroundPause, symbol: "pause.circle.fill", tint: .blue, title: s("Ayu.Power.BackgroundPause"), subtitle: s("Ayu.Power.BackgroundPauseInfo"), value: AyuGramPower.backgroundPause, enabled: true))
-    entries.append(.toggle(id: 655, section: .power, key: .heatGuard, symbol: "flame.fill", tint: .red, title: s("Ayu.Power.HeatGuard"), subtitle: s("Ayu.Power.HeatGuardInfo"), value: AyuGramPower.heatGuard, enabled: true))
-    entries.append(.footer(id: 656, section: .power, text: s("Ayu.Power.Footer")))
+    let powerAll = AyuGramPower.thermalAdaptive && AyuGramPower.allRulesEnabled && AyuGramPower.backgroundPause && AyuGramPower.heatGuard && (UIScreen.main.maximumFramesPerSecond <= 60 || AyuGramPower.cap60)
+    entries.append(.toggle(id: 6601, section: .power, key: .powerAll, symbol: "bolt.shield.fill", tint: .green, title: s("Ayu.Power.All"), subtitle: s("Ayu.Power.AllInfo"), value: powerAll, enabled: true))
+    if UIScreen.main.maximumFramesPerSecond > 60 {
+        entries.append(.toggle(id: 6602, section: .power, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
+    }
+    entries.append(.toggle(id: 6603, section: .power, key: .thermalAdaptive, symbol: "thermometer.medium", tint: .orange, title: s("Ayu.Power.Thermal"), subtitle: s("Ayu.Power.ThermalInfo"), value: AyuGramPower.thermalAdaptive, enabled: true))
+    entries.append(.toggle(id: 6604, section: .power, key: .backgroundPause, symbol: "pause.circle.fill", tint: .blue, title: s("Ayu.Power.BackgroundPause"), subtitle: s("Ayu.Power.BackgroundPauseInfo"), value: AyuGramPower.backgroundPause, enabled: true))
+    entries.append(.toggle(id: 6605, section: .power, key: .heatGuard, symbol: "flame.fill", tint: .red, title: s("Ayu.Power.HeatGuard"), subtitle: s("Ayu.Power.HeatGuardInfo"), value: AyuGramPower.heatGuard, enabled: true))
+    entries.append(.header(id: 6620, section: .powerRules, text: s("Ayu.Power.Rules.Header")))
+    let rulesEnabled = AyuGramPower.thermalAdaptive
+    for (index, rule) in AyuGramPowerRule.allCases.enumerated() {
+        let config = AyuGramPower.rule(rule)
+        let meta = ayuPowerRuleMeta(rule)
+        let subtitle = s(meta.infoKey) + "\n" + ayuPowerRuleSummary(rule, config: config, locale: data.strings.baseLanguageCode)
+        entries.append(.rule(id: 6621 + index, rule: rule, symbol: meta.symbol, tint: meta.tint, title: s(meta.titleKey), subtitle: subtitle, value: config.enabled, enabled: rulesEnabled))
+    }
+    entries.append(.toggle(id: 6650, section: .powerRules, key: .lowPowerAsHeat, symbol: "battery.25percent", tint: .orange, title: s("Ayu.Power.LowPowerAsHeat"), subtitle: s("Ayu.Power.LowPowerAsHeatInfo"), value: AyuGramPower.lowPowerAsHeat, enabled: rulesEnabled))
+    entries.append(.footer(id: 6651, section: .powerRules, text: s(rulesEnabled ? "Ayu.Power.Rules.Info" : "Ayu.Power.Rules.Disabled")))
 
     let security = AyuGramSecurity.shared
     entries.append(.header(id: 690, section: .security, text: s("Ayu.SecuritySection")))
@@ -382,6 +456,9 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 710, section: .support, link: .channel, symbol: "paperplane.fill", tint: .blue, title: s("Ayu.SupportChannel"), label: ""))
     entries.append(.link(id: 720, section: .support, link: .developer, symbol: "person.crop.circle.fill", tint: .purple, title: s("Ayu.SupportDeveloper"), label: ""))
     entries.append(.link(id: 730, section: .support, link: .sessionLog, symbol: "doc.text.fill", tint: .gray, title: s("Ayu.SessionLog"), label: ""))
+    entries.append(.link(id: 732, section: .support, link: .exportSettings, symbol: "square.and.arrow.up.fill", tint: .green, title: s("Ayu.Settings.Export"), label: ""))
+    entries.append(.link(id: 733, section: .support, link: .importSettings, symbol: "square.and.arrow.down.fill", tint: .orange, title: s("Ayu.Settings.Import"), label: ""))
+    entries.append(.link(id: 734, section: .support, link: .checkUpdates, symbol: "arrow.clockwise", tint: .blue, title: s("Ayu.CheckUpdates"), label: ""))
     entries.append(.link(id: 735, section: .support, link: .deepLinks, symbol: "link.circle.fill", tint: .teal, title: s("Ayu.DeepLink.Title"), label: ""))
 
     return entries
@@ -403,6 +480,23 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .quickToggle: settings.updateExtra { $0.ghostQuickToggle = value }
     case .ignoreProtection: settings.updateExtra { $0.ignoreCopyProtection = value }
     case .screenshots: settings.updateExtra { $0.allowScreenshots = value }
+    case .nsfwFilter: settings.updateExtra { $0.nsfwFilter = value }
+    case .loudWarning: settings.updateExtra { $0.loudWarning = value }
+    case .sensitiveContent:
+        let locale = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
+        let _ = (contentSettingsConfiguration(network: context.account.network)
+        |> deliverOnMainQueue).startStandalone(next: { config in
+            guard config.canAdjustSensitiveContent else {
+                settings.updateExtra { $0.sensitiveContent = config.sensitiveContentEnabled }
+                ayuHiddenSettingsToast(context: context, text: i18n("Ayu.SensitiveContentUnavailable", locale), present: present)
+                return
+            }
+            settings.updateExtra { $0.sensitiveContent = value }
+            let _ = (updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: value)
+            |> deliverOnMainQueue).startStandalone(completed: {
+                ayuHiddenSettingsToast(context: context, text: i18n(value ? "Ayu.SensitiveContentEnabled" : "Ayu.SensitiveContentDisabled", locale), present: present)
+            })
+        })
     case .ignoreIOSRestrictions: settings.updateExtra { $0.ignoreIOSRestrictions = value }
     case .premium: settings.updateClient { $0.localPremium = value }
     case .scheduleInGhost: settings.updateExtra { $0.scheduleInGhost = value }
@@ -434,6 +528,15 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .proxyOffCellular: SkygramProxyConditions.disableOnCellular = value
     case .proxyOffVPN: SkygramProxyConditions.disableOnVPN = value
     case .checkLinks: AyuGramLinkSafety.checkLinks = value
+    case .powerAll:
+        if UIScreen.main.maximumFramesPerSecond > 60 {
+            AyuGramPower.cap60 = value
+        }
+        AyuGramPower.thermalAdaptive = value
+        AyuGramPower.setAllRulesEnabled(value)
+        AyuGramPower.backgroundPause = value
+        AyuGramPower.heatGuard = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .cap60:
         AyuGramPower.cap60 = value
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
@@ -445,6 +548,9 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .heatGuard:
         AyuGramPower.heatGuard = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    case .lowPowerAsHeat:
+        AyuGramPower.lowPowerAsHeat = value
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .scriptGuard: AyuGramLinkSafety.scriptGuard = value
     case .sessionGuard: AyuGramLinkSafety.sessionGuard = value
@@ -492,10 +598,32 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
             ]))
         }
     case .disableLiquidGlass:
-        settings.updateExtra { $0.disableLiquidGlass = value }
+        settings.updateExtra {
+            $0.disableLiquidGlass = value
+            if !value {
+                $0.androidInterface = false
+            }
+        }
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let lang = data.strings.baseLanguageCode
-        if value != AyuLegacyUI.isEnabled {
+        if value != AyuLegacyUI.isEnabled || AyuAndroidUI.isEnabled {
+            present(textAlertController(context: context, title: i18n("Common.RestartRequired", lang), text: i18n("Ayu.RestartToApply", lang), actions: [
+                TextAlertAction(type: .genericAction, title: i18n("Ayu.Later", lang), action: {}),
+                TextAlertAction(type: .defaultAction, title: i18n("Common.RestartNow", lang), action: {
+                    exit(0)
+                })
+            ]))
+        }
+    case .androidInterface:
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let lang = data.strings.baseLanguageCode
+        if value && !settings.extra.disableLiquidGlass {
+            ayuHiddenSettingsToast(context: context, text: i18n("Ayu.AndroidInterfaceNeedsLegacy", lang), present: present)
+            return
+        }
+        settings.updateExtra { $0.androidInterface = value }
+        let nextEnabled = settings.extra.disableLiquidGlass && value
+        if nextEnabled != AyuAndroidUI.isEnabled {
             present(textAlertController(context: context, title: i18n("Common.RestartRequired", lang), text: i18n("Ayu.RestartToApply", lang), actions: [
                 TextAlertAction(type: .genericAction, title: i18n("Ayu.Later", lang), action: {}),
                 TextAlertAction(type: .defaultAction, title: i18n("Common.RestartNow", lang), action: {
@@ -765,6 +893,19 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
                 NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
             }
         }))
+    case .update:
+        if let info = AyuGramUpdates.shared.availableUpdate {
+            present(ayuGramUpdateAlert(context: context, info: info))
+        }
+    case .checkUpdates:
+        AyuGramUpdates.shared.check { info in
+            if let info {
+                present(ayuGramUpdateAlert(context: context, info: info))
+            } else {
+                let data = context.sharedContext.currentPresentationData.with { $0 }
+                present(textAlertController(context: context, title: nil, text: i18n("Ayu.UpToDate", data.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
+            }
+        }
     case .channel:
         ayuGramOpenLink(context: context, url: AyuGramUpdates.channelURL)
     case .donate:
@@ -789,6 +930,16 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         window.presentNative(activity)
     case .buildInfo:
         present(ayuGramBuildInfoAlert(context: context))
+    case .ghostExceptions:
+        push(ayuGramGhostExceptionsController(context: context))
+    case .sendingSettings:
+        push(ayuGramSendingSettingsController(context: context))
+    case .panels:
+        push(ayuGramPanelsController(context: context))
+    case .exportSettings:
+        ayuGramExportSettings(context: context, present: present)
+    case .importSettings:
+        ayuGramImportSettings(context: context, present: present)
     case .reportScam:
         present(ayuGramScamReportPrompt(context: context, completion: {}))
     case .importChat:
@@ -880,6 +1031,19 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         push(ayuGramSupporterController(context: context))
     case .video:
         push(ayuGramVideoSettingsController(context: context))
+    case .readAllMessages:
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let locale = data.strings.baseLanguageCode
+        present(textAlertController(context: context, title: i18n("Ayu.ReadAll.ConfirmTitle", locale), text: i18n("Ayu.ReadAll.ConfirmText", locale), actions: [
+            TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+            TextAlertAction(type: .destructiveAction, title: i18n("Ayu.ReadAll.Confirm", locale), action: {
+                ayuHiddenSettingsToast(context: context, text: i18n("Ayu.ReadAll.Progress", locale), present: present)
+                let _ = (context.engine.messages.ayuGramReadAllMessagesOnServer()
+                |> deliverOnMainQueue).startStandalone(next: { count in
+                    ayuHiddenSettingsToast(context: context, text: i18n("Ayu.ReadAll.Done", locale, "\(count)"), present: present)
+                })
+            })
+        ]))
     case .aiModel:
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let config = AyuGramAssistantConfig.current
@@ -921,7 +1085,7 @@ private func skygramSearchSettings(context: AccountContext, open: @escaping (Ayu
     present(promptController(context: context, text: i18n("Skygram.SettingsSearch.Title", locale), value: "", placeholder: i18n("Skygram.SettingsSearch.Placeholder", locale), characterLimit: 80, apply: { query in
         guard let query = query?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty else { return }
         let settings = AyuGramSettings.shared
-        let entries = ayuScreenAllEntries(data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry)
+        let entries = ayuScreenAllEntries(data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: AyuGramUpdates.shared.availableUpdate)
         let sheet = ActionSheetController(presentationData: data)
         var matches: [ActionSheetItem] = []
         for entry in entries {
@@ -932,8 +1096,12 @@ private func skygramSearchSettings(context: AccountContext, open: @escaping (Ayu
             case let .toggle(_, section, _, _, _, name, subtitle, _, _):
                 title = name
                 searchText = name + " " + (subtitle ?? "")
-                guard let page = AyuScreenPage.subpages.first(where: { $0.sections.contains(section) }) else { continue }
+                guard let page = (AyuScreenPage.subpages + [.power]).first(where: { $0.sections.contains(section) }) else { continue }
                 destination = .page(page)
+            case let .rule(_, _, _, _, name, subtitle, _, _):
+                title = name
+                searchText = name + " " + subtitle
+                destination = .page(AyuGramLegacySettingsLayout.isEnabled ? .main : .power)
             case let .link(_, _, link, _, _, name, _):
                 title = name
                 searchText = name
@@ -1001,13 +1169,26 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
         ayuScreenApplyToggle(context: context, key: key, value: value, present: { presentController?($0) })
     }, open: { link in
         ayuScreenOpenLink(context: context, link: link, push: { pushController?($0) }, present: { presentController?($0) })
+    }, rule: { rule, value in
+        var config = AyuGramPower.rule(rule)
+        config.enabled = value
+        AyuGramPower.setRule(rule, config)
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    }, configureRule: { rule in
+        ayuPresentPowerRuleSheet(context: context, rule: rule, present: { presentController?($0) })
     })
     let hasAppearance = ayuGramHasAppearanceEntry
+    let _ = (contentSettingsConfiguration(network: context.account.network)
+    |> deliverOnMainQueue).startStandalone(next: { config in
+        if AyuGramSettings.shared.extra.sensitiveContent != config.sensitiveContentEnabled {
+            AyuGramSettings.shared.updateExtra { $0.sensitiveContent = config.sensitiveContentEnabled }
+        }
+    })
     let signal = combineLatest(context.sharedContext.presentationData, changes)
     |> deliverOnMainQueue
     |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, AyuScreenArguments)) in
         let settings = AyuGramSettings.shared
-        let entries = ayuScreenEntries(page: page, data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance)
+        let entries = ayuScreenEntries(page: page, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
         let closeButton: ItemListNavigationButton? = page == .ai ? ItemListNavigationButton(content: .text(data.strings.Common_Close), style: .regular, enabled: true, action: { dismissModal?() }) : nil
         let searchButton = ItemListNavigationButton(content: .icon(.search), style: .regular, enabled: true, action: {
             skygramSearchSettings(context: context, open: { link in
@@ -1077,6 +1258,13 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
     ("channel", .link(.channel), "Ayu.SupportChannel", false),
     ("developer", .link(.developer), "Ayu.SupportDeveloper", false),
     ("sessionlog", .link(.sessionLog), "Ayu.SessionLog", false),
+    ("exportsettings", .link(.exportSettings), "Ayu.Settings.Export", false),
+    ("ghostexceptions", .link(.ghostExceptions), "Ayu.GhostExceptions.Title", false),
+    ("sendingsettings", .link(.sendingSettings), "Ayu.Sending.Title", false),
+    ("panels", .link(.panels), "Ayu.Panels.Title", false),
+    ("readall", .link(.readAllMessages), "Ayu.ReadAll.Title", false),
+    ("importsettings", .link(.importSettings), "Ayu.Settings.Import", false),
+    ("checkupdates", .link(.checkUpdates), "Ayu.CheckUpdates", false),
     ("swiftgram", .swiftgram, "Skygram.AdditionalSettings", false),
     ("links", .links, "Ayu.DeepLink.Title", false)
 ]
@@ -1109,11 +1297,11 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("savehistory", .history, "Ayu.History", false),
     ("offlineaftersending", .offlineAfterSending, "Ayu.OfflineAfterSending", false),
     ("readonsend", .readOnSend, "Ayu.ReadOnSend", false),
-    ("quicktoggle", .quickToggle, "Ayu.QuickToggle", false),
     ("scheduleinghost", .scheduleInGhost, "Ayu.ScheduleInGhost", false),
-    ("confirmread", .confirmRead, "Ayu.ConfirmReadReceipt", false),
     ("ignoreprotection", .ignoreProtection, "Ayu.IgnoreProtection", false),
     ("screenshots", .screenshots, "Ayu.AllowScreenshots", false),
+    ("nsfwfilter", .nsfwFilter, "Ayu.NSFWFilter", false),
+    ("loudwarning", .loudWarning, "Ayu.LoudWarning", false),
     ("ignoreiosrestrictions", .ignoreIOSRestrictions, "Ayu.IgnoreIOSRestrictions", false),
     ("disableads", .disableAds, "Ayu.DisableAds", false),
     ("disablelinkwarning", .disableLinkWarning, "Ayu.DisableLinkWarning", false),
@@ -1183,6 +1371,13 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
     }
     let present: (ViewController) -> Void = { controller in
         context.sharedContext.mainWindow?.present(controller, on: .root)
+    }
+    if name == "open" {
+        return true
+    }
+    if name == "customicon" {
+        push(ayuGramCustomIconController(context: context))
+        return true
     }
     if name == "set" || name == "toggle" {
         guard parts.count >= 2, let toggle = ayuDeepToggles.first(where: { $0.0 == parts[1] }) else {
@@ -1351,4 +1546,20 @@ public func ayuGramDeepLinksController(context: AccountContext) -> ViewControlle
         controller?.present(next, in: .window(.root))
     }
     return controller
+}
+
+private func ayuPowerRuleMeta(_ rule: AyuGramPowerRule) -> (symbol: String, tint: AyuScreenTint, titleKey: String, infoKey: String) {
+    let base = ayuPowerRuleMetaBase(rule)
+    let tint: AyuScreenTint
+    switch base.tint {
+    case .blue: tint = .blue
+    case .indigo: tint = .indigo
+    case .teal: tint = .teal
+    case .purple: tint = .purple
+    case .pink: tint = .pink
+    case .orange: tint = .orange
+    case .red: tint = .red
+    case .green: tint = .green
+    }
+    return (base.symbol, tint, base.titleKey, base.infoKey)
 }

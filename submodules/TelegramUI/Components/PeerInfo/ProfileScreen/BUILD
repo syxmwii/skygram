@@ -155,6 +155,7 @@ swift_library(
         "//submodules/TelegramUI/Components/PeerInfo/ProfileMotion",
         "//Swiftgram/AyuGramProfileExtras:AyuGramProfileExtras",
         "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
+        "//Swiftgram/SGSettingsUI:SGSettingsUI",
         "//Swiftgram/SGStrings:SGStrings",
         "//Swiftgram/SGSettingsUI:SGSettingsUI",
         "//Swiftgram/SGRegDateScheme:SGRegDateScheme",

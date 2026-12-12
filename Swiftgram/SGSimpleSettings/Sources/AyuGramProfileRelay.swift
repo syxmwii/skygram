@@ -219,6 +219,55 @@ public enum AyuGramProfileListMode: String, Codable, Equatable {
     case none
     case extend
     case media
+    case ambient
+    case gradient
+}
+
+public struct AyuGramProfileGradient: Codable, Equatable {
+    public static let maxStops = 6
+
+    public var colors: [UInt32]
+    public var stops: [Double]
+    public var angle: Double
+    public var opacity: Double
+
+    public init(colors: [UInt32], stops: [Double], angle: Double, opacity: Double) {
+        var pairs = Array(zip(colors.map { $0 & 0xffffff }, stops.map { AyuGramProfileStyle.clamp($0, 0.0, 1.0, 0.0) }).prefix(AyuGramProfileGradient.maxStops))
+        if pairs.count == 1 {
+            pairs.append((pairs[0].0, 1.0))
+        }
+        if pairs.isEmpty {
+            pairs = [(0x2b2d42, 0.0), (0x8d99ae, 1.0)]
+        }
+        self.colors = pairs.map(\.0)
+        self.stops = pairs.map(\.1)
+        var normalized = angle.isFinite ? angle.truncatingRemainder(dividingBy: 360.0) : 180.0
+        if normalized < 0.0 {
+            normalized += 360.0
+        }
+        self.angle = (normalized * 10.0).rounded() / 10.0
+        self.opacity = AyuGramProfileStyle.clamp(opacity, 0.1, 1.0, 1.0)
+    }
+
+    public var sorted: [(UInt32, Double)] {
+        return zip(self.colors, self.stops).sorted { $0.1 < $1.1 }
+    }
+
+    static func from(json: Any?) -> AyuGramProfileGradient? {
+        guard let object = json as? [String: Any], let rawColors = object["c"] as? [Any], let rawStops = object["s"] as? [Any] else {
+            return nil
+        }
+        let colors = rawColors.compactMap { AyuGramProfileStyle.color($0) }
+        let stops = rawStops.compactMap { ($0 as? NSNumber)?.doubleValue }
+        guard colors.count >= 2, colors.count == rawColors.count, stops.count == colors.count else {
+            return nil
+        }
+        return AyuGramProfileGradient(colors: colors, stops: stops, angle: (object["a"] as? NSNumber)?.doubleValue ?? 180.0, opacity: (object["o"] as? NSNumber)?.doubleValue ?? 1.0)
+    }
+
+    var jsonObject: [String: Any] {
+        return ["c": self.colors.map { AyuGramProfileStyle.hex($0) }, "s": self.stops, "a": self.angle, "o": self.opacity]
+    }
 }
 
 public struct AyuGramProfileLayoutItem: Codable, Equatable {
@@ -230,11 +279,13 @@ public struct AyuGramProfileLayoutItem: Codable, Equatable {
 
     public static let identity = AyuGramProfileLayoutItem(x: 0.0, y: 0.0, scale: 1.0, alpha: 1.0, hidden: false)
 
-    public static let elements: [String] = ["avatar", "title", "status", "server", "balance", "music", "bubbles", "buttons"]
+    public static let stickerSlots: [String] = ["s0", "s1", "s2", "s3", "s4", "s5"]
+    public static let cardElements: [String] = ["nowplaying", "channel", "info", "sections"]
+    public static let elements: [String] = ["avatar", "title", "status", "server", "balance", "music", "bubbles", "buttons"] + AyuGramProfileLayoutItem.cardElements + AyuGramProfileLayoutItem.stickerSlots
 
     public init(x: Double, y: Double, scale: Double, alpha: Double, hidden: Bool) {
         self.x = AyuGramProfileStyle.clamp(x, -0.6, 0.6, 0.0)
-        self.y = AyuGramProfileStyle.clamp(y, -1.2, 1.2, 0.0)
+        self.y = AyuGramProfileStyle.clamp(y, -1.5, 2.5, 0.0)
         self.scale = AyuGramProfileStyle.clamp(scale, 0.3, 2.5, 1.0)
         self.alpha = AyuGramProfileStyle.clamp(alpha, 0.0, 1.0, 1.0)
         self.hidden = hidden
@@ -272,10 +323,14 @@ public struct AyuGramProfileStyle: Codable, Equatable {
     public var title: Double
     public var blur: Double
     public var layout: [String: AyuGramProfileLayoutItem]?
+    public var top: AyuGramProfileGradient?
+    public var bottom: AyuGramProfileGradient?
 
     public static let standard = AyuGramProfileStyle(accent: nil, plate: nil, opacity: 0.55, list: .none, avatar: 1.0, title: 1.0, blur: 0.0)
 
-    public init(accent: UInt32?, plate: UInt32?, opacity: Double, list: AyuGramProfileListMode, avatar: Double, title: Double, blur: Double, layout: [String: AyuGramProfileLayoutItem]? = nil) {
+    public init(accent: UInt32?, plate: UInt32?, opacity: Double, list: AyuGramProfileListMode, avatar: Double, title: Double, blur: Double, layout: [String: AyuGramProfileLayoutItem]? = nil, top: AyuGramProfileGradient? = nil, bottom: AyuGramProfileGradient? = nil) {
+        self.top = top
+        self.bottom = bottom
         self.accent = accent.map { $0 & 0xffffff }
         self.plate = plate.map { $0 & 0xffffff }
         self.opacity = AyuGramProfileStyle.clamp(opacity, 0.0, 1.0, 0.55)
@@ -334,7 +389,9 @@ public struct AyuGramProfileStyle: Codable, Equatable {
                     }
                 }
                 return result
-            }
+            },
+            top: AyuGramProfileGradient.from(json: json["top"]),
+            bottom: AyuGramProfileGradient.from(json: json["bottom"])
         )
         return style.isStandard ? nil : style
     }
@@ -354,7 +411,9 @@ public struct AyuGramProfileStyle: Codable, Equatable {
                     result[key] = value.jsonObject
                 }
                 return result
-            } ?? NSNull()
+            } ?? NSNull(),
+            "top": self.top.map { $0.jsonObject as Any } ?? NSNull(),
+            "bottom": self.bottom.map { $0.jsonObject as Any } ?? NSNull()
         ]
     }
 }
@@ -366,6 +425,51 @@ public struct AyuGramProfileHolder: Equatable {
     public init(id: Int64, pinned: Bool) {
         self.id = id
         self.pinned = pinned
+    }
+}
+
+public struct AyuGramProfileNowPlaying: Codable, Equatable {
+    public var title: String
+    public var artist: String
+    public var cover: String?
+    public var source: String
+    public var duration: Int
+    public var at: Double
+
+    public init(title: String, artist: String, cover: String?, source: String, duration: Int, at: Double) {
+        self.title = title
+        self.artist = artist
+        self.cover = cover
+        self.source = source
+        self.duration = duration
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title, artist, cover, source, duration, at
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.title = try container.decode(String.self, forKey: .title)
+        self.artist = try container.decodeIfPresent(String.self, forKey: .artist) ?? ""
+        self.cover = try container.decodeIfPresent(String.self, forKey: .cover)
+        self.source = try container.decodeIfPresent(String.self, forKey: .source) ?? "telegram"
+        self.duration = try container.decodeIfPresent(Int.self, forKey: .duration) ?? 0
+        self.at = try container.decodeIfPresent(Double.self, forKey: .at) ?? 0.0
+    }
+
+    public static func from(json: Any?) -> AyuGramProfileNowPlaying? {
+        guard let object = json as? [String: Any], let title = object["title"] as? String, !title.isEmpty else {
+            return nil
+        }
+        let duration = (object["duration"] as? NSNumber)?.intValue ?? 0
+        let at = (object["at"] as? NSNumber)?.doubleValue ?? 0.0
+        return AyuGramProfileNowPlaying(title: title, artist: (object["artist"] as? String) ?? "", cover: object["cover"] as? String, source: (object["source"] as? String) ?? "telegram", duration: duration, at: at)
+    }
+
+    public var isFresh: Bool {
+        return Date().timeIntervalSince1970 * 1000.0 - self.at < 20.0 * 60.0 * 1000.0
     }
 }
 
@@ -382,9 +486,12 @@ public struct AyuGramProfileEntry: Codable, Equatable {
     public var brightness: Double
     public var style: AyuGramProfileStyle?
     public var listBackground: AyuGramProfileBackground?
+    public var nowPlaying: AyuGramProfileNowPlaying?
+    public var bio: String?
+    public var stickers: [String: AyuGramProfileBackground]
     public var updatedAt: Double
 
-    public init(id: Int64, nfts: [AyuGramProfileNft], usernames: [String], background: AyuGramProfileBackground?, bubbles: Bool, hideReal: Bool = false, hiddenGifts: [String] = [], statusSlug: String? = nil, number: String? = nil, brightness: Double = 0.0, style: AyuGramProfileStyle? = nil, listBackground: AyuGramProfileBackground? = nil, updatedAt: Double) {
+    public init(id: Int64, nfts: [AyuGramProfileNft], usernames: [String], background: AyuGramProfileBackground?, bubbles: Bool, hideReal: Bool = false, hiddenGifts: [String] = [], statusSlug: String? = nil, number: String? = nil, brightness: Double = 0.0, style: AyuGramProfileStyle? = nil, listBackground: AyuGramProfileBackground? = nil, nowPlaying: AyuGramProfileNowPlaying? = nil, bio: String? = nil, stickers: [String: AyuGramProfileBackground] = [:], updatedAt: Double) {
         self.id = id
         self.nfts = nfts
         self.usernames = usernames
@@ -397,11 +504,16 @@ public struct AyuGramProfileEntry: Codable, Equatable {
         self.brightness = AyuGramProfileEntry.clampBrightness(brightness)
         self.style = style
         self.listBackground = listBackground
+        self.nowPlaying = nowPlaying
+        self.bio = bio.flatMap { $0.isEmpty ? nil : String($0.prefix(AyuGramProfileEntry.bioLimit)) }
+        self.stickers = stickers.filter { AyuGramProfileLayoutItem.stickerSlots.contains($0.key) }
         self.updatedAt = updatedAt
     }
 
+    public static let bioLimit = 600
+
     private enum CodingKeys: String, CodingKey {
-        case id, nfts, usernames, background, bubbles, hideReal, hiddenGifts, statusSlug, number, brightness, style, listBackground, updatedAt
+        case id, nfts, usernames, background, bubbles, hideReal, hiddenGifts, statusSlug, number, brightness, style, listBackground, nowPlaying, bio, stickers, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -419,11 +531,25 @@ public struct AyuGramProfileEntry: Codable, Equatable {
         self.brightness = AyuGramProfileEntry.clampBrightness(brightness)
         self.style = try? container.decodeIfPresent(AyuGramProfileStyle.self, forKey: .style)
         self.listBackground = try? container.decodeIfPresent(AyuGramProfileBackground.self, forKey: .listBackground)
+        self.nowPlaying = (try? container.decodeIfPresent(AyuGramProfileNowPlaying.self, forKey: .nowPlaying)) ?? nil
+        self.bio = (try? container.decodeIfPresent(String.self, forKey: .bio)) ?? nil
+        self.stickers = ((try? container.decodeIfPresent([String: AyuGramProfileBackground].self, forKey: .stickers)) ?? nil) ?? [:]
         self.updatedAt = try container.decodeIfPresent(Double.self, forKey: .updatedAt) ?? 0.0
     }
 
     public var isEmpty: Bool {
-        return self.nfts.isEmpty && self.usernames.isEmpty && self.background == nil && !self.bubbles && !self.hideReal && self.hiddenGifts.isEmpty && self.number == nil && self.style == nil && self.listBackground == nil
+        return self.nfts.isEmpty && self.usernames.isEmpty && self.background == nil && !self.bubbles && !self.hideReal && self.hiddenGifts.isEmpty && self.number == nil && self.style == nil && self.listBackground == nil && self.nowPlaying == nil && self.bio == nil && self.stickers.isEmpty
+    }
+
+    public func media(slot: AyuGramProfileMediaSlot) -> AyuGramProfileBackground? {
+        switch slot {
+        case .main:
+            return self.background
+        case .list:
+            return self.listBackground
+        default:
+            return self.stickers[slot.rawValue]
+        }
     }
 
     public var effectiveStyle: AyuGramProfileStyle {
@@ -532,7 +658,16 @@ public struct AyuGramProfileEntry: Codable, Equatable {
             brightness = value.doubleValue
         }
         let updatedAt = (json["updatedAt"] as? NSNumber)?.doubleValue ?? 0.0
-        return AyuGramProfileEntry(id: id, nfts: nfts, usernames: usernames, background: AyuGramProfileBackground.from(json: json["background"]), bubbles: bubbles, hideReal: hideReal, hiddenGifts: hiddenGifts, statusSlug: statusSlug, number: number, brightness: brightness, style: AyuGramProfileStyle.from(json: json["style"]), listBackground: AyuGramProfileBackground.from(json: json["listBackground"]), updatedAt: updatedAt)
+        var stickers: [String: AyuGramProfileBackground] = [:]
+        if let raw = json["stickers"] as? [String: Any] {
+            for slot in AyuGramProfileLayoutItem.stickerSlots {
+                if let item = AyuGramProfileBackground.from(json: raw[slot]) {
+                    stickers[slot] = item
+                }
+            }
+        }
+        let bio = (json["bio"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return AyuGramProfileEntry(id: id, nfts: nfts, usernames: usernames, background: AyuGramProfileBackground.from(json: json["background"]), bubbles: bubbles, hideReal: hideReal, hiddenGifts: hiddenGifts, statusSlug: statusSlug, number: number, brightness: brightness, style: AyuGramProfileStyle.from(json: json["style"]), listBackground: AyuGramProfileBackground.from(json: json["listBackground"]), nowPlaying: AyuGramProfileNowPlaying.from(json: json["nowPlaying"]), bio: bio, stickers: stickers, updatedAt: updatedAt)
     }
 }
 
@@ -613,9 +748,30 @@ public enum AyuGramProfileStyleChange: Equatable {
     case clear
 }
 
-public enum AyuGramProfileMediaSlot: String {
+public enum AyuGramProfileMediaSlot: String, CaseIterable {
     case main
     case list
+    case s0
+    case s1
+    case s2
+    case s3
+    case s4
+    case s5
+
+    public static let stickers: [AyuGramProfileMediaSlot] = [.s0, .s1, .s2, .s3, .s4, .s5]
+
+    public var isSticker: Bool {
+        return self != .main && self != .list
+    }
+
+    var path: String {
+        return self == .main ? "/profile/background" : "/profile/background?slot=" + self.rawValue
+    }
+}
+
+public enum AyuGramProfileBioChange: Equatable {
+    case set(String)
+    case clear
 }
 
 public struct AyuGramProfilePatch: Equatable {
@@ -628,8 +784,9 @@ public struct AyuGramProfilePatch: Equatable {
     public var number: AyuGramProfileNumberChange?
     public var brightness: Double?
     public var style: AyuGramProfileStyleChange?
+    public var bio: AyuGramProfileBioChange?
 
-    public init(nfts: [AyuGramProfileNft]? = nil, usernames: [String]? = nil, bubbles: Bool? = nil, hideReal: Bool? = nil, hiddenGifts: [String]? = nil, status: AyuGramProfileStatusChange? = nil, number: AyuGramProfileNumberChange? = nil, brightness: Double? = nil, style: AyuGramProfileStyleChange? = nil) {
+    public init(nfts: [AyuGramProfileNft]? = nil, usernames: [String]? = nil, bubbles: Bool? = nil, hideReal: Bool? = nil, hiddenGifts: [String]? = nil, status: AyuGramProfileStatusChange? = nil, number: AyuGramProfileNumberChange? = nil, brightness: Double? = nil, style: AyuGramProfileStyleChange? = nil, bio: AyuGramProfileBioChange? = nil) {
         self.nfts = nfts
         self.usernames = usernames
         self.bubbles = bubbles
@@ -639,10 +796,11 @@ public struct AyuGramProfilePatch: Equatable {
         self.number = number
         self.brightness = brightness
         self.style = style
+        self.bio = bio
     }
 
     public var isEmpty: Bool {
-        return self.nfts == nil && self.usernames == nil && self.bubbles == nil && self.hideReal == nil && self.hiddenGifts == nil && self.status == nil && self.number == nil && self.brightness == nil && self.style == nil
+        return self.nfts == nil && self.usernames == nil && self.bubbles == nil && self.hideReal == nil && self.hiddenGifts == nil && self.status == nil && self.number == nil && self.brightness == nil && self.style == nil && self.bio == nil
     }
 
     var jsonObject: [String: Any] {
@@ -687,6 +845,14 @@ public struct AyuGramProfilePatch: Equatable {
                 body["style"] = value.isStandard ? NSNull() : value.jsonObject
             case .clear:
                 body["style"] = NSNull()
+            }
+        }
+        if let bio = self.bio {
+            switch bio {
+            case let .set(value):
+                body["bio"] = value
+            case .clear:
+                body["bio"] = NSNull()
             }
         }
         return body
@@ -1055,6 +1221,27 @@ public final class AyuGramProfileRelay {
         values.isExcludedFromBackup = true
         try? excluded.setResourceValues(values)
         try? data.write(to: AyuGramProfileRelay.storeURL, options: .atomic)
+    }
+
+    public func localStickerMedia(rawId: Int64, slot: String) -> AyuGramProfileLocalMedia? {
+        self.lock.lock()
+        let background = self.entries[rawId]?.stickers[slot]
+        self.lock.unlock()
+        return self.cachedMedia(background: background, rawId: rawId)
+    }
+
+    public func stickerMedia(rawId: Int64) -> [String: AyuGramProfileBackground] {
+        self.lock.lock()
+        let stickers = self.entries[rawId]?.stickers ?? [:]
+        self.lock.unlock()
+        return stickers
+    }
+
+    public func bio(rawId: Int64) -> String? {
+        self.lock.lock()
+        let bio = self.entries[rawId]?.bio
+        self.lock.unlock()
+        return bio
     }
 
     public func localListMedia(rawId: Int64) -> AyuGramProfileLocalMedia? {
@@ -1516,6 +1703,50 @@ public final class AyuGramProfileRelay {
         })
     }
 
+    public func setNowPlaying(accountId: Int64, value: AyuGramProfileNowPlaying?, completion: @escaping (Bool) -> Void) {
+        guard var request = self.authorizedRequest(path: "/profile/nowplaying", method: value == nil ? "DELETE" : "PUT", accountId: accountId) else {
+            completion(false)
+            return
+        }
+        if let value {
+            var body: [String: Any] = ["title": value.title, "artist": value.artist, "source": value.source]
+            if let cover = value.cover {
+                body["cover"] = cover
+            }
+            if value.duration > 0 {
+                body["duration"] = value.duration
+            }
+            guard let data = try? JSONSerialization.data(withJSONObject: body) else {
+                completion(false)
+                return
+            }
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = data
+        }
+        self.session.dataTask(with: request, completionHandler: { [weak self] _, response, error in
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let success = error == nil && code == 200
+            if success, let self {
+                self.applyNowPlaying(rawId: accountId, value: value.map { AyuGramProfileNowPlaying(title: $0.title, artist: $0.artist, cover: $0.cover, source: $0.source, duration: $0.duration, at: Date().timeIntervalSince1970 * 1000.0) })
+            }
+            DispatchQueue.main.async {
+                completion(success)
+            }
+        }).resume()
+    }
+
+    private func applyNowPlaying(rawId: Int64, value: AyuGramProfileNowPlaying?) {
+        self.lock.lock()
+        let existing = self.entries[rawId]
+        self.lock.unlock()
+        if var entry = existing {
+            entry.nowPlaying = value
+            self.apply(entry: entry)
+        } else if let value {
+            self.apply(entry: AyuGramProfileEntry(id: rawId, nfts: [], usernames: [], background: nil, bubbles: false, nowPlaying: value, updatedAt: Date().timeIntervalSince1970 * 1000.0))
+        }
+    }
+
     private func invalidateLookups() {
         self.lock.lock()
         self.holderCache.removeAll()
@@ -1660,13 +1891,13 @@ public final class AyuGramProfileRelay {
     }
 
     public func removeBackground(accountId: Int64, slot: AyuGramProfileMediaSlot = .main, completion: @escaping (Result<AyuGramOwnProfile, AyuGramProfileError>) -> Void) {
-        guard let request = self.authorizedRequest(path: slot == .list ? "/profile/background?slot=list" : "/profile/background", method: "DELETE", accountId: accountId) else {
+        guard let request = self.authorizedRequest(path: slot.path, method: "DELETE", accountId: accountId) else {
             completion(.failure(.invalid))
             return
         }
         if slot == .list {
             self.clearListPreview(rawId: accountId)
-        } else {
+        } else if slot == .main {
             self.clearPreview(rawId: accountId)
         }
         self.perform(request, accountId: accountId, completion: completion)
@@ -1687,7 +1918,7 @@ public final class AyuGramProfileRelay {
 
     public func uploadBackground(accountId: Int64, slot: AyuGramProfileMediaSlot = .main, file: URL, mime: String, width: Int, height: Int, progress: @escaping (Double) -> Void, completion: @escaping (Result<AyuGramOwnProfile, AyuGramProfileError>) -> Void) {
         let size = ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.intValue ?? 0
-        guard size > 0, var request = self.authorizedRequest(path: slot == .list ? "/profile/background?slot=list" : "/profile/background", method: "PUT", accountId: accountId) else {
+        guard size > 0, var request = self.authorizedRequest(path: slot.path, method: "PUT", accountId: accountId) else {
             completion(.failure(.badMedia))
             return
         }
@@ -1712,7 +1943,7 @@ public final class AyuGramProfileRelay {
                 result = .failure(.server)
             } else if status == 200 {
                 let own = self.parseOwn(object, accountId: accountId)
-                if let background = slot == .list ? own.entry.listBackground : own.entry.background {
+                if let background = own.entry.media(slot: slot) {
                     self.store(file: file, for: background)
                 }
                 self.apply(entry: own.entry)

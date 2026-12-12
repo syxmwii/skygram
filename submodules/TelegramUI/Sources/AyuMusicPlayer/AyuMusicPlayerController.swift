@@ -122,10 +122,10 @@ private final class AyuQueueCell: UITableViewCell {
         self.artworkView.layer.cornerRadius = SkygramVisualStyle.current == .nothing ? 3.0 : (SkygramVisualStyle.current == .material ? 10.0 : 5.0)
         self.artworkView.backgroundColor = UIColor(white: 1.0, alpha: 0.1)
         self.contentView.addSubview(self.artworkView)
-        self.titleLabel.font = UIFont.systemFont(ofSize: 16.0, weight: .regular)
+        self.titleLabel.font = (AyuGramFontOverride.font(size: 16.0, weight: .regular) ?? UIFont.systemFont(ofSize: 16.0, weight: .regular))
         self.titleLabel.textColor = .white
         self.contentView.addSubview(self.titleLabel)
-        self.artistLabel.font = UIFont.systemFont(ofSize: 14.0, weight: .regular)
+        self.artistLabel.font = (AyuGramFontOverride.font(size: 14.0, weight: .regular) ?? UIFont.systemFont(ofSize: 14.0, weight: .regular))
         self.artistLabel.textColor = UIColor(white: 1.0, alpha: 0.55)
         self.contentView.addSubview(self.artistLabel)
         self.separator.backgroundColor = UIColor(white: 1.0, alpha: 0.12)
@@ -178,12 +178,12 @@ private final class AyuSpotifyStatusPanel: UIView {
         self.iconView.contentMode = .center
         self.iconView.tintColor = UIColor(white: 1.0, alpha: 0.85)
         self.addSubview(self.iconView)
-        self.titleLabel.font = UIFont.systemFont(ofSize: 20.0, weight: .semibold)
+        self.titleLabel.font = (AyuGramFontOverride.font(size: 20.0, weight: .semibold) ?? UIFont.systemFont(ofSize: 20.0, weight: .semibold))
         self.titleLabel.textColor = .white
         self.titleLabel.textAlignment = .center
         self.titleLabel.numberOfLines = 2
         self.addSubview(self.titleLabel)
-        self.textLabel.font = UIFont.systemFont(ofSize: 15.0, weight: .regular)
+        self.textLabel.font = (AyuGramFontOverride.font(size: 15.0, weight: .regular) ?? UIFont.systemFont(ofSize: 15.0, weight: .regular))
         self.textLabel.textColor = UIColor(white: 1.0, alpha: 0.62)
         self.textLabel.textAlignment = .center
         self.textLabel.numberOfLines = 0
@@ -191,7 +191,7 @@ private final class AyuSpotifyStatusPanel: UIView {
         self.button.backgroundColor = UIColor(white: 1.0, alpha: 0.2)
         self.button.layer.cornerRadius = 22.0
         self.button.layer.cornerCurve = .continuous
-        self.button.titleLabel?.font = UIFont.systemFont(ofSize: 16.0, weight: .semibold)
+        self.button.titleLabel?.font = (AyuGramFontOverride.font(size: 16.0, weight: .semibold) ?? UIFont.systemFont(ofSize: 16.0, weight: .semibold))
         self.button.setTitleColor(.white, for: .normal)
         self.button.setTitleColor(UIColor(white: 1.0, alpha: 0.5), for: .highlighted)
         self.button.addTarget(self, action: #selector(self.buttonPressed), for: .touchUpInside)
@@ -366,6 +366,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     private var displayLink: CADisplayLink?
     private var smoothedLyricsTime: Double?
     private var smoothedLyricsStamp: Double = 0.0
+    private var appleMusicLiveSyncStamp: Double = 0.0
     private let statusDisposable = MetaDisposable()
     private let lyricsDisposable = MetaDisposable()
     private let artworkDisposable = MetaDisposable()
@@ -458,13 +459,13 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.grabber.layer.cornerRadius = 2.5
         self.rootView.addSubview(self.grabber)
 
-        self.contextCaptionLabel.font = UIFont.systemFont(ofSize: 11.0, weight: .semibold)
+        self.contextCaptionLabel.font = (AyuGramFontOverride.font(size: 11.0, weight: .semibold) ?? UIFont.systemFont(ofSize: 11.0, weight: .semibold))
         self.contextCaptionLabel.textColor = UIColor(white: 1.0, alpha: 0.6)
         self.contextCaptionLabel.textAlignment = .center
         self.contextCaptionLabel.alpha = 0.0
         self.contextCaptionLabel.text = i18n("Ayu.Spotify.PlayingFrom", self.locale).uppercased()
         self.rootView.addSubview(self.contextCaptionLabel)
-        self.contextTitleLabel.font = UIFont.systemFont(ofSize: 14.0, weight: .semibold)
+        self.contextTitleLabel.font = (AyuGramFontOverride.font(size: 14.0, weight: .semibold) ?? UIFont.systemFont(ofSize: 14.0, weight: .semibold))
         self.contextTitleLabel.textColor = .white
         self.contextTitleLabel.textAlignment = .center
         self.contextTitleLabel.lineBreakMode = .byTruncatingTail
@@ -477,7 +478,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.lyricsContainer.alpha = 0.0
         self.lyricsContainer.isHidden = true
         self.rootView.addSubview(self.lyricsContainer)
-        self.lyricsView.creditTexts = (i18n("Ayu.Player.LyricsFrom", self.locale), i18n("Ayu.Player.LyricsUploadedBy", self.locale), i18n("Ayu.Player.LyricsMadeBy", self.locale))
+        self.lyricsView.creditTexts = (i18n("Ayu.Player.LyricsFrom", self.locale, "%@"), i18n("Ayu.Player.LyricsUploadedBy", self.locale, "%@"), i18n("Ayu.Player.LyricsMadeBy", self.locale, "%@"))
         self.lyricsView.openURL = { [weak self] url in
             self?.context.sharedContext.applicationBindings.openUrl(url)
         }
@@ -511,11 +512,11 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             self?.toggleReverse()
         }
         self.queueTitleLabel.text = i18n("Ayu.Player.UpNext", self.locale)
-        self.queueTitleLabel.font = UIFont.systemFont(ofSize: 17.0, weight: .bold)
+        self.queueTitleLabel.font = (AyuGramFontOverride.font(size: 17.0, weight: .bold) ?? UIFont.systemFont(ofSize: 17.0, weight: .bold))
         self.queueTitleLabel.textColor = .white
         self.queueContainer.addSubview(self.queueTitleLabel)
         self.queueEmptyLabel.text = i18n("Ayu.Player.QueueEmpty", self.locale)
-        self.queueEmptyLabel.font = UIFont.systemFont(ofSize: 15.0, weight: .regular)
+        self.queueEmptyLabel.font = (AyuGramFontOverride.font(size: 15.0, weight: .regular) ?? UIFont.systemFont(ofSize: 15.0, weight: .regular))
         self.queueEmptyLabel.textColor = UIColor(white: 1.0, alpha: 0.5)
         self.queueEmptyLabel.textAlignment = .center
         self.queueContainer.addSubview(self.queueEmptyLabel)
@@ -549,10 +550,10 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.spotifyPanel.alpha = 0.0
         self.rootView.addSubview(self.spotifyPanel)
 
-        self.titleLabel.font = UIFont.systemFont(ofSize: 21.0, weight: .semibold)
+        self.titleLabel.font = (AyuGramFontOverride.font(size: 21.0, weight: .semibold) ?? UIFont.systemFont(ofSize: 21.0, weight: .semibold))
         self.titleLabel.textColor = .white
         self.rootView.addSubview(self.titleLabel)
-        self.artistButton.titleLabel?.font = UIFont.systemFont(ofSize: 21.0, weight: .regular)
+        self.artistButton.titleLabel?.font = (AyuGramFontOverride.font(size: 21.0, weight: .regular) ?? UIFont.systemFont(ofSize: 21.0, weight: .regular))
         self.artistButton.setTitleColor(UIColor(white: 1.0, alpha: 0.6), for: .normal)
         self.artistButton.setTitleColor(UIColor(white: 1.0, alpha: 0.35), for: .highlighted)
         self.artistButton.contentHorizontalAlignment = .left
@@ -562,7 +563,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
 
         for badge in [self.explicitBadge, self.headerExplicitBadge] {
             badge.text = "E"
-            badge.font = UIFont.systemFont(ofSize: 10.0, weight: .bold)
+            badge.font = (AyuGramFontOverride.font(size: 10.0, weight: .bold) ?? UIFont.systemFont(ofSize: 10.0, weight: .bold))
             badge.textAlignment = .center
             badge.textColor = UIColor(white: 0.0, alpha: 0.75)
             badge.backgroundColor = UIColor(white: 1.0, alpha: 0.55)
@@ -572,11 +573,11 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             self.rootView.addSubview(badge)
         }
 
-        self.headerTitleLabel.font = UIFont.systemFont(ofSize: 16.0, weight: .semibold)
+        self.headerTitleLabel.font = (AyuGramFontOverride.font(size: 16.0, weight: .semibold) ?? UIFont.systemFont(ofSize: 16.0, weight: .semibold))
         self.headerTitleLabel.textColor = .white
         self.headerTitleLabel.alpha = 0.0
         self.rootView.addSubview(self.headerTitleLabel)
-        self.headerArtistLabel.font = UIFont.systemFont(ofSize: 16.0, weight: .regular)
+        self.headerArtistLabel.font = (AyuGramFontOverride.font(size: 16.0, weight: .regular) ?? UIFont.systemFont(ofSize: 16.0, weight: .regular))
         self.headerArtistLabel.textColor = UIColor(white: 1.0, alpha: 0.6)
         self.headerArtistLabel.alpha = 0.0
         self.rootView.addSubview(self.headerArtistLabel)
@@ -646,7 +647,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.routePicker.activeTintColor = .white
         self.routePicker.prioritizesVideoDevices = false
         self.routeContainer.addSubview(self.routePicker)
-        self.routeLabel.font = UIFont.systemFont(ofSize: 11.0, weight: .semibold)
+        self.routeLabel.font = (AyuGramFontOverride.font(size: 11.0, weight: .semibold) ?? UIFont.systemFont(ofSize: 11.0, weight: .semibold))
         self.routeLabel.textColor = UIColor(white: 1.0, alpha: 0.6)
         self.routeLabel.textAlignment = .center
         self.routeLabel.isUserInteractionEnabled = false
@@ -762,7 +763,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
 
     private func applyVMusic() {
         guard self.source == .vmusic, let service = self.vmusic, let item = service.current else { return }
-        let changedTrack = self.vmusicTrackKey != item.key
+        let changedTrack = self.vmusicTrackKey != item.key || self.currentTrack == nil
         if changedTrack {
             self.vmusicTrackKey = item.key
             let track = AyuPlayerTrack(itemId: nil, spotifyURI: nil, isSpotifySaved: false, title: item.title, artist: item.artist, hasArtist: !item.artist.isEmpty, rawTitle: item.title, rawPerformer: item.artist, albumArt: nil, fileReference: nil, isCopyProtected: false, isLossless: false, duration: item.length, isLong: false, messageId: nil)
@@ -987,10 +988,16 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         }
         self.forwardButton.imageView.alpha = state.canSkipNext ? 1.0 : 0.4
         self.backwardButton.imageView.alpha = state.canSkipPrevious || state.canSeek ? 1.0 : 0.4
+        let isAppleMusic = state.track.uri.hasPrefix("applemusic:")
+        let serviceName = isAppleMusic ? "Apple Music" : "Spotify"
+        let captionText = i18n(isAppleMusic ? "Ayu.Player.PlayingFromAppleMusic" : "Ayu.Spotify.PlayingFrom", self.locale).uppercased()
+        if self.contextCaptionLabel.text != captionText {
+            self.contextCaptionLabel.text = captionText
+        }
         let contextTitle = state.contextTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let contextChanged = (self.contextTitleLabel.text ?? "") != contextTitle
         self.contextTitleLabel.text = contextTitle
-        self.queueTitleLabel.text = contextTitle.isEmpty ? "Spotify" : contextTitle
+        self.queueTitleLabel.text = contextTitle.isEmpty ? serviceName : contextTitle
         let panelChanged = self.updateSpotifyPanel()
         if contextChanged || panelChanged {
             self.layoutViews(animated: hadStatus)
@@ -1381,8 +1388,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
                     guard let self else {
                         return
                     }
-                    self.context.sharedContext.openSearch(filter: .music, query: artist)
-                    self.dismiss()
+                    self.openArtistSearch(artist)
                 }))
             }
             var footer: [UIMenuElement] = []
@@ -1426,8 +1432,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
                 guard let self else {
                     return
                 }
-                self.context.sharedContext.openSearch(filter: .music, query: artist)
-                self.dismiss()
+                self.openArtistSearch(artist)
             }))
         }
         var footer: [UIMenuElement] = []
@@ -1694,8 +1699,29 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         guard let track = self.currentTrack, track.hasArtist else {
             return
         }
-        self.context.sharedContext.openSearch(filter: .music, query: track.artist)
-        self.dismiss()
+        self.openArtistSearch(track.artist)
+    }
+
+    private func openArtistSearch(_ artist: String) {
+        let query = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            return
+        }
+        if self.source != .spotify {
+            self.context.sharedContext.openSearch(filter: .music, query: query)
+            self.dismiss()
+            return
+        }
+        let bindings = self.context.sharedContext.applicationBindings
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? query
+        if self.source == .spotify && AyuSpotify.shared.isAppleMusicActive {
+            bindings.openUrl("https://music.apple.com/search?term=\(encoded)")
+        } else if bindings.canOpenUrl("spotify:") {
+            bindings.openUrl("spotify:search:\(encoded)")
+        } else {
+            bindings.openUrl("https://open.spotify.com/search/\(encoded)")
+        }
     }
 
     @objc private func artworkTapped() {
@@ -1760,6 +1786,10 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     }
 
     private func currentPosition() -> Double {
+        if self.source == .vmusic, let service = self.vmusic {
+            let position = service.player.currentTime().seconds
+            return position.isFinite ? max(0.0, position) : 0.0
+        }
         guard let status = self.currentStatus else {
             return 0.0
         }
@@ -1771,6 +1801,25 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             position = min(position, status.duration)
         }
         return max(0.0, position)
+    }
+
+    private func syncAppleMusicLive() {
+        guard self.source == .spotify, let status = self.currentStatus, case .playing = status.status, self.spotifyState?.track.uri.hasPrefix("applemusic:") == true else {
+            return
+        }
+        let now = CACurrentMediaTime()
+        if now - self.appleMusicLiveSyncStamp < 0.25 {
+            return
+        }
+        self.appleMusicLiveSyncStamp = now
+        guard let live = AyuSpotify.shared.appleMusicLivePosition(), live.isPlaying else {
+            return
+        }
+        var position = Double(live.positionMs) / 1000.0
+        if status.duration > 0.0 {
+            position = min(position, status.duration)
+        }
+        self.currentStatus = MediaPlayerStatus(generationTimestamp: now, duration: status.duration, dimensions: status.dimensions, timestamp: position, baseRate: status.baseRate, seekId: status.seekId, status: status.status, soundEnabled: status.soundEnabled)
     }
 
     private func tick() {
@@ -1786,11 +1835,15 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             }
             return
         }
+        if !self.lyricsContainer.isHidden {
+            self.syncAppleMusicLive()
+        }
         let duration = self.currentStatus?.duration ?? self.currentTrack?.duration ?? 0.0
         let position = self.currentPosition()
         self.scrubber.update(position: position, duration: duration)
         if !self.lyricsContainer.isHidden {
-            self.lyricsView.update(time: self.smoothLyricsTime(position) + 0.08)
+            let lead = self.spotifyState?.track.uri.hasPrefix("applemusic:") == true && self.source == .spotify ? 0.0 : 0.08
+            self.lyricsView.update(time: self.smoothLyricsTime(position) + lead)
         } else {
             self.smoothedLyricsTime = nil
         }
@@ -1821,6 +1874,8 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         let result: Double
         if abs(error) > 0.35 {
             result = position
+        } else if error < 0.0 {
+            result = predicted + error * min(1.0, delta * 4.0)
         } else {
             result = max(previous, predicted + error * min(1.0, delta * 8.0))
         }

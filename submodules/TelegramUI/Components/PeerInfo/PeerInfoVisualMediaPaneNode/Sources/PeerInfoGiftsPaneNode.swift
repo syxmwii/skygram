@@ -1028,10 +1028,6 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
         }
 
         var items: [ContextMenuItem] = []
-        items.append(.action(ContextMenuActionItem(text: i18n("Ayu.FakeNft.Badge", locale), textColor: .disabled, textFont: .small, icon: { _ in return nil }, action: { _, f in
-            f(.default)
-        })))
-        items.append(.separator)
         items.append(.action(ContextMenuActionItem(text: i18n(nft.pinned ? "Ayu.ProfileExtras.Unpin" : "Ayu.ProfileExtras.Pin", locale), icon: { theme in generateTintedImage(image: UIImage(bundleImageName: nft.pinned ? "Chat/Context Menu/Unpin" : "Chat/Context Menu/Pin"), color: theme.contextMenu.primaryColor) }, action: { c, _ in
             c?.dismiss(completion: {
                 apply(.togglePinned(key: nft.key))
@@ -1040,6 +1036,42 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
         items.append(.action(ContextMenuActionItem(text: i18n(isStatus ? "Ayu.ProfileExtras.RemoveStatus" : "Ayu.ProfileExtras.SetStatus", locale), icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Peer Info/WearIcon"), color: theme.contextMenu.primaryColor) }, action: { c, _ in
             c?.dismiss(completion: {
                 apply(.toggleStatus(slug: uniqueGift.slug))
+            })
+        })))
+        let strings = presentationData.strings
+        if entry.nfts.count > 1 {
+            items.append(.action(ContextMenuActionItem(text: strings.PeerInfo_Gifts_Context_Reorder, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/ReorderItems"), color: theme.contextMenu.primaryColor) }, action: { [weak self] c, _ in
+                c?.dismiss(completion: { [weak self] in
+                    self?.beginReordering()
+                })
+            })))
+        }
+        let link = "https://t.me/nft/\(uniqueGift.slug)"
+        items.append(.action(ContextMenuActionItem(text: strings.PeerInfo_Gifts_Context_CopyLink, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Link"), color: theme.contextMenu.primaryColor) }, action: { [weak self] c, _ in
+            c?.dismiss(completion: { [weak self] in
+                guard let self else {
+                    return
+                }
+                UIPasteboard.general.string = link
+                self.parentController?.present(UndoOverlayController(presentationData: presentationData, content: .linkCopied(title: nil, text: strings.Conversation_LinkCopied), elevatedLayout: true, animateInAsReplacement: false, action: { _ in return false }), in: .current)
+            })
+        })))
+        items.append(.action(ContextMenuActionItem(text: strings.PeerInfo_Gifts_Context_Share, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.contextMenu.primaryColor) }, action: { [weak self] c, _ in
+            c?.dismiss(completion: { [weak self] in
+                guard let self else {
+                    return
+                }
+                let shareController = self.context.sharedContext.makeShareScreen(
+                    context: self.context,
+                    params: ShareControllerParams(
+                        subject: .url(link),
+                        externalShare: true,
+                        actionCompleted: { [weak self] in
+                            self?.parentController?.present(UndoOverlayController(presentationData: presentationData, content: .linkCopied(title: nil, text: strings.Conversation_LinkCopied), elevatedLayout: true, animateInAsReplacement: false, action: { _ in return false }), in: .current)
+                        }
+                    )
+                )
+                self.parentController?.present(shareController, in: .window(.root))
             })
         })))
         if let openEditor = self.ayuOpenFakeGiftsEditor {

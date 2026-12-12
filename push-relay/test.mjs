@@ -5,7 +5,7 @@ import { accountHash, ipTag } from './stats.js';
 import { checkBadgePayments, lockOf } from './badges.js';
 import { cleanBrightness, cleanNfts, cleanNumber, cleanPatch, cleanUsernames, inspectMedia, network } from './profile.js';
 import { scanPlugin, unpackPlugin, compareVersions } from './scan.js';
-import worker, { Market, Profiles, base64urlEncode, describe, sendToBark, chatTarget, seenUpdate, alreadySeen, Presence, activityId, Stats, stashRecord } from './worker.js';
+import worker, { Market, Profiles, base64urlEncode, describe, isSilentPush, sendToBark, chatTarget, seenUpdate, alreadySeen, Presence, activityId, Stats, stashRecord } from './worker.js';
 
 const cacheStore = new Map();
 globalThis.caches = { default: {
@@ -640,6 +640,16 @@ async function testBadges() {
     assert.equal((await (await post('/badges/status', { id: '500', secret: thief })).json()).granted, false, 'Another install is not the owner of the badge');
     assert.equal((await post('/badges/set', { id: '500', secret, badge: { symbol: 'crown.fill', emoji: '<b>', shape: 9, top: 'zzzzzz', bottom: 'ff0000', darkGlyph: true } })).status, 200);
     assert.deepEqual((await list())[0], { id: '500', b: { symbol: 'crown.fill', emoji: '', shape: 0, top: '8E61F2', bottom: 'FF0000', darkGlyph: true } }, 'The stored badge is sanitized');
+    const verifiedLocks = new Map();
+    env.PROFILES = { idFromName(name) { return name; }, get() { return { fetch: async (url, init) => { const input = JSON.parse(init.body); return Response.json({ verified: verifiedLocks.get(input.id) === input.lock }); } }; } };
+    const reinstall = 'c'.repeat(32);
+    assert.equal((await (await post('/badges/status', { id: '500', secret: reinstall })).json()).granted, false, 'A reinstall without verification does not get the badge');
+    verifiedLocks.set('500', await lockOf(reinstall));
+    const restored = await (await post('/badges/status', { id: '500', secret: reinstall })).json();
+    assert.deepEqual([restored.granted, restored.badge.symbol], [true, 'crown.fill'], 'A reinstall verified through the bot gets the badge back');
+    assert.equal((await (await post('/badges/status', { id: '500', secret })).json()).granted, false, 'and the old install no longer owns it');
+    assert.equal((await post('/badges/set', { id: '500', secret: reinstall, badge: { symbol: 'crown.fill' } })).status, 200, 'The new install can change the badge');
+    delete env.PROFILES;
     await hook({ message: { from: { id: 1272887902 }, chat: { id: 1272887902 }, text: '/unbadge 500' } });
     assert.deepEqual(await list(), [], 'The owner can take a badge back');
     await hook({ message: { from: { id: 1272887902 }, chat: { id: 1272887902 }, text: '/badge 501' } });
@@ -1203,8 +1213,7 @@ async function testProfiles() {
     assert.equal(withPhoto.background.height, 2532);
     assert.equal(withPhoto.background.mime, 'image/jpeg');
     assert.match(withPhoto.background.url, /^https:\/\/relay\.example\/profile\/media\/500\/[0-9a-f]{16}\.jpg$/);
-    assert.equal(telegram[0].method, 'sendPhoto', 'The owner sees every new background');
-    assert.ok(telegram[0].form.get('reply_markup').includes('P:500'), 'with a button to delete it');
+    assert.equal(telegram.filter((item) => item.method === 'sendPhoto' || item.method === 'sendVideo' || item.method === 'sendDocument').length, 0, 'New profile media are not sent to the owner');
     const mediaPath = new URL(withPhoto.background.url).pathname;
     const served = await call(mediaPath, {});
     assert.equal(served.status, 200);
@@ -1618,6 +1627,17 @@ async function testProfiles() {
     assert.deepEqual(designed.style.layout, { avatar: { x: 0.6, y: -0.2, s: 2.5, a: 0.5, h: false }, title: { x: 0, y: 0, s: 1, a: 1, h: true } }, 'A designer layout is clamped and untouched elements are dropped');
     assert.equal((await put('1201', { style: { layout: { header: { x: 0.1 } } } })).status, 400, 'Unknown layout elements are refused');
     assert.equal((await (await read('1201')).json()).items[0].style.layout.title.h, true, 'Everyone sees the layout');
+    const cards = await (await put('1201', { style: { layout: { channel: { x: 0.1, y: 2.0, s: 0.8 }, info: { y: -0.3 }, s3: { x: 0.2, y: 0.4, s: 1.4 } } } })).json();
+    assert.deepEqual(Object.keys(cards.style.layout).sort(), ['channel', 'info', 's3'], 'Cards and free media can be placed');
+    const sticker = await (await call('/profile/background?slot=s3', { method: 'PUT', headers: { ...auth('1201'), 'content-type': 'image/png', 'content-length': String(png(50, 50).length) }, body: png(50, 50) })).json();
+    assert.ok(sticker.stickers.s3 && sticker.stickers.s3.url.endsWith('.png'), 'Free media goes to its own slot');
+    assert.ok((await (await read('1201')).json()).items[0].stickers.s3, 'Everyone sees the free media');
+    const unstuck = await (await call('/profile/background?slot=s3', { method: 'DELETE', headers: auth('1201') })).json();
+    assert.equal(unstuck.stickers.s3, undefined, 'and it can be removed alone');
+    const bio = await (await put('1201', { bio: '  Long ' + 'x'.repeat(590) + '  ' })).json();
+    assert.equal(bio.bio.length, 595, 'A bio for AyuGram users is trimmed');
+    assert.equal((await put('1201', { bio: 'y'.repeat(601) })).status, 400, 'and limited to 600 characters');
+    assert.equal((await (await put('1201', { bio: null })).json()).bio, null, 'and can be removed');
     await put('1201', { style: { accent: 'FF00AA', plate: '101010', opacity: 0.4, list: 'media', avatar: 3, title: 0.7, blur: 0.5 } });
     const listSlot = await (await call('/profile/background?slot=list', { method: 'PUT', headers: { ...auth('1201'), 'content-type': 'image/png', 'content-length': String(png(40, 40).length) }, body: png(40, 40) })).json();
     assert.ok(listSlot.listBackground && listSlot.listBackground.url.endsWith('.png'), 'A second background goes under the plates');
@@ -1628,6 +1648,10 @@ async function testProfiles() {
     assert.deepEqual([publicStyled.style.list, Boolean(publicStyled.listBackground)], ['media', true], 'Everyone sees the style and the list background');
     const unlisted = await (await call('/profile/background?slot=list', { method: 'DELETE', headers: auth('1201') })).json();
     assert.deepEqual([unlisted.listBackground, Boolean(unlisted.background)], [null, true], 'Removing the list background keeps the main one');
+    const painted = await (await put('1201', { style: { list: 'gradient', top: { c: ['FF0000', '00ff00', '0000FF'], s: [0, 0.5, 2], a: -90, o: 0.8 }, bottom: { c: ['111111', '222222'], s: [0, 1], a: 180, o: 3 } } })).json();
+    assert.deepEqual([painted.style.list, painted.style.top, painted.style.bottom], ['gradient', { c: ['ff0000', '00ff00', '0000ff'], s: [0, 0.5, 1], a: 270, o: 0.8 }, { c: ['111111', '222222'], s: [0, 1], a: 180, o: 1 }], 'Profile gradients are normalized');
+    assert.equal((await put('1201', { style: { top: { c: ['ff0000'], s: [0] } } })).status, 400, 'A gradient needs two colours');
+    assert.equal((await put('1201', { style: { bottom: { c: ['ff0000', 'zz0000'], s: [0, 1] } } })).status, 400, 'Gradient colours must be HEX');
     assert.equal((await (await put('1201', { style: null })).json()).style, null, 'and the style can be reset');
     await upload('1201', png(30, 30), 'image/png');
     await call('/profile/background?slot=list', { method: 'PUT', headers: { ...auth('1201'), 'content-type': 'image/png', 'content-length': String(png(40, 40).length) }, body: png(40, 40) });
@@ -1976,3 +2000,8 @@ async function testRepoBlock() {
   }
   console.log('lyrics ok');
 }
+assert.equal(isSilentPush({ loc_key: 'MESSAGE_TEXT', custom: { msg_id: '1', silent: '1' } }), true);
+assert.equal(isSilentPush({ loc_key: 'MESSAGE_TEXT', silent: 1, custom: { msg_id: '1' } }), true);
+assert.equal(isSilentPush({ loc_key: 'MESSAGE_TEXT', custom: { msg_id: '1' } }), false);
+assert.equal(isSilentPush(null), false);
+console.log('silent push ok');
