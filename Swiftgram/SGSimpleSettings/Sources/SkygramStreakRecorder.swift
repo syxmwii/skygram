@@ -8,7 +8,7 @@ public enum SkygramStreakRecorder {
     private static var seenSet = Set<String>()
 
     public static func record(account: Int64, peer: Int64, messageId: Int32, timestamp: Int32, outgoing: Bool, isService: Bool) {
-        guard !isService else {
+        guard SkygramStreakSettings.enabled, !isService else {
             return
         }
         let key = "\(account).\(peer).\(messageId)"

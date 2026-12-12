@@ -1,36 +1,41 @@
 import Foundation
 import UIKit
 import SGSimpleSettings
+import TelegramPresentationData
+import ComponentFlow
 
-/// A small stack of cards above the chat list: currency rates and the weather.
+/// Compact, horizontally scrolling pills hosted by the search accessory.
 final class SkygramSearchWidgetsView: UIView {
-    static let preferredHeight: CGFloat = 76.0
+    static let preferredHeight: CGFloat = 40.0
 
     private let scrollView = UIScrollView()
     private let stackView = UIStackView()
-    private let currencyCard = SkygramSearchWidgetsView.makeCard()
-    private let weatherCard = SkygramSearchWidgetsView.makeCard()
-    private var currencyTitle: UILabel { return self.currencyCard.0 }
-    private var currencyValue: UILabel { return self.currencyCard.1 }
-    private var weatherTitle: UILabel { return self.weatherCard.0 }
-    private var weatherValue: UILabel { return self.weatherCard.1 }
-    private var loading = false
-    private var pendingRequests = 0
-    private var lastLoad = Date.distantPast
+    private let currencyPill = SkygramSearchWidgetsView.makePill()
+    private let weatherPill = SkygramSearchWidgetsView.makePill()
+    private var currencyTitle: UILabel { return self.currencyPill.0 }
+    private var currencyValue: UILabel { return self.currencyPill.1 }
+    private var weatherTitle: UILabel { return self.weatherPill.0 }
+    private var weatherValue: UILabel { return self.weatherPill.1 }
+    private var currencyLoading = false
+    private var weatherLoading = false
+    private var currencyLastLoad = Date.distantPast
+    private var weatherLastLoad = Date.distantPast
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         self.scrollView.showsHorizontalScrollIndicator = false
-        self.scrollView.alwaysBounceHorizontal = true
+        self.scrollView.alwaysBounceHorizontal = false
+        self.scrollView.scrollsToTop = false
+        self.scrollView.contentInsetAdjustmentBehavior = .never
         self.scrollView.contentInset = UIEdgeInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 4.0)
         self.addSubview(self.scrollView)
         self.stackView.axis = .horizontal
         self.stackView.spacing = 8.0
-        self.stackView.alignment = .fill
+        self.stackView.alignment = .center
         self.stackView.distribution = .fill
         self.scrollView.addSubview(self.stackView)
-        self.stackView.addArrangedSubview(self.currencyCard.2)
-        self.stackView.addArrangedSubview(self.weatherCard.2)
+        self.stackView.addArrangedSubview(self.currencyPill.2)
+        self.stackView.addArrangedSubview(self.weatherPill.2)
         self.currencyTitle.text = "Курсы ЦБ"
         self.currencyValue.text = "—"
         self.weatherTitle.text = "Погода"
@@ -41,31 +46,27 @@ final class SkygramSearchWidgetsView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private static func makeCard() -> (UILabel, UILabel, UIView) {
+    private static func makePill() -> (UILabel, UILabel, UIView) {
         let container = UIView()
-        container.backgroundColor = .secondarySystemBackground
-        container.layer.cornerRadius = 14.0
+        container.layer.cornerRadius = 15.0
         container.layer.masksToBounds = true
         let title = UILabel()
         title.font = .systemFont(ofSize: 12.0, weight: .medium)
-        title.textColor = .secondaryLabel
         let value = UILabel()
-        value.font = .systemFont(ofSize: 17.0, weight: .semibold)
-        value.textColor = .label
-        value.numberOfLines = 2
+        value.font = .systemFont(ofSize: 13.0, weight: .medium)
+        value.numberOfLines = 1
+        container.isAccessibilityElement = true
         container.addSubview(title)
         container.addSubview(value)
         title.translatesAutoresizingMaskIntoConstraints = false
         value.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            title.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12.0),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -12.0),
-            title.topAnchor.constraint(equalTo: container.topAnchor, constant: 10.0),
-            value.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12.0),
-            value.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12.0),
-            value.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4.0),
-            value.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -10.0),
-            container.widthAnchor.constraint(greaterThanOrEqualToConstant: 150.0)
+            title.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10.0),
+            title.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            value.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 6.0),
+            value.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10.0),
+            value.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            container.heightAnchor.constraint(equalToConstant: 30.0)
         ])
         return (title, value, container)
     }
@@ -79,34 +80,35 @@ final class SkygramSearchWidgetsView: UIView {
         self.scrollView.contentSize = CGSize(width: size.width, height: height)
     }
 
-    var isConfiguredHidden: Bool {
-        return !SkygramWidgetsSettings.currency && !SkygramWidgetsSettings.weather
-    }
-
-    func update() {
-        self.currencyCard.2.isHidden = !SkygramWidgetsSettings.currency
-        self.weatherCard.2.isHidden = !SkygramWidgetsSettings.weather
-        if Date().timeIntervalSince(self.lastLoad) > 900.0 {
-            self.load()
+    func update(theme: PresentationTheme, currency: Bool, weather: Bool, russian: Bool) {
+        self.currencyPill.2.isHidden = !currency
+        self.weatherPill.2.isHidden = !weather
+        self.currencyTitle.text = russian ? "Курсы ЦБ" : "CBR"
+        self.weatherTitle.text = russian ? "Москва" : "Moscow"
+        let searchTheme = theme.rootController.navigationSearchBar
+        for pill in [self.currencyPill, self.weatherPill] {
+            pill.2.backgroundColor = searchTheme.inputFillColor
+            pill.0.textColor = searchTheme.inputIconColor
+            pill.1.textColor = searchTheme.inputTextColor
+        }
+        self.updateAccessibility()
+        self.setNeedsLayout()
+        // Each source has its own refresh clock so enabling one never waits for the other.
+        if currency && !self.currencyLoading && Date().timeIntervalSince(self.currencyLastLoad) > 900.0 {
+            self.currencyLoading = true
+            self.currencyLastLoad = Date()
+            self.loadCurrency()
+        }
+        if weather && !self.weatherLoading && Date().timeIntervalSince(self.weatherLastLoad) > 900.0 {
+            self.weatherLoading = true
+            self.weatherLastLoad = Date()
+            self.loadWeather()
         }
     }
 
-    private func load() {
-        guard !self.loading else { return }
-        let wantsCurrency = SkygramWidgetsSettings.currency
-        let wantsWeather = SkygramWidgetsSettings.weather
-        guard wantsCurrency || wantsWeather else { return }
-        self.loading = true
-        self.pendingRequests = (wantsCurrency ? 1 : 0) + (wantsWeather ? 1 : 0)
-        self.lastLoad = Date()
-        if wantsCurrency { self.loadCurrency() }
-        if wantsWeather { self.loadWeather() }
-    }
-
-    private func finishLoading() {
-        self.pendingRequests = max(0, self.pendingRequests - 1)
-        if self.pendingRequests == 0 {
-            self.loading = false
+    private func updateAccessibility() {
+        for pill in [self.currencyPill, self.weatherPill] {
+            pill.2.accessibilityLabel = [pill.0.text, pill.1.text].compactMap { $0 }.joined(separator: ", ")
         }
     }
 
@@ -125,7 +127,9 @@ final class SkygramSearchWidgetsView: UIView {
             }
             DispatchQueue.main.async {
                 if let text { self?.currencyValue.text = text }
-                self?.finishLoading()
+                self?.currencyLoading = false
+                self?.updateAccessibility()
+                self?.setNeedsLayout()
             }
         }.resume()
     }
@@ -136,26 +140,89 @@ final class SkygramSearchWidgetsView: UIView {
             var text: String?
             if let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let current = object["current"] as? [String: Any], let temperature = current["temperature_2m"] as? Double {
                 let code = current["weather_code"] as? Int ?? -1
-                let condition: String
+                let symbol: String
                 switch code {
-                case 0: condition = "ясно"
-                case 1, 2: condition = "малооблачно"
-                case 3: condition = "облачно"
-                case 45, 48: condition = "туман"
-                case 51, 53, 55, 56, 57: condition = "морось"
-                case 61, 63, 65, 66, 67: condition = "дождь"
-                case 71, 73, 75, 77: condition = "снег"
-                case 80, 81, 82: condition = "ливень"
-                case 85, 86: condition = "снегопад"
-                case 95, 96, 99: condition = "гроза"
-                default: condition = "—"
+                case 0: symbol = "☀︎"
+                case 1, 2: symbol = "⛅︎"
+                case 3: symbol = "☁︎"
+                case 45, 48: symbol = "≋"
+                case 51...67, 80...82: symbol = "☂︎"
+                case 71...77, 85, 86: symbol = "❄︎"
+                case 95...99: symbol = "ϟ"
+                default: symbol = ""
                 }
-                text = String(format: "Москва, %@ · %.0f°", condition, temperature)
+                text = String(format: "%@ %.0f°", symbol, temperature)
+
             }
             DispatchQueue.main.async {
                 if let text { self?.weatherValue.text = text }
-                self?.finishLoading()
+                self?.weatherLoading = false
+                self?.updateAccessibility()
+                self?.setNeedsLayout()
             }
         }.resume()
+    }
+}
+
+/// Keeps widgets and forum topic tags in the header's existing search attachment.
+final class SkygramSearchAccessoryComponent: Component {
+    let theme: PresentationTheme
+    let topicTags: AnyComponent<Empty>?
+    let currency: Bool
+    let weather: Bool
+    let russian: Bool
+
+    init(theme: PresentationTheme, topicTags: AnyComponent<Empty>?, currency: Bool, weather: Bool, russian: Bool) {
+        self.theme = theme
+        self.topicTags = topicTags
+        self.currency = currency
+        self.weather = weather
+        self.russian = russian
+    }
+
+    static func ==(lhs: SkygramSearchAccessoryComponent, rhs: SkygramSearchAccessoryComponent) -> Bool {
+        return lhs.theme === rhs.theme && lhs.topicTags == rhs.topicTags && lhs.currency == rhs.currency && lhs.weather == rhs.weather && lhs.russian == rhs.russian
+    }
+
+    final class View: UIView {
+        private let widgets = SkygramSearchWidgetsView()
+        private let tags = ComponentView<Empty>()
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            self.addSubview(self.widgets)
+        }
+
+        required init?(coder: NSCoder) {
+            preconditionFailure()
+        }
+
+        func update(component: SkygramSearchAccessoryComponent, availableSize: CGSize, transition: ComponentTransition) -> CGSize {
+            var y: CGFloat = 0.0
+            if let topicTags = component.topicTags {
+                let size = self.tags.update(transition: transition, component: topicTags, environment: {}, containerSize: availableSize)
+                if let view = self.tags.view {
+                    if view.superview == nil {
+                        self.addSubview(view)
+                    }
+                    view.isHidden = false
+                    view.frame = CGRect(origin: .zero, size: size)
+                }
+                y += size.height
+            } else {
+                self.tags.view?.isHidden = true
+            }
+            self.widgets.update(theme: component.theme, currency: component.currency, weather: component.weather, russian: component.russian)
+            self.widgets.frame = CGRect(x: 16.0, y: y, width: max(0.0, availableSize.width - 32.0), height: SkygramSearchWidgetsView.preferredHeight)
+            return CGSize(width: availableSize.width, height: y + SkygramSearchWidgetsView.preferredHeight)
+        }
+    }
+
+    func makeView() -> View {
+        return View(frame: .zero)
+    }
+
+    func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
+        return view.update(component: self, availableSize: availableSize, transition: transition)
     }
 }

@@ -923,7 +923,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     private var searchError = false
     private var lastAccountError = false
     private var lastDownloadError = false
-    private var selectedPlaylist: SkygramVMusicPlaylist?
+    private var selectedPlaylistId: String?
     private var showingAllPlaylists = false
     private var waveLoading = false
     private var layout: ContainerViewLayout?
@@ -1110,6 +1110,11 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.miniPlay.layer.cornerRadius = design.chrome == .material ? 16.0 : (design.chrome == .nothing ? 6.0 : playSize / 2.0)
     }
 
+    private var selectedPlaylist: SkygramVMusicPlaylist? {
+        guard let id = self.selectedPlaylistId else { return nil }
+        return self.service.playlists.first { $0.id == id }
+    }
+
     private var displayed: [SkygramVMusicTrack] {
         if let selectedPlaylist { return selectedPlaylist.tracks }
         switch self.sections.selectedIndex {
@@ -1142,6 +1147,9 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
 
     private func refresh() {
         guard self.isNodeLoaded else { return }
+        if self.selectedPlaylistId != nil && self.selectedPlaylist == nil {
+            self.selectedPlaylistId = nil
+        }
         self.cachedDesign = nil
         let design = self.currentDesign()
         self.table.reloadData()
@@ -1237,7 +1245,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     }
 
     private func changeSection() {
-        self.selectedPlaylist = nil
+        self.selectedPlaylistId = nil
         self.showingAllPlaylists = false
         if self.sections.selectedIndex == 1 {
             self.searchBar.becomeFirstResponder()
@@ -1262,6 +1270,14 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         let title = self.service.accountName.map { "V.Music · @\($0)" } ?? "V.Music"
         let message = self.service.accountError ? (self.russian ? "Не удалось связаться с аккаунтом." : "Could not reach the account.") : nil
         let alert = UIAlertController(title: title, message: message, preferredStyle: .actionSheet)
+        let automaticUpload = self.service.automaticTelegramUpload
+        let uploadTitle = self.russian
+            ? "Автозагрузка лайков в Telegram: \(automaticUpload ? "вкл." : "выкл.")"
+            : "Auto-upload likes to Telegram: \(automaticUpload ? "On" : "Off")"
+        alert.addAction(UIAlertAction(title: uploadTitle, style: .default, handler: { [weak self] _ in
+            guard let self else { return }
+            self.service.automaticTelegramUpload = !self.service.automaticTelegramUpload
+        }))
         if self.service.hasSession {
             alert.addAction(UIAlertAction(title: self.russian ? "Обновить избранное" : "Refresh favorites", style: .default, handler: { [weak self] _ in self?.service.refreshAccount() }))
             alert.addAction(UIAlertAction(title: self.russian ? "Выйти" : "Sign out", style: .destructive, handler: { [weak self] _ in self?.service.logout() }))
@@ -1327,7 +1343,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.searchError = false
         self.isSearching = !query.isEmpty
         self.sections.selectedIndex = query.isEmpty ? 0 : 1
-        self.selectedPlaylist = nil
+        self.selectedPlaylistId = nil
         self.showingAllPlaylists = false
         self.refresh()
         guard !query.isEmpty else { return }
@@ -1435,7 +1451,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         if (self.selectedPlaylist != nil || self.showingAllPlaylists) && indexPath.row == 0 {
-            if self.selectedPlaylist != nil { self.selectedPlaylist = nil } else { self.showingAllPlaylists = false }
+            if self.selectedPlaylist != nil { self.selectedPlaylistId = nil } else { self.showingAllPlaylists = false }
             self.refresh()
             return
         }
@@ -1445,7 +1461,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
             if !self.showingAllPlaylists && indexPath.row == 4 { self.showingAllPlaylists = true; self.refresh(); return }
             let index = indexPath.row - (self.showingAllPlaylists ? 1 : 0)
             guard self.service.playlists.indices.contains(index) else { return }
-            self.selectedPlaylist = self.service.playlists[index]
+            self.selectedPlaylistId = self.service.playlists[index].id
             self.refresh()
             return
         }
@@ -1470,7 +1486,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     private func showArtist(_ artist: String) {
         let name = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        self.selectedPlaylist = nil
+        self.selectedPlaylistId = nil
         self.showingAllPlaylists = false
         self.sections.selectedIndex = 1
         self.searchBar.text = name

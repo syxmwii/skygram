@@ -17,6 +17,35 @@ struct SkygramVMusicTrack: Codable, Equatable {
     let album: String?
     let live: Bool?
 
+    private enum CodingKeys: String, CodingKey {
+        case videoId, provider, title, artist, length, image, album, live
+    }
+
+    init(videoId: String, provider: String?, title: String, artist: String, length: Double, image: String?, album: String?, live: Bool?) {
+        self.videoId = videoId
+        self.provider = provider
+        self.title = title
+        self.artist = artist
+        self.length = length.isFinite ? min(max(0, length), Double(Int32.max)) : 0
+        self.image = image
+        self.album = album
+        self.live = live
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            videoId: container.decode(String.self, forKey: .videoId),
+            provider: container.decodeIfPresent(String.self, forKey: .provider),
+            title: container.decode(String.self, forKey: .title),
+            artist: container.decode(String.self, forKey: .artist),
+            length: container.decode(Double.self, forKey: .length),
+            image: container.decodeIfPresent(String.self, forKey: .image),
+            album: container.decodeIfPresent(String.self, forKey: .album),
+            live: container.decodeIfPresent(Bool.self, forKey: .live)
+        )
+    }
+
     var key: String { "\(provider ?? "yt"):\(videoId)" }
     var streamId: String? {
         switch provider ?? "yt" {
@@ -113,7 +142,11 @@ final class SkygramVMusicService: NSObject {
     private var sessionGeneration = 0
     private var generation = 0
     private var resolveTask: URLSessionDataTask?
+    private let accountRemovalDisposable = MetaDisposable()
     private let uploadDisposables = DisposableSet()
+    // Serialize cache deletion with the generation check and final move on the URL session queue.
+    private let cacheLock = NSLock()
+    private var cacheGeneration = 0
     private var cacheRequests: [String: [(URL?) -> Void]] = [:]
     private var uploadingTracks: Set<String> = []
     private(set) var downloadError = false
@@ -129,6 +162,14 @@ final class SkygramVMusicService: NSObject {
     private(set) var accountLoading = false
     private(set) var favoriteBusy = false
     var hasSession: Bool { return authToken != nil }
+    /// Account-local preference; missing values retain automatic uploads.
+    var automaticTelegramUpload: Bool {
+        get { UserDefaults.standard.object(forKey: "skygram.vmusic.automaticTelegramUpload.\(keychainAccount)") as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "skygram.vmusic.automaticTelegramUpload.\(keychainAccount)")
+            changed()
+        }
+    }
     private(set) var error: String?
     private(set) var isLoading = false
     var shuffle = false
@@ -146,16 +187,30 @@ final class SkygramVMusicService: NSObject {
 
     private static var sharedServices: [Int64: SkygramVMusicService] = [:]
 
-    /// The currently playing service (kept alive by other screens' mini players).
-    static weak var active: SkygramVMusicService?
-
     static func shared(context: AccountContext) -> SkygramVMusicService {
-        let id = context.account.id.int64
+        let accountId = context.account.id
+        let id = accountId.int64
         if let existing = sharedServices[id] {
             return existing
         }
         let service = SkygramVMusicService(context: context)
         sharedServices[id] = service
+        service.accountRemovalDisposable.set((context.sharedContext.accountManager.accountRecords()
+        |> filter { view in
+            guard let record = view.records.first(where: { $0.id == accountId }) else { return true }
+            return record.attributes.contains { attribute in
+                if case .loggedOut = attribute { return true }
+                return false
+            }
+        }
+        |> take(1)
+        |> deliverOnMainQueue).start(next: { [weak service] _ in
+            guard let service, sharedServices[id] === service else { return }
+            sharedServices.removeValue(forKey: id)
+            service.generation += 1
+            service.resolveTask?.cancel()
+            service.pause()
+        }))
         return service
     }
 
@@ -190,6 +245,7 @@ final class SkygramVMusicService: NSObject {
         self.playbackObserver?.invalidate()
         self.player.pause()
         self.audioSession?.dispose()
+        self.accountRemovalDisposable.dispose()
         self.uploadDisposables.dispose()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         self.session.invalidateAndCancel()
@@ -213,14 +269,14 @@ final class SkygramVMusicService: NSObject {
                     self.favorites = Array((account.profile.liked ?? []).reversed())
                     self.serverPlaylists = account.profile.playlists ?? []
                     self.accountError = false
-                    if !remove, self.isFavorite(track) { self.downloadAndSaveToTelegram(track) }
+                    if !remove, self.isFavorite(track) { self.downloadAndSaveToTelegram(track, automatic: true) }
                 } else { self.accountError = true }
                 self.changed()
             }
             return
         }
         if isFavorite(track) { favorites.removeAll { $0.key == track.key } }
-        else { favorites.insert(track, at: 0); downloadAndSaveToTelegram(track) }
+        else { favorites.insert(track, at: 0); downloadAndSaveToTelegram(track, automatic: true) }
         if let data = try? JSONEncoder().encode(favorites) { UserDefaults.standard.set(data, forKey: favoritesKey) }
         changed()
     }
@@ -320,7 +376,6 @@ final class SkygramVMusicService: NSObject {
 
     func play(_ tracks: [SkygramVMusicTrack], at index: Int) {
         guard tracks.indices.contains(index), let streamId = tracks[index].streamId else { return }
-        SkygramVMusicService.active = self
         generation += 1
         let token = generation
         resolveTask?.cancel()
@@ -506,9 +561,10 @@ final class SkygramVMusicService: NSObject {
     func downloadAll(_ tracks: [SkygramVMusicTrack], completion: @escaping (Int) -> Void) {
         var pending = tracks.filter { $0.streamId != nil }
         var downloaded = 0
+        let generation = self.cacheGeneration
         guard !pending.isEmpty else { completion(0); return }
         func next() {
-            guard let track = pending.first else { completion(downloaded); return }
+            guard generation == self.cacheGeneration, let track = pending.first else { completion(downloaded); return }
             pending.removeFirst()
             self.download(track) { url in
                 if url != nil { downloaded += 1 }
@@ -553,7 +609,15 @@ final class SkygramVMusicService: NSObject {
     }
 
     func clearCache() {
+        cacheLock.lock()
+        cacheGeneration &+= 1
         try? FileManager.default.removeItem(at: cacheDirectory)
+        cacheLock.unlock()
+        let requests = cacheRequests
+        cacheRequests.removeAll()
+        for callbacks in requests.values {
+            for callback in callbacks { callback(nil) }
+        }
         changed()
     }
 
@@ -562,6 +626,7 @@ final class SkygramVMusicService: NSObject {
         guard let id = track.streamId, track.live != true else { completion(nil); return }
         if cacheRequests[id] != nil { cacheRequests[id]?.append(completion); return }
         cacheRequests[id] = [completion]
+        let generation = self.cacheGeneration
         let resolveURL = URL(string: "https://vmusic.space/v1/audio/resolve/\(id)?live=0&retry=0")!
         session.dataTask(with: resolveURL) { [weak self] data, response, _ in
             guard let self else { return }
@@ -569,7 +634,7 @@ final class SkygramVMusicService: NSObject {
                   let data, let resolved = try? JSONDecoder().decode(SkygramVMusicResolved.self, from: data),
                   !resolved.hls, resolved.path == "/v1/audio/file/\(id)",
                   let url = URL(string: "https://vmusic.space" + resolved.path) else {
-                DispatchQueue.main.async { self.finishDownload(id, url: nil) }; return
+                DispatchQueue.main.async { self.finishDownload(id, generation: generation, url: nil) }; return
             }
             self.session.downloadTask(with: url) { [weak self] temporary, response, error in
                 guard let self else { return }
@@ -578,34 +643,40 @@ final class SkygramVMusicService: NSObject {
                    let mime = response?.mimeType?.lowercased(), let ext = ["audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/x-m4a": "m4a"][mime],
                    let size = (try? FileManager.default.attributesOfItem(atPath: temporary.path)[.size]) as? NSNumber,
                    size.int64Value > 0, size.int64Value <= 100 * 1024 * 1024 {
-                    do {
-                        try FileManager.default.createDirectory(at: self.cacheDirectory, withIntermediateDirectories: true)
-                        let target = self.cacheDirectory.appendingPathComponent(id).appendingPathExtension(ext)
-                        if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
-                        try FileManager.default.moveItem(at: temporary, to: target)
-                        destination = target
-                    } catch { destination = nil }
+                    self.cacheLock.lock()
+                    if generation == self.cacheGeneration {
+                        do {
+                            try FileManager.default.createDirectory(at: self.cacheDirectory, withIntermediateDirectories: true)
+                            let target = self.cacheDirectory.appendingPathComponent(id).appendingPathExtension(ext)
+                            if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+                            try FileManager.default.moveItem(at: temporary, to: target)
+                            destination = target
+                        } catch { destination = nil }
+                    }
+                    self.cacheLock.unlock()
                 }
                 let resultURL = destination
-                DispatchQueue.main.async { self.finishDownload(id, url: resultURL) }
+                DispatchQueue.main.async { self.finishDownload(id, generation: generation, url: resultURL) }
             }.resume()
         }.resume()
     }
 
-    private func finishDownload(_ id: String, url: URL?) {
+    private func finishDownload(_ id: String, generation: Int, url: URL?) {
+        guard generation == self.cacheGeneration else { return }
         let callbacks = cacheRequests.removeValue(forKey: id) ?? []
         for callback in callbacks { callback(url) }
         changed()
     }
 
-    func downloadAndSaveToTelegram(_ track: SkygramVMusicTrack) {
+    func downloadAndSaveToTelegram(_ track: SkygramVMusicTrack, automatic: Bool = false) {
+        guard !automatic || automaticTelegramUpload else { return }
         guard !uploadingTracks.contains(track.key) else { return }
         uploadingTracks.insert(track.key)
         downloadError = false
         changed()
         download(track) { [weak self] url in
             guard let self else { return }
-            guard self.isFavorite(track) else { self.uploadingTracks.remove(track.key); return }
+            guard self.isFavorite(track), !automatic || self.automaticTelegramUpload else { self.uploadingTracks.remove(track.key); self.changed(); return }
             guard let url else { self.uploadingTracks.remove(track.key); self.downloadError = true; self.changed(); return }
             let id = Int64.random(in: Int64.min ... Int64.max)
             let uploadURL = FileManager.default.temporaryDirectory.appendingPathComponent("skygram-vmusic-\(UUID().uuidString).\(url.pathExtension)")
@@ -617,18 +688,29 @@ final class SkygramVMusicService: NSObject {
             let attributes: [TelegramMediaFileAttribute] = [.FileName(fileName: "music.\(url.pathExtension)"), .Audio(isVoice: false, duration: duration, title: track.title, performer: track.artist, waveform: nil)]
             let size = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.int64Value
             let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: size, attributes: attributes, alternativeRepresentations: [])
-            let upload = self.context.engine.peers.uploadSavedMusic(file: file)
-            self.uploadDisposables.add((upload |> deliverOnMainQueue).start(next: { [weak self] event in
-                guard let self, case let .result(result) = event, case let .media(reference) = result, let uploaded = reference.media as? TelegramMediaFile, self.isFavorite(track) else { return }
-                self.uploadDisposables.add((self.context.engine.peers.addSavedMusic(file: .standalone(media: uploaded)) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.downloadError = true; self?.changed() }))
-            }, error: { [weak self] _ in
+            let disposable = MetaDisposable()
+            self.uploadDisposables.add(disposable)
+            let uploadAndSave = self.context.engine.peers.uploadSavedMusic(file: file)
+            |> filter { event in
+                if case .result = event { return true }
+                return false
+            }
+            |> take(1)
+            |> deliverOnMainQueue
+            |> mapToSignal { [weak self] event -> Signal<Never, StandaloneUploadMediaError> in
+                guard let self, case let .result(result) = event, case let .media(reference) = result, let uploaded = reference.media as? TelegramMediaFile, self.isFavorite(track), !automatic || self.automaticTelegramUpload else { return .complete() }
+                return self.context.engine.peers.addSavedMusic(file: .standalone(media: uploaded))
+                |> mapError { _ in .generic }
+                |> deliverOnMainQueue
+            }
+            |> afterDisposed { [weak self, weak disposable] in
                 try? FileManager.default.removeItem(at: uploadURL)
                 self?.uploadingTracks.remove(track.key)
+                if let disposable { self?.uploadDisposables.remove(disposable) }
+            }
+            disposable.set(uploadAndSave.start(error: { [weak self] _ in
                 self?.downloadError = true
                 self?.changed()
-            }, completed: { [weak self] in
-                try? FileManager.default.removeItem(at: uploadURL)
-                self?.uploadingTracks.remove(track.key)
             }))
         }
     }

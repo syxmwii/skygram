@@ -49,14 +49,27 @@ public enum SkygramProxyFeed {
 
 public enum SkygramAutoProxySettings {
     private static let key = "skygram.autoProxy.enabled"
+    private static let proxyUseDisabledKey = "skygram.autoProxy.proxyUseDisabled"
+    private static let ownedKey = "skygram.autoProxy.lastOwned.v1"
     public static let didChange = Notification.Name("Skygram.AutoProxy.didChange")
     public static let refreshRequested = Notification.Name("Skygram.AutoProxy.refreshRequested")
     public static var enabled: Bool {
         get { UserDefaults.standard.bool(forKey: key) }
         set {
+            if newValue { proxyUseDisabled = false }
             UserDefaults.standard.set(newValue, forKey: key)
             NotificationCenter.default.post(name: didChange, object: nil)
         }
+    }
+
+    public static var proxyUseDisabled: Bool {
+        get { UserDefaults.standard.bool(forKey: proxyUseDisabledKey) }
+        set { UserDefaults.standard.set(newValue, forKey: proxyUseDisabledKey) }
+    }
+
+    public static var lastOwnedServer: Data? {
+        get { UserDefaults.standard.data(forKey: ownedKey) }
+        set { UserDefaults.standard.set(newValue, forKey: ownedKey) }
     }
 
     /// Asks the foreground rotation to re-read the public feed now.

@@ -1,5 +1,15 @@
 import Foundation
 
+public enum SkygramStreakSettings {
+    private static let enabledKey = "skygram.streak.enabled"
+
+    /// Keep existing installations enabled until the user explicitly opts out.
+    public static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
+    }
+}
+
 /// Local calendar days on which each participant sent at least one message.
 public struct SkygramStreak: Codable, Equatable {
     private var days: [String: UInt8] = [:]
@@ -42,7 +52,7 @@ public enum SkygramStreakStore {
     }
 
     public static func record(account: Int64, peer: Int64, messages: [(date: Date, outgoing: Bool)]) {
-        guard !messages.isEmpty else { return }
+        guard SkygramStreakSettings.enabled, !messages.isEmpty else { return }
         lock.lock()
         defer { lock.unlock() }
         let defaults = UserDefaults.standard
@@ -56,6 +66,7 @@ public enum SkygramStreakStore {
     }
 
     public static func count(account: Int64, peer: Int64) -> Int {
+        guard SkygramStreakSettings.enabled else { return 0 }
         lock.lock()
         defer { lock.unlock() }
         guard let data = UserDefaults.standard.data(forKey: key(account: account, peer: peer)),

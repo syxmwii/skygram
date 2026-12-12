@@ -17,7 +17,8 @@ struct AyuTrackQuery: Equatable {
     }
 
     var cacheKey: String {
-        return AyuLyricsProvider.normalize(self.artist) + "|" + AyuLyricsProvider.normalize(self.title) + "|" + "\(Int(self.duration.rounded()))"
+        let duration = Int(exactly: self.duration.rounded()) ?? 0
+        return AyuLyricsProvider.normalize(self.artist) + "|" + AyuLyricsProvider.normalize(self.title) + "|" + "\(duration)"
     }
 }
 
@@ -235,8 +236,8 @@ final class AyuLyricsProvider {
         if let album, !album.isEmpty {
             items.append(URLQueryItem(name: "album_name", value: album))
         }
-        if duration > 1.0 {
-            items.append(URLQueryItem(name: "duration", value: "\(Int(duration.rounded()))"))
+        if duration > 1.0, let roundedDuration = Int(exactly: duration.rounded()) {
+            items.append(URLQueryItem(name: "duration", value: "\(roundedDuration)"))
         }
         components.queryItems = items
         guard let url = components.url else {

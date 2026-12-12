@@ -474,6 +474,7 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
     }, toggleEnabled: { value in
         let _ = updateProxySettingsInteractively(accountManager: accountManager, { current in
             var current = current
+            SkygramAutoProxySettings.proxyUseDisabled = !value
             current.enabled = value
             return current
         }).start()
@@ -481,13 +482,12 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
         pushControllerImpl?(proxyServerSettingsController(sharedContext: sharedContext, presentationData: presentationData, updatedPresentationData: updatedPresentationData, accountManager: accountManager, network: network, currentSettings: nil))
     }, activateServer: { server in
         let _ = updateProxySettingsInteractively(accountManager: accountManager, { current in
+            guard current.servers.contains(server) else { return current }
             var current = current
-            if current.activeServer != server {
-                if let _ = current.servers.firstIndex(of: server) {
-                    current.activeServer = server
-                    current.enabled = true
-                }
-            }
+            SkygramAutoProxySettings.lastOwnedServer = nil
+            SkygramAutoProxySettings.proxyUseDisabled = false
+            current.activeServer = server
+            current.enabled = true
             return current
         }).start()
     }, editServer: { server in
