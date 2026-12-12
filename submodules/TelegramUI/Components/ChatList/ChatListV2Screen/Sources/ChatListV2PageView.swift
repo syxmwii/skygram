@@ -93,7 +93,11 @@ final class ChatListV2PageView: UIView {
             }
             // `ChatListItem.selected(listView:)`: the recognizer told the node `selected()` (a row in edit mode, whose
             // node cannot be selected, heard `tapped()` there instead and reports nothing).
-            (item.listItem as? ChatListItem)?.activate()
+            if let category = item.listItem as? ChatListAdditionalCategoryItem {
+                category.activate()
+            } else {
+                (item.listItem as? ChatListItem)?.activate()
+            }
         }
 
         self.data.onUpdate = { [weak self] update in

@@ -75,7 +75,7 @@ func chatMediaSendThumbnailRepresentation(thumbnail: UIImage, fittedTo size: CGS
 
 func chatMediaSendVideoCover(_ cover: UIImage, storeResourceData: (EngineMediaResource.Id, Data) -> Void) -> TelegramMediaImage? {
     let resource = LocalFileMediaResource(fileId: Int64.random(in: Int64.min ... Int64.max))
-    let maxSide: CGFloat = 1280.0
+    let maxSide = chatMediaEditorImageMaxSide(forceHd: chatMediaEditorSendsForceHd)
     let coverSize = cover.size.aspectFitted(CGSize(width: maxSide, height: maxSide))
     guard let coverImage = TGScaleImageToPixelSize(cover, coverSize), let coverData = coverImage.jpegData(compressionQuality: 0.87) else {
         return nil
@@ -140,7 +140,8 @@ func chatMediaSendLibraryPhotoMedia(identifier: String, pixelSize: CGSize, thumb
 
     var randomId: Int64 = 0
     arc4random_buf(&randomId, 8)
-    let scaledSize = pixelSize.aspectFittedOrSmaller(CGSize(width: 1280.0, height: 1280.0))
+    let side = chatMediaEditorImageMaxSide(forceHd: forceHd)
+    let scaledSize = pixelSize.aspectFittedOrSmaller(CGSize(width: side, height: side))
     let resource = PhotoLibraryMediaResource(localIdentifier: identifier, uniqueId: Int64.random(in: Int64.min ... Int64.max), forceHd: forceHd)
     representations.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(scaledSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
     return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: randomId), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])

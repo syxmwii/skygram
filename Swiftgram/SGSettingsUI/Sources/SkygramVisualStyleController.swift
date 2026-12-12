@@ -4,6 +4,7 @@ import Display
 import SwiftSignalKit
 import AccountContext
 import TelegramPresentationData
+import PresentationDataUtils
 import ItemListUI
 import SGItemListUI
 import SGSimpleSettings
@@ -22,6 +23,7 @@ private func designTitle(_ style: DesignStyle, russian: Bool) -> String {
 }
 
 private final class StyleArguments {
+    var choosePart: ((SkygramDesignPart, String) -> Void)?
     let select: (DesignStyle) -> Void
     let selectSeed: (Int) -> Void
     let togglePreview: () -> Void
@@ -40,7 +42,10 @@ private final class StyleArguments {
 }
 
 private enum StyleEntry: ItemListNodeEntry {
-    case preview(DesignStyle, Bool, Int, Int32, Int32)
+    case preview(DesignStyle, DesignStyle, Bool, Int, Int32, Int32, SkygramBubbleShape)
+    case constructor(String, Bool)
+    case surface(Int, SkygramDesignPart, String, String)
+    case reset(String)
     case option(Int, DesignStyle, String, Bool)
     case previewMode(String)
     case seed(Int, String, Bool)
@@ -49,9 +54,12 @@ private enum StyleEntry: ItemListNodeEntry {
     case shape(Int, SkygramBubbleShape, String, Bool)
     case footer(String)
 
-    var section: ItemListSectionId { return 0 }
+    var section: ItemListSectionId { return self.stableId >= 50 ? 1 : 0 }
     var stableId: Int {
         switch self {
+        case .constructor: return 50
+        case let .surface(index, _, _, _): return 51 + index
+        case .reset: return 60
         case .preview:
             return 0
         case let .option(id, _, _, _):
@@ -72,8 +80,15 @@ private enum StyleEntry: ItemListNodeEntry {
 
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         switch self {
-        case let .preview(style, dark, seed, brightness, saturation):
-            return StylePreviewItem(style: style, dark: dark, seedIndex: seed, brightness: brightness, saturation: saturation, sectionId: section)
+        case let .constructor(title, enabled):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: enabled, maximumNumberOfLines: 0, sectionId: section, style: .blocks, updated: { SkygramDesignPart.enabled = $0 })
+        case let .surface(_, part, title, label):
+            let arguments = arguments as! StyleArguments
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: section, style: .blocks, action: { arguments.choosePart?(part, title) })
+        case let .reset(title):
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .generic, alignment: .natural, sectionId: section, style: .blocks, action: { SkygramDesignPart.reset() })
+        case let .preview(style, list, dark, seed, brightness, saturation, shape):
+            return StylePreviewItem(style: style, list: list, shape: shape, dark: dark, seedIndex: seed, brightness: brightness, saturation: saturation, sectionId: section)
         case let .option(_, style, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.select(style) })
@@ -97,7 +112,7 @@ private enum StyleEntry: ItemListNodeEntry {
     }
 }
 
-public func skygramVisualStyleController(context: AccountContext) -> ViewController {
+public func skygramVisualStyleController(context: AccountContext, searchID: Int? = nil) -> ViewController {
     let changes = Signal<Int, NoError> { subscriber in
         subscriber.putNext(0)
         let styleObserver = NotificationCenter.default.addObserver(forName: DesignStyle.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
@@ -120,8 +135,8 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
     let arguments = StyleArguments(select: { style in
         skygramApplyDesignStyle(style, context: context)
     }, selectSeed: { index in
-        SkygramVisualStyle.selectAccent(index)
-        skygramApplyDesignStyle(.materialExpressive, context: context)
+        SkygramVisualStyle.selectAccent(index, for: .material)
+        NotificationCenter.default.post(name: DesignStyle.didChange, object: nil)
     }, togglePreview: {
         previewDarkValue.toggle()
         previewDark.set(previewDarkValue)
@@ -140,49 +155,36 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
     |> deliverOnMainQueue
     |> map { data, _, isPreviewDark -> (ItemListControllerState, (ItemListNodeState, StyleArguments)) in
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
-        let selected = DesignStyle.current
-        let seed = SkygramVisualStyle.accent
-        let brightness = SkygramVisualStyle.materialBrightness
-        let saturation = SkygramVisualStyle.materialSaturation
-        let shape = SkygramVisualStyle.bubbleShape
-        var entries: [StyleEntry] = [.preview(selected, isPreviewDark, seed, brightness, saturation)]
-        for (index, style) in DesignStyle.allCases.enumerated() {
-            entries.append(.option(index + 1, style, designTitle(style, russian: russian), selected == style))
-        }
-        entries.append(.previewMode(russian ? (isPreviewDark ? "Превью: тёмное · переключить" : "Превью: светлое · переключить") : (isPreviewDark ? "Preview: dark · switch" : "Preview: light · switch")))
-        if selected == .materialExpressive {
-            for (index, option) in MaterialSeed.allCases.enumerated() {
-                entries.append(.seed(index, (russian ? "Seed-цвет: " : "Seed colour: ") + option.title, index == seed))
-            }
-            entries.append(.adjustmentLabel(20, russian ? "ЯРКОСТЬ КАРТОЧЕК" : "CARD BRIGHTNESS"))
-            entries.append(.adjustment(21, brightness, true))
-            entries.append(.adjustmentLabel(22, russian ? "НАСЫЩЕННОСТЬ" : "SATURATION"))
-            entries.append(.adjustment(23, saturation, false))
-        }
-        let shapeNames = russian ? ["Форма сообщений: как в стиле", "Форма сообщений: округлая", "Форма сообщений: прямоугольная"] : ["Message shape: style default", "Message shape: rounded", "Message shape: rectangular"]
-        for (index, option) in SkygramBubbleShape.allCases.enumerated() {
-            entries.append(.shape(index, option, shapeNames[index], option == shape))
-        }
-        let note: String
-        switch selected {
-        case .materialExpressive:
-            note = russian ? "Токены M3 Expressive: seed-схема, тональные контейнеры и пружины. Применяется мгновенно." : "M3 Expressive tokens: seed scheme, tonal containers and springs. Applies instantly."
-        case .nothing:
-            note = russian ? "Монохром Nothing, один красный акцент, острые формы, без теней и блюров." : "Nothing monochrome, a single red accent, sharp shapes, no shadows or blurs."
-        case .iMessage:
-            note = russian ? "Синие и серые пузыри, круглые аватары, blur на таб-баре. Светлая и тёмная схемы." : "Blue and grey bubbles, round avatars, blur on the tab bar. Light and dark schemes."
-        case .classic:
-            note = russian ? "Текущее оформление Telegram. Откат в любой момент." : "The current Telegram look. Rollback at any time."
-        }
-        entries.append(.footer(note))
+        let entries = skygramStyleEntries(data: data, isPreviewDark: isPreviewDark)
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(russian ? "Стиль интерфейса" : "Interface style"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
-        return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true), arguments))
+        return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, initialScrollToItem: skygramSearchScroll(searchID, ids: entries.map { $0.stableId }), animateChanges: true), arguments))
     }
-    return ItemListController(context: context, state: signal)
+    let controller = ItemListController(context: context, state: signal)
+    arguments.choosePart = { [weak controller] part, title in
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        let sheet = ActionSheetController(presentationData: data)
+        var items: [ActionSheetItem] = [ActionSheetTextItem(title: title)]
+        let choices: [DesignStyle?] = [nil] + DesignStyle.allCases.map { Optional($0) }
+        for style in choices {
+            let name = style.map { designTitle($0, russian: russian) } ?? (russian ? "Основной стиль" : "Use main style")
+            items.append(ActionSheetButtonItem(title: (style == part.selection ? "✓ " : "") + name, color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                part.selection = style
+            }))
+        }
+        sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [
+            ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })
+        ])])
+        controller?.present(sheet, in: .window(.root))
+    }
+    return controller
 }
 
 private final class StylePreviewItem: ListViewItem, ItemListItem {
     let style: DesignStyle
+    let list: DesignStyle
+    let shape: SkygramBubbleShape
     let dark: Bool
     let seedIndex: Int
     let brightness: Int32
@@ -190,8 +192,10 @@ private final class StylePreviewItem: ListViewItem, ItemListItem {
     let sectionId: ItemListSectionId
     var isAlwaysPlain: Bool { return true }
 
-    init(style: DesignStyle, dark: Bool, seedIndex: Int, brightness: Int32, saturation: Int32, sectionId: ItemListSectionId) {
+    init(style: DesignStyle, list: DesignStyle, shape: SkygramBubbleShape, dark: Bool, seedIndex: Int, brightness: Int32, saturation: Int32, sectionId: ItemListSectionId) {
         self.style = style
+        self.list = list
+        self.shape = shape
         self.dark = dark
         self.seedIndex = seedIndex
         self.brightness = brightness
@@ -290,6 +294,7 @@ private final class StylePreviewNode: ListViewItemNode {
         self.panel.backgroundColor = colors.background
         self.panel.layer.cornerRadius = min(24.0, max(0.0, shapes.card))
         self.panel.layer.cornerCurve = .continuous
+        self.panel.layer.shadowOpacity = 0.0
         if tokens.borders.usesShadows {
             self.panel.layer.shadowColor = UIColor.black.cgColor
             self.panel.layer.shadowOpacity = 0.08
@@ -297,24 +302,25 @@ private final class StylePreviewNode: ListViewItemNode {
             self.panel.layer.shadowOffset = CGSize(width: 0.0, height: 4.0)
         }
 
-        self.header.backgroundColor = colors.background
-        self.avatar.backgroundColor = colors.accent
-        let avatarRadius: CGFloat = tokens.style == .iMessage || shapes.avatar >= 100.0 ? 18.0 : (tokens.style == .materialExpressive ? min(14.0, 18.0) : min(8.0, 18.0))
-        self.avatar.layer.cornerRadius = tokens.style == .iMessage ? 18.0 : (tokens.style == .nothing ? 0.0 : avatarRadius)
-        if tokens.style == .nothing {
+        let listTokens = ThemeTokensProvider.tokens(style: item.list, dark: item.dark, seed: MaterialSeed(rawValue: item.seedIndex) ?? .purple, brightness: item.brightness, saturation: item.saturation)
+        self.header.backgroundColor = listTokens.colors.background
+        self.avatar.backgroundColor = listTokens.colors.accent
+        let avatarRadius: CGFloat = listTokens.style == .iMessage || listTokens.shapes.avatar >= 100.0 ? 18.0 : (listTokens.style == .materialExpressive ? min(14.0, 18.0) : min(8.0, 18.0))
+        self.avatar.layer.cornerRadius = listTokens.style == .iMessage ? 18.0 : (listTokens.style == .nothing ? 0.0 : avatarRadius)
+        if listTokens.style == .nothing {
             self.avatar.layer.borderWidth = 0.0
-            self.avatar.backgroundColor = colors.accentContainer
+            self.avatar.backgroundColor = listTokens.colors.accentContainer
         }
-        self.nameLabel.font = typography.listName.font
-        self.nameLabel.textColor = colors.text
-        self.timeLabel.font = typography.metadata.font
-        self.timeLabel.textColor = colors.secondaryText
-        self.timeLabel.text = tokens.typography.monospacedMetadata ? "12:41" : "12:41"
-        self.badge.font = typography.metadata.font
-        self.badge.textColor = colors.unreadBadgeText
-        self.badge.backgroundColor = colors.unreadBadge
-        let badgeSize: CGFloat = tokens.style == .nothing ? 4.0 : 18.0
-        self.badge.text = tokens.style == .nothing ? "" : "3"
+        self.nameLabel.font = listTokens.typography.listName.font
+        self.nameLabel.textColor = listTokens.colors.text
+        self.timeLabel.font = listTokens.typography.metadata.font
+        self.timeLabel.textColor = listTokens.colors.secondaryText
+        self.timeLabel.text = "12:41"
+        self.badge.font = listTokens.typography.metadata.font
+        self.badge.textColor = listTokens.colors.unreadBadgeText
+        self.badge.backgroundColor = listTokens.colors.unreadBadge
+        let badgeSize: CGFloat = listTokens.style == .iMessage ? 8.0 : 18.0
+        self.badge.text = listTokens.style == .iMessage ? "" : "3"
         self.badge.layer.cornerRadius = badgeSize / 2.0
         self.badge.isHidden = false
 
@@ -350,25 +356,26 @@ private final class StylePreviewNode: ListViewItemNode {
         self.timeLabel.frame = CGRect(x: max(54.0, width - 68.0), y: 13.0, width: 52.0, height: 14.0)
         self.timeLabel.textAlignment = .right
         self.badge.frame = CGRect(x: max(54.0, width - 92.0), y: 13.0, width: badgeSize, height: 14.0)
-        if tokens.style == .nothing {
+        if listTokens.style == .iMessage {
             self.badge.frame = CGRect(x: max(54.0, width - 92.0), y: 18.0, width: badgeSize, height: badgeSize)
         }
 
         let bubbleWidth = min(150.0, max(40.0, width * 0.5))
         self.incoming.frame = CGRect(x: 14.0, y: 60.0, width: bubbleWidth, height: 32.0)
-        let incomingRadius = min(18.0, shapes.incomingBubble.corner)
+        let customRadius: CGFloat? = item.shape == .rounded ? 18 : (item.shape == .square ? 5 : nil)
+        let incomingRadius = customRadius ?? min(18.0, shapes.incomingBubble.corner)
         self.incoming.layer.cornerRadius = incomingRadius
         self.incoming.layer.mask = nil
         self.incomingText.frame = self.incoming.bounds.insetBy(dx: 8.0, dy: 6.0)
 
         self.outgoing.frame = CGRect(x: max(14.0, width - bubbleWidth * 0.8 - 14.0), y: 100.0, width: bubbleWidth * 0.8, height: 32.0)
-        let outgoingRadius = min(18.0, shapes.outgoingBubble.corner)
+        let outgoingRadius = customRadius ?? min(18.0, shapes.outgoingBubble.corner)
         self.outgoing.layer.cornerRadius = outgoingRadius
         self.outgoingText.frame = self.outgoing.bounds.insetBy(dx: 8.0, dy: 6.0)
 
         self.outgoingTail?.removeFromSuperlayer()
         self.outgoingTail = nil
-        if shapes.outgoingBubble.hasTail {
+        if item.shape == .style && shapes.outgoingBubble.hasTail {
             let tail = CAShapeLayer()
             self.outgoingTail = tail
             let rect = self.outgoing.bounds.insetBy(dx: 0.0, dy: 0.0)
@@ -396,5 +403,79 @@ private final class StylePreviewNode: ListViewItemNode {
         self.inputHint.frame = self.inputField.bounds
 
         return ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: 206.0), insets: .zero)
+    }
+}
+
+private func skygramStyleEntries(data: PresentationData, isPreviewDark: Bool) -> [StyleEntry] {
+    let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+    let selected = DesignStyle.current
+    let seed = SkygramVisualStyle.accent(for: .material)
+    let brightness = SkygramVisualStyle.materialBrightness
+    let saturation = SkygramVisualStyle.materialSaturation
+    let shape = SkygramVisualStyle.bubbleShape
+    var entries: [StyleEntry] = [.preview(SkygramDesignPart.messages.style, SkygramDesignPart.chatList.style, isPreviewDark, seed, brightness, saturation, shape)]
+    for (index, style) in DesignStyle.allCases.enumerated() {
+        entries.append(.option(index + 1, style, designTitle(style, russian: russian), selected == style))
+    }
+    entries.append(.previewMode(russian ? (isPreviewDark ? "Превью: тёмное · переключить" : "Превью: светлое · переключить") : (isPreviewDark ? "Preview: dark · switch" : "Preview: light · switch")))
+    if selected == .materialExpressive || SkygramDesignPart.allCases.contains(where: { $0.style == .materialExpressive }) {
+        for (index, option) in MaterialSeed.allCases.enumerated() {
+            entries.append(.seed(index, (russian ? "Seed-цвет: " : "Seed colour: ") + option.title, index == seed))
+        }
+        entries.append(.adjustmentLabel(20, russian ? "ЯРКОСТЬ КАРТОЧЕК" : "CARD BRIGHTNESS"))
+        entries.append(.adjustment(21, brightness, true))
+        entries.append(.adjustmentLabel(22, russian ? "НАСЫЩЕННОСТЬ" : "SATURATION"))
+        entries.append(.adjustment(23, saturation, false))
+    }
+    let shapeNames = russian ? ["Форма сообщений: как в стиле", "Форма сообщений: округлая", "Форма сообщений: прямоугольная"] : ["Message shape: style default", "Message shape: rounded", "Message shape: rectangular"]
+    for (index, option) in SkygramBubbleShape.allCases.enumerated() {
+        entries.append(.shape(index, option, shapeNames[index], option == shape))
+    }
+    let note: String
+    switch selected {
+    case .materialExpressive:
+        note = russian ? "Токены M3 Expressive: seed-схема, тональные контейнеры и пружины. Применяется мгновенно." : "M3 Expressive tokens: seed scheme, tonal containers and springs. Applies instantly."
+    case .nothing:
+        note = russian ? "Монохром Nothing, один красный акцент, острые формы, без теней и блюров." : "Nothing monochrome, a single red accent, sharp shapes, no shadows or blurs."
+    case .iMessage:
+        note = russian ? "Синие и серые пузыри, круглые аватары, blur на таб-баре. Светлая и тёмная схемы." : "Blue and grey bubbles, round avatars, blur on the tab bar. Light and dark schemes."
+    case .classic:
+        note = russian ? "Текущее оформление Telegram. Откат в любой момент." : "The current Telegram look. Rollback at any time."
+    }
+    entries.append(.footer(note))
+    entries.append(.constructor(russian ? "Конструктор интерфейса" : "Mix interface styles", SkygramDesignPart.enabled))
+    if SkygramDesignPart.enabled {
+        for (index, part) in SkygramDesignPart.allCases.enumerated() {
+            let title: String
+            switch part {
+            case .tabBar: title = russian ? "Вкладки" : "Tab bar"
+            case .messages: title = russian ? "Сообщения" : "Messages"
+            case .profile: title = russian ? "Профиль" : "Profile"
+            case .chatList: title = russian ? "Список чатов" : "Chat list"
+            case .music: title = russian ? "Вкладка «Музыка»" : "Music tab"
+            case .player: title = russian ? "Обложки плеера" : "Player artwork"
+            }
+            let label = part.selection.map { designTitle($0, russian: russian) } ?? (russian ? "Основной стиль" : "Use main style")
+            entries.append(.surface(index, part, title, label))
+        }
+        entries.append(.reset(russian ? "Вернуть основной стиль для всех" : "Reset all to main style"))
+    }
+    return entries
+}
+
+func skygramStyleSearch(data: PresentationData) -> [SkygramSearchRow] {
+    return skygramStyleEntries(data: data, isPreviewDark: false).compactMap { entry in
+        let id = entry.stableId
+        let title: String
+        let detail = ""
+        switch entry {
+        case let .constructor(name, _), let .surface(_, _, name, _), let .option(_, _, name, _),
+             let .seed(_, name, _), let .adjustmentLabel(_, name), let .shape(_, _, name, _):
+            title = name
+        default: return nil
+        }
+        return SkygramSearchRow(title: title, detail: detail) { context in
+            skygramVisualStyleController(context: context, searchID: id)
+        }
     }
 }

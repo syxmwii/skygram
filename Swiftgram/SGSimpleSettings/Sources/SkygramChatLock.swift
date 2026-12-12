@@ -24,7 +24,13 @@ public enum SkygramChatLock {
         }
         let values = Set(UserDefaults.standard.data(forKey: key(account)).flatMap { try? JSONDecoder().decode([Int64].self, from: $0) } ?? [])
         cache[account] = values
+        // Migrate locks created before the notification extension shared this key.
+        publish(values, account: account)
         return values
+    }
+
+    private static func publish(_ values: Set<Int64>, account: Int64) {
+        UserDefaults(suiteName: APP_GROUP_IDENTIFIER)?.set(values.sorted().map { String($0) }, forKey: key(account))
     }
 
     public static func lockedPeers(account: Int64) -> Set<Int64> {
@@ -51,6 +57,7 @@ public enum SkygramChatLock {
         if let data = try? JSONEncoder().encode(values.sorted()) {
             UserDefaults.standard.set(data, forKey: key(account))
         }
+        publish(values, account: account)
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: SkygramChatLock.didChange, object: nil)
         }

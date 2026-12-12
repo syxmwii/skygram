@@ -110,7 +110,7 @@ public func chatMediaEditorEnqueueMessage(
     let media: EngineRawMedia
     switch result.media {
     case let .image(image, nominalDimensions):
-        guard let imageMedia = chatMediaSendRenderedImageMedia(image: image, nominalDimensions: nominalDimensions, thumbnail: result.thumbnail, stickerFiles: stickerFiles, forceHd: forceHd, storeResourceData: storeResourceData) else {
+        guard let imageMedia = chatMediaSendRenderedImageMedia(image: image, nominalDimensions: nominalDimensions, thumbnail: result.thumbnail, stickerFiles: stickerFiles, forceHd: forceHd || chatMediaEditorSendsForceHd, storeResourceData: storeResourceData) else {
             return nil
         }
         media = imageMedia

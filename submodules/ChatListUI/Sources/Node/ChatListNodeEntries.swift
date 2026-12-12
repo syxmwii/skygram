@@ -190,13 +190,14 @@ public enum ChatListNodeEntry: Comparable, Identifiable {
         
         /// A picker's row listed first to keep it at hand (its Saved Messages, chats picked from search while selecting
         /// several): its pinning index only orders it, and this says whether the chat itself is pinned. Nil: the index says.
+        var localSortIndex: EngineChatList.Item.Index? = nil
         public internal(set) var displaysAsPinned: Bool? = nil
         
         /// The server marked the chat as spam (`EngineChatList.Item.isSpam`): the SPAM badge.
         public internal(set) var isSpam: Bool = false
         
         public static func ==(lhs: PeerEntryData, rhs: PeerEntryData) -> Bool {
-            if lhs.index != rhs.index {
+            if lhs.localSortIndex != rhs.localSortIndex || lhs.index != rhs.index {
                 return false
             }
             if lhs.isSideListAllThreadsItem != rhs.isSideListAllThreadsItem {
@@ -452,7 +453,7 @@ public enum ChatListNodeEntry: Comparable, Identifiable {
         case .HeaderEntry:
             return .index(.chatList(.absoluteUpperBound))
         case let .PeerEntry(peerEntry):
-            return .index(peerEntry.index)
+            return .index(peerEntry.localSortIndex ?? peerEntry.index)
         case let .HoleEntry(holeIndex, _):
             return .index(.chatList(EngineChatList.Item.Index.ChatList(pinningIndex: nil, messageIndex: holeIndex)))
         case let .GroupReferenceEntry(groupReferenceEntry):
@@ -506,6 +507,15 @@ public enum ChatListNodeEntry: Comparable, Identifiable {
     }
     
     public static func <(lhs: ChatListNodeEntry, rhs: ChatListNodeEntry) -> Bool {
+        // The local shortcut sits immediately below the header in the reversed list.
+        if case let .AdditionalCategory(_, id, _, _, _, _, _) = lhs, id == skygramFoldersRowId {
+            if case .HeaderEntry = rhs { return true }
+            return false
+        }
+        if case let .AdditionalCategory(_, id, _, _, _, _, _) = rhs, id == skygramFoldersRowId {
+            if case .HeaderEntry = lhs { return false }
+            return true
+        }
         return lhs.sortIndex < rhs.sortIndex
     }
     
@@ -1078,4 +1088,26 @@ public func chatListSideListAllThreadsEntry(entries: [ChatListNodeEntry], parent
     data.storyState = nil
     data.isSideListAllThreadsItem = true
     return .PeerEntry(data)
+}
+
+// Reuse just the visible sort slots. Server indices remain intact for pagination and actions.
+public func skygramApplyLocalPins(_ pins: [Int64], to entries: inout [ChatListNodeEntry]) {
+    guard !pins.isEmpty else { return }
+    let ranks = Dictionary(pins.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
+    var slots: [Int] = []
+    var peers: [ChatListNodeEntry.PeerEntryData] = []
+    for (index, entry) in entries.enumerated() {
+        if case let .PeerEntry(peer) = entry {
+            slots.append(index)
+            peers.append(peer)
+        }
+    }
+    let order = peers.map { $0.index }
+    // Both renderers reverse the list for display.
+    peers.sort { (ranks[$0.peer.peerId.toInt64()] ?? Int.max) > (ranks[$1.peer.peerId.toInt64()] ?? Int.max) }
+    for i in peers.indices {
+        if ranks[peers[i].peer.peerId.toInt64()] != nil { peers[i].displaysAsPinned = true }
+        peers[i].localSortIndex = order[i]
+        entries[slots[i]] = .PeerEntry(peers[i])
+    }
 }

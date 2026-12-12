@@ -558,9 +558,9 @@ public final class ReactionButtonAsyncNode: ContextControllerSourceView {
                             }
                         } else {
                             context.setFillColor(backgroundColor.cgColor)
-                            context.fillEllipse(in: CGRect(origin: CGPoint(), size: CGSize(width: size.height, height: size.height)))
-                            context.fillEllipse(in: CGRect(origin: CGPoint(x: size.width - size.height, y: 0.0), size: CGSize(width: size.height, height: size.height)))
-                            context.fill(CGRect(origin: CGPoint(x: size.height / 2.0, y: 0.0), size: CGSize(width: size.width - size.height, height: size.height)))
+                            let radius = SkygramStyledSurface.reaction.radius(size.height * 0.5)
+                            context.addPath(UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: radius).cgPath)
+                            context.fillPath()
                         }
                         
                         if let counterComponents {
@@ -1222,7 +1222,7 @@ public final class ReactionButtonAsyncNode: ContextControllerSourceView {
             } else {
                 tint = .panel
             }
-            glassView.update(size: buttonFrame.size, cornerRadius: buttonFrame.height * 0.5, isDark: layout.isDark, tint: tint, animateImageChange: glassAnimation.isAnimated, updateFrame: { view, frame in
+            glassView.update(size: buttonFrame.size, cornerRadius: SkygramStyledSurface.reaction.radius(buttonFrame.height * 0.5), isDark: layout.isDark, tint: tint, animateImageChange: glassAnimation.isAnimated, updateFrame: { view, frame in
                 glassAnimation.animator.updateFrame(layer: view.layer, frame: frame, completion: nil)
             })
         } else if let glassView = self.glassView {

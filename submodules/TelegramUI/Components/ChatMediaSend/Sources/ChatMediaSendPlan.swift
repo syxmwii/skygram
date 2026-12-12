@@ -123,5 +123,6 @@ public func chatMediaSendInitialHighQualityPhoto(defaults: UserDefaults = .stand
 }
 
 public func chatMediaSendPersistHighQualityPhoto(_ value: Bool, defaults: UserDefaults = .standard) {
+    guard !defaults.bool(forKey: "skygram.alwaysHD") else { return }
     defaults.set(value, forKey: chatMediaSendHighQualityPhotoDefaultsKey)
 }

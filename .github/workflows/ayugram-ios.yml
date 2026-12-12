@@ -82,10 +82,26 @@ jobs:
           fi
           ccache --version
 
+      # The additional disk cache duplicates Bazel outputs. Leave room for
+      # stripping TelegramUIFramework, packaging the IPA and archiving the cache.
+      - name: Check space for the optional Bazel disk cache
+        id: disk
+        run: |
+          set -euo pipefail
+          df -h . "$HOME"
+          free_kib=$(df -Pk . "$HOME" | awk 'NR > 1 && (min == "" || $4 < min) { min = $4 } END { print min }')
+          if [[ "$free_kib" =~ ^[0-9]+$ ]] && (( free_kib >= 60 * 1024 * 1024 )); then
+            echo "cache_dir=$HOME/telegram-bazel-cache" >> "$GITHUB_OUTPUT"
+          else
+            echo "cache_dir=" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping Bazel disk cache to preserve space for linking and IPA packaging."
+          fi
+
       - name: Restore Bazel cache
+        if: steps.disk.outputs.cache_dir != ''
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          path: ~/telegram-bazel-cache
+          path: ${{ steps.disk.outputs.cache_dir }}
           key: bazel-${{ github.ref_name }}-${{ github.run_id }}
           restore-keys: |
             bazel-${{ github.ref_name }}-
@@ -93,20 +109,19 @@ jobs:
 
       - name: Check and build
         env:
-          AYUGRAM_BAZEL_CACHE: /Users/runner/telegram-bazel-cache
+          AYUGRAM_BAZEL_CACHE: ${{ steps.disk.outputs.cache_dir }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           AYUGRAM_VARIANT: custom
           AYUGRAM_CONFIGURATION: ${{ inputs.configuration }}
         run: python -u ci/ayugram_ci.py --source . --ci ci --output artifacts
 
-      # Preserve compiled targets for the next run, including after a failed build.
       - name: Save Bazel cache
-        if: ${{ always() }}
+        if: success() && steps.disk.outputs.cache_dir != ''
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          path: ~/telegram-bazel-cache
+          path: ${{ steps.disk.outputs.cache_dir }}
           key: bazel-${{ github.ref_name }}-${{ github.run_id }}
 
       - name: Read build number

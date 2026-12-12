@@ -2167,9 +2167,13 @@ public func recommendedVideoExportConfiguration(values: MediaEditorValues, durat
             videoBitrate = settings.bitrateKbps
             videoMessageUsesHEVC = settings.useHEVC
         } else {
-            let maxSize = CGSize(width: qualityPreset.maximumDimensions, height: qualityPreset.maximumDimensions)
-            resultSize = targetSize(cropSize: cropSize.aspectFitted(maxSize), rotateSideward: rotateSideward)
-            videoBitrate = qualityPreset.videoBitrateKbps
+            // Keep the animation preset so muted videos and animated photos stay silent.
+            let hdAnimation = qualityPreset == .animation && !isSticker && !isAvatar && SkygramAlwaysHD.enabled
+            let outputQuality: MediaQualityPreset = hdAnimation ? .compressedVeryHigh : qualityPreset
+            let maxSize = CGSize(width: outputQuality.maximumDimensions, height: outputQuality.maximumDimensions)
+            let fitted = hdAnimation ? cropSize.aspectFittedOrSmaller(maxSize) : cropSize.aspectFitted(maxSize)
+            resultSize = targetSize(cropSize: fitted, rotateSideward: rotateSideward)
+            videoBitrate = outputQuality.videoBitrateKbps
             switch qualityPreset {
             case .compressedVeryLow, .compressedLow, .compressedMedium, .compressedHigh, .compressedVeryHigh:
                 if AyuGramSettings.shared.video.videoHighBitrate {

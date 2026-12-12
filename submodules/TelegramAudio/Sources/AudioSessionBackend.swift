@@ -352,6 +352,12 @@ func applyVoiceChatOutputModeToAudioSession(outputMode: AudioSessionOutputMode) 
     }
 }
 
+// Only automatic recorder routes may override the system microphone. A call or an
+// explicit port selection must never inherit the recorder's input preference.
+func prefersBuiltInRecordingInput(_ type: ManagedAudioSessionType, outputMode: AudioSessionOutputMode) -> Bool {
+    return type.prefersDeviceMic(outputMode: outputMode, enabled: SGSimpleSettings.shared.forceBuiltInMic, respectSystem: ManagedAudioSessionImpl.respectsSystemRecordingInput)
+}
+
 /// Points the active session's output (and, for recording and calls, input) where `outputMode`
 /// asks for `type`.
 func applyAudioSessionOutputMode(_ outputMode: AudioSessionOutputMode, type: ManagedAudioSessionType, isHeadsetPluggedIn: Bool) throws {
@@ -398,7 +404,10 @@ func applyAudioSessionOutputMode(_ outputMode: AudioSessionOutputMode, type: Man
         try AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
     }
 
-    if case let .record(_, video, _) = type, video, let input = AVAudioSession.sharedInstance().availableInputs?.first {
+    let session = AVAudioSession.sharedInstance()
+    let preferBuiltIn = prefersBuiltInRecordingInput(type, outputMode: outputMode)
+    let builtIn = preferBuiltIn ? session.availableInputs?.first(where: { $0.portType == .builtInMic }) : nil
+    if case let .record(_, video, _) = type, video, let input = builtIn ?? session.availableInputs?.first {
         managedAudioSessionLog("ManagedAudioSession picking a data source on the first available input \(describeAudioPort(input))")
         if let dataSources = input.dataSources {
             for source in dataSources {
@@ -410,6 +419,19 @@ func applyAudioSessionOutputMode(_ outputMode: AudioSessionOutputMode, type: Man
         }
     }
 
+    if let builtIn {
+        // Output overrides can reset the input. Apply the mic last, after activation,
+        // even when a wired, USB or Bluetooth input was already selected by iOS.
+        if resetToBuiltin, case let .record(speaker, _, _) = type {
+            try session.overrideOutputAudioPort((speaker || isHeadsetPluggedIn) ? .none : .speaker)
+        }
+        do {
+            try session.setPreferredInput(builtIn)
+            return
+        } catch {
+            managedAudioSessionLog("Built-in recording input unavailable: \(error)")
+        }
+    }
     if resetToBuiltin {
         var updatedType = type
         if case .record(false, let video, let withOthers) = updatedType, isHeadsetPluggedIn {
@@ -431,10 +453,6 @@ func applyAudioSessionOutputMode(_ outputMode: AudioSessionOutputMode, type: Man
                     var alreadySet = false
                     if isHeadsetPluggedIn {
                         if case .voiceCall = updatedType, case .custom(.builtin) = outputMode {
-                        } else if SGSimpleSettings.shared.forceBuiltInMic {
-                            let _ = try? AVAudioSession.sharedInstance().setPreferredInput(
-                                routes.first { $0.portType == .builtInMic }
-                            )
                         } else {
                             loop: for route in routes {
                                 switch route.portType {

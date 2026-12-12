@@ -1,3 +1,4 @@
+import SGSettingsUI
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -122,6 +123,19 @@ final class ProfileMenuPresenter {
         let strings = self.environment.presentationData.strings
         let peerName = self.peerName
         var result: [ContextMenuItem] = []
+        if entries.contains(where: { entry in
+            guard case let .item(item) = entry else { return false }
+            return item.kind == .ayuItem(.exportChat) || item.kind == .exportChat
+        }), let peer = self.environment.userPeer, peer.id == self.environment.chatPeerId,
+           let title = skygramContactNoteTitle(context: self.environment.context, peer: peer) {
+            result.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                generateTintedImage(image: UIImage(systemName: "note.text"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak environment = self.environment] _, finish in
+                finish(.dismissWithoutContent)
+                guard let environment else { return }
+                skygramContactNote(context: environment.context, peer: peer, present: { environment.present($0) })
+            })))
+        }
         for entry in entries {
             switch entry {
             case .separator:

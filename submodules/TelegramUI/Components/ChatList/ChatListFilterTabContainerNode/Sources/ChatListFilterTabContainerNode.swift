@@ -322,7 +322,7 @@ private final class ItemNode: ASDisplayNode {
         self.shortTitleActiveNode.visibility = title.enableAnimations
         
         if themeUpdated || titleUpdated {
-            let tokens = ThemeTokensProvider.current(dark: presentationData.theme.overallDarkAppearance)
+            let tokens = ThemeTokensProvider.current(dark: presentationData.theme.overallDarkAppearance, part: .chatList)
             let tabFont = Font.with(size: tokens.typography.button.font.pointSize, design: tokens.typography.button.isMonospaced ? .monospace : .regular, weight: SkygramFolderTabWeight(tokens.typography.button.weight))
             let tabColor = presentationData.theme.chat.inputPanel.panelControlColor
             self.titleNode.attributedText = title.attributedString(font: tabFont, textColor: tabColor)

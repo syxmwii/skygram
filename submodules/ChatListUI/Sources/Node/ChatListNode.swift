@@ -1,7 +1,6 @@
 import SGSimpleSettings
 import SGAPIToken
 import SGAPIWebSettings
-import SGSimpleSettings
 import Foundation
 import UIKit
 import Display
@@ -551,7 +550,7 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
             var header: ChatListSearchItemHeader?
             if case .peerType = mode {
             } else {
-                if case .action = appearance {
+                if case .action = appearance, id != skygramFoldersRowId {
                     // TODO: hack, generalize
                     header = ChatListSearchItemHeader(type: .orImportIntoAnExistingGroup, theme: presentationData.theme, strings: presentationData.strings, actionTitle: nil, action: nil)
                 }
@@ -565,7 +564,7 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
                 isSelected: selected,
                 header: header,
                 action: {
-                    nodeInteraction.additionalCategorySelected(id)
+                    if id == skygramFoldersRowId { skygramBrowseFolders(context: context) } else { nodeInteraction.additionalCategorySelected(id) }
                 }
             ), directionHint: entry.directionHint)
         case let .TopPeer(_, topPeer):
@@ -1283,7 +1282,7 @@ private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatL
                 var header: ChatListSearchItemHeader?
                 if case .peerType = mode {
                 } else {
-                    if case .action = appearance {
+                    if case .action = appearance, id != skygramFoldersRowId {
                         // TODO: hack, generalize
                         header = ChatListSearchItemHeader(type: .orImportIntoAnExistingGroup, theme: presentationData.theme, strings: presentationData.strings, actionTitle: nil, action: nil)
                     }
@@ -1297,7 +1296,7 @@ private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatL
                     isSelected: selected,
                     header: header,
                     action: {
-                        nodeInteraction.additionalCategorySelected(id)
+                        if id == skygramFoldersRowId { skygramBrowseFolders(context: context) } else { nodeInteraction.additionalCategorySelected(id) }
                     }
                 ), directionHint: entry.directionHint)
         }
@@ -2486,9 +2485,6 @@ public final class ChatListNode: ListViewImpl {
         }
         
         let accountPeerId = context.account.peerId
-        // Local pins are device-only: they sit above the other chats without touching the server list.
-        let skygramLocalPinnedPeers = Set(SkygramLocalPins.peers(account: context.account.id.int64))
-        
         let chatListFilters: Signal<[ChatListFilter]?, NoError>
         if case .chatList = mode {
             chatListFilters = combineLatest(queue: .mainQueue(),
@@ -2538,14 +2534,14 @@ public final class ChatListNode: ListViewImpl {
             displayArchiveIntro,
             storageInfo,
             savedMessagesPeer,
-            chatListViewUpdate,
+            combineLatest(chatListViewUpdate, skygramPinUpdates(account: context.account.id.int64)),
             self.statePromise.get(),
             contacts,
             chatListFilters,
             accountIsPremium
         )
         |> mapToQueue { (hideArchivedFolderByDefault, displayArchiveIntro, storageInfo, savedMessagesPeer, updateAndFilter, state, contacts, chatListFilters, accountIsPremiumAndPeer: ChatListNodeAccountPeerState) -> Signal<ChatListNodeListViewTransition, NoError> in
-            let (update, filter) = updateAndFilter
+            let ((update, filter), pins) = updateAndFilter
             let accountIsPremium = accountIsPremiumAndPeer.isPremium
             
             let previousHideArchivedFolderByDefaultValue = previousHideArchivedFolderByDefault.swap(hideArchivedFolderByDefault)
@@ -2553,17 +2549,9 @@ public final class ChatListNode: ListViewImpl {
             let innerIsMainTab = location == .chatList(groupId: .root) && chatListFilter == nil
             
             var (rawEntries, isLoading) = chatListNodeEntriesForView(view: update.list, state: state, savedMessagesPeer: savedMessagesPeer, foundPeers: state.foundPeers, hideArchivedFolderByDefault: hideArchivedFolderByDefault, displayArchiveIntro: displayArchiveIntro, mode: mode, chatListLocation: location, contacts: contacts, accountPeerId: accountPeerId, isMainTab: innerIsMainTab)
-            if !skygramLocalPinnedPeers.isEmpty, location == .chatList(groupId: .root), chatListFilter == nil {
-                var pinnedEntries: [ChatListNodeEntry] = []
-                var otherEntries: [ChatListNodeEntry] = []
-                for entry in rawEntries {
-                    if case let .PeerEntry(peerEntry) = entry, skygramLocalPinnedPeers.contains(peerEntry.peer.peerId.toInt64()) {
-                        pinnedEntries.append(entry)
-                    } else {
-                        otherEntries.append(entry)
-                    }
-                }
-                rawEntries = pinnedEntries + otherEntries
+            if innerIsMainTab, case .chatList = mode, !isSideList {
+                skygramApplyLocalPins(pins, to: &rawEntries)
+                skygramAddFolderShortcut(context: context, state: state, entries: &rawEntries)
             }
             if isSideList, case .savedMessagesChats = location, let parentPeer = accountIsPremiumAndPeer.parentPeer, let allThreadsEntry = chatListSideListAllThreadsEntry(entries: rawEntries, parentPeer: parentPeer) {
                 rawEntries.append(allThreadsEntry)
@@ -4716,4 +4704,34 @@ public func chatListNodeItems(context: AccountContext, nodeInteraction: ChatList
 public func chatListDismissNewBotConnectionReview(context: AccountContext, botId: EnginePeer.Id) {
     let _ = removeNewBotConnectionReviews(postbox: context.account.postbox, botIds: [botId]).startStandalone()
     let _ = context.engine.accountData.setAccountConnectedBot(bot: nil).startStandalone()
+}
+
+public func skygramPinUpdates(account: Int64) -> Signal<[Int64], NoError> {
+    return Signal { subscriber in
+        let observer = NotificationCenter.default.addObserver(forName: SkygramLocalPins.didChange, object: nil, queue: nil) { notification in
+            if notification.object as? Int64 == account {
+                subscriber.putNext(SkygramChatFeature.localPins.enabled ? SkygramLocalPins.peers(account: account) : [])
+            }
+        }
+        let foldersObserver = NotificationCenter.default.addObserver(forName: SkygramLocalFolders.didChange, object: nil, queue: nil) { _ in
+            subscriber.putNext(SkygramChatFeature.localPins.enabled ? SkygramLocalPins.peers(account: account) : [])
+        }
+        subscriber.putNext(SkygramChatFeature.localPins.enabled ? SkygramLocalPins.peers(account: account) : [])
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+            NotificationCenter.default.removeObserver(foldersObserver)
+        }
+    }
+}
+
+let skygramFoldersRowId = Int.min
+
+public func skygramAddFolderShortcut(context: AccountContext, state: ChatListNodeState, entries: inout [ChatListNodeEntry]) {
+    guard !state.editing, !entries.isEmpty, case .HeaderEntry = entries[entries.count - 1],
+          SkygramChatFeature.localFolders.enabled, SkygramLocalFolders.showInChatList else { return }
+    let count = SkygramLocalFolders.count(account: context.account.id.int64)
+    guard count > 0 else { return }
+    let ru = state.presentationData.strings.baseLanguageCode.hasPrefix("ru")
+    let title = (ru ? "Локальные папки" : "Local folders") + " · " + String(count)
+    entries.insert(.AdditionalCategory(index: 0, id: skygramFoldersRowId, title: title, image: UIImage(systemName: "folder"), appearance: .action, selected: false, presentationData: state.presentationData), at: entries.count - 1)
 }

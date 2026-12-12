@@ -815,8 +815,12 @@ public final class ConcurrentManagedAudioSession: NSObject, ManagedAudioSession 
         if self.isHeadsetPluggedInValue != value {
             self.isHeadsetPluggedInValue = value
             // `.speakerIfNoHeadphones` (and the voice player's category) depend on the headset.
-            if self.appliedConfiguration != nil, self.activeCall == nil, let owner = self.routeOwner(among: self.requesters), owner.outputMode == .speakerIfNoHeadphones {
-                self.applySession(requester: owner, activateNow: true)
+            if self.appliedConfiguration != nil, self.activeCall == nil, let owner = self.routeOwner(among: self.requesters) {
+                if owner.outputMode == .speakerIfNoHeadphones {
+                    self.applySession(requester: owner, activateNow: true)
+                } else if self.isSessionActive, prefersBuiltInRecordingInput(owner.type, outputMode: owner.outputMode) {
+                    self.applyRoute(AppliedRoute(holderId: owner.id, type: owner.type, outputMode: owner.outputMode))
+                }
             }
             for subscriber in self.outputsToHeadphonesSubscribers.copyItems() {
                 subscriber(value)

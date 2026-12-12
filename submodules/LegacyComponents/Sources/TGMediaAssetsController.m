@@ -991,7 +991,7 @@ static TGVideoEditAdjustments *TGMediaAssetsPatchedLivePhotoAdjustments(PGPhotoE
     if (selectedItems.count == 0 && currentItem != nil)
         [selectedItems addObject:currentItem];
     
-    if (intent == TGMediaAssetsControllerSendMediaIntent)
+    if (intent == TGMediaAssetsControllerSendMediaIntent && ![[NSUserDefaults standardUserDefaults] boolForKey:@"skygram.alwaysHD"])
         [[NSUserDefaults standardUserDefaults] setObject:@(editingContext.isHighQualityPhoto) forKey:@"TG_photoHighQuality_v0"];
     
     if (saveEditedPhotos && storeAssets && editingContext != nil)

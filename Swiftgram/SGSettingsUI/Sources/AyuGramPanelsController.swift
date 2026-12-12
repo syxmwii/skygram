@@ -239,7 +239,7 @@ private func ayuPanelsEntries(data: PresentationData, calls: CallListSettings) -
     entries.append(.toggle(id: 23, key: .search, symbol: "magnifyingglass", color: AyuGramRowColor.blue, title: s("Ayu.Panels.Search"), subtitle: s("Ayu.Panels.SearchInfo"), value: simple.tabBarSearchEnabled, enabled: !simple.hideTabBar))
     let russianPanels = locale.lowercased().hasPrefix("ru")
     entries.append(.toggle(id: 25, key: .classicHighlight, symbol: "rectangle.bottomthird.inset.filled", color: AyuGramRowColor.purple, title: russianPanels ? "Выделять активную вкладку" : "Highlight the active tab", subtitle: russianPanels ? "Подложка под выбранной вкладкой в классическом интерфейсе." : "A backdrop under the selected tab in the classic interface.", value: SkygramInterfacePreferences.classicTabHighlight, enabled: !simple.hideTabBar))
-    entries.append(.toggle(id: 24, key: .hideBar, symbol: "eye.slash.fill", color: AyuGramRowColor.red, title: s("Ayu.Panels.HideBar"), subtitle: s("Ayu.Panels.HideBarInfo"), value: simple.hideTabBar, enabled: true))
+    entries.append(.toggle(id: 26, key: .hideBar, symbol: "eye.slash.fill", color: AyuGramRowColor.red, title: s("Ayu.Panels.HideBar"), subtitle: s("Ayu.Panels.HideBarInfo"), value: simple.hideTabBar, enabled: true))
 
     entries.append(.header(id: 30, section: .size, text: s("Ayu.Panels.SizeHeader")))
     entries.append(.slider(id: 31, key: .height, title: s("Ayu.Panels.Height"), value: layout.heightOffset, range: AyuGramTabBarLayout.heightRange, unit: s("Ayu.Panels.Unit")))
@@ -266,7 +266,7 @@ private func ayuPanelsChangesSignal() -> Signal<Int, NoError> {
     }
 }
 
-public func ayuGramPanelsController(context: AccountContext) -> ViewController {
+public func ayuGramPanelsController(context: AccountContext, searchID: Int? = nil) -> ViewController {
     var presentImpl: ((ViewController) -> Void)?
     let accountManager = context.sharedContext.accountManager
     let callSettingsPromise = Promise<CallListSettings>(CallListSettings.defaultSettings)
@@ -415,7 +415,7 @@ public func ayuGramPanelsController(context: AccountContext) -> ViewController {
         let locale = data.strings.baseLanguageCode
         let entries = ayuPanelsEntries(data: data, calls: calls)
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(i18n("Ayu.Panels.Title", locale)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
-        return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true), arguments))
+        return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, initialScrollToItem: skygramSearchScroll(searchID, ids: entries.map { $0.stableId }), animateChanges: true), arguments))
     }
     |> afterDisposed {
         callsDisposable.dispose()
@@ -425,4 +425,23 @@ public func ayuGramPanelsController(context: AccountContext) -> ViewController {
         controller?.present(next, in: .window(.root))
     }
     return controller
+}
+
+func skygramPanelsSearch(data: PresentationData) -> [SkygramSearchRow] {
+    return ayuPanelsEntries(data: data, calls: CallListSettings.defaultSettings).compactMap { entry in
+        let id = entry.stableId
+        let title: String
+        var detail = ""
+        switch entry {
+        case let .toggle(_, _, _, _, name, subtitle, _, _):
+            title = name
+            detail = subtitle
+        case let .slider(_, _, name, _, _, _):
+            title = name
+        default: return nil
+        }
+        return SkygramSearchRow(title: title, detail: detail) { context in
+            ayuGramPanelsController(context: context, searchID: id)
+        }
+    }
 }

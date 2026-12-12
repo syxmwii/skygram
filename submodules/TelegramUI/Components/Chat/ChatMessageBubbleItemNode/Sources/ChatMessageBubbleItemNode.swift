@@ -126,6 +126,20 @@ private final class ChatMessageBubbleClippingNode: ASDisplayNode {
     }
 }
 
+// Only local, unacknowledged sends may be cancelled. Never target a server message
+// that replaced the local one while a tap was in progress.
+private func skygramPendingSendIds(_ item: ChatMessageItem) -> [MessageId] {
+    guard !item.presentationData.isPreview, !item.content.isInSelection,
+          item.content.firstMessage.flags.isSending,
+          UserDefaults.standard.object(forKey: "skygram.cancelSendingButton") as? Bool ?? true else { return [] }
+    if case .messageOptions = item.associatedData.subject { return [] }
+    return item.content.compactMap { message, _ in
+        guard message.id.namespace == Namespaces.Message.Local, message.flags.isSending,
+              !message.isSentOrAcknowledged else { return nil }
+        return message.id
+    }
+}
+
 private func contentNodeMessagesAndClassesForItem(_ item: ChatMessageItem) -> ([(Message, AnyClass, ChatMessageEntryAttributes, BubbleItemAttributes)], Bool, Bool, Bool) {
     var result: [(Message, AnyClass, ChatMessageEntryAttributes, BubbleItemAttributes)] = []
     var skipText = false
@@ -855,6 +869,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     // What a lift hid of the header, so that the end of the lift restores exactly that, whatever a layout meanwhile decided.
     private var bubblelessLiftHiddenHeader: (nodes: [ASDisplayNode], layers: [CALayer])?
     private var deliveryFailedNode: ChatMessageDeliveryFailedNode?
+    private var cancelSendButton: HighlightableButtonNode?
+    private var cancelSendIds: [MessageId] = []
     private var swipeToReplyNode: ChatMessageSwipeToReplyNode?
     private var swipeToReplyFeedback: HapticFeedback?
     
@@ -1535,6 +1551,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     return .fail
                 }
 
+                if let button = strongSelf.cancelSendButton, button.frame.contains(point) {
+                    return .fail
+                }
                 if let closeButtonNode = strongSelf.closeButtonNode {
                     if let _ = closeButtonNode.hitTest(strongSelf.view.convert(point, to: closeButtonNode.view), with: nil) {
                         return .fail
@@ -2339,7 +2358,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
         
         var deliveryFailedInset: CGFloat = 0.0
-        if isFailed {
+        if !isFailed && !skygramPendingSendIds(item).isEmpty {
+            deliveryFailedInset = 36.0
+        } else if isFailed {
             // Without bubbles the icon stands where the bubble's edge would be, so the bubble moves in by the icon and a
             // gap. Your own messages keep their bubbles, so this reads the mode rather than the style.
             deliveryFailedInset += item.presentationData.chatBubbleCorners.bubbleMode ? 24.0 : chatMessageBubblelessDeliveryFailedInset
@@ -4731,6 +4752,33 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         strongSelf.updateAttachedDateHeader(hasDate: inputParams.dateHeaderAtBottom.hasDate, hasPeer: inputParams.dateHeaderAtBottom.hasTopic)
         
         let isFailed = item.content.firstMessage.effectivelyFailed(timestamp: item.context.account.network.getApproximateRemoteTimestamp())
+        let pendingIds = isFailed ? [] : skygramPendingSendIds(item)
+        if !pendingIds.isEmpty && deliveryFailedInset >= 36.0 {
+            let button: HighlightableButtonNode
+            if let current = strongSelf.cancelSendButton, strongSelf.cancelSendIds == pendingIds {
+                button = current
+            } else {
+                strongSelf.cancelSendButton?.removeFromSupernode()
+                button = HighlightableButtonNode()
+                button.accessibilityTraits = [.button]
+                button.displaysAsynchronously = false
+                button.hitTestSlop = UIEdgeInsets(top: -4.0, left: -4.0, bottom: -4.0, right: -4.0)
+                button.addTarget(strongSelf, action: #selector(strongSelf.cancelPendingSend(_:)), forControlEvents: [.touchUpInside])
+                strongSelf.insertSubnode(button, belowSubnode: strongSelf.messageAccessibilityArea)
+                strongSelf.cancelSendButton = button
+                strongSelf.cancelSendIds = pendingIds
+            }
+            button.accessibilityLabel = item.presentationData.strings.Conversation_ContextMenuCancelSending
+            let theme = item.presentationData.theme.theme
+            button.setImage(PresentationResourcesChat.chatInputPanelCloseIconImage(theme), for: [])
+            button.backgroundColor = theme.list.itemBlocksBackgroundColor
+            button.cornerRadius = 16.0
+            button.frame = CGRect(x: backgroundFrame.maxX + 4.0, y: backgroundFrame.maxY - 32.0, width: 32.0, height: 32.0)
+        } else if let button = strongSelf.cancelSendButton {
+            button.removeFromSupernode()
+            strongSelf.cancelSendButton = nil
+            strongSelf.cancelSendIds = []
+        }
         if isFailed {
             let deliveryFailedNode: ChatMessageDeliveryFailedNode
             var isAppearing = false
@@ -7790,6 +7838,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             return summarizeButtonNode.view.hitTest(self.view.convert(point, to: summarizeButtonNode.view), with: event)
         }
         
+        if let button = self.cancelSendButton, let hit = button.hitTest(self.view.convert(point, to: button.view), with: event) {
+            return hit
+        }
         if let shareButtonNode = self.shareButtonNode, shareButtonNode.frame.contains(point) {
             return shareButtonNode.view.hitTest(self.view.convert(point, to: shareButtonNode.view), with: event)
         }
@@ -8406,6 +8457,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
     }
     
+    @objc private func cancelPendingSend(_ sender: HighlightableButtonNode) {
+        guard sender === self.cancelSendButton, let item = self.item, !self.cancelSendIds.isEmpty,
+              skygramPendingSendIds(item) == self.cancelSendIds else { return }
+        let _ = item.context.engine.messages.cancelPendingSends(messageIds: self.cancelSendIds).startStandalone()
+    }
+
     @objc private func closeButtonPressed() {
         if let item = self.item {
             item.controllerInteraction.openNoAdsDemo()

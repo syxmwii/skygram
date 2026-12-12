@@ -143,7 +143,7 @@ final class ProfileInfoCardView: UIView {
 
     /// F §2.9, Info.swift:71-111.
     static var cornerRadius: CGFloat {
-        switch SkygramVisualStyle.current {
+        switch SkygramDesignPart.profile.style.legacyStyle {
         case .material: return 22.0
         case .nothing: return 7.0
         case .iMessage: return 18.0

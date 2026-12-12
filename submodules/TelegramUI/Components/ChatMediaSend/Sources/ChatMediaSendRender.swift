@@ -86,7 +86,7 @@ public final class ChatMediaSendDefaultRenderer: ChatMediaSendRendering {
         case .tempVideo, .gifAsset, .livePhoto, .prebuilt:
             return .single(nil)
         }
-        let maxOutputSide = chatMediaEditorImageMaxSide(forceHd: false)
+        let maxOutputSide = chatMediaEditorImageMaxSide(forceHd: chatMediaEditorSendsForceHd)
         let base: Signal<(path: String, preview: UIImage)?, NoError> = chatMediaSendFirstResultImage(sourceImage)
         |> deliverOnMainQueue
         |> mapToSignal { [self] image -> Signal<(path: String, preview: UIImage)?, NoError> in
@@ -467,7 +467,7 @@ private func chatMediaSendRenderedMessages(items: [ChatMediaSendItem], global: C
             }
         }
 
-        let forceHd = global.forceHd
+        let forceHd = global.forceHd || chatMediaEditorSendsForceHd
         let cameraRollPaths = Atomic<[String: String]>(value: initialCameraRollPaths)
         let cameraRollReleased = Atomic<Bool>(value: false)
         let isCameraRollCandidate: (ChatMediaSendItem) -> Bool = { item in

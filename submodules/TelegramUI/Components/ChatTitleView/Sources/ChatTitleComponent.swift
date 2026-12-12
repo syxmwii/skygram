@@ -16,6 +16,7 @@ import TelegramStringFormatting
 import EmojiStatusComponent
 import GlassBackgroundComponent
 import NewsFeedSupport
+import SGSimpleSettings
 
 /// The pill's labels as an expansion borrows them: frames in the content container's coordinates, and the colours they
 /// are drawn in.
@@ -455,6 +456,7 @@ public final class ChatTitleComponent: Component {
         }
         
         private var backgroundView: GlassBackgroundView?
+        private let centeredAvatar = ComponentView<Empty>()
         private let contentContainer: UIView
         /// While a navigation transition draws the pill, the pill is hidden and what it shows is lent to the transition
         /// (`lendGlassPillContent`); it is taken back when the pill is attached again.
@@ -979,7 +981,9 @@ public final class ChatTitleComponent: Component {
                 inputActivitiesAllowed = false
             }
             
-            let subtitleFont = Font.regular(12.0)
+            let headerStyle: DesignStyle = SkygramStyledSurface.title.enabled ? DesignStyle.current : .classic
+            let styledTypography = headerStyle == .classic ? nil : ThemeTokensProvider.current(dark: component.theme.overallDarkAppearance).typography
+            let subtitleFont = styledTypography?.metadata.font ?? Font.regular(12.0)
             var state: ChatTitleActivityNodeState = .none
             switch component.networkState {
             case .waitingForNetwork, .connecting, .updating:
@@ -1199,6 +1203,24 @@ public final class ChatTitleComponent: Component {
                 }
             }
             
+            // Keep transient states (typing, recording, reconnecting) and accessibility
+            // descriptions intact. An idle one-to-one conversation can use the second line.
+            var portraitPeer: EnginePeer?
+            if headerStyle == .iMessage, SkygramChatFeature.titlePortrait.enabled, availableSize.height >= 44, availableSize.width >= 110,
+               case let .peer(peerView, nil, _, _, false, _, _, _, _) = component.content,
+               peerView.peerId.namespace == Namespaces.Peer.CloudUser,
+               peerView.peerId != component.context.account.peerId, !peerView.peerId.isReplies,
+               let peer = peerView.peer, component.activities?.items.isEmpty != false,
+               component.leadingIcon == nil {
+                switch component.networkState {
+                case .online, .none:
+                    portraitPeer = EnginePeer(peer)
+                    state = .none
+                default:
+                    break
+                }
+            }
+
             var rightIconSize: CGSize?
             if let titleRightIcon {
                 let rightIcon: ComponentView<Empty>
@@ -1451,25 +1473,35 @@ public final class ChatTitleComponent: Component {
                 titleRightIconsWidth += statusIconSize.width + statusIconsSpacing
             }
             
-            let maxTitleWidth = availableSize.width - titleLeftIconsWidth - titleRightIconsWidth - containerSideInset * 2.0
+            let maxTitleWidth = max(0, availableSize.width - titleLeftIconsWidth - titleRightIconsWidth - containerSideInset * 2.0)
+            let titleFont: UIFont
+            if portraitPeer != nil {
+                titleFont = Font.semibold(13.0)
+            } else if let styledTypography {
+                let font = styledTypography.chatTitle.font
+                titleFont = font.withSize(min(19, font.pointSize))
+            } else {
+                titleFont = Font.semibold(17.0)
+            }
+            let animateTitle = headerStyle == .classic || (SkygramStyledSurface.motion.enabled && !UIAccessibility.isReduceMotionEnabled)
             
             let titleSize = self.title.update(
                 transition: transition,
                 component: AnyComponent(AnimatedTextComponent(
-                    font: Font.semibold(17.0),
+                    font: titleFont,
                     color: component.theme.chat.inputPanel.panelControlColor,
                     items: titleSegments,
                     noDelay: false,
-                    animateScale: true,
-                    animateSlide: true,
-                    blur: true,
+                    animateScale: animateTitle,
+                    animateSlide: animateTitle,
+                    blur: animateTitle && headerStyle != .nothing,
                     splitsEmoji: true
                 )),
                 environment: {},
                 containerSize: CGSize(width: maxTitleWidth, height: 100.0)
             )
             
-            let _ = subtitleNode.transitionToState(state, animation: transition.animation.isImmediate ? .none : .slide)
+            let _ = subtitleNode.transitionToState(state, animation: transition.animation.isImmediate || !animateTitle || portraitPeer != nil ? .none : .slide)
             let subtitleSize = subtitleNode.updateLayout(CGSize(width: availableSize.width - containerSideInset * 2.0, height: 100.0), alignment: .center)
             
             var minSubtitleWidth: CGFloat?
@@ -1497,7 +1529,29 @@ public final class ChatTitleComponent: Component {
             let containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: 44.0)
             let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: floorToScreenPixels((availableSize.height - containerSize.height) * 0.5)), size: containerSize)
             
-            let titleFrame = CGRect(origin: CGPoint(x: titleLeftIconsWidth + floor((containerFrame.width - titleSize.width - titleLeftIconsWidth - titleRightIconsWidth) * 0.5), y: floor((containerFrame.height - contentSize.height) * 0.5)), size: titleSize)
+            var titleY = floor((containerFrame.height - contentSize.height) * 0.5)
+            if let portraitPeer {
+                let side = min(26, max(0, containerFrame.height - titleSize.height - 2))
+                let size = CGSize(width: side, height: side)
+                let _ = self.centeredAvatar.update(
+                    transition: .immediate,
+                    component: AnyComponent(TitleAvatarComponent(context: component.context, theme: component.theme, peer: portraitPeer, imageOverride: nil)),
+                    environment: {},
+                    containerSize: size
+                )
+                if let view = self.centeredAvatar.view {
+                    if view.superview == nil {
+                        view.isUserInteractionEnabled = false
+                        view.accessibilityElementsHidden = true
+                        self.contentContainer.addSubview(view)
+                    }
+                    view.frame = CGRect(origin: CGPoint(x: floor((containerFrame.width - side) * 0.5), y: 1), size: size)
+                    titleY = view.frame.maxY
+                }
+            } else {
+                self.centeredAvatar.view?.removeFromSuperview()
+            }
+            let titleFrame = CGRect(origin: CGPoint(x: titleLeftIconsWidth + floor((containerFrame.width - titleSize.width - titleLeftIconsWidth - titleRightIconsWidth) * 0.5), y: titleY), size: titleSize)
             if let titleView = self.title.view {
                 if titleView.superview == nil {
                     // The title view names itself (its label is the title); the title text keeps its earlier, unlisted state.
@@ -1625,7 +1679,7 @@ public final class ChatTitleComponent: Component {
                     backgroundView.isHidden = self.isGlassPillDetached || self.lentExpansionLabels != nil
                 }
                 transition.setFrame(view: backgroundView, frame: containerFrame)
-                backgroundView.update(size: containerFrame.size, cornerRadius: containerFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: component.preferClearGlass ? .clear : .panel), isInteractive: isEnabled, isVisible: !hidesGlass, transition: transition)
+                backgroundView.update(size: containerFrame.size, cornerRadius: SkygramStyledSurface.title.radius(containerFrame.height * 0.5), isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: component.preferClearGlass ? .clear : .panel), isInteractive: isEnabled, isVisible: !hidesGlass, transition: transition)
                 // Not while an expansion has it (`lendExpansionLabels`): the expansion places it. Lent to a navigation
                 // transition (`lendGlassPillContent`), whose wrapper the transition places and may resize (the wrapper
                 // keeps it on its centre), it takes the pill's new size about the wrapper's centre: a pill that changes
@@ -1637,7 +1691,7 @@ public final class ChatTitleComponent: Component {
                 } else if self.lentExpansionLabels == nil {
                     transition.setFrame(view: self.contentContainer, frame: CGRect(origin: CGPoint(), size: containerFrame.size))
                 }
-                self.contentContainer.layer.cornerRadius = containerFrame.height * 0.5
+                self.contentContainer.layer.cornerRadius = SkygramStyledSurface.title.radius(containerFrame.height * 0.5)
             } else {
                 if let backgroundView = self.backgroundView {
                     self.backgroundView = nil

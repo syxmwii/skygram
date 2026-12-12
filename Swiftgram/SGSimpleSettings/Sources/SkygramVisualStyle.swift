@@ -24,14 +24,16 @@ public enum SkygramVisualStyle: String, CaseIterable {
         return UserDefaults.standard.string(forKey: key).flatMap(SkygramVisualStyle.init(rawValue:)) ?? .skygram
     }
 
-    public static var accent: Int {
+    public static var accent: Int { accent(for: selected) }
+
+    public static func accent(for selected: SkygramVisualStyle) -> Int {
         let defaults = UserDefaults.standard
         let key = accentKey + "." + selected.rawValue
         let value = defaults.object(forKey: key) as? Int ?? defaults.integer(forKey: accentKey)
         return max(0, min(selected == .material ? 7 : 2, value))
     }
 
-    public static func selectAccent(_ value: Int) {
+    public static func selectAccent(_ value: Int, for selected: SkygramVisualStyle = SkygramVisualStyle.selected) {
         UserDefaults.standard.set(max(0, min(selected == .material ? 7 : 2, value)), forKey: accentKey + "." + selected.rawValue)
         NotificationCenter.default.post(name: didChange, object: nil)
     }

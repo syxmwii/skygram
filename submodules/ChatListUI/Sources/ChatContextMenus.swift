@@ -22,7 +22,7 @@ import PromptUI
 import LocalAuth
 import LocalAuthentication
 
-private func skygramShowLocalChats(context: AccountContext, host: ChatListMenuHost, peerIds: [Int64], title: String, info: String) {
+func skygramShowLocalChats(context: AccountContext, host: ChatListMenuHost, peerIds: [Int64], title: String, info: String) {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let locale = data.strings.baseLanguageCode
     let ids = peerIds.filter { !AyuGramHiddenChats.shared.isHidden($0) }.map { EnginePeer.Id($0) }
@@ -76,6 +76,42 @@ private func skygramUnlockLocalFolder(context: AccountContext, host: ChatListMen
             skygramRequestLocalFolderCode(context: context, host: host, folder: folder, label: label, locale: locale, onUnlocked: onUnlocked)
         }
     })
+}
+
+func skygramOpenFolder(context: AccountContext, host: ChatListMenuHost, folder: SkygramLocalFolder, locale: String) {
+    let account = context.account.id.int64
+    let open = { [weak host] in
+        guard let host, SkygramLocalFolders.folders(account: account).contains(folder) else { return }
+        skygramShowLocalChats(context: context, host: host, peerIds: folder.peers, title: folder.name, info: i18n("Skygram.LocalFolders.Info", locale))
+    }
+    if folder.isProtected {
+        skygramUnlockLocalFolder(context: context, host: host, folder: folder, label: folder.name, locale: locale, onUnlocked: open)
+    } else {
+        open()
+    }
+}
+
+func skygramBrowseFolders(context: AccountContext) {
+    guard let navigation = context.sharedContext.mainWindow?.viewController as? NavigationController,
+          let host = resolveChatListNavigationTarget(navigationController: navigation)?.chatListController as? ChatListMenuHost else { return }
+    let data = context.sharedContext.currentPresentationData.with { $0 }
+    let locale = data.strings.baseLanguageCode
+    let sheet = ActionSheetController(presentationData: data)
+    var items: [ActionSheetItem] = []
+    let colors = ["🔵", "🟣", "🟢", "🟠", "🔴", "⚫️"]
+    for folder in SkygramLocalFolders.folders(account: context.account.id.int64) {
+        let color = colors[max(0, min(colors.count - 1, folder.color))]
+        let title = color + " " + folder.name + (folder.isProtected ? " 🔒" : "")
+        items.append(ActionSheetButtonItem(title: title, color: .accent, action: { [weak host, weak sheet] in
+            sheet?.dismissAnimated()
+            if let host { skygramOpenFolder(context: context, host: host, folder: folder, locale: locale) }
+        }))
+    }
+    guard !items.isEmpty else { return }
+    sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [
+        ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })
+    ])])
+    host.present(sheet, in: .window(.root))
 }
 
 private func skygramShowLocalFolders(context: AccountContext, host: ChatListMenuHost, peerId: EnginePeer.Id) {
@@ -558,24 +594,37 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                         
                         if !isSavedMessages, case .chatList = source {
                             let ayuLocale = presentationData.strings.baseLanguageCode
-                            let localPinned = SkygramLocalPins.peers(account: context.account.id.int64).contains(peerId.toInt64())
-                            items.append(.action(ContextMenuActionItem(text: i18n(localPinned ? "Skygram.LocalPins.Remove" : "Skygram.LocalPins.Add", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: localPinned ? "pin.slash" : "pin"), color: theme.contextMenu.primaryColor) }, action: { _, f in
-                                SkygramLocalPins.setPinned(!localPinned, account: context.account.id.int64, peer: peerId.toInt64())
-                                f(.default)
-                            })))
-                            items.append(.action(ContextMenuActionItem(text: i18n("Skygram.LocalPins.Title", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "pin.circle"), color: theme.contextMenu.primaryColor) }, action: { _, f in
-                                f(.default)
-                                guard let chatListController else { return }
-                                skygramShowLocalChats(context: context, host: chatListController, peerIds: SkygramLocalPins.peers(account: context.account.id.int64), title: i18n("Skygram.LocalPins.Title", ayuLocale), info: i18n("Skygram.LocalPins.Info", ayuLocale))
-                            })))
-                            items.append(.action(ContextMenuActionItem(text: i18n("Skygram.LocalFolders.Title", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "folder"), color: theme.contextMenu.primaryColor) }, action: { _, f in
-                                f(.default)
-                                guard let chatListController else { return }
-                                skygramShowLocalFolders(context: context, host: chatListController, peerId: peerId)
-                            })))
+                            if SkygramChatFeature.localPins.enabled {
+                                let pins = SkygramLocalPins.peers(account: context.account.id.int64)
+                                let localPinned = pins.contains(peerId.toInt64())
+                                items.append(.action(ContextMenuActionItem(text: i18n(localPinned ? "Skygram.LocalPins.Remove" : "Skygram.LocalPins.Add", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: localPinned ? "pin.slash" : "pin"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                    SkygramLocalPins.setPinned(!localPinned, account: context.account.id.int64, peer: peerId.toInt64())
+                                    f(.default)
+                                })))
+                                items.append(.action(ContextMenuActionItem(text: i18n("Skygram.LocalPins.Title", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "pin.circle"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                    f(.default)
+                                    guard let chatListController else { return }
+                                    skygramShowLocalChats(context: context, host: chatListController, peerIds: SkygramLocalPins.peers(account: context.account.id.int64), title: i18n("Skygram.LocalPins.Title", ayuLocale), info: i18n("Skygram.LocalPins.Info", ayuLocale))
+                                })))
+                                if localPinned && pins.first != peerId.toInt64() {
+                                    items.append(.action(ContextMenuActionItem(text: ayuLocale.hasPrefix("ru") ? "В начало локальных закреплений" : "Move to top of local pins", icon: { theme in
+                                        generateTintedImage(image: UIImage(systemName: "arrow.up.to.line"), color: theme.contextMenu.primaryColor)
+                                    }, action: { _, f in
+                                        SkygramLocalPins.setPinned(true, account: context.account.id.int64, peer: peerId.toInt64())
+                                        f(.default)
+                                    })))
+                                }
+                            }
+                            if SkygramChatFeature.localFolders.enabled {
+                                items.append(.action(ContextMenuActionItem(text: i18n("Skygram.LocalFolders.Title", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "folder"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                    f(.default)
+                                    guard let chatListController else { return }
+                                    skygramShowLocalFolders(context: context, host: chatListController, peerId: peerId)
+                                })))
+                            }
                             let isBot: Bool
                             if case let .user(user) = peer { isBot = user.botInfo != nil } else { isBot = false }
-                            if !isBot {
+                            if !isBot && SkygramSnippets.enabled {
                             items.append(.action(ContextMenuActionItem(text: i18n("Skygram.Snippets.QuickSetup", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "text.bubble"), color: theme.contextMenu.primaryColor) }, action: { _, f in
                                 f(.default)
                                 let accountId = context.account.id.int64

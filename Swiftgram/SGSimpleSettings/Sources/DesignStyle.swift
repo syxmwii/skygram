@@ -68,3 +68,41 @@ public extension SkygramVisualStyle {
         return DesignStyle.current.legacyStyle
     }
 }
+
+/// These overrides never replace the global design. Disabling them is reversible.
+public enum SkygramDesignPart: String, CaseIterable {
+    case tabBar, messages, profile, chatList, music, player
+
+    private static let enabledKey = "skygram.designMix.enabled"
+    private var key: String { "skygram.designMix." + self.rawValue }
+
+    public static var enabled: Bool {
+        get { UserDefaults.standard.bool(forKey: enabledKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: enabledKey)
+            notify()
+        }
+    }
+
+    public var selection: DesignStyle? {
+        get { UserDefaults.standard.string(forKey: key).flatMap(DesignStyle.init(rawValue:)) }
+        nonmutating set {
+            UserDefaults.standard.set(newValue?.rawValue, forKey: key)
+            Self.notify()
+        }
+    }
+
+    public var style: DesignStyle {
+        if Self.enabled, let selection { return selection }
+        return DesignStyle.current
+    }
+
+    public static func reset() {
+        for part in allCases { UserDefaults.standard.removeObject(forKey: part.key) }
+        notify()
+    }
+
+    private static func notify() {
+        NotificationCenter.default.post(name: DesignStyle.didChange, object: nil)
+    }
+}

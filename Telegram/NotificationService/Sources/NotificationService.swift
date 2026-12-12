@@ -664,6 +664,22 @@ private struct NotificationContent: CustomStringConvertible {
             return UNNotificationContent()
         }
 
+        // Return a fresh content object before formatting, donating a sender or attaching media.
+        if let account = self.userInfo["accountId"] as? String,
+           let peer = self.userInfo["peerId"] as? String,
+           groupUserDefaults?.stringArray(forKey: "skygram.lockedChats.v1.\(account)")?.contains(peer) == true {
+            if !self.isEmpty && !self.forceIsEmpty {
+                content.title = "Skygram"
+                content.body = self.isLockedMessage ?? (Locale.preferredLanguages.first?.hasPrefix("ru") == true ? "Новое сообщение" : "New message")
+                content.userInfo = ["accountId": account, "peerId": peer]
+                content.userInfo["msg_id"] = self.userInfo["msg_id"]
+                if let badge = self.badge { content.badge = badge as NSNumber }
+                if !self.silent && !self.forceIsSilent, let sound = self.sound {
+                    content.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: sound))
+                }
+            }
+            return content
+        }
         let names = NotificationNames(title: self.title, senderName: self.sender?.name, silent: self.silent || self.forceIsSilent, recipientAccountName: self.recipientAccountName)
 
         if let title = names.title {
@@ -2879,7 +2895,35 @@ final class NotificationService: UNNotificationServiceExtension {
         let episode = String(UInt32.random(in: 0 ..< UInt32.max), radix: 16)
         self.episode = episode
         
-        self.initialContent = request.content
+        // The extension can time out before decryption. Keep the opaque payload for routing
+        // but do not fall back to a visible preview when the recipient is still unknown.
+        let info = request.content.userInfo
+        let redactFallback: Bool
+        if let account = info["accountId"] as? String, let peer = info["peerId"] as? String {
+            redactFallback = groupUserDefaults?.stringArray(forKey: "skygram.lockedChats.v1.\(account)")?.contains(peer) == true
+        } else if info["p"] != nil {
+            redactFallback = groupUserDefaults?.dictionaryRepresentation().contains { key, value in
+                key.hasPrefix("skygram.lockedChats.v1.") && (value as? [String])?.isEmpty == false
+            } == true
+        } else {
+            redactFallback = false
+        }
+        if redactFallback {
+            let placeholder = UNMutableNotificationContent()
+            if !request.content.body.isEmpty || !request.content.title.isEmpty {
+                placeholder.title = "Skygram"
+                placeholder.body = Locale.preferredLanguages.first?.hasPrefix("ru") == true ? "Новое сообщение" : "New message"
+                placeholder.badge = request.content.badge
+                placeholder.sound = request.content.sound
+                for key in ["p", "accountId", "peerId", "msg_id"] {
+                    placeholder.userInfo[key] = info[key]
+                }
+            }
+            self.initialContent = placeholder
+        } else {
+            self.initialContent = request.content
+        }
+        _ = self.content.swap(nil)
         self.contentHandler = contentHandler
 
         self.impl = nil

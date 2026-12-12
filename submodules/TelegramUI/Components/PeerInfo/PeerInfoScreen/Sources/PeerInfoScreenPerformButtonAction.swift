@@ -1369,6 +1369,15 @@ extension PeerInfoScreenNode {
                         items.append(exportItem)
                     }
                 }
+                if let title = skygramContactNoteTitle(context: strongSelf.context, peer: chatPeer) {
+                    items.insert(.action(ContextMenuActionItem(text: title, icon: { theme in
+                        generateTintedImage(image: UIImage(systemName: "note.text"), color: theme.contextMenu.primaryColor)
+                    }, action: { [weak self] _, finish in
+                        finish(.dismissWithoutContent)
+                        guard let self else { return }
+                        skygramContactNote(context: self.context, peer: chatPeer, present: { self.controller?.present($0, in: .window(.root)) })
+                    })), at: 0)
+                }
                 var floatIsGroup = false
                 var canFloat = true
                 switch chatPeer {

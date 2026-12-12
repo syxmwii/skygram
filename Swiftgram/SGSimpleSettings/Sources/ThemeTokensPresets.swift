@@ -267,6 +267,11 @@ public enum ThemeTokensProvider {
         }
     }
 
+    public static func current(dark: Bool, part: SkygramDesignPart) -> ThemeTokens {
+        let style = part.style
+        return tokens(style: style, dark: dark, seed: MaterialSeed(rawValue: SkygramVisualStyle.accent(for: style.legacyStyle)) ?? .purple, brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
+    }
+
     public static func current(dark: Bool) -> ThemeTokens {
         return tokens(style: DesignStyle.current, dark: dark, seed: MaterialSeed(rawValue: SkygramVisualStyle.accent) ?? .purple, brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
     }
@@ -368,5 +373,17 @@ extension UIColor {
             blue: CGFloat(value & 0xFF) / 255.0,
             alpha: alpha
         )
+    }
+}
+
+public extension ThemeTokensProvider {
+    /// Shape-only drawing paths run on background queues and do not need fonts or palettes.
+    static var customShapes: DesignShapes? {
+        switch DesignStyle.current {
+        case .classic: return nil
+        case .materialExpressive: return Shapes.materialShapes()
+        case .nothing: return Shapes.nothingShapes()
+        case .iMessage: return Shapes.iMessageShapes()
+        }
     }
 }

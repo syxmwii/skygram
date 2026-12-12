@@ -230,7 +230,7 @@ private func ayuVideoEntries(data: PresentationData, video: AyuGramVideoSettings
     entries.append(.toggle(id: 4, section: .camera, key: .askRoundCamera, symbol: "camera.rotate", color: AyuGramRowColor.purple, title: isRussian ? "Спрашивать камеру кружка" : "Choose video message camera", subtitle: isRussian ? "После выбора ещё раз удерживайте кнопку записи." : "After choosing, hold the recording button again.", value: video.askRoundCamera, enabled: true))
     entries.append(.header(id: 29, section: .camera, text: isRussian ? "МИКРОФОН" : "MICROPHONE"))
     entries.append(.toggle(id: 30, section: .camera, key: .roundBuiltInMicrophone, symbol: "mic.fill", color: AyuGramRowColor.orange, title: isRussian ? "Встроенный микрофон для кружков" : "Built-in microphone for video messages", subtitle: isRussian ? "Запись отменяется, если встроенный микрофон недоступен или меняется вход." : "Recording is cancelled if the built-in microphone is unavailable or the input changes.", value: video.roundBuiltInMicrophone, enabled: true))
-    entries.append(.toggle(id: 31, section: .camera, key: .preferredBuiltInMicrophone, symbol: "mic", color: AyuGramRowColor.orange, title: isRussian ? "Предпочитать микрофон устройства" : "Prefer the built-in microphone", subtitle: isRussian ? "Для совместимых аудиосессий; системный выбор входа может иметь приоритет." : "For supported audio sessions; the system input choice may take precedence.", value: SGSimpleSettings.shared.forceBuiltInMic, enabled: true))
+    entries.append(.toggle(id: 31, section: .camera, key: .preferredBuiltInMicrophone, symbol: "mic", color: AyuGramRowColor.orange, title: isRussian ? "Предпочитать микрофон устройства" : "Prefer the built-in microphone", subtitle: isRussian ? "Для голосовых и видео. При недоступности микрофона или приоритетном системном выборе используется вход iOS. На звонки не влияет." : "For voice messages and videos. Uses the iOS input if unavailable or system selection takes priority. Does not affect calls.", value: SGSimpleSettings.shared.forceBuiltInMic, enabled: true))
     entries.append(.picker(id: 89, section: .camera, key: .cameraControls, symbol: "slider.horizontal.3", color: AyuGramRowColor.gray, title: isRussian ? "Управление камерой" : "Camera controls", label: "", enabled: true))
     entries.append(.header(id: 90, section: .camera, text: isRussian ? "УПРАВЛЕНИЕ КАМЕРОЙ" : "CAMERA CONTROLS"))
     entries.append(.toggle(id: 91, section: .camera, key: .standardCameraSettings, symbol: "gearshape", color: AyuGramRowColor.gray, title: isRussian ? "Стандартные настройки" : "Standard settings", subtitle: isRussian ? "Ручной выбор применяется к видео новой камеры чата после повторного открытия." : "Manual settings apply to video in the new chat camera; reopen the camera to apply.", value: video.standardCameraSettings, enabled: true))
@@ -271,7 +271,7 @@ public func ayuGramVideoSettingsController(context: AccountContext) -> ViewContr
     return ayuVideoSettingsController(context: context, controlsOnly: false)
 }
 
-private func ayuVideoSettingsController(context: AccountContext, controlsOnly: Bool) -> ViewController {
+private func ayuVideoSettingsController(context: AccountContext, controlsOnly: Bool, searchID: Int? = nil) -> ViewController {
     var presentController: ((ViewController) -> Void)?
     var pushController: ((ViewController) -> Void)?
     let changes = Signal<Int, NoError> { subscriber in
@@ -426,7 +426,7 @@ private func ayuVideoSettingsController(context: AccountContext, controlsOnly: B
         let entries = ayuVideoEntries(data: data, video: AyuGramSettings.shared.video).filter { controlsOnly ? (90 ... 95).contains($0.stableId) : !(90 ... 95).contains($0.stableId) }
         let title = controlsOnly ? (data.strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Управление камерой" : "Camera controls") : i18n("Ayu.Video.Title", data.strings.baseLanguageCode)
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, initialScrollToItem: skygramSearchScroll(searchID, ids: entries.map { $0.stableId }), animateChanges: true)
         return (state, (listState, arguments))
     }
     let controller = ItemListController(context: context, state: signal)
@@ -437,4 +437,25 @@ private func ayuVideoSettingsController(context: AccountContext, controlsOnly: B
         (controller?.navigationController as? NavigationController)?.pushViewController(next)
     }
     return controller
+}
+
+func skygramVideoSearch(data: PresentationData) -> [SkygramSearchRow] {
+    return ayuVideoEntries(data: data, video: AyuGramSettings.shared.video).compactMap { entry in
+        let id = entry.stableId
+        let title: String
+        var detail = ""
+        switch entry {
+        case let .toggle(_, _, _, _, _, name, subtitle, _, _):
+            title = name
+            detail = subtitle ?? ""
+        case let .picker(_, _, _, _, _, name, _, _):
+            title = name
+        case let .header(_, _, name):
+            title = name
+        default: return nil
+        }
+        return SkygramSearchRow(title: title, detail: detail) { context in
+            ayuVideoSettingsController(context: context, controlsOnly: (90 ... 95).contains(id), searchID: id)
+        }
+    }
 }

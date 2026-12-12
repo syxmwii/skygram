@@ -148,9 +148,18 @@ final class ProfileActionButtonsView: UIView {
 
             // The label's colour animates as a property (`ProfileTintText`): the look switch changes the ink while the
             // buttons show (the header's colour leaving under the collapse, the photo opening).
-            let labelFont: UIFont = SkygramVisualStyle.current == .material ? Font.medium(12.0) : Font.regular(11.0)
+            let profileStyle = SkygramDesignPart.profile.style
+            let labelFont: UIFont
+            switch profileStyle {
+            case .nothing:
+                labelFont = UIFont.monospacedSystemFont(ofSize: 11, weight: .medium)
+            case .materialExpressive:
+                labelFont = Font.medium(12.0)
+            case .iMessage, .classic:
+                labelFont = Font.regular(11.0)
+            }
             let rawLabelTitle = ProfileActionButtonsView.title(kind: kind, strings: strings)
-            let labelTitle = SkygramVisualStyle.current == .material ? rawLabelTitle : rawLabelTitle.lowercased()
+            let labelTitle = profileStyle == .materialExpressive ? rawLabelTitle : rawLabelTitle.lowercased()
             let labelText = NSAttributedString(string: labelTitle, attributes: [
                 .font: labelFont,
                 .foregroundColor: ink
@@ -212,9 +221,9 @@ final class ProfileActionButtonsView: UIView {
     /// animated change is stepped by hand from the tint shown, as the tab strip's; the size follows the layout's transition.
     private func updateGlass(button: ButtonView, size: CGSize, tint: GlassBackgroundView.TintColor, isDark: Bool, transition: ComponentTransition) {
         let cornerRadius: CGFloat
-        if SkygramVisualStyle.current == .nothing {
+        if SkygramDesignPart.profile.style.legacyStyle == .nothing {
             cornerRadius = min(8.0, size.height / 2.0)
-        } else if SkygramVisualStyle.current == .material {
+        } else if SkygramDesignPart.profile.style.legacyStyle == .material {
             // Material 3: a filled button uses a 20 dp corner, not a pill.
             cornerRadius = 20.0
         } else {
@@ -233,9 +242,9 @@ final class ProfileActionButtonsView: UIView {
                     let shown = GlassBackgroundView.TintColor.blended(from: from, to: tint, fraction: fraction, isDark: isDark)
                     button.shownGlassTint = shown
                     let radius: CGFloat
-                    if SkygramVisualStyle.current == .nothing {
+                    if SkygramDesignPart.profile.style.legacyStyle == .nothing {
                         radius = min(8.0, button.glass.bounds.height / 2.0)
-                    } else if SkygramVisualStyle.current == .material {
+                    } else if SkygramDesignPart.profile.style.legacyStyle == .material {
                         radius = 20.0
                     } else {
                         radius = button.glass.bounds.height / 2.0

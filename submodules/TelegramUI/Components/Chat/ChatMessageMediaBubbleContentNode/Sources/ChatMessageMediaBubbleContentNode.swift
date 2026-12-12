@@ -153,13 +153,13 @@ public class ChatMessageMediaBubbleContentNode: ChatMessageBubbleContentNode {
                                 }
                                 
                                 if !item.message.containsSecretMedia {
-                                    if telegramFile.isAnimated && item.context.sharedContext.energyUsageSettings.autoplayGif {
+                                    if telegramFile.isAnimated && item.context.sharedContext.energyUsageSettings.autoplayGif && item.controllerInteraction.automaticMediaDownloadSettings.energyUsageSettings.autoplayGif {
                                         if case .full = automaticDownload {
                                             automaticPlayback = true
                                         } else {
                                             automaticPlayback = item.context.engine.resources.completedResourcePath(id: EngineMediaResource.Id(telegramFile.resource.id)) != nil
                                         }
-                                    } else if (telegramFile.isVideo && !telegramFile.isAnimated) && item.context.sharedContext.energyUsageSettings.autoplayVideo {
+                                    } else if (telegramFile.isVideo && !telegramFile.isAnimated) && item.context.sharedContext.energyUsageSettings.autoplayVideo && item.controllerInteraction.automaticMediaDownloadSettings.energyUsageSettings.autoplayVideo {
                                         if case .full = automaticDownload {
                                             automaticPlayback = true
                                         } else {
@@ -179,13 +179,13 @@ public class ChatMessageMediaBubbleContentNode: ChatMessageBubbleContentNode {
                         }
                         
                         if !item.message.containsSecretMedia {
-                            if telegramFile.isAnimated && item.context.sharedContext.energyUsageSettings.autoplayGif {
+                            if telegramFile.isAnimated && item.context.sharedContext.energyUsageSettings.autoplayGif && item.controllerInteraction.automaticMediaDownloadSettings.energyUsageSettings.autoplayGif {
                                 if case .full = automaticDownload {
                                     automaticPlayback = true
                                 } else {
                                     automaticPlayback = item.context.engine.resources.completedResourcePath(id: EngineMediaResource.Id(telegramFile.resource.id)) != nil
                                 }
-                            } else if (telegramFile.isVideo && !telegramFile.isAnimated) && item.context.sharedContext.energyUsageSettings.autoplayVideo {
+                            } else if (telegramFile.isVideo && !telegramFile.isAnimated) && item.context.sharedContext.energyUsageSettings.autoplayVideo && item.controllerInteraction.automaticMediaDownloadSettings.energyUsageSettings.autoplayVideo {
                                 if let _ = telegramFile.videoCover {
                                     automaticPlayback = false
                                 } else if NativeVideoContent.isHLSVideo(file: telegramFile) {
@@ -231,7 +231,7 @@ public class ChatMessageMediaBubbleContentNode: ChatMessageBubbleContentNode {
                             } else if shouldPredownloadMedia(settings: item.controllerInteraction.automaticMediaDownloadSettings, peerType: item.associatedData.automaticDownloadPeerType, networkType: item.associatedData.automaticDownloadNetworkType, media: .file(telegramFile)) {
                                 automaticDownload = .prefetch
                             }
-                            if (telegramFile.isVideo && !telegramFile.isAnimated) && item.context.sharedContext.energyUsageSettings.autoplayVideo {
+                            if (telegramFile.isVideo && !telegramFile.isAnimated) && item.context.sharedContext.energyUsageSettings.autoplayVideo && item.controllerInteraction.automaticMediaDownloadSettings.energyUsageSettings.autoplayVideo {
                                 if let _ = telegramFile.videoCover {
                                     automaticPlayback = false
                                 } else if NativeVideoContent.isHLSVideo(file: telegramFile) {
@@ -260,13 +260,13 @@ public class ChatMessageMediaBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                     
                     if !item.message.containsSecretMedia {
-                        if telegramFile.isAnimated && item.context.sharedContext.energyUsageSettings.autoplayGif {
+                        if telegramFile.isAnimated && item.context.sharedContext.energyUsageSettings.autoplayGif && item.controllerInteraction.automaticMediaDownloadSettings.energyUsageSettings.autoplayGif {
                             if case .full = automaticDownload {
                                 automaticPlayback = true
                             } else {
                                 automaticPlayback = item.context.engine.resources.completedResourcePath(id: EngineMediaResource.Id(telegramFile.resource.id)) != nil
                             }
-                        } else if (telegramFile.isVideo && !telegramFile.isAnimated) && item.context.sharedContext.energyUsageSettings.autoplayVideo {
+                        } else if (telegramFile.isVideo && !telegramFile.isAnimated) && item.context.sharedContext.energyUsageSettings.autoplayVideo && item.controllerInteraction.automaticMediaDownloadSettings.energyUsageSettings.autoplayVideo {
                             if let _ = telegramFile.videoCover {
                                 automaticPlayback = false
                             } else if NativeVideoContent.isHLSVideo(file: telegramFile) {

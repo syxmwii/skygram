@@ -39,7 +39,7 @@ final class PeerInfoScreenItemSectionContainerNode: ASDisplayNode {
     
     private static var ayuCornerRadius: CGFloat {
         if AyuLegacyUI.isEnabled { return 11.0 }
-        switch SkygramVisualStyle.current {
+        switch SkygramDesignPart.profile.style.legacyStyle {
         case .material: return 26.0
         case .nothing: return 6.0
         case .iMessage: return 18.0

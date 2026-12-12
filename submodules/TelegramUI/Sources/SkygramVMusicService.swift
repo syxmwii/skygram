@@ -63,6 +63,17 @@ struct SkygramVMusicTrack: Codable, Equatable {
     }
 }
 
+extension SkygramVMusicTrack {
+    static func filtered(_ tracks: [Self], by query: String) -> [Self] {
+        let words = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !words.isEmpty else { return tracks }
+        return tracks.filter { track in
+            let text = [track.artist, track.title, track.album ?? ""].joined(separator: " ").lowercased()
+            return words.allSatisfy { text.contains($0) }
+        }
+    }
+}
+
 private struct SkygramVMusicSearchResponse: Decodable { let items: [SkygramVMusicTrack] }
 private struct SkygramSoundCloudResponse: Decodable {
     struct Entry: Decodable {
@@ -124,6 +135,218 @@ private enum SkygramVMusicKeychain {
     static func remove(_ account: String) { let _ = SecItemDelete(query(account) as CFDictionary) }
 }
 
+/// AVFoundation owns HLS packages. Persist only sandbox-relative paths;
+/// packages are playable locally but are not single files suitable for upload.
+private final class SkygramHLSCache: NSObject, AVAssetDownloadDelegate, @unchecked Sendable {
+    private let identifier: String
+    private var paths: [String: String]
+    private var pending: [Int: (String, (URL?) -> Void)] = [:]
+    private var locations: [Int: URL] = [:]
+    private var session: AVAssetDownloadURLSession?
+
+    init(account: String) {
+        identifier = "skygram.vmusic.hls." + account
+        paths = UserDefaults.standard.dictionary(forKey: identifier) as? [String: String] ?? [:]
+        super.init()
+    }
+
+    private func local(_ path: String) -> URL? {
+        guard path.hasPrefix("Library/"), !path.contains(".."), path.hasSuffix(".movpkg") else { return nil }
+        return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(path)
+    }
+
+    func existing(_ id: String) -> URL? {
+        guard let path = paths[id], let url = local(path), FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
+    }
+
+    func forget(_ id: String) {
+        paths.removeValue(forKey: id)
+        UserDefaults.standard.set(paths, forKey: identifier)
+    }
+
+    func clear() {
+        session?.invalidateAndCancel()
+        session = nil
+        pending.removeAll()
+        for url in locations.values { try? FileManager.default.removeItem(at: url) }
+        locations.removeAll()
+        for path in paths.values {
+            if let url = local(path) { try? FileManager.default.removeItem(at: url) }
+        }
+        paths.removeAll()
+        UserDefaults.standard.removeObject(forKey: identifier)
+    }
+
+    func download(_ id: String, title: String, url: URL, completion: @escaping (URL?) -> Void) {
+        guard #available(iOS 15.0, *) else { completion(nil); return }
+        if session == nil {
+            let config = URLSessionConfiguration.background(withIdentifier: identifier + "." + UUID().uuidString)
+            config.sessionSendsLaunchEvents = false
+            session = AVAssetDownloadURLSession(configuration: config, assetDownloadDelegate: self, delegateQueue: .main)
+        }
+        let config = AVAssetDownloadConfiguration(asset: AVURLAsset(url: url), title: title)
+        guard let task = session?.makeAssetDownloadTask(downloadConfiguration: config) else { completion(nil); return }
+        pending[task.taskIdentifier] = (id, completion)
+        task.resume()
+    }
+
+    func urlSession(_ session: URLSession, assetDownloadTask: AVAssetDownloadTask, willDownloadTo location: URL) {
+        if session === self.session { locations[assetDownloadTask.taskIdentifier] = location }
+    }
+
+    func urlSession(_ session: URLSession, assetDownloadTask: AVAssetDownloadTask, didFinishDownloadingTo location: URL) {
+        if session === self.session {
+            locations[assetDownloadTask.taskIdentifier] = location
+        } else {
+            try? FileManager.default.removeItem(at: location)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard session === self.session, let (id, completion) = pending.removeValue(forKey: task.taskIdentifier) else { return }
+        if pending.isEmpty {
+            session.finishTasksAndInvalidate()
+            self.session = nil
+        }
+        let url = locations.removeValue(forKey: task.taskIdentifier)?.resolvingSymlinksInPath()
+        let root = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path + "/"
+        guard error == nil, let url, url.path.hasPrefix(root),
+              local(String(url.path.dropFirst(root.count))) != nil,
+              AVURLAsset(url: url).assetCache?.isPlayableOffline == true else {
+            if let url { try? FileManager.default.removeItem(at: url) }
+            completion(nil)
+            return
+        }
+        paths[id] = String(url.path.dropFirst(root.count))
+        UserDefaults.standard.set(paths, forKey: identifier)
+        completion(url)
+    }
+}
+
+/// A local listening ledger, keyed by Telegram account. Only elapsed time and
+/// display names are persisted, never the source URLs or an event-by-event log.
+struct SkygramListeningStats: Codable {
+    struct Entry: Codable {
+        let title: String
+        let artist: String
+        var seconds: Double
+    }
+
+    private(set) var total: Double = 0
+    private(set) var tracks: [String: Entry] = [:]
+    private(set) var artists: [String: Double] = [:]
+
+    mutating func record(_ seconds: Double, track: SkygramVMusicTrack) {
+        guard seconds.isFinite, seconds > 0 else { return }
+        total += seconds
+        let artist = String(track.artist.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        let key = track.key
+        // Bound defaults storage even when listening to long algorithmic queues.
+        if tracks.count >= 2000, tracks[key] == nil, let lowest = tracks.min(by: { $0.value.seconds < $1.value.seconds }) {
+            tracks.removeValue(forKey: lowest.key)
+        }
+        tracks[key, default: Entry(title: String(track.title.prefix(160)), artist: artist, seconds: 0)].seconds += seconds
+        if !artist.isEmpty {
+            if artists.count >= 2000, artists[artist] == nil, let lowest = artists.min(by: { $0.value < $1.value }) {
+                artists.removeValue(forKey: lowest.key)
+            }
+            artists[artist, default: 0] += seconds
+        }
+    }
+}
+
+struct SkygramListeningClock {
+    private var anchor: (key: String, position: Double, time: Double)?
+
+    mutating func sample(key: String, position: Double, time: Double, playing: Bool) -> Double {
+        guard position.isFinite, time.isFinite else { anchor = nil; return 0 }
+        let previous = anchor
+        anchor = playing ? (key, position, time) : nil
+        guard let previous, previous.key == key else { return 0 }
+        let delta = position - previous.position
+        let elapsed = time - previous.time
+        // A discontinuity in the stream or a seek must not inflate listening time.
+        guard elapsed > 0, delta > 0, delta <= elapsed + 0.5 else { return 0 }
+        return min(delta, elapsed)
+    }
+}
+
+/// Owned by one player. A manual track change only cancels the end-of-track mode.
+final class SkygramSleepTimer {
+    enum Mode: Equatable {
+        case off
+        case endOfTrack
+        case deadline(Date)
+    }
+
+    private(set) var mode: Mode = .off
+    private var timer: Foundation.Timer?
+
+    deinit { timer?.invalidate() }
+
+    func cancel() {
+        timer?.invalidate()
+        timer = nil
+        mode = .off
+    }
+
+    func set(_ mode: Mode, onExpiry: @escaping () -> Void) {
+        cancel()
+        self.mode = mode
+        guard case let .deadline(date) = mode else { return }
+        let timer = Foundation.Timer(fire: date, interval: 0, repeats: false) { [weak self] fired in
+            guard let self, self.timer === fired else { return }
+            self.cancel()
+            onExpiry()
+        }
+        self.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func consumeTrackEnd(now: Date = Date()) -> Bool {
+        switch mode {
+        case .off: return false
+        case .deadline(let date) where date > now: return false
+        default:
+            cancel()
+            return true
+        }
+    }
+}
+
+enum SkygramMusicCachePolicy {
+    static let limitsMB = [0, 256, 512, 1024, 2048, 5120]
+
+    static func bytes(at url: URL) -> Int64 {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]
+        guard let values = try? url.resourceValues(forKeys: keys), values.isSymbolicLink != true else { return 0 }
+        if values.isRegularFile == true { return Int64(values.fileSize ?? 0) }
+        guard values.isDirectory == true, url.pathExtension == "movpkg",
+              let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys)) else { return 0 }
+        var result: Int64 = 0
+        for case let file as URL in files {
+            if let info = try? file.resourceValues(forKeys: keys), info.isRegularFile == true, info.isSymbolicLink != true {
+                result += Int64(info.fileSize ?? 0)
+            }
+        }
+        return result
+    }
+
+    static func evictionOrder(newestFirst: [String], sizes: [String: Int64], protected: Set<String>, limit: Int64) -> [String] {
+        guard limit > 0 else { return [] }
+        var total = newestFirst.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) }
+        var expired: [String] = []
+        for key in newestFirst.reversed() {
+            if total <= limit { break }
+            guard !protected.contains(key), let size = sizes[key], size > 0 else { continue }
+            expired.append(key)
+            total -= size
+        }
+        return expired
+    }
+}
+
 /// One V.Music player per Telegram account. Its URLs are always resolved through the configured service.
 final class SkygramVMusicService: NSObject {
     static let didChange = Notification.Name("Skygram.VMusic.didChange")
@@ -141,16 +364,97 @@ final class SkygramVMusicService: NSObject {
     private let keychainAccount: String
     private var authToken: String?
     private var audioSession: Disposable?
+    private let sleepTimer = SkygramSleepTimer()
+    var sleepMode: SkygramSleepTimer.Mode { sleepTimer.mode }
+
+    static let sleepMinutes = [15, 30, 45, 60]
+
+    func setSleepMode(_ mode: SkygramSleepTimer.Mode) {
+        guard mode != .endOfTrack || (current != nil && current?.live != true) else { return }
+        sleepTimer.set(mode) { [weak self] in
+            guard let self else { return }
+            if self.isLoading {
+                self.generation += 1
+                self.resolveTask?.cancel()
+                self.isLoading = false
+                self.seeking = false
+            }
+            self.pause()
+        }
+        changed()
+    }
+
     private var endObserver: NSObjectProtocol?
     private var statusObserver: NSKeyValueObservation?
     private var playbackObserver: NSKeyValueObservation?
+    private var listeningObserver: Any?
+    private var listeningClock = SkygramListeningClock()
+    private var unflushedSeconds = 0.0
+    private var seeking = false
+    private var statsKey: String { "skygram.vmusic.stats.v1." + keychainAccount }
+    private var statsEnabledKey: String { "skygram.vmusic.statsEnabled.v1." + keychainAccount }
+    private var lyricsEnabledKey: String { "skygram.vmusic.lyricsEnabled.v1." + keychainAccount }
+    private(set) var listeningStats = SkygramListeningStats()
+    var statisticsEnabled: Bool {
+        get { listeningObserver != nil }
+        set {
+            guard newValue != statisticsEnabled else { return }
+            UserDefaults.standard.set(newValue, forKey: statsEnabledKey)
+            if newValue {
+                listeningObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 2, preferredTimescale: 600), queue: .main) { [weak self] _ in
+                    self?.sampleListening()
+                }
+                sampleListening()
+            } else if let observer = listeningObserver {
+                sampleListening(stop: true)
+                player.removeTimeObserver(observer)
+                listeningObserver = nil
+            }
+            changed()
+        }
+    }
+    var lyricsEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: lyricsEnabledKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: lyricsEnabledKey)
+            changed()
+        }
+    }
+
+    func clearStatistics() {
+        listeningClock = SkygramListeningClock()
+        unflushedSeconds = 0
+        listeningStats = SkygramListeningStats()
+        UserDefaults.standard.removeObject(forKey: statsKey)
+        sampleListening()
+        changed()
+    }
+
+    private func sampleListening(stop: Bool = false) {
+        guard statisticsEnabled, let track = current else { return }
+        let playing = !stop && !seeking && isPlaying
+        let delta = listeningClock.sample(key: track.key, position: player.currentTime().seconds,
+                                          time: ProcessInfo.processInfo.systemUptime, playing: playing)
+        if delta > 0 {
+            listeningStats.record(delta, track: track)
+            unflushedSeconds += delta
+        }
+        if unflushedSeconds > 0, !playing || unflushedSeconds >= 30,
+           let data = try? JSONEncoder().encode(listeningStats) {
+            UserDefaults.standard.set(data, forKey: statsKey)
+            unflushedSeconds = 0
+        }
+    }
+    private var recordedGeneration: Int?
     private var wantsPlayback = false
     private var sessionGeneration = 0
     private var generation = 0
+    var playbackGeneration: Int { generation }
     private var resolveTask: URLSessionDataTask?
     private let accountRemovalDisposable = MetaDisposable()
     private let uploadDisposables = DisposableSet()
     // Serialize cache deletion with the generation check and final move on the URL session queue.
+    private lazy var hlsCache = SkygramHLSCache(account: keychainAccount)
     private let cacheLock = NSLock()
     private var cacheGeneration = 0
     private var cacheRequests: [String: [(URL?) -> Void]] = [:]
@@ -160,6 +464,24 @@ final class SkygramVMusicService: NSObject {
     private(set) var index: Int?
     private(set) var favorites: [SkygramVMusicTrack]
     private(set) var history: [SkygramVMusicTrack] = []
+    private var playlistObjects: [[String: Any]] = []
+    private(set) var downloads: [SkygramVMusicTrack] = []
+    private var measuredSizes: [String: Int64] = [:]
+    private var measurementRevision = 0
+    private var cacheLimitKey: String { "skygram.vmusic.cacheMB.v1." + keychainAccount }
+    var cacheLimitMB: Int {
+        get {
+            let value = UserDefaults.standard.integer(forKey: cacheLimitKey)
+            return SkygramMusicCachePolicy.limitsMB.contains(value) ? value : 0
+        }
+        set {
+            guard SkygramMusicCachePolicy.limitsMB.contains(newValue) else { return }
+            UserDefaults.standard.set(newValue, forKey: cacheLimitKey)
+            scheduleCacheTrim()
+        }
+    }
+
+    private var downloadsKey: String { "skygram.vmusic.downloads.v1." + keychainAccount }
     private var serverPlaylists: [SkygramVMusicPlaylist] = []
     private(set) var localPlaylists: [SkygramVMusicPlaylist] = []
     var playlists: [SkygramVMusicPlaylist] { self.serverPlaylists + self.localPlaylists }
@@ -214,6 +536,11 @@ final class SkygramVMusicService: NSObject {
             guard let service, sharedServices[id] === service else { return }
             sharedServices.removeValue(forKey: id)
             service.closePanel()
+            service.statisticsEnabled = false
+            service.clearStatistics()
+            UserDefaults.standard.removeObject(forKey: service.statsEnabledKey)
+            UserDefaults.standard.removeObject(forKey: service.lyricsEnabledKey)
+            service.clearCache()
         }))
         return service
     }
@@ -233,6 +560,16 @@ final class SkygramVMusicService: NSObject {
         config.timeoutIntervalForRequest = 25.0
         self.session = URLSession(configuration: config)
         super.init()
+        let known = UserDefaults.standard.data(forKey: downloadsKey).flatMap { try? JSONDecoder().decode([SkygramVMusicTrack].self, from: $0) } ?? []
+        var seen = Set<String>()
+        let candidates = known + history + favorites + localPlaylists.flatMap { $0.tracks }
+        let files = Set((try? FileManager.default.contentsOfDirectory(atPath: cacheDirectory.path)) ?? [])
+        downloads = candidates.filter { track in
+            guard let id = track.streamId, track.live != true, seen.insert(track.key).inserted else { return false }
+            return files.contains(id + ".m4a") || files.contains(id + ".mp3") || hlsCache.existing(id) != nil
+        }
+        saveDownloads()
+        scheduleCacheTrim()
         // Yield the common header and audio session to Telegram music and voice messages.
         self.telegramPlayback.set((context.sharedContext.mediaManager.globalMediaPlayerState
         |> deliverOnMainQueue).start(next: { [weak self] value in
@@ -241,8 +578,21 @@ final class SkygramVMusicService: NSObject {
                 self.closePanel()
             }
         }))
+        if let data = UserDefaults.standard.data(forKey: statsKey),
+           let saved = try? JSONDecoder().decode(SkygramListeningStats.self, from: data) {
+            listeningStats = saved
+        }
+        self.statisticsEnabled = UserDefaults.standard.bool(forKey: statsEnabledKey)
         self.playbackObserver = self.player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.changed() }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.isPlaying, self.recordedGeneration != self.generation, let track = self.current {
+                    self.recordedGeneration = self.generation
+                    self.recordInHistory(track)
+                }
+                self.sampleListening()
+                self.changed()
+            }
         }
         // A stream belongs to its account: leave it when another account becomes primary.
         let accountId = context.account.id
@@ -253,6 +603,12 @@ final class SkygramVMusicService: NSObject {
         }))
         self.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main, using: { [weak self] notification in
             guard let self, notification.object as? AVPlayerItem === self.player.currentItem else { return }
+            guard self.wantsPlayback else { return }
+            if self.sleepTimer.consumeTrackEnd() {
+                self.pause()
+                self.seek(0)
+                return
+            }
             if self.repeatMode == 2 { self.seek(0); self.resume() } else { self.next() }
         })
         if self.authToken != nil { self.refreshAccount() }
@@ -262,6 +618,7 @@ final class SkygramVMusicService: NSObject {
         self.resolveTask?.cancel()
         self.statusObserver?.invalidate()
         self.playbackObserver?.invalidate()
+        if let observer = listeningObserver { player.removeTimeObserver(observer) }
         self.player.pause()
         self.audioSession?.dispose()
         self.telegramPlayback.dispose()
@@ -278,6 +635,9 @@ final class SkygramVMusicService: NSObject {
     }
 
     func closePanel() {
+        sleepTimer.cancel()
+        sampleListening(stop: true)
+        seeking = false
         panelVisible = false
         generation += 1
         resolveTask?.cancel()
@@ -285,13 +645,14 @@ final class SkygramVMusicService: NSObject {
         isLoading = false
         index = nil
         queue = []
+        scheduleCacheTrim()
         player.replaceCurrentItem(with: nil)
         pause()
     }
     func isFavorite(_ track: SkygramVMusicTrack) -> Bool { favorites.contains { $0.key == track.key } }
     func toggleFavorite(_ track: SkygramVMusicTrack) {
         if let token = authToken {
-            guard accountName != nil, !favoriteBusy else { return }
+            guard accountName != nil, !accountLoading, !favoriteBusy else { return }
             let remove = isFavorite(track)
             guard let encoded = try? JSONEncoder().encode(track), let object = try? JSONSerialization.jsonObject(with: encoded) else { return }
             let changes: [String: Any] = remove ? ["remove": [track.key]] : ["add": [object]]
@@ -303,7 +664,7 @@ final class SkygramVMusicService: NSObject {
                 if case let .success(data) = result, let account = try? JSONDecoder().decode(SkygramVMusicAccount.self, from: data) {
                     self.accountName = account.user.username
                     self.favorites = Array((account.profile.liked ?? []).reversed())
-                    self.serverPlaylists = account.profile.playlists ?? []
+                    self.applyPlaylists(account, data: data)
                     self.accountError = false
                     if !remove, self.isFavorite(track) { self.downloadAndSaveToTelegram(track, automatic: true) }
                 } else { self.accountError = true }
@@ -350,7 +711,7 @@ final class SkygramVMusicService: NSObject {
             self.authToken = token
             self.accountName = account.user.username
             self.favorites = Array((account.profile.liked ?? []).reversed())
-            self.serverPlaylists = account.profile.playlists ?? []
+            self.applyPlaylists(account, data: data)
             self.accountError = false
             self.changed()
             completion(true)
@@ -358,7 +719,7 @@ final class SkygramVMusicService: NSObject {
     }
 
     func refreshAccount() {
-        guard let token = authToken, !accountLoading else { return }
+        guard let token = authToken, !accountLoading, !favoriteBusy else { return }
         accountLoading = true
         changed()
         request(path: "/v2/account", body: nil, token: token) { [weak self] result in
@@ -367,7 +728,7 @@ final class SkygramVMusicService: NSObject {
             if case let .success(data) = result, let account = try? JSONDecoder().decode(SkygramVMusicAccount.self, from: data) {
                 self.accountName = account.user.username
                 self.favorites = Array((account.profile.liked ?? []).reversed())
-                self.serverPlaylists = account.profile.playlists ?? []
+                self.applyPlaylists(account, data: data)
                 self.accountError = false
             } else { self.accountError = true }
             self.changed()
@@ -379,6 +740,7 @@ final class SkygramVMusicService: NSObject {
         authToken = nil
         accountName = nil
         serverPlaylists = []
+        playlistObjects = []
         accountLoading = false
         accountError = false
         favoriteBusy = false
@@ -392,7 +754,7 @@ final class SkygramVMusicService: NSObject {
     func search(_ query: String, source: SkygramMusicSearchSource = .youtube, completion: @escaping (Result<[SkygramVMusicTrack], Error>) -> Void) -> URLSessionDataTask? {
         var components = URLComponents(string: source == .youtube ? "https://vmusic.space/v1/web/youtube" : "https://vmusic.space/v1/soundcloud")!
         components.queryItems = source == .youtube ? [URLQueryItem(name: "q", value: query), URLQueryItem(name: "kind", value: "music"), URLQueryItem(name: "lang", value: "ru")] : [URLQueryItem(name: "q", value: "scsearch18:" + String(query.prefix(220))), URLQueryItem(name: "flat", value: "1")]
-        guard let url = components.url else { return nil }
+        guard let url = components.url else { completion(.failure(URLError(.badURL))); return nil }
         let task = session.dataTask(with: url) { data, response, error in
             let result: Result<[SkygramVMusicTrack], Error>
             do {
@@ -412,17 +774,19 @@ final class SkygramVMusicService: NSObject {
 
     func play(_ tracks: [SkygramVMusicTrack], at index: Int) {
         guard tracks.indices.contains(index), let streamId = tracks[index].streamId else { return }
+        if sleepMode == .endOfTrack && current?.key != tracks[index].key { sleepTimer.cancel() }
         generation += 1
         let token = generation
         resolveTask?.cancel()
         error = nil
         pause()
+        seeking = false
         player.replaceCurrentItem(with: nil)
         statusObserver?.invalidate()
         panelVisible = true
         queue = tracks
         self.index = index
-        self.recordInHistory(tracks[index])
+        scheduleCacheTrim()
         isLoading = true
         changed()
         if let localURL = cachedURL(for: tracks[index]) {
@@ -491,7 +855,15 @@ final class SkygramVMusicService: NSObject {
         } else { player.play() }
         changed()
     }
-    func pause() { wantsPlayback = false; sessionGeneration += 1; player.pause(); audioSession?.dispose(); audioSession = nil; changed() }
+    func pause() {
+        sampleListening(stop: true)
+        wantsPlayback = false
+        sessionGeneration += 1
+        player.pause()
+        audioSession?.dispose()
+        audioSession = nil
+        changed()
+    }
     func toggle() {
         if isLoading {
             generation += 1
@@ -508,9 +880,18 @@ final class SkygramVMusicService: NSObject {
     }
     func seek(_ seconds: Double) {
         guard seconds.isFinite else { return }
+        sampleListening(stop: true)
+        seeking = true
         panelSeekId += 1
-        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600)) { [weak self] finished in
-            if finished { DispatchQueue.main.async { self?.changed() } }
+        let seekId = panelSeekId
+        let token = generation
+        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600)) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, self.panelSeekId == seekId, self.generation == token else { return }
+                self.seeking = false
+                self.sampleListening()
+                self.changed()
+            }
         }
         changed()
     }
@@ -538,58 +919,117 @@ final class SkygramVMusicService: NSObject {
 
     func enqueueNext(_ track: SkygramVMusicTrack) {
         guard track.streamId != nil else { return }
-        if let index, queue.indices.contains(index) {
-            queue.insert(track, at: min(queue.count, index + 1))
-        } else {
-            queue = [track]
-            index = 0
+        guard let index, queue.indices.contains(index) else {
+            play([track], at: 0)
+            return
         }
+        queue.insert(track, at: index + 1)
+        // Explicit ordering takes precedence over random playback and single-track repeat.
+        shuffle = false
+        if repeatMode == 2 { repeatMode = 0 }
         changed()
     }
 
-    func isLocalPlaylist(_ playlist: SkygramVMusicPlaylist) -> Bool {
-        return playlist.id.hasPrefix("local-")
+    func appendToQueue(_ track: SkygramVMusicTrack) {
+        guard track.streamId != nil, let index, queue.indices.contains(index) else { return }
+        queue.append(track)
+        changed()
+    }
+
+    // Keep the playing occurrence, even if the same track appears several times.
+    @discardableResult
+    func moveQueuedTrack(from source: Int, to destination: Int) -> Bool {
+        guard let current = index, queue.indices.contains(current),
+              queue.indices.contains(source), queue.indices.contains(destination), source != destination else { return false }
+        let moved = queue.remove(at: source)
+        queue.insert(moved, at: destination)
+        if current == source { index = destination }
+        else if source < current && current <= destination { index = current - 1 }
+        else if destination <= current && current < source { index = current + 1 }
+        changed()
+        return true
     }
 
     @discardableResult
-    func createLocalPlaylist(name: String) -> SkygramVMusicPlaylist? {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 120 else { return nil }
-        let playlist = SkygramVMusicPlaylist(id: "local-" + UUID().uuidString, name: trimmed, tracks: [])
-        self.localPlaylists.insert(playlist, at: 0)
-        self.saveLocalPlaylists()
-        self.changed()
-        return playlist
+    func removeQueuedTrack(at row: Int) -> Bool {
+        guard let current = index, queue.indices.contains(current), queue.indices.contains(row), row != current else { return false }
+        queue.remove(at: row)
+        if row < current { index = current - 1 }
+        changed()
+        return true
     }
 
-    func renameLocalPlaylist(_ id: String, name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 120, let index = self.localPlaylists.firstIndex(where: { $0.id == id }) else { return }
-        self.localPlaylists[index].name = trimmed
-        self.saveLocalPlaylists()
-        self.changed()
+    func keepCurrentTrackOnly() {
+        guard let current else { return }
+        queue = [current]
+        index = 0
+        changed()
     }
 
-    func deleteLocalPlaylist(_ id: String) {
-        self.localPlaylists.removeAll { $0.id == id }
-        self.saveLocalPlaylists()
-        self.changed()
+    private func applyPlaylists(_ account: SkygramVMusicAccount, data: Data) {
+        serverPlaylists = account.profile.playlists ?? []
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let profile = object?["profile"] as? [String: Any]
+        playlistObjects = profile?["playlists"] as? [[String: Any]] ?? []
     }
 
-    func add(_ track: SkygramVMusicTrack, toLocalPlaylist id: String) {
-        guard let index = self.localPlaylists.firstIndex(where: { $0.id == id }) else { return }
-        if !self.localPlaylists[index].tracks.contains(where: { $0.key == track.key }) {
-            self.localPlaylists[index].tracks.append(track)
-            self.saveLocalPlaylists()
-            self.changed()
+    /// Keep server metadata (cover, release source and provider-specific track fields)
+    /// when modifying the displayed subset of a playlist.
+    func editPlaylist(_ original: SkygramVMusicPlaylist?, name: String? = nil,
+                      adding: SkygramVMusicTrack? = nil, removing: SkygramVMusicTrack? = nil,
+                      delete: Bool = false, completion: @escaping (Bool) -> Void) {
+        let local = original.map { localPlaylists.contains($0) } ?? !hasSession
+        let title = (name ?? original?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, title.count <= 120 || name == nil else { completion(false); return }
+        var updated = original ?? SkygramVMusicPlaylist(id: (local ? "local-" : "") + UUID().uuidString, name: title, tracks: [])
+        updated.name = title
+        if let adding, !updated.tracks.contains(where: { $0.key == adding.key }) { updated.tracks.append(adding) }
+        if let removing, let i = updated.tracks.firstIndex(where: { $0.key == removing.key }) {
+            updated.tracks.remove(at: i)
         }
-    }
-
-    func remove(_ track: SkygramVMusicTrack, fromLocalPlaylist id: String) {
-        guard let index = self.localPlaylists.firstIndex(where: { $0.id == id }) else { return }
-        self.localPlaylists[index].tracks.removeAll { $0.key == track.key }
-        self.saveLocalPlaylists()
-        self.changed()
+        if local {
+            if let index = localPlaylists.firstIndex(where: { $0.id == updated.id }) {
+                if delete { localPlaylists.remove(at: index) } else { localPlaylists[index] = updated }
+            } else if original == nil { localPlaylists.insert(updated, at: 0) }
+            else { completion(false); return }
+            saveLocalPlaylists()
+            changed()
+            completion(true)
+            return
+        }
+        guard let token = authToken, accountName != nil, !favoriteBusy, !accountLoading else { completion(false); return }
+        var object: [String: Any] = ["id": updated.id, "cover": "0", "description": ""]
+        if let original {
+            guard serverPlaylists.contains(original),
+                  let existing = playlistObjects.first(where: { $0["id"] as? String == original.id }) else { completion(false); return }
+            object = existing
+        }
+        object["name"] = updated.name
+        let oldTracks = object["tracks"] as? [[String: Any]] ?? []
+        guard oldTracks.count == (original?.tracks.count ?? 0) else { completion(false); return }
+        var tracks = oldTracks
+        if let removing, let i = original?.tracks.firstIndex(where: { $0.key == removing.key }) {
+            tracks.remove(at: i)
+        }
+        if let adding, updated.tracks.count > oldTracks.count {
+            guard let data = try? JSONEncoder().encode(adding),
+                  let value = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { completion(false); return }
+            tracks.append(value)
+        }
+        object["tracks"] = tracks
+        let changes: [String: Any] = delete ? ["remove": [updated.id]] : ["add": [object]]
+        favoriteBusy = true
+        changed()
+        request(path: "/v2/profile", body: ["playlists": changes], token: token) { [weak self] result in
+            guard let self, self.authToken == token else { return }
+            self.favoriteBusy = false
+            defer { self.changed() }
+            guard case let .success(data) = result,
+                  let account = try? JSONDecoder().decode(SkygramVMusicAccount.self, from: data) else { completion(false); return }
+            self.applyPlaylists(account, data: data)
+            let saved = self.serverPlaylists.first { $0.id == updated.id }
+            completion(delete ? saved == nil : (saved?.name == title && saved?.tracks.map { $0.key } == updated.tracks.map { $0.key }))
+        }
     }
 
     private func saveLocalPlaylists() {
@@ -599,19 +1039,33 @@ final class SkygramVMusicService: NSObject {
     }
 
     func downloadAll(_ tracks: [SkygramVMusicTrack], completion: @escaping (Int) -> Void) {
-        var pending = tracks.filter { $0.streamId != nil }
+        var pending = tracks[...]
         var downloaded = 0
         let generation = self.cacheGeneration
         guard !pending.isEmpty else { completion(0); return }
         func next() {
             guard generation == self.cacheGeneration, let track = pending.first else { completion(downloaded); return }
-            pending.removeFirst()
+            pending = pending.dropFirst()
             self.download(track) { url in
                 if url != nil { downloaded += 1 }
-                next()
+                DispatchQueue.main.async { next() }
             }
         }
         next()
+    }
+
+    var historyPaused: Bool {
+        get { UserDefaults.standard.bool(forKey: historyKey + ".paused") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: historyKey + ".paused")
+            changed()
+        }
+    }
+
+    func removeFromHistory(_ track: SkygramVMusicTrack) {
+        history.removeAll { $0.key == track.key }
+        saveHistory()
+        changed()
     }
 
     func clearHistory() {
@@ -621,11 +1075,16 @@ final class SkygramVMusicService: NSObject {
     }
 
     private func recordInHistory(_ track: SkygramVMusicTrack) {
+        guard !historyPaused else { return }
         history.removeAll { $0.key == track.key }
         history.insert(track, at: 0)
         if history.count > 100 {
             history.removeLast(history.count - 100)
         }
+        saveHistory()
+    }
+
+    private func saveHistory() {
         if let data = try? JSONEncoder().encode(history) {
             UserDefaults.standard.set(data, forKey: historyKey)
         }
@@ -645,10 +1104,85 @@ final class SkygramVMusicService: NSObject {
             let url = cacheDirectory.appendingPathComponent(id).appendingPathExtension(ext)
             if FileManager.default.fileExists(atPath: url.path) { return url }
         }
-        return nil
+        return hlsCache.existing(id)
+    }
+
+    func measureCache(completion: @escaping (Int64) -> Void) {
+        let revision = measurementRevision
+        let missing: [(String, URL)] = downloads.compactMap { track in
+            guard measuredSizes[track.key] == nil, let url = cachedURL(for: track) else { return nil }
+            return (track.key, url)
+        }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let results = missing.map { ($0.0, SkygramMusicCachePolicy.bytes(at: $0.1)) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard revision == self.measurementRevision else {
+                    self.measureCache(completion: completion)
+                    return
+                }
+                for (key, size) in results where size > 0 { self.measuredSizes[key] = size }
+                completion(self.downloads.reduce(Int64(0)) { $0 + (self.measuredSizes[$1.key] ?? 0) })
+            }
+        }
+    }
+
+    private var trimRequest = 0
+
+    private func scheduleCacheTrim() {
+        trimRequest += 1
+        guard cacheLimitMB > 0 else { return }
+        let request = trimRequest
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.trimRequest == request else { return }
+            self.measureCache { [weak self] bytes in
+                guard let self, self.trimRequest == request else { return }
+                let limit = Int64(self.cacheLimitMB) * 1024 * 1024
+                guard limit > 0 && bytes > limit else { return }
+                var protected = self.uploadingTracks
+                if let current = self.current { protected.insert(current.key) }
+                let keys = SkygramMusicCachePolicy.evictionOrder(newestFirst: self.downloads.map { $0.key },
+                    sizes: self.measuredSizes, protected: protected, limit: limit)
+                let candidates = Set(keys)
+                var removed = Set<String>()
+                for track in self.downloads where candidates.contains(track.key) {
+                    guard let id = track.streamId, self.cacheRequests[id] == nil, let url = self.cachedURL(for: track) else { continue }
+                    do { try FileManager.default.removeItem(at: url) } catch { continue }
+                    if url.pathExtension == "movpkg" { self.hlsCache.forget(id) }
+                    removed.insert(track.key)
+                    self.measuredSizes.removeValue(forKey: track.key)
+                }
+                if !removed.isEmpty {
+                    self.downloads.removeAll { removed.contains($0.key) }
+                    self.saveDownloads()
+                    self.changed()
+                }
+            }
+        }
+    }
+
+    private func saveDownloads() {
+        measurementRevision += 1
+        if let data = try? JSONEncoder().encode(downloads) { UserDefaults.standard.set(data, forKey: downloadsKey) }
+    }
+
+    func removeDownload(_ track: SkygramVMusicTrack) {
+        guard let id = track.streamId, let url = cachedURL(for: track) else { return }
+        if current?.key == track.key { closePanel() }
+        do { try FileManager.default.removeItem(at: url) } catch { return }
+        hlsCache.forget(id)
+        measuredSizes.removeValue(forKey: track.key)
+        downloads.removeAll { $0.key == track.key }
+        saveDownloads()
+        changed()
     }
 
     func clearCache() {
+        trimRequest += 1
+        measuredSizes.removeAll()
+        hlsCache.clear()
+        downloads = []
+        saveDownloads()
         cacheLock.lock()
         cacheGeneration &+= 1
         try? FileManager.default.removeItem(at: cacheDirectory)
@@ -665,16 +1199,34 @@ final class SkygramVMusicService: NSObject {
         if let cached = cachedURL(for: track) { completion(cached); return }
         guard let id = track.streamId, track.live != true else { completion(nil); return }
         if cacheRequests[id] != nil { cacheRequests[id]?.append(completion); return }
-        cacheRequests[id] = [completion]
+        cacheRequests[id] = [{ [weak self] url in
+            if let self, url != nil {
+                self.downloads.removeAll { $0.key == track.key }
+                self.downloads.insert(track, at: 0)
+                self.measuredSizes.removeValue(forKey: track.key)
+                self.saveDownloads()
+                self.scheduleCacheTrim()
+            }
+            completion(url)
+        }]
         let generation = self.cacheGeneration
         let resolveURL = URL(string: "https://vmusic.space/v1/audio/resolve/\(id)?live=0&retry=0")!
         session.dataTask(with: resolveURL) { [weak self] data, response, _ in
             guard let self else { return }
             guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode),
                   let data, let resolved = try? JSONDecoder().decode(SkygramVMusicResolved.self, from: data),
-                  !resolved.hls, resolved.path == "/v1/audio/file/\(id)",
+                  resolved.path == "/v1/audio/\(resolved.hls ? "playlist" : "file")/\(id)",
                   let url = URL(string: "https://vmusic.space" + resolved.path) else {
                 DispatchQueue.main.async { self.finishDownload(id, generation: generation, url: nil) }; return
+            }
+            if resolved.hls {
+                DispatchQueue.main.async {
+                    guard generation == self.cacheGeneration else { return }
+                    self.hlsCache.download(id, title: track.title, url: url) { [weak self] localURL in
+                        self?.finishDownload(id, generation: generation, url: localURL)
+                    }
+                }
+                return
             }
             self.session.downloadTask(with: url) { [weak self] temporary, response, error in
                 guard let self else { return }
@@ -717,7 +1269,12 @@ final class SkygramVMusicService: NSObject {
         download(track) { [weak self] url in
             guard let self else { return }
             guard self.isFavorite(track), !automatic || self.automaticTelegramUpload else { self.uploadingTracks.remove(track.key); self.changed(); return }
-            guard let url else { self.uploadingTracks.remove(track.key); self.downloadError = true; self.changed(); return }
+            guard let url, ["m4a", "mp3"].contains(url.pathExtension) else {
+                self.uploadingTracks.remove(track.key)
+                self.downloadError = true
+                self.changed()
+                return
+            }
             let id = Int64.random(in: Int64.min ... Int64.max)
             let uploadURL = FileManager.default.temporaryDirectory.appendingPathComponent("skygram-vmusic-\(UUID().uuidString).\(url.pathExtension)")
             do { try FileManager.default.copyItem(at: url, to: uploadURL) }
@@ -745,7 +1302,10 @@ final class SkygramVMusicService: NSObject {
             }
             |> afterDisposed { [weak self, weak disposable] in
                 try? FileManager.default.removeItem(at: uploadURL)
-                self?.uploadingTracks.remove(track.key)
+                DispatchQueue.main.async { [weak self] in
+                    self?.uploadingTracks.remove(track.key)
+                    self?.scheduleCacheTrim()
+                }
                 if let disposable { self?.uploadDisposables.remove(disposable) }
             }
             disposable.set(uploadAndSave.start(error: { [weak self] _ in

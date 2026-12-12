@@ -115,11 +115,11 @@ private final class AyuQueueCell: UITableViewCell {
         self.contentView.backgroundColor = .clear
         let selected = UIView()
         selected.backgroundColor = UIColor(white: 1.0, alpha: 0.1)
-        selected.layer.cornerRadius = SkygramVisualStyle.current == .nothing ? 4.0 : (SkygramVisualStyle.current == .material ? 16.0 : 10.0)
+        selected.layer.cornerRadius = SkygramDesignPart.player.style == .nothing ? 4.0 : (SkygramDesignPart.player.style == .materialExpressive ? 16.0 : 10.0)
         self.selectedBackgroundView = selected
         self.artworkView.contentMode = .scaleAspectFill
         self.artworkView.clipsToBounds = true
-        self.artworkView.layer.cornerRadius = SkygramVisualStyle.current == .nothing ? 3.0 : (SkygramVisualStyle.current == .material ? 10.0 : 5.0)
+        self.artworkView.layer.cornerRadius = SkygramDesignPart.player.style == .nothing ? 3.0 : (SkygramDesignPart.player.style == .materialExpressive ? 10.0 : 5.0)
         self.artworkView.backgroundColor = UIColor(white: 1.0, alpha: 0.1)
         self.contentView.addSubview(self.artworkView)
         self.titleLabel.font = (AyuGramFontOverride.font(size: 16.0, weight: .regular) ?? UIFont.systemFont(ofSize: 16.0, weight: .regular))
@@ -306,6 +306,8 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     private let repeatPill = AyuPlayerPillButton(symbol: "repeat", title: nil)
     private let reversePill = AyuPlayerPillButton(symbol: "arrow.up.arrow.down", title: nil)
     private let queueTitleLabel = UILabel()
+    private let editQueueButton = UIButton(type: .system)
+    private var changingQueueRows = false
     private let queueEmptyLabel = UILabel()
     private let queueTable = UITableView(frame: CGRect(), style: .plain)
     private let scrubber: AyuPlayerScrubber
@@ -529,6 +531,10 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.queueTable.contentInsetAdjustmentBehavior = .never
         self.queueTable.register(AyuQueueCell.self, forCellReuseIdentifier: AyuQueueCell.reuseIdentifier)
         self.queueContainer.addSubview(self.queueTable)
+        editQueueButton.tintColor = .white
+        editQueueButton.addTarget(self, action: #selector(toggleQueueEditing), for: .touchUpInside)
+        queueContainer.addSubview(editQueueButton)
+        updateQueueEditing()
 
         self.artworkShadow.layer.shadowColor = UIColor.black.cgColor
         self.artworkShadow.layer.shadowOpacity = 0.4
@@ -763,8 +769,14 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
 
     private func applyVMusic() {
         guard self.source == .vmusic, let service = self.vmusic, let item = service.current else { return }
+        let lyricsEnabled = service.lyricsEnabled
+        let availabilityChanged = self.lyricsButton.isHidden == lyricsEnabled
+        self.lyricsButton.isHidden = !lyricsEnabled
+        if !lyricsEnabled && self.mode == .lyrics { self.setMode(.nowPlaying) }
         let changedTrack = self.vmusicTrackKey != item.key || self.currentTrack == nil
+        if availabilityChanged && !changedTrack { self.loadLyrics() }
         if changedTrack {
+            self.smoothedLyricsTime = nil
             self.vmusicTrackKey = item.key
             let track = AyuPlayerTrack(itemId: nil, spotifyURI: nil, isSpotifySaved: false, title: item.title, artist: item.artist, hasArtist: !item.artist.isEmpty, rawTitle: item.title, rawPerformer: item.artist, albumArt: nil, fileReference: nil, isCopyProtected: false, isLossless: false, duration: item.length, isLong: false, messageId: nil)
             self.applyTrackInfo(track, animated: self.currentTrack != nil)
@@ -781,15 +793,18 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         let position = service.player.currentTime().seconds
         let nativeDuration = service.player.currentItem?.duration.seconds ?? 0
         let duration = nativeDuration.isFinite && nativeDuration > 0 ? nativeDuration : item.length
-        let playing = service.isLoading || service.player.rate > 0
+        let playing = service.isPlaying
+        if !playing { self.smoothedLyricsTime = nil }
         self.currentStatus = MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: duration, dimensions: CGSize(), timestamp: position.isFinite ? position : 0, baseRate: 1.0, seekId: 0, status: playing ? .playing : .paused, soundEnabled: true)
-        self.setPlaying(playing, animated: true)
+        self.setPlaying(playing || service.isLoading, animated: true)
         self.shufflePill.isActive = service.shuffle
         self.repeatPill.isActive = service.repeatMode != 0
         self.repeatPill.setSymbol(service.repeatMode == 2 ? "repeat.1" : "repeat")
+        self.updateMenu()
+        updateQueueEditing()
         self.queueTitleLabel.text = "V.Music"
         self.queueEmptyLabel.isHidden = !service.queue.isEmpty
-        self.queueTable.reloadData()
+        if !changingQueueRows { self.queueTable.reloadData() }
         self.updateStar()
         self.applyControlAvailability()
         if service.error != nil {
@@ -800,6 +815,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
                 self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in false }), in: .current)
             }
         } else {
+            if self.vmusicErrorShown && !changedTrack && lyricsEnabled { self.loadLyrics() }
             self.vmusicErrorShown = false
         }
     }
@@ -877,7 +893,8 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     private func applySourceAppearance() {
         let isSpotify = self.source == .spotify
         self.reversePill.isHidden = self.source != .telegram
-        self.moreButton.isHidden = self.source == .vmusic
+        self.moreButton.isHidden = false
+        updateQueueEditing()
         self.scrubber.isLossless = false
         if isSpotify {
             self.queueTitleLabel.text = self.spotifyState.flatMap { $0.contextTitle.isEmpty ? nil : $0.contextTitle } ?? "Spotify"
@@ -1234,7 +1251,8 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         let loading = i18n("Ayu.Player.LyricsLoading", self.locale)
         let missing = i18n("Ayu.Player.LyricsMissing", self.locale)
         let unsynced = i18n("Ayu.Player.LyricsUnsynced", self.locale)
-        guard let track = self.currentTrack, let query = AyuLyricsProvider.query(title: track.rawTitle, performer: track.rawPerformer, fileName: track.fileReference?.media.fileName, duration: track.duration) else {
+        guard self.source != .vmusic || self.vmusic?.lyricsEnabled == true,
+              let track = self.currentTrack, let query = AyuLyricsProvider.query(title: track.rawTitle, performer: track.rawPerformer, fileName: track.fileReference?.media.fileName, duration: track.duration) else {
             self.lyricsDisposable.set(nil)
             self.lyricsView.setState(.missing, loadingText: loading, missingText: missing, unsyncedText: unsynced)
             self.updateLyricsAvailability(nil)
@@ -1242,7 +1260,12 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         }
         self.lyricsView.setState(.loading, loadingText: loading, missingText: missing, unsyncedText: unsynced)
         let generation = self.artworkGeneration
-        self.lyricsDisposable.set((AyuLyricsProvider.shared.lyrics(for: query, spotifyURI: track.spotifyURI)
+        // V.Music has no Spotify id. Use the existing LRCLIB cache and direct
+        // lookup, skipping the disabled upstream relay entirely.
+        let request = self.source == .vmusic
+            ? AyuLyricsProvider.shared.lyrics(for: query, strictArtist: false)
+            : AyuLyricsProvider.shared.lyrics(for: query, spotifyURI: track.spotifyURI)
+        self.lyricsDisposable.set((request
         |> deliverOnMainQueue).start(next: { [weak self] lyrics, match in
             guard let self, self.artworkGeneration == generation else {
                 return
@@ -1372,7 +1395,54 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     }
 
     private func updateMenu() {
-        if self.source == .vmusic { self.moreButton.menu = nil; return }
+        if self.source == .vmusic {
+            guard let service = self.vmusic, let track = service.current else {
+                self.moreButton.menu = nil
+                return
+            }
+            let ru = self.locale.lowercased().hasPrefix("ru")
+            var items: [UIMenuElement] = []
+            var sleep: [UIMenuElement] = []
+            for minutes in SkygramVMusicService.sleepMinutes {
+                sleep.append(UIAction(title: "\(minutes)" + (ru ? " мин" : " min")) { [weak service] _ in
+                    service?.setSleepMode(.deadline(Date().addingTimeInterval(Double(minutes * 60))))
+                })
+            }
+            if track.live != true {
+                sleep.append(UIAction(title: ru ? "После текущего трека" : "After current track") { [weak service] _ in
+                    guard let service, service.current?.key == track.key else { return }
+                    service.setSleepMode(.endOfTrack)
+                })
+            }
+            if service.sleepMode != .off {
+                sleep.append(UIAction(title: ru ? "Выключить таймер" : "Turn off timer", attributes: .destructive) { [weak service] _ in
+                    service?.setSleepMode(.off)
+                })
+            }
+            items.append(UIMenu(title: ru ? "Таймер сна" : "Sleep timer", image: UIImage(systemName: "moon.fill"), children: sleep))
+            if track.live != true && service.cachedURL(for: track) == nil {
+                items.append(UIAction(title: ru ? "Скачать в кэш" : "Download to cache", image: UIImage(systemName: "arrow.down.circle")) { [weak self, weak service] _ in
+                    service?.download(track) { [weak self] url in
+                        guard let self else { return }
+                        let text = url == nil ? (ru ? "Не удалось скачать трек" : "Download failed") : (ru ? "Трек скачан" : "Track downloaded")
+                        self.updateMenu()
+                        self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in false }), in: .current)
+                    }
+                })
+            }
+            let pauseTitle = service.historyPaused ? (ru ? "Возобновить историю" : "Resume history") : (ru ? "Приостановить историю" : "Pause history")
+            items.append(UIAction(title: pauseTitle, image: UIImage(systemName: "clock.arrow.circlepath")) { [weak service] _ in
+                service?.historyPaused.toggle()
+            })
+            if service.queue.count > 1 {
+                items.append(UIAction(title: ru ? "Оставить только текущий трек" : "Keep only current track", image: UIImage(systemName: "list.bullet"), attributes: .destructive) { [weak service] _ in
+                    guard let service, service.current?.key == track.key else { return }
+                    service.keepCurrentTrackOnly()
+                })
+            }
+            self.moreButton.menu = UIMenu(title: "V.Music", children: items)
+            return
+        }
         let strings = self.presentationData.strings
         var actions: [UIMenuElement] = []
         let track = self.currentTrack
@@ -1517,7 +1587,12 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
 
     private func seek(to time: Double) {
         self.registerInteraction()
-        if self.source == .vmusic { self.vmusic?.seek(time); self.lyricsView.jump(to: time); return }
+        if self.source == .vmusic {
+            self.smoothedLyricsTime = nil
+            self.vmusic?.seek(time)
+            self.lyricsView.jump(to: time)
+            return
+        }
         if self.source == .spotify {
             guard let state = self.spotifyState, state.canSeek, let status = self.currentStatus else {
                 return
@@ -1742,6 +1817,8 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             return
         }
         self.mode = mode
+        if mode != .queue { queueTable.setEditing(false, animated: false) }
+        updateQueueEditing()
         self.controlsHidden = false
         self.lastInteraction = CACurrentMediaTime()
         UISelectionFeedbackGenerator().selectionChanged()
@@ -1787,7 +1864,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
 
     private func currentPosition() -> Double {
         if self.source == .vmusic, let service = self.vmusic {
-            let position = service.player.currentTime().seconds
+            let position = self.scrubber.scrubbingPosition ?? service.player.currentTime().seconds
             return position.isFinite ? max(0.0, position) : 0.0
         }
         guard let status = self.currentStatus else {
@@ -1824,12 +1901,16 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
 
     private func tick() {
         if self.source == .vmusic, let service = self.vmusic, let track = service.current {
-            let current = service.player.currentTime().seconds
+            let current = self.currentPosition()
             let itemDuration = service.player.currentItem?.duration.seconds ?? 0
             let duration = itemDuration.isFinite && itemDuration > 0 ? itemDuration : track.length
             self.scrubber.update(position: current.isFinite ? current : 0, duration: duration)
             if !self.lyricsContainer.isHidden {
-                self.lyricsView.update(time: self.smoothLyricsTime(current.isFinite ? current : 0) + 0.08)
+                self.lyricsView.update(time: current + (service.isPlaying ? 0.08 : 0))
+                if self.mode == .lyrics, service.isPlaying, !self.controlsHidden, self.lyricsView.hasSyncedLyrics,
+                   !self.scrubber.isScrubbing, CACurrentMediaTime() - self.lastInteraction > 3.5 {
+                    self.setControlsHidden(true, animated: true)
+                }
             } else {
                 self.smoothedLyricsTime = nil
             }
@@ -2009,6 +2090,49 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         }
     }
 
+    private func updateQueueEditing() {
+        let available = source == .vmusic && (vmusic?.queue.count ?? 0) > 1
+        editQueueButton.isHidden = !available
+        if !available && !changingQueueRows { queueTable.setEditing(false, animated: false) }
+        let ru = locale.lowercased().hasPrefix("ru")
+        editQueueButton.setTitle(queueTable.isEditing ? (ru ? "Готово" : "Done") : (ru ? "Изменить" : "Edit"), for: .normal)
+    }
+
+    @objc private func toggleQueueEditing() {
+        guard source == .vmusic else { return }
+        queueTable.setEditing(!queueTable.isEditing, animated: true)
+        updateQueueEditing()
+    }
+
+    func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+        source == .vmusic && vmusic?.queue.indices.contains(indexPath.row) == true
+    }
+
+    func tableView(_ tableView: UITableView, canMoveRowAt indexPath: IndexPath) -> Bool {
+        source == .vmusic && (vmusic?.queue.count ?? 0) > 1
+    }
+
+    func tableView(_ tableView: UITableView, editingStyleForRowAt indexPath: IndexPath) -> UITableViewCell.EditingStyle {
+        source == .vmusic && vmusic?.index != indexPath.row ? .delete : .none
+    }
+
+    func tableView(_ tableView: UITableView, moveRowAt sourceIndexPath: IndexPath, to destinationIndexPath: IndexPath) {
+        guard source == .vmusic, let service = vmusic else { return }
+        changingQueueRows = true
+        service.moveQueuedTrack(from: sourceIndexPath.row, to: destinationIndexPath.row)
+        changingQueueRows = false
+        DispatchQueue.main.async { [weak self] in self?.queueTable.reloadData() }
+    }
+
+    func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
+        guard source == .vmusic, editingStyle == .delete, let service = vmusic else { return }
+        changingQueueRows = true
+        let removed = service.removeQueuedTrack(at: indexPath.row)
+        changingQueueRows = false
+        if removed { tableView.deleteRows(at: [indexPath], with: .automatic) }
+        updateQueueEditing()
+    }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         if self.source == .vmusic { return self.vmusic?.queue.count ?? 0 }
         return self.upNext.count
@@ -2020,7 +2144,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             let track = service.queue[indexPath.row]
             cell.titleLabel.text = track.title
             cell.artistLabel.text = track.artist
-            cell.artworkView.image = UIImage(systemName: "music.note")
+            cell.artworkView.image = UIImage(systemName: service.index == indexPath.row ? "waveform" : "music.note")
             cell.artworkView.tintColor = .white
             cell.separator.isHidden = indexPath.row == service.queue.count - 1
             return cell
@@ -2178,7 +2302,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             self.artworkShadow.bounds = CGRect(origin: CGPoint(), size: artworkFrame.size)
             self.artworkShadow.center = CGPoint(x: artworkFrame.midX, y: artworkFrame.midY)
             self.artworkView.frame = CGRect(origin: CGPoint(), size: artworkFrame.size)
-            self.artworkView.layer.cornerRadius = SkygramVisualStyle.current == .nothing ? 5.0 : (SkygramVisualStyle.current == .material ? 24.0 : 10.0)
+            self.artworkView.layer.cornerRadius = SkygramDesignPart.player.style == .nothing ? 5.0 : (SkygramDesignPart.player.style == .materialExpressive ? 24.0 : 10.0)
             self.spotifyPanel.frame = artworkFrame
             self.spotifyPanel.alpha = self.spotifyPanelVisible ? 1.0 : 0.0
             self.artworkShadow.alpha = self.spotifyPanelVisible ? 0.0 : 1.0
@@ -2204,7 +2328,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             self.artworkShadow.bounds = CGRect(origin: CGPoint(), size: artworkFrame.size)
             self.artworkShadow.center = CGPoint(x: artworkFrame.midX, y: artworkFrame.midY)
             self.artworkView.frame = CGRect(origin: CGPoint(), size: artworkFrame.size)
-            self.artworkView.layer.cornerRadius = SkygramVisualStyle.current == .nothing ? 4.0 : (SkygramVisualStyle.current == .material ? 14.0 : 6.0)
+            self.artworkView.layer.cornerRadius = SkygramDesignPart.player.style == .nothing ? 4.0 : (SkygramDesignPart.player.style == .materialExpressive ? 14.0 : 6.0)
             self.spotifyPanel.alpha = 0.0
             self.artworkShadow.alpha = 1.0
 
@@ -2272,7 +2396,8 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         for (index, pill) in pills.enumerated() {
             pill.frame = CGRect(x: m.contentX + CGFloat(index) * (pillWidth + 10.0), y: 0.0, width: pillWidth, height: 36.0)
         }
-        self.queueTitleLabel.frame = CGRect(x: m.contentX, y: 54.0, width: m.contentWidth, height: 22.0)
+        self.queueTitleLabel.frame = CGRect(x: m.contentX, y: 54.0, width: max(0, m.contentWidth - (self.source == .vmusic ? 112 : 0)), height: 22.0)
+        editQueueButton.frame = CGRect(x: m.contentX + m.contentWidth - 110, y: 41, width: 110, height: 42)
         let tableTop: CGFloat = 84.0
         self.queueTable.frame = CGRect(x: 0.0, y: tableTop, width: size.width, height: max(0.0, self.queueContainer.bounds.height - tableTop))
         self.queueTable.contentInset = UIEdgeInsets(top: 0.0, left: 0.0, bottom: 30.0, right: 0.0)

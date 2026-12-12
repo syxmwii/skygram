@@ -2,6 +2,7 @@ import Foundation
 
 /// Device-only pin order, kept separately for each account and never sent to Telegram.
 public enum SkygramLocalPins {
+    public static let didChange = Notification.Name("SkygramLocalPinsDidChange")
     private static let lock = NSLock()
     private static func key(_ account: Int64) -> String { "skygram.localPins.v1.\(account)" }
 
@@ -37,5 +38,6 @@ public enum SkygramLocalPins {
         if pinned { values.insert(peer, at: 0) }
         if let encoded = try? JSONEncoder().encode(values) { defaults.set(encoded, forKey: storageKey) }
         cache[account] = Set(values)
+        DispatchQueue.main.async { NotificationCenter.default.post(name: didChange, object: account) }
     }
 }

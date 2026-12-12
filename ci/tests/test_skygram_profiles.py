@@ -1,0 +1,117 @@
+"""Portable checks of profile rollback, validation and settings file round trips."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+SOURCES = Path(__file__).resolve().parents[2] / "Swiftgram/SGSimpleSettings/Sources"
+
+
+class SettingsProfiles(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("swift"), "Swift interpreter unavailable")
+    def test_roundtrip(self):
+        profile = (SOURCES / "SkygramSettingsProfiles.swift").read_text()
+        backup = (SOURCES / "AyuGramSettingsBackup.swift").read_text()
+        # Isolate all defaults and replace app-specific notification consumers on Linux.
+        stubs = """
+import Foundation
+public enum DesignStyle: String {
+    case classic, nothing, materialExpressive, iMessage
+    static let didChange = Notification.Name("design")
+}
+let APP_GROUP_IDENTIFIER = UUID().uuidString
+let storage = UserDefaults(suiteName: UUID().uuidString)!
+struct SGSimpleSettings {
+    enum Keys: String {
+        case regDateCache, primaryUserId, status, dismissedSGSuggestions, canUseStealthMode
+        case duckyAppIconAvailable, canUseNY, lastAccountFolders
+    }
+}
+enum Notifications {
+    static let didChange = Notification.Name("fixture")
+    static func reloadFromStore() {}
+}
+#if os(Linux)
+extension URL {
+    func startAccessingSecurityScopedResource() -> Bool { false }
+    func stopAccessingSecurityScopedResource() {}
+}
+#endif
+"""
+        for name in ["SkygramWidgetsSettings", "SkygramSwipeSettings", "SkygramGlassSettings",
+                     "SkygramLocalFolders", "SkygramVisualStyle", "AyuGramSettings",
+                     "AyuGramSending", "AyuGramTabBarLayout"]:
+            stubs += "typealias " + name + " = Notifications\n"
+        profile += "\n" + (SOURCES / "SkygramSchedule.swift").read_text()
+        script = (profile + "\n" + backup).replace("UserDefaults.standard", "storage")
+        script = script.replace("storedValues(.standard, domain: Bundle.main.bundleIdentifier", "storedValues(storage, domain: nil")
+        checks = """
+typealias Profiles = SkygramSettingsProfiles
+let key = "skygram.designMix.tabBar"
+SkygramSchedule.current.enabled = true
+storage.set(true, forKey: "skygram.quickLock")
+let secs = "skygram.messageTime.showSeconds"
+let secret = "skygram.lockedChats.v1.123"
+storage.set([1], forKey: secret)
+let localOnly = ["skygram.contactNote.v1.1.2", "skygram.vmusic.stats.v1.1", "skygram.vmusic.statsEnabled.v1.1", "skygram.profile.undo.v1"]
+for key in localOnly { storage.set("private", forKey: key) }
+storage.set(false, forKey: "skygram.features.notes")
+storage.set("iMessage", forKey: key)
+storage.set(true, forKey: "skygram.designMix.enabled")
+storage.set("nothing", forKey: "skygram.designMix.chatList")
+storage.set("materialExpressive", forKey: "skygram.designMix.music")
+storage.set("nothing", forKey: "skygram.designMix.player")
+storage.set(false, forKey: "skygram.features.localPins")
+storage.set("materialExpressive", forKey: "skygram.designMix.messages")
+Profiles.save(.night)
+Profiles.apply(.work)
+precondition(storage.bool(forKey: secs))
+Profiles.undo()
+precondition(!Profiles.canUndo && storage.object(forKey: secs) == nil)
+let result = try AyuGramSettingsBackup.export(includeFiles: false, build: "test")
+let payload = try AyuGramSettingsBackup.read(result.0)
+let values = payload["standard"] as! [String: Any]
+precondition(localOnly.allSatisfy { values[$0] == nil })
+precondition(values["skygram.features.notes"] as? Bool == false)
+precondition(values["skygram.features.localPins"] as? Bool == false)
+precondition(values["skygram.designMix.music"] as? String == "materialExpressive")
+precondition(values["skygram.designMix.player"] as? String == "nothing")
+precondition(values[secret] == nil && values[key] as? String == "iMessage")
+precondition(values["skygram.profile.v1.night"] != nil)
+SkygramSchedule.current.enabled = false
+storage.set(false, forKey: "skygram.quickLock")
+Profiles.reset(.night)
+storage.set("classic", forKey: key)
+storage.set("iMessage", forKey: "skygram.designMix.profile")
+storage.set(false, forKey: "skygram.designMix.enabled")
+_ = AyuGramSettingsBackup.apply(payload)
+precondition(SkygramSchedule.current.enabled && storage.bool(forKey: "skygram.quickLock"))
+var invalidSchedule = SkygramSchedule.current
+invalidSchedule.dayHour = invalidSchedule.nightHour
+let badData = try JSONEncoder().encode(invalidSchedule)
+precondition(!Profiles.canTransfer("skygram.schedule.v1", value: badData))
+precondition(storage.bool(forKey: "skygram.designMix.enabled"))
+precondition(storage.string(forKey: "skygram.designMix.profile") == nil)
+precondition(storage.string(forKey: "skygram.designMix.messages") == "materialExpressive")
+precondition(storage.string(forKey: "skygram.designMix.chatList") == "nothing")
+storage.set("nothing", forKey: key)
+Profiles.apply(.night)
+precondition(storage.string(forKey: key) == "iMessage")
+let invalid: [String: Any] = [
+    key: "unknown", "skygram.widgets.enabled": "true", "skygram.tapSound.preset": 11,
+    "skygram.profile.v1.work": [secret: ["1"]], "skygram.visualStyle.accent.v1.material": 8,
+    "skygram.swipe.order": ["reply", "reply"], "skygram.vmusic.history.v1.1": Data()
+]
+precondition(AyuGramSettingsBackup.apply(["standard": invalid]).settings == 0)
+precondition(AyuGramSettingsBackup.apply(["group": [key: "nothing"]]).settings == 0)
+precondition(!Profiles.isSaved(.work))
+Profiles.enabled = false
+Profiles.apply(.work)
+precondition(!storage.bool(forKey: secs))
+try FileManager.default.removeItem(at: result.0.deletingLastPathComponent())
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "main.swift"
+            path.write_text(stubs + script + checks)
+            subprocess.run(["swift", str(path)], check=True, timeout=30)

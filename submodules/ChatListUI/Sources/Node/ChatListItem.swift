@@ -603,7 +603,7 @@ public class ChatListItem: ListViewItem {
                 return true
             }
             if case let .peer(peerId) = self.content.chatLocation {
-                return SkygramLocalPins.contains(account: self.context.account.id.int64, peer: peerId.toInt64())
+                return SkygramChatFeature.localPins.enabled && SkygramLocalPins.contains(account: self.context.account.id.int64, peer: peerId.toInt64())
             }
             return false
         case let .forum(pinnedIndex, _, _, _, _):
@@ -1619,7 +1619,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             // Material cards keep the chosen row opacity over the custom backdrop.
             if item.selected {
                 backgroundNode.backgroundColor = theme.itemSelectedBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity))
-            } else if SkygramVisualStyle.current == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
+            } else if SkygramDesignPart.chatList.style.legacyStyle == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
                 backgroundNode.backgroundColor = theme.itemBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity))
             } else {
                 backgroundNode.backgroundColor = .clear
@@ -1630,7 +1630,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             if case let .groupReference(data) = item.content, data.hiddenByDefault {
                 backgroundNode.backgroundColor = data.appearsPinned ? theme.pinnedItemBackgroundColor : theme.itemBackgroundColor
             } else { backgroundNode.backgroundColor = theme.pinnedItemBackgroundColor }
-        } else if SkygramVisualStyle.current == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
+        } else if SkygramDesignPart.chatList.style.legacyStyle == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
             backgroundNode.backgroundColor = theme.itemBackgroundColor
         } else { backgroundNode.backgroundColor = .clear }
     }
@@ -2348,7 +2348,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             // MARK: Swiftgram
-            let sgStyle = SkygramStyleSpecs.current(dark: item.presentationData.theme.overallDarkAppearance)
+            let sgStyle = SkygramStyleSpecs.current(dark: item.presentationData.theme.overallDarkAppearance, part: .chatList)
             var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0)) / sgAvatarScaleDivisor
             if AyuAndroidUI.isEnabled && sgAvatarScaleDivisor == 1.0 && !item.isSideListCompactPeerRow && !item.useCommunityViewLayout {
                 avatarDiameter = 54.0
@@ -2369,7 +2369,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     self.avatarNode.font = avatarPlaceholderFont(size: avatarFontSize)
                 }
             }
-            let sgTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance)
+            let sgTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance, part: .chatList)
             let avatarClipStyle: AvatarNodeClipStyle
             if peerIsMonoforum {
                 avatarClipStyle = .bubble
@@ -2680,7 +2680,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         let sgAvatarScaleDivisor: CGFloat = SGCompactMessagePreviewLayout.avatarScaleDivisor(compactChatList: sgCompactChatList, compactMessagePreview: sgCompactMessagePreview)
         
         return { [weak self] item, params, first, last, firstWithHeader, nextIsPinned, nextHasActiveRevealControls in
-            let sgTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance)
+            let sgTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance, part: .chatList)
             let sgFontScale = item.presentationData.fontSize.itemListBaseFontSize / 17.0
             let titleFont = Font.with(size: floor(sgTokens.typography.listName.font.pointSize * sgFontScale), design: sgTokens.typography.listName.isMonospaced ? .monospace : .regular, weight: SkygramFontWeight(sgTokens.typography.listName.weight))
             let textFont = Font.with(size: floor(sgTokens.typography.listPreview.font.pointSize * sgFontScale), design: .regular, weight: SkygramFontWeight(sgTokens.typography.listPreview.weight))
@@ -2980,7 +2980,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             
-            let sgBadgeTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance)
+            let sgBadgeTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance, part: .chatList)
             // iMessage marks an unread conversation with a dot instead of a number; Nothing keeps a mono count.
             let sgDotOnlyBadge = sgBadgeTokens.style == .iMessage
             let badgeDiameter = sgDotOnlyBadge ? 10.0 : floor(item.presentationData.fontSize.baseDisplaySize * 20.0 / 17.0)
@@ -6119,7 +6119,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     let skygramCard: Bool
                     if case let .peer(peerData) = item.content {
-                        skygramCard = SkygramVisualStyle.current == .material && peerData.customMessageListData == nil && !item.interaction.isSideListMode && !item.interaction.isSearchMode
+                        skygramCard = SkygramDesignPart.chatList.style.legacyStyle == .material && peerData.customMessageListData == nil && !item.interaction.isSideListMode && !item.interaction.isSearchMode
                     } else {
                         skygramCard = false
                     }

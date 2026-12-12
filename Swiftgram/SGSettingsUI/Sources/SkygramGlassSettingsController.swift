@@ -93,7 +93,7 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
 }
 
 /// Opt-in glass for the surfaces supported by Skygram.
-public func skygramGlassSettingsController(context: AccountContext) -> ViewController {
+public func skygramGlassSettingsController(context: AccountContext, searchID: Int? = nil) -> ViewController {
     var pushController: ((ViewController) -> Void)?
     var presentController: ((ViewController) -> Void)?
     let changes = Signal<Int, NoError> { subscriber in
@@ -130,22 +130,9 @@ public func skygramGlassSettingsController(context: AccountContext) -> ViewContr
     let signal = combineLatest(context.sharedContext.presentationData, changes)
     |> deliverOnMainQueue
     |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, SkygramGlassArguments)) in
-        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
-        let effects = AyuGramSettings.shared.effects
-        let entries: [SkygramGlassEntry] = [
-            .preview(text: russian ? "Пример сообщения" : "Message preview", usesGlass: effects.enabled && effects.glassBubbles, nativeGlass: false),
-            .messages(title: russian ? "Сообщения" : "Messages", value: effects.glassBubbles, enabled: effects.enabled),
-            .effects(title: russian ? "Стиль, размытие и прозрачность" : "Style, blur and transparency"),
-            .profile(title: russian ? "Значки в профиле" : "Profile badges", value: SkygramGlassSettings.profilePills),
-            .gifts(title: russian ? "Индикатор подарков" : "Gift progress indicator", value: SkygramGlassSettings.giftProgress),
-            .inlineButtons(title: russian ? "Inline-кнопки" : "Inline buttons", value: SkygramGlassSettings.inlineButtons),
-            .tint(title: russian ? "Тонирование" : "Tint", value: SkygramGlassSettings.inlineButtonsTint, enabled: SkygramGlassSettings.inlineButtons),
-            .replacement(title: russian ? "Оформление кнопок и индикатора" : "Button and indicator appearance", value: skygramGlassReplacementTitle(SkygramGlassSettings.replacement, russian: russian)),
-            .system(title: russian ? "Системное стекло кнопок" : "Native glass for buttons", value: SkygramGlassSettings.systemInlineButtons, enabled: SkygramGlassSettings.inlineButtons && SkygramGlassSettings.replacement == .custom),
-            .footer(text: russian ? "Режим оформления действует на inline-кнопки и индикатор подарков. Значки профиля и сообщения используют собственное стекло. Для применения повторно откройте экран. Блюр может влиять на плавность прокрутки; системное стекло работает в iOS 26 и новее." : "Appearance applies to inline buttons and the gift indicator. Profile badges and messages use their own glass. Reopen the screen to apply changes. Blur may affect scrolling; native glass requires iOS 26 or newer.")
-        ]
+        let entries = skygramGlassEntries(data: data)
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text("Liquid Glass"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
-        let list = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
+        let list = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, initialScrollToItem: skygramSearchScroll(searchID, ids: entries.map { $0.stableId }), animateChanges: true)
         return (state, (list, arguments))
     }
     let controller = ItemListController(context: context, state: signal)
@@ -163,5 +150,42 @@ private func skygramGlassReplacementTitle(_ mode: SkygramGlassReplacement, russi
     case .custom: return russian ? "Стекло" : "Glass"
     case .solid: return russian ? "Сплошной цвет" : "Solid color"
     case .blur: return russian ? "Размытие" : "Blur"
+    }
+}
+
+private func skygramGlassEntries(data: PresentationData) -> [SkygramGlassEntry] {
+    let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+    let effects = AyuGramSettings.shared.effects
+    let entries: [SkygramGlassEntry] = [
+        .preview(text: russian ? "Пример сообщения" : "Message preview", usesGlass: effects.enabled && effects.glassBubbles, nativeGlass: false),
+        .messages(title: russian ? "Сообщения" : "Messages", value: effects.glassBubbles, enabled: effects.enabled),
+        .effects(title: russian ? "Стиль, размытие и прозрачность" : "Style, blur and transparency"),
+        .profile(title: russian ? "Значки в профиле" : "Profile badges", value: SkygramGlassSettings.profilePills),
+        .gifts(title: russian ? "Индикатор подарков" : "Gift progress indicator", value: SkygramGlassSettings.giftProgress),
+        .inlineButtons(title: russian ? "Inline-кнопки" : "Inline buttons", value: SkygramGlassSettings.inlineButtons),
+        .tint(title: russian ? "Тонирование" : "Tint", value: SkygramGlassSettings.inlineButtonsTint, enabled: SkygramGlassSettings.inlineButtons),
+        .replacement(title: russian ? "Оформление кнопок и индикатора" : "Button and indicator appearance", value: skygramGlassReplacementTitle(SkygramGlassSettings.replacement, russian: russian)),
+        .system(title: russian ? "Системное стекло кнопок" : "Native glass for buttons", value: SkygramGlassSettings.systemInlineButtons, enabled: SkygramGlassSettings.inlineButtons && SkygramGlassSettings.replacement == .custom),
+        .footer(text: russian ? "Режим оформления действует на inline-кнопки и индикатор подарков. Значки профиля и сообщения используют собственное стекло. Для применения повторно откройте экран. Блюр может влиять на плавность прокрутки; системное стекло работает в iOS 26 и новее." : "Appearance applies to inline buttons and the gift indicator. Profile badges and messages use their own glass. Reopen the screen to apply changes. Blur may affect scrolling; native glass requires iOS 26 or newer.")
+    ]
+    return entries
+}
+
+func skygramGlassSearch(data: PresentationData) -> [SkygramSearchRow] {
+    return skygramGlassEntries(data: data).compactMap { entry in
+        let id = entry.stableId
+        let title: String
+        var detail = ""
+        switch entry {
+        case let .messages(name, _, _), let .effects(name), let .inlineButtons(name, _),
+             let .tint(name, _, _), let .system(name, _, _), let .profile(name, _),
+             let .gifts(name, _), let .replacement(name, _):
+            title = name
+            detail = "Liquid Glass"
+        default: return nil
+        }
+        return SkygramSearchRow(title: title, detail: detail) { context in
+            skygramGlassSettingsController(context: context, searchID: id)
+        }
     }
 }

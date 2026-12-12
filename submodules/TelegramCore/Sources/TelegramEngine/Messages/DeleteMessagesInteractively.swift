@@ -9,6 +9,21 @@ private enum EphemeralDeleteMessageRequest {
     case welcomeMessage(peer: Api.InputPeer, id: Int32)
 }
 
+// A send may be acknowledged between a tap and the transaction. Local rows
+// carrying a deferred cloud reference are already delivered and must be kept.
+func _internal_cancelPendingSends(account: Account, messageIds: [MessageId]) -> Signal<Void, NoError> {
+    return account.postbox.transaction { transaction -> Void in
+        let pending = messageIds.filter { id in
+            guard id.namespace == Namespaces.Message.Local, let message = transaction.getMessage(id),
+                  message.flags.isSending, !message.isSentOrAcknowledged else { return false }
+            return sentMessageReferenceId(transaction: transaction, messageId: id) == id
+        }
+        guard !pending.isEmpty else { return }
+        account.stateManager.messagesRemovedContext.addIsMessagesDeletedInteractively(ids: pending.map { .messageId($0) })
+        deleteMessagesInteractively(transaction: transaction, stateManager: account.stateManager, postbox: account.postbox, messageIds: pending, type: .forEveryone, removeIfPossiblyDelivered: true)
+    }
+}
+
 func _internal_deleteMessagesInteractively(account: Account, messageIds: [MessageId], type: InteractiveMessagesDeletionType, deleteAllInGroup: Bool = false) -> Signal<Void, NoError> {
     return account.postbox.transaction { transaction -> [EphemeralDeleteMessageRequest] in
         var ephemeralRequests: [EphemeralDeleteMessageRequest] = []

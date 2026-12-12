@@ -39,12 +39,15 @@ public enum AyuGramSettingsBackup {
         "pendinglaunches", "lastautherror", "assistant.key", "assistant.guide", "assistant.gemini",
         "assistant.servedmodel", "assistant.serverhelp", "assistant.store", "badges.supporters",
         "hiddenchats", "sessionguard.snooze", "updates.ignoredbuild", "customicon.server",
-        "ayu.localtext", "spotify.clientid"
+        "ayu.localtext", "spotify.clientid", "ayugram.ghostexceptions.", "ayugram.status.", "ayugram.fakestatus."
     ]
 
     private static let allowedPrefixes: [String] = ["swiftgram.", "ayugram.", "ayu."]
 
-    static func isTransferable(_ key: String, group: Bool) -> Bool {
+    static func isTransferable(_ key: String, value: Any, group: Bool) -> Bool {
+        if key.hasPrefix("skygram.") {
+            return !group && SkygramSettingsProfiles.canTransfer(key, value: value)
+        }
         let lower = key.lowercased()
         for fragment in blockedFragments where lower.contains(fragment) {
             return false
@@ -76,7 +79,7 @@ public enum AyuGramSettingsBackup {
             source = defaults.dictionaryRepresentation()
         }
         var result: [String: Any] = [:]
-        for (key, value) in source where isTransferable(key, group: group) {
+        for (key, value) in source where isTransferable(key, value: value, group: group) {
             if PropertyListSerialization.propertyList(value, isValidFor: .binary) {
                 result[key] = value
             }
@@ -126,7 +129,13 @@ public enum AyuGramSettingsBackup {
     }
 
     public static func export(includeFiles: Bool, build: String) throws -> (URL, AyuGramSettingsBackupSummary) {
-        let standard = storedValues(.standard, domain: Bundle.main.bundleIdentifier, group: false)
+        var standard = storedValues(.standard, domain: Bundle.main.bundleIdentifier, group: false)
+        // Explicit inheritance clears stale per-surface choices on the target device.
+        standard["skygram.designMix.enabled"] = standard["skygram.designMix.enabled"] ?? false
+        for part in ["tabBar", "messages", "chatList", "profile", "music", "player"] {
+            let key = "skygram.designMix." + part
+            if standard[key] == nil { standard[key] = "inherit" }
+        }
         var group: [String: Any] = [:]
         if let groupDefaults {
             group = storedValues(groupDefaults, domain: APP_GROUP_IDENTIFIER, group: true)
@@ -147,10 +156,9 @@ public enum AyuGramSettingsBackup {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HHmm"
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AyuSettingsExport", isDirectory: true)
-        try? FileManager.default.removeItem(at: directory)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SkygramSettings-" + UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent("AyuGram-\(formatter.string(from: Date())).\(fileExtension)")
+        let url = directory.appendingPathComponent("Skygram-\(formatter.string(from: Date())).\(fileExtension)")
         do {
             try data.write(to: url, options: .atomic)
         } catch {
@@ -180,21 +188,26 @@ public enum AyuGramSettingsBackup {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size <= maxTotalSize + 16 * 1024 * 1024,
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
             throw AyuGramSettingsBackupError.unreadable
         }
         guard let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil), let payload = object as? [String: Any], payload["format"] as? String == format else {
             throw AyuGramSettingsBackupError.wrongFormat
         }
-        if let fileVersion = payload["version"] as? Int, fileVersion > version {
+        guard let fileVersion = payload["version"] as? Int, fileVersion > 0 else {
+            throw AyuGramSettingsBackupError.wrongFormat
+        }
+        if fileVersion > version {
             throw AyuGramSettingsBackupError.newerVersion
         }
         return payload
     }
 
     public static func describe(_ payload: [String: Any]) -> AyuGramSettingsBackupSummary {
-        let standard = (payload["standard"] as? [String: Any])?.keys.filter { isTransferable($0, group: false) }.count ?? 0
-        let group = (payload["group"] as? [String: Any])?.keys.filter { isTransferable($0, group: true) }.count ?? 0
+        let standard = (payload["standard"] as? [String: Any])?.filter { isTransferable($0.key, value: $0.value, group: false) }.count ?? 0
+        let group = (payload["group"] as? [String: Any])?.filter { isTransferable($0.key, value: $0.value, group: true) }.count ?? 0
         let files = (payload["files"] as? [String: Data])?.keys.filter { isSafeRelativePath($0) }.count ?? 0
         return AyuGramSettingsBackupSummary(settings: standard + group, files: files, skippedFiles: 0)
     }
@@ -204,21 +217,28 @@ public enum AyuGramSettingsBackup {
         var files = 0
         var skipped = 0
         if let standard = payload["standard"] as? [String: Any] {
-            for (key, value) in standard where isTransferable(key, group: false) {
-                UserDefaults.standard.set(value, forKey: key)
+            for (key, value) in standard where isTransferable(key, value: value, group: false) {
+                if key.hasPrefix("skygram.designMix."), value as? String == "inherit" {
+                    UserDefaults.standard.removeObject(forKey: key)
+                } else if key == "skygram.tapSound.preset", value as? Int == 4, UserDefaults.standard.string(forKey: "skygram.tapSound.customFile") == nil {
+                    UserDefaults.standard.set(1, forKey: key)
+                } else {
+                    UserDefaults.standard.set(value, forKey: key)
+                }
                 settings += 1
             }
         }
         if let group = payload["group"] as? [String: Any], let groupDefaults {
-            for (key, value) in group where isTransferable(key, group: true) {
+            for (key, value) in group where isTransferable(key, value: value, group: true) {
                 groupDefaults.set(value, forKey: key)
                 settings += 1
             }
         }
+        var restoredBytes = 0
         if let stored = payload["files"] as? [String: Data], let base = applicationSupport {
             let manager = FileManager.default
             for (path, data) in stored {
-                guard isSafeRelativePath(path), data.count <= maxFileSize else {
+                guard isSafeRelativePath(path), data.count <= maxFileSize, data.count <= maxTotalSize - restoredBytes else {
                     skipped += 1
                     continue
                 }
@@ -230,6 +250,7 @@ public enum AyuGramSettingsBackup {
                 try? manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 do {
                     try data.write(to: url, options: .atomic)
+                    restoredBytes += data.count
                     files += 1
                 } catch {
                     skipped += 1
@@ -240,7 +261,8 @@ public enum AyuGramSettingsBackup {
         groupDefaults?.synchronize()
         AyuGramSending.reloadFromStore()
         AyuGramTabBarLayout.reloadFromStore()
-        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+        NotificationCenter.default.post(name: SkygramSchedule.changed, object: nil)
+        SkygramSettingsProfiles.notify()
         return AyuGramSettingsBackupSummary(settings: settings, files: files, skippedFiles: skipped)
     }
 }

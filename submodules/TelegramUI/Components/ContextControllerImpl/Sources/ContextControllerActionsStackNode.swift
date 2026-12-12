@@ -1233,7 +1233,7 @@ public final class ContextControllerActionsListStackItem: ContextControllerActio
                 }
                 let highlightFrame = AyuLegacyUI.isEnabled ? CGRect(origin: CGPoint(x: 0.0, y: highlightedItemFrame.minY), size: CGSize(width: combinedSize.width, height: highlightedItemFrame.height)) : CGRect(origin: CGPoint(x: 10.0, y: highlightedItemFrame.minY), size: CGSize(width: combinedSize.width - 10.0 * 2.0, height: highlightedItemFrame.height))
                 highlightTransition.setFrame(view: self.highlightedItemBackgroundView, frame: highlightFrame)
-                highlightTransition.setCornerRadius(layer: self.highlightedItemBackgroundView.layer, cornerRadius: AyuLegacyUI.isEnabled ? 0.0 : min(20.0, highlightFrame.height * 0.5))
+                highlightTransition.setCornerRadius(layer: self.highlightedItemBackgroundView.layer, cornerRadius: AyuLegacyUI.isEnabled ? 0.0 : min(SkygramStyledSurface.menu.radius(20.0), highlightFrame.height * 0.5))
                 if animateIn {
                     var alphaTransition = transition
                     if transition.isAnimated {
@@ -1628,7 +1628,7 @@ public final class ContextControllerActionsStackNodeImpl: ASDisplayNode, Context
             if let legacyBackgroundNode = self.legacyBackgroundNode {
                 self.addSubnode(legacyBackgroundNode)
                 self.clipsToBounds = true
-                self.cornerRadius = AyuAndroidUI.isEnabled ? 12.0 : 14.0
+                self.cornerRadius = AyuAndroidUI.isEnabled ? 12.0 : SkygramStyledSurface.menu.radius(14.0)
             }
             
             self.view.addSubview(self.backgroundContainer)
@@ -1725,7 +1725,7 @@ public final class ContextControllerActionsStackNodeImpl: ASDisplayNode, Context
             transition.setBounds(view: self.contentContainer, bounds: CGRect(origin: CGPoint(), size: size))
             self.backgroundContainer.nativeBlurRadius = glassBlurRadius
             self.contentContainer.nativeBlurRadius = glassBlurRadius
-            self.contentContainer.update(size: size, cornerRadius: self.legacyBackgroundNode != nil ? 14.0 : min(30.0, size.height * 0.5), isDark: presentationData.theme.overallDarkAppearance, tintColor: GlassBackgroundView.TintColor(kind: usesClearGlass ? .custom(style: .clear, color: .clear) : .panel), transition: transition)
+            self.contentContainer.update(size: size, cornerRadius: min(SkygramStyledSurface.menu.radius(self.legacyBackgroundNode != nil ? 14.0 : 30.0), size.height * 0.5), isDark: presentationData.theme.overallDarkAppearance, tintColor: GlassBackgroundView.TintColor(kind: usesClearGlass ? .custom(style: .clear, color: .clear) : .panel), transition: transition)
         }
     }
     

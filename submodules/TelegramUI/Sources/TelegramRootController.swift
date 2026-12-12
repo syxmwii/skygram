@@ -90,6 +90,22 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     public var accountSettingsController: PeerInfoScreen?
     public var newsController: NewsScreen?
     private var skygramMusicController: SkygramMusicController?
+    private var scheduleTimer: Foundation.Timer?
+    private var scheduleObservers: [NSObjectProtocol] = []
+
+    private func refreshSchedule() {
+        self.scheduleTimer?.invalidate()
+        self.scheduleTimer = nil
+        let now = Date()
+        let schedule = SkygramSchedule.current
+        guard let style = schedule.style(at: now), let next = schedule.nextChange(after: now) else { return }
+        if style != DesignStyle.current { DesignStyle.select(style) }
+        let timer = Foundation.Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in
+            self?.refreshSchedule()
+        }
+        self.scheduleTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
     
     private var permissionsDisposable: Disposable?
     private var presentationDataDisposable: Disposable?
@@ -118,6 +134,12 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
         
         super.init(mode: .automaticMasterDetail, theme: NavigationControllerTheme(presentationTheme: self.presentationData.theme))
+        for name in [SkygramSchedule.changed, UIApplication.significantTimeChangeNotification, UIApplication.didBecomeActiveNotification] {
+            scheduleObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshSchedule()
+            })
+        }
+        self.refreshSchedule()
         AyuGramNowPlayingPublisher.shared.attach(context: context)
         AyuGramFakeStatusSync.shared.attach(engine: context.engine, accountPeerId: context.account.peerId)
         
@@ -158,6 +180,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     }
     
     deinit {
+        self.scheduleTimer?.invalidate()
+        self.scheduleObservers.forEach { NotificationCenter.default.removeObserver($0) }
         self.permissionsDisposable?.dispose()
         self.presentationDataDisposable?.dispose()
         self.applicationInFocusDisposable?.dispose()

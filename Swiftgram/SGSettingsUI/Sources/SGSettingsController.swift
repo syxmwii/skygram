@@ -166,27 +166,8 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     
     let id = SGItemListCounter()
 
-    if informationOnly {
-        let russian = lang.lowercased().hasPrefix("ru")
-        entries.append(.header(id: id.count, section: .infoProfile, text: russian ? "ПРОФИЛЬ" : "PROFILE", badge: nil))
-        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showProfileId, value: SGSimpleSettings.shared.showProfileId, text: i18n("Settings.ShowProfileID", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showDC, value: SGSimpleSettings.shared.showDC, text: i18n("Settings.ShowDC", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showMutualContact, value: SGSimpleSettings.shared.showMutualContact, text: i18n("Settings.Info.MutualContact", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showRegDate, value: SGSimpleSettings.shared.showRegDate, text: i18n("Settings.ShowRegDate", lang), enabled: true))
-        entries.append(.notice(id: id.count, section: .infoProfile, text: i18n("Settings.ShowRegDate.Notice", lang)))
-        entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showCreationDate, value: SGSimpleSettings.shared.showCreationDate, text: i18n("Settings.ShowCreationDate", lang), enabled: true))
-        entries.append(.notice(id: id.count, section: .infoProfile, text: i18n("Settings.ShowCreationDate.Notice", lang)))
-        entries.append(.header(id: id.count, section: .infoMessages, text: russian ? "СООБЩЕНИЯ" : "MESSAGES", badge: nil))
-        entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .secondsInMessages, value: SGSimpleSettings.shared.secondsInMessages, text: i18n("Settings.secondsInMessages", lang), enabled: true))
-        entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .exactPostViews, value: SGSimpleSettings.shared.exactPostViews, text: i18n("Settings.Info.ExactViews", lang), enabled: true))
-        entries.append(.header(id: id.count, section: .infoAccount, text: russian ? "МОЙ АККАУНТ" : "MY ACCOUNT", badge: nil))
-        entries.append(.toggle(id: id.count, section: .infoAccount, settingName: .hidePhoneInSettings, value: SGSimpleSettings.shared.hidePhoneInSettings, text: i18n("Settings.HidePhoneInSettingsUI", lang), enabled: true))
-        entries.append(.notice(id: id.count, section: .infoAccount, text: i18n("Settings.HidePhoneInSettingsUI.Notice", lang)))
-        entries.append(.disclosure(id: id.count, section: .infoAccount, link: .localProfileUsername, text: i18n("Settings.Info.LocalUsername", lang)))
-        entries.append(.notice(id: id.count, section: .infoAccount, text: i18n("Settings.Info.LocalUsername.Info", lang)))
-        return entries
-    }
-    
+    if informationOnly { return skygramInformationEntries(lang: lang) }
+
     entries.append(.searchInput(id: id.count, section: .search, title: NSAttributedString(string: "🔍"), text: state.searchQuery ?? "", placeholder: strings.Common_Search))
     
     
@@ -369,7 +350,7 @@ public func sgInterfaceSettingsController(context: AccountContext) -> ViewContro
     return sgSettingsControllerImpl(context: context, informationOnly: false, interfaceOnly: true)
 }
 
-private func sgSettingsControllerImpl(context: AccountContext, informationOnly: Bool, interfaceOnly: Bool) -> ViewController {
+private func sgSettingsControllerImpl(context: AccountContext, informationOnly: Bool, interfaceOnly: Bool, searchID: Int? = nil) -> ViewController {
     var presentControllerImpl: ((ViewController, ViewControllerPresentationArguments?) -> Void)?
     var pushControllerImpl: ((ViewController) -> Void)?
 //    var getRootControllerImpl: (() -> UIViewController?)?
@@ -824,7 +805,7 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
             }
         } */
         
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: /*focusOnItemTag*/ nil, initialScrollToItem: nil /* scrollToItem*/ )
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: /*focusOnItemTag*/ nil, initialScrollToItem: skygramSearchScroll(searchID, ids: entries.map { $0.stableId }) )
         
         return (controllerState, (listState, arguments))
     }
@@ -863,4 +844,64 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
     }
     return controller
 
+}
+
+private func skygramInformationEntries(lang: String) -> [SGControllerEntry] {
+    var entries: [SGControllerEntry] = []
+    let id = SGItemListCounter()
+    let russian = lang.lowercased().hasPrefix("ru")
+    entries.append(.header(id: id.count, section: .infoProfile, text: russian ? "ПРОФИЛЬ" : "PROFILE", badge: nil))
+    entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showProfileId, value: SGSimpleSettings.shared.showProfileId, text: i18n("Settings.ShowProfileID", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showDC, value: SGSimpleSettings.shared.showDC, text: i18n("Settings.ShowDC", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showMutualContact, value: SGSimpleSettings.shared.showMutualContact, text: i18n("Settings.Info.MutualContact", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showRegDate, value: SGSimpleSettings.shared.showRegDate, text: i18n("Settings.ShowRegDate", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .infoProfile, text: i18n("Settings.ShowRegDate.Notice", lang)))
+    entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showCreationDate, value: SGSimpleSettings.shared.showCreationDate, text: i18n("Settings.ShowCreationDate", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .infoProfile, text: i18n("Settings.ShowCreationDate.Notice", lang)))
+    entries.append(.header(id: id.count, section: .infoMessages, text: russian ? "СООБЩЕНИЯ" : "MESSAGES", badge: nil))
+    entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .secondsInMessages, value: SGSimpleSettings.shared.secondsInMessages, text: i18n("Settings.secondsInMessages", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .exactPostViews, value: SGSimpleSettings.shared.exactPostViews, text: i18n("Settings.Info.ExactViews", lang), enabled: true))
+    entries.append(.header(id: id.count, section: .infoAccount, text: russian ? "МОЙ АККАУНТ" : "MY ACCOUNT", badge: nil))
+    entries.append(.toggle(id: id.count, section: .infoAccount, settingName: .hidePhoneInSettings, value: SGSimpleSettings.shared.hidePhoneInSettings, text: i18n("Settings.HidePhoneInSettingsUI", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .infoAccount, text: i18n("Settings.HidePhoneInSettingsUI.Notice", lang)))
+    entries.append(.disclosure(id: id.count, section: .infoAccount, link: .localProfileUsername, text: i18n("Settings.Info.LocalUsername", lang)))
+    entries.append(.notice(id: id.count, section: .infoAccount, text: i18n("Settings.Info.LocalUsername.Info", lang)))
+    return entries
+}
+
+func skygramInformationSearch(data: PresentationData) -> [SkygramSearchRow] {
+    skygramInformationEntries(lang: data.strings.baseLanguageCode).compactMap { entry in
+        let title: String
+        switch entry {
+        case let .toggle(_, _, _, _, text, _), let .disclosure(_, _, _, text): title = text
+        default: return nil
+        }
+        let id = entry.stableId
+        return SkygramSearchRow(title: title, detail: "") { context in
+            sgSettingsControllerImpl(context: context, informationOnly: true, interfaceOnly: false, searchID: id)
+        }
+    }
+}
+
+func skygramAdditionalSearch(context: AccountContext, data: PresentationData) -> [SkygramSearchRow] {
+    // These defaults supply switch values only. Search uses the labels and identifiers,
+    // and the destination reads the actual account settings when it opens.
+    let entries = SGControllerEntries(presentationData: data, callListSettings: .defaultSettings,
+        experimentalUISettings: .defaultSettings, appConfiguration: context.currentAppConfiguration.with { $0 },
+        nameColors: context.peerNameColors, state: SGSettingsControllerState(), informationOnly: false)
+    let interface = [SGControllerSection.tabs.rawValue, SGControllerSection.folders.rawValue, SGControllerSection.chatList.rawValue]
+    return entries.compactMap { entry in
+        let title: String
+        switch entry {
+        case let .toggle(_, _, _, _, text, _), let .disclosure(_, _, _, text),
+             let .oneFromManySelector(_, _, _, text, _, _), let .action(_, _, _, text, _):
+            title = text
+        default: return nil
+        }
+        let id = entry.stableId
+        let interfaceOnly = interface.contains(entry.section)
+        return SkygramSearchRow(title: title, detail: "") { context in
+            sgSettingsControllerImpl(context: context, informationOnly: false, interfaceOnly: interfaceOnly, searchID: id)
+        }
+    }
 }

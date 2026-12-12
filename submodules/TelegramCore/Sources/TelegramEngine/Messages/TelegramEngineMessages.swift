@@ -388,6 +388,10 @@ public extension TelegramEngine {
             return _internal_clearCallHistory(account: self.account, forEveryone: forEveryone)
         }
 
+        public func cancelPendingSends(messageIds: [MessageId]) -> Signal<Void, NoError> {
+            return _internal_cancelPendingSends(account: self.account, messageIds: messageIds)
+        }
+
         public func deleteMessagesInteractively(messageIds: [MessageId], type: InteractiveMessagesDeletionType, deleteAllInGroup: Bool = false) -> Signal<Void, NoError> {
             self.account.stateManager.messagesRemovedContext.addIsMessagesDeletedInteractively(ids: messageIds.map { id -> DeletedMessageId in
                 if id.namespace == Namespaces.Message.Cloud && (id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup) {
@@ -735,6 +739,28 @@ public extension TelegramEngine {
             return _internal_topPeerActiveLiveLocationMessages(viewTracker: self.account.viewTracker, accountPeerId: self.account.peerId, peerId: peerId)
             |> map { peer, messages -> (EnginePeer?, [EngineMessage]) in
                 return (peer.flatMap(EnginePeer.init), messages.map(EngineMessage.init))
+            }
+        }
+
+        /// One bounded, local-only page. Text and attachments never leave the transaction.
+        public func skygramActivity(peerId: EnginePeer.Id, since: Int32, before: EngineMessage.Index?) -> Signal<([(Int32, Bool)], EngineMessage.Index?), NoError> {
+            let ownId = self.account.peerId
+            return self.account.postbox.transaction { transaction -> ([(Int32, Bool)], EngineMessage.Index?) in
+                guard peerId.namespace == Namespaces.Peer.CloudUser, peerId != ownId,
+                      let peer = transaction.getPeer(peerId) as? TelegramUser, peer.botInfo == nil else { return ([], nil) }
+                let namespace = Namespaces.Message.Cloud
+                let upper = before ?? MessageIndex.upperBound(peerId: peerId, namespace: namespace)
+                let lower = MessageIndex.lowerBound(peerId: peerId, namespace: namespace)
+                let messages = transaction.getMessages(peerId: peerId, namespace: namespace, from: upper, includeFrom: false, to: lower, limit: 200)
+                let rows: [(Int32, Bool)] = messages.compactMap { message in
+                    guard message.timestamp >= since, let author = message.author?.id,
+                          author == ownId || author == peerId,
+                          !message.media.contains(where: { $0 is TelegramMediaAction }) else { return nil }
+                    return (message.timestamp, author == ownId)
+                }
+                guard messages.count == 200, let oldest = messages.min(by: { $0.index < $1.index }),
+                      oldest.timestamp >= since, oldest.index < upper else { return (rows, nil) }
+                return (rows, oldest.index)
             }
         }
 

@@ -99,7 +99,7 @@ public final class ChatMediaSendLivePhotoPreparer: ChatMediaSendLivePhotoPrepari
         }
         let imageEvents: Signal<ChatMediaSendRenderEvent, NoError>
         if item.values != nil {
-            imageEvents = renderer.renderPhoto(item: item, forceHd: item.rendersCameraRollStill)
+            imageEvents = renderer.renderPhoto(item: item, forceHd: chatMediaEditorSendsForceHd || item.rendersCameraRollStill)
         } else {
             imageEvents = chatMediaSendFullAssetImage(identifier: identifier)
         }
@@ -236,7 +236,7 @@ private func chatMediaSendLivePhotoValues(base: MediaEditorValues, originalDimen
         collageTrackSamples: nil,
         coverImageTimestamp: nil,
         coverDimensions: nil,
-        qualityPreset: mode == .live ? .compressedMedium : .compressedHigh
+        qualityPreset: chatMediaEditorSendsForceHd ? .compressedVeryHigh : (mode == .live ? .compressedMedium : .compressedHigh)
     )
 }
 
@@ -277,7 +277,7 @@ func chatMediaSendLivePhotoMedia(item: ChatMediaSendItem, pixelSize: CGSize, mod
     if mode == .live {
         let nominalDimensions = item.values.map(chatMediaEditorCroppedNominalDimensions(values:)) ?? PixelDimensions(pixelSize)
         let videoFile = chatMediaSendLivePhotoVideoFile(resource: resource, values: values, duration: prepared.video.duration)
-        return chatMediaSendRenderedImageMedia(image: prepared.image, nominalDimensions: nominalDimensions, thumbnail: prepared.image, stickerFiles: item.stickers, forceHd: false, livePhotoVideo: videoFile, storeResourceData: storeResourceData)
+        return chatMediaSendRenderedImageMedia(image: prepared.image, nominalDimensions: nominalDimensions, thumbnail: prepared.image, stickerFiles: item.stickers, forceHd: chatMediaEditorSendsForceHd, livePhotoVideo: videoFile, storeResourceData: storeResourceData)
     } else {
         return chatMediaSendEditedVideoFile(resource: resource, values: values, duration: prepared.video.duration, fileName: "video.mp4", thumbnail: prepared.image, cover: prepared.image, stickerFiles: item.stickers, storeResourceData: storeResourceData)
     }

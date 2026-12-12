@@ -18,8 +18,8 @@ private extension CGRect {
 private let separatorHeight: CGFloat = 1.0 / UIScreen.main.scale
 
 private func tabBarItemImage(_ image: UIImage?, title: String, backgroundColor: UIColor, tintColor: UIColor, horizontal: Bool, imageMode: Bool, centered: Bool = false) -> (UIImage, CGFloat) {
-    let style = SkygramVisualStyle.current
-    let spec = SkygramStyleSpecs.current(dark: false)
+    let style = SkygramDesignPart.tabBar.style.legacyStyle
+    let spec = SkygramStyleSpecs.current(dark: false, part: .tabBar)
     let font: UIFont
     if spec.monospacedTitles {
         font = Font.with(size: horizontal ? 12.0 : 10.0, design: .monospace, weight: spec.titleWeight.displayWeight)
@@ -582,11 +582,11 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 node.contentWidth = max(contentWidth, imageContentWidth)
                 node.isSelected = false
             }
-            let spec = SkygramStyleSpecs.current(dark: self.theme.overallDarkAppearance)
+            let spec = SkygramStyleSpecs.current(dark: self.theme.overallDarkAppearance, part: .tabBar)
             let customStyle = spec.tabIndicator != .none
             let wasSelectionHidden = node.selectionBackgroundNode.isHidden
             node.selectionBackgroundNode.backgroundColor = self.skygramSelectionBackgroundColor()
-            node.selectionBackgroundNode.isHidden = !node.isSelected || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
+            node.selectionBackgroundNode.isHidden = !node.isSelected || SkygramDesignPart.tabBar.style.legacyStyle == .iMessage || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
             if wasSelectionHidden && !node.selectionBackgroundNode.isHidden {
                 self.animateSkygramSelectionPop(node: node.selectionBackgroundNode)
             }
@@ -602,10 +602,10 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
     }
     
     private func animateSkygramSelectionPop(node: ASDisplayNode) {
-        guard SkygramVisualStyle.current == .material else {
+        guard SkygramDesignPart.tabBar.style.legacyStyle == .material, SkygramStyledSurface.motion.enabled, !UIAccessibility.isReduceMotionEnabled else {
             return
         }
-        let spring = CASpringAnimation(keyPath: "transform.scale")
+        let spring = CASpringAnimation(keyPath: "transform.scale.x")
         spring.fromValue = 0.82
         spring.toValue = 1.0
         spring.damping = 14.0
@@ -613,12 +613,20 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
         spring.mass = 0.6
         spring.duration = spring.settlingDuration
         node.layer.add(spring, forKey: "skygram.selection.pop")
+        if node.cornerRadius > 0 {
+            let morph = CABasicAnimation(keyPath: "cornerRadius")
+            morph.fromValue = 8.0
+            morph.toValue = node.cornerRadius
+            morph.duration = 0.22
+            morph.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            node.layer.add(morph, forKey: "skygram.selection.round")
+        }
     }
 
     private func skygramSelectionBackgroundColor() -> UIColor {
         let dark = self.theme.overallDarkAppearance
-        let spec = SkygramStyleSpecs.current(dark: dark)
-        if SkygramVisualStyle.current == .material {
+        let spec = SkygramStyleSpecs.current(dark: dark, part: .tabBar)
+        if SkygramDesignPart.tabBar.style.legacyStyle == .material {
             return SkygramMaterialTokens(spec: spec, dark: dark).secondaryContainer
         }
         return self.theme.rootController.tabBar.selectedIconColor.withAlphaComponent(spec.tabIndicator == .underline ? 1.0 : 0.16)
@@ -713,11 +721,11 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             
             let updatedImageSize = node.imageNode.image?.size ?? CGSize()
             let updatedTextImageSize = node.textImageNode.image?.size ?? CGSize()
-            let spec = SkygramStyleSpecs.current(dark: self.theme.overallDarkAppearance)
+            let spec = SkygramStyleSpecs.current(dark: self.theme.overallDarkAppearance, part: .tabBar)
             let customStyle = spec.tabIndicator != .none
             let wasSelectionHidden = node.selectionBackgroundNode.isHidden
             node.selectionBackgroundNode.backgroundColor = self.skygramSelectionBackgroundColor()
-            node.selectionBackgroundNode.isHidden = !node.isSelected || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
+            node.selectionBackgroundNode.isHidden = !node.isSelected || SkygramDesignPart.tabBar.style.legacyStyle == .iMessage || (!customStyle && !SkygramInterfacePreferences.classicTabHighlight)
             if wasSelectionHidden && !node.selectionBackgroundNode.isHidden {
                 self.animateSkygramSelectionPop(node: node.selectionBackgroundNode)
             }
@@ -792,7 +800,7 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
             let internalWidth = distanceBetweenNodes * CGFloat(tabBarNodeContainers.count - 1)
             let leftNodeOriginX = (width - internalWidth) / 2.0
             
-            let isMaterial = SkygramVisualStyle.current == .material
+            let isMaterial = SkygramDesignPart.tabBar.style.legacyStyle == .material
             let barHeight: CGFloat = self.bounds.height > 1.0 ? self.bounds.height : (isMaterial ? 80.0 + bottomInset : 49.0 + bottomInset)
             let contentHeight = max(0.0, barHeight - bottomInset)
             
@@ -806,14 +814,14 @@ class TabBarNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 let itemY = isMaterial ? max(3.0, floor((contentHeight - nodeSize.height) / 2.0) - 1.0) : 3.0
                 let nodeFrame = CGRect(origin: CGPoint(x: originX, y: itemY), size: nodeSize)
                 transition.updateFrame(node: node, frame: nodeFrame)
-                let spec = SkygramStyleSpecs.current(dark: self.theme.overallDarkAppearance)
+                let spec = SkygramStyleSpecs.current(dark: self.theme.overallDarkAppearance, part: .tabBar)
                 let selectionWidth: CGFloat
                 let selectionHeight: CGFloat
                 let selectionY: CGFloat
                 if spec.tabIndicator == .underline {
                     selectionWidth = min(18.0, max(0.0, distanceBetweenNodes - 8.0))
                     selectionHeight = 3.0
-                    selectionY = nodeSize.height - selectionHeight
+                    selectionY = nodeSize.height - 1.0
                 } else if isMaterial {
                     selectionWidth = max(0.0, min(distanceBetweenNodes - 8.0, 64.0))
                     selectionHeight = horizontal ? 30.0 : 32.0

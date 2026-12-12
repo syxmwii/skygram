@@ -151,7 +151,7 @@ private final class LegacyAssetItemWrapper: NSObject {
         self.timer = timer
         self.spoiler = spoiler
         self.price = price
-        self.forceHd = forceHd
+        self.forceHd = forceHd || SkygramAlwaysHD.enabled
         self.groupedId = groupedId
         self.uniqueId = uniqueId
         
@@ -627,7 +627,8 @@ public func legacyAssetPickerEnqueueMessages(
                                         var randomId: Int64 = 0
                                         arc4random_buf(&randomId, 8)
                                         let size = CGSize(width: CGFloat(asset.pixelWidth), height: CGFloat(asset.pixelHeight))
-                                        let scaledSize = size.aspectFittedOrSmaller(CGSize(width: 1280.0, height: 1280.0))
+                                        let side: CGFloat = item.forceHd ? 2560.0 : 1280.0
+                                        let scaledSize = size.aspectFittedOrSmaller(CGSize(width: side, height: side))
                                         let resource = PhotoLibraryMediaResource(localIdentifier: asset.localIdentifier, uniqueId: Int64.random(in: Int64.min ... Int64.max), forceHd: item.forceHd)
                                     
                                         let media: EngineRawMedia

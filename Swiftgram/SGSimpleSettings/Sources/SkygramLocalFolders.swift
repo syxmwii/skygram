@@ -14,8 +14,26 @@ public struct SkygramLocalFolder: Codable, Equatable {
 }
 
 public enum SkygramLocalFolders {
+    public static var showInChatList: Bool {
+        get { UserDefaults.standard.object(forKey: "skygram.folderShortcut") as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "skygram.folderShortcut")
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
+
     public static let didChange = Notification.Name("SkygramLocalFoldersDidChange")
     private static let lock = NSLock()
+    private static var counts: [Int64: Int] = [:]
+
+    public static func count(account: Int64) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        if let count = counts[account] { return count }
+        let count = read(account).count
+        counts[account] = count
+        return count
+    }
     private static func key(_ account: Int64) -> String { "skygram.localFolders.v1.\(account)" }
     private static func read(_ account: Int64) -> [SkygramLocalFolder] {
         return UserDefaults.standard.data(forKey: key(account)).flatMap { try? JSONDecoder().decode([SkygramLocalFolder].self, from: $0) } ?? []
@@ -30,7 +48,9 @@ public enum SkygramLocalFolders {
         defer { lock.unlock() }
         var folders = read(account)
         edit(&folders)
-        if let data = try? JSONEncoder().encode(folders) { UserDefaults.standard.set(data, forKey: key(account)) }
+        guard let data = try? JSONEncoder().encode(folders) else { return }
+        UserDefaults.standard.set(data, forKey: key(account))
+        counts[account] = folders.count
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: SkygramLocalFolders.didChange, object: nil)
         }

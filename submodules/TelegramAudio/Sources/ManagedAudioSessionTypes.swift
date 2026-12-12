@@ -30,6 +30,16 @@ public enum ManagedAudioSessionType: Equatable {
         }
     }
 
+    func prefersDeviceMic(outputMode: AudioSessionOutputMode, enabled: Bool, respectSystem: Bool) -> Bool {
+        guard self.isRecord, enabled, !respectSystem else { return false }
+        switch outputMode {
+        case .system, .speakerIfNoHeadphones:
+            return true
+        case .custom:
+            return false
+        }
+    }
+
     /// The session a voice-message recording asks for.
     ///
     /// `pauseMusicOnRecording` is the Data & Storage "Pause Music While Recording" toggle. When it is

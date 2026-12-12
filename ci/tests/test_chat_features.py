@@ -1,0 +1,165 @@
+"""Portable checks of Skygram chat data paths. No iOS target required."""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def source(path):
+    return (ROOT / path).read_text()
+
+
+class ChatFeatures(unittest.TestCase):
+    def run_swift(self, text):
+        swift = shutil.which("swift")
+        if not swift:
+            self.skipTest("Swift unavailable")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "main.swift"
+            path.write_text(text)
+            subprocess.run([swift, str(path)], check=True, timeout=30)
+
+    def test_existing_locks_migrate_to_shared_defaults_without_cross_account_unlock(self):
+        self.run_swift('import Foundation\nlet APP_GROUP_IDENTIFIER = UUID().uuidString\n' +
+            source("Swiftgram/SGSimpleSettings/Sources/SkygramChatLock.swift") + r"""
+let account = Int64.random(in: 1...Int64.max-1)
+let peer = Int64.max - 117
+let key = "skygram.lockedChats.v1.\(account)"
+let shared = UserDefaults(suiteName: APP_GROUP_IDENTIFIER)!
+defer {
+    shared.removePersistentDomain(forName: APP_GROUP_IDENTIFIER)
+    UserDefaults.standard.removeObject(forKey: key)
+}
+UserDefaults.standard.set(try JSONEncoder().encode([peer]), forKey: key)
+precondition(SkygramChatLock.isLocked(peer: peer, account: account))
+precondition(shared.stringArray(forKey: key) == [String(peer)])
+precondition(!SkygramChatLock.isLocked(peer: peer, account: account + 1))
+SkygramChatLock.setLocked(false, peer: peer, account: account)
+precondition(shared.stringArray(forKey: key) == [])
+SkygramChatLock.setLocked(true, peer: peer, account: account)
+precondition(shared.stringArray(forKey: key) == [String(peer)])
+""")
+
+    def test_local_pin_order_keeps_navigation_indices_and_non_peer_slots(self):
+        code = source("submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift")
+        self.run_swift("""
+import Foundation
+public enum ChatListNodeEntry {
+    struct Id { let value: Int64; func toInt64() -> Int64 { value } }
+    struct Rendered { let peerId: Id }
+    public struct PeerEntryData {
+        let index: Int
+        let peer: Rendered
+        var localSortIndex: Int?
+        var displaysAsPinned: Bool?
+    }
+    case PeerEntry(PeerEntryData)
+    case header
+}
+var list = [1,2,3,4].map { i in ChatListNodeEntry.PeerEntry(.init(index: i, peer: .init(peerId: .init(value: Int64(i))))) }
+list.insert(.header, at: 2)
+""" + code[code.index("public func skygramApplyLocalPins"):] + r"""
+skygramApplyLocalPins([2, 1, 200, 1], to: &list)
+guard case .header = list[2] else { fatalError() }
+let rows = list.reversed().compactMap { item -> ChatListNodeEntry.PeerEntryData? in
+    if case let .PeerEntry(peer) = item { return peer }
+    return nil
+}
+precondition(rows.map { $0.index } == [2,1,4,3])
+precondition(rows.compactMap { $0.localSortIndex } == [4,3,2,1])
+""")
+
+    def test_filter_before_media_render_and_notification_enrichment(self):
+        pane = source("submodules/ChatListUI/Sources/ChatListSearchListPaneNode.swift")
+        self.assertLess(pane.index("ayuSearchEntryIsHidden($0, locked: locked)"), pane.index("mediaNode?.updateHistory(entries: entries"))
+        push = source("Telegram/NotificationService/Sources/NotificationService.swift")
+        self.assertLess(push.index("skygram.lockedChats.v1."), push.index("let names = NotificationNames(title: self.title"))
+        controller = source("submodules/ChatListUI/Sources/ChatListController.swift")
+        self.assertIn("navigateToChat(accountId: row.account, peerId: row.peer", controller)
+
+    def test_chat_preferences_are_local_and_reversible(self):
+        menu = source("submodules/TelegramUI/Sources/Chat/ChatControllerSkygramMenu.swift")
+        preferences = menu[menu.index("struct SkygramDialogPreferences"):menu.index("    var updates:")]
+        self.run_swift("""
+import Foundation
+enum PresentationFontSize: Int32 { case small = 1, large = 3 }
+struct Network { var enabled = true }
+struct Energy { var autoplayGif = true; var autoplayVideo = true }
+struct MediaAutoDownloadSettings {
+    var wifi = Network()
+    var cellular = Network()
+    var energyUsageSettings = Energy()
+}
+""" + preferences + """
+}
+let account = Int64.random(in: 1...Int64.max-1)
+let first = SkygramDialogPreferences(account: account, peer: 5)
+let second = SkygramDialogPreferences(account: account, peer: 6)
+let other = SkygramDialogPreferences(account: account + 1, peer: 5)
+let original = MediaAutoDownloadSettings()
+first.manual = true
+first.font = .large
+precondition(first.font == .large && second.font == nil && other.font == nil)
+precondition(!first.media(original).wifi.enabled && !first.media(original).cellular.enabled)
+precondition(!first.media(original).energyUsageSettings.autoplayVideo)
+precondition(second.media(original).wifi.enabled && other.media(original).cellular.enabled)
+first.manual = false
+first.font = nil
+precondition(first.font == nil && first.media(original).wifi.enabled)
+""")
+
+    def test_folder_shortcut_is_rendered_and_actionable_in_both_lists(self):
+        classic = source("submodules/ChatListUI/Sources/Node/ChatListNode.swift")
+        new = "submodules/TelegramUI/Components/ChatList/ChatListV2Screen/Sources/"
+        self.assertIn("skygramAddFolderShortcut(context: context, state: state, entries: &rawEntries)", classic)
+        self.assertIn("skygramAddFolderShortcut(context: context, state: state, entries: &entries)", source(new + "ChatListV2PageData.swift"))
+        self.assertIn("category.activate()", source(new + "ChatListV2PageView.swift"))
+        self.assertIn("SkygramLocalFolders.showInChatList", classic)
+
+    def test_smart_folders_and_private_note_scope(self):
+        features = source("Swiftgram/SGSimpleSettings/Sources/SkygramChatFeatures.swift")
+        self.run_swift("import Foundation\nlet storage = UserDefaults(suiteName: UUID().uuidString)!\n" +
+                       features.replace("UserDefaults.standard", "storage") + """
+let notes = SkygramChatFeature.notes
+SkygramContactNotes.save("  hello  ", account: 1, peer: 5)
+precondition(SkygramContactNotes.note(account: 1, peer: 5) == "hello")
+precondition(SkygramContactNotes.note(account: 2, peer: 5) == nil)
+precondition(SkygramContactNotes.note(account: 1, peer: 6) == nil)
+notes.enabled = false
+SkygramContactNotes.save("ignored", account: 1, peer: 5)
+precondition(SkygramContactNotes.note(account: 1, peer: 5) == nil)
+notes.enabled = true
+precondition(SkygramContactNotes.note(account: 1, peer: 5) == "hello")
+SkygramContactNotes.save("  ", account: 1, peer: 5)
+precondition(SkygramContactNotes.note(account: 1, peer: 5) == nil)
+for bits in 0..<16 {
+    let matches = SkygramSmartFolder.allCases.filter {
+        $0.matches(person: bits & 1 != 0, unread: bits & 2 != 0, mention: bits & 4 != 0, lastFromPeer: bits & 8 != 0)
+    }
+    precondition(matches.contains(.unread) == (bits & 3 == 3))
+    precondition(matches.contains(.mentions) == (bits & 4 != 0))
+    precondition(matches.contains(.unanswered) == (bits & 9 == 9))
+}
+""")
+
+    def test_wrapped_counts_pages_distinct_days_and_chats(self):
+        report = source("Swiftgram/SGSettingsUI/Sources/SkygramWrappedController.swift")
+        self.assertIn("!locked.contains(user.id.toInt64())", report)
+        self.assertIn("!AyuGramHiddenChats.shared.isHidden", report)
+        model = report[report.index("struct SkygramActivitySummary"):report.index("final class SkygramWrappedController")]
+        self.run_swift("import Foundation\n" + model + """
+var report = SkygramActivitySummary()
+let start: Int32 = 1700000000
+report.add([(start, true), (start, false)])
+report.add([(start + 172800, true)])
+report.finishChat("A", messages: 3)
+report.add([(start, false)])
+report.finishChat("B", messages: 1)
+report.finishChat("C", messages: 0)
+precondition(report.activeChats == 2 && report.days.count == 2)
+precondition(report.name == "A" && report.busiest == 3)
+precondition(report.sent == 2 && report.received == 2)
+""")

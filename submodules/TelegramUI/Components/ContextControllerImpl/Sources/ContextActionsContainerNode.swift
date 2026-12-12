@@ -86,7 +86,7 @@ private final class InnerActionsContainerNode: ASDisplayNode {
         
         self.containerNode = ASDisplayNode()
         self.containerNode.clipsToBounds = true
-        self.containerNode.cornerRadius = 14.0
+        self.containerNode.cornerRadius = SkygramStyledSurface.menu.radius(14.0)
         self.containerNode.backgroundColor = presentationData.theme.contextMenu.backgroundColor
 
         var requestUpdateAction: ((AnyHashable, ContextMenuActionItem) -> Void)?
@@ -635,7 +635,7 @@ final class InnerTextSelectionTipContainerNode: ASDisplayNode {
     func setActualSize(size: CGSize, transition: ContainedViewLayoutTransition) {
         if let legacyBackgroundNode = self.legacyBackgroundNode {
             transition.updateFrame(node: legacyBackgroundNode, frame: CGRect(origin: CGPoint(), size: size))
-            legacyBackgroundNode.update(size: size, cornerRadius: 14.0, transition: transition)
+            legacyBackgroundNode.update(size: size, cornerRadius: SkygramStyledSurface.menu.radius(14.0), transition: transition)
         }
         let transition = ComponentTransition(transition)
         
@@ -644,9 +644,9 @@ final class InnerTextSelectionTipContainerNode: ASDisplayNode {
             transition.setFrame(view: background.container, frame: CGRect(origin: CGPoint(), size: size))
             
             if self.legacyBackgroundNode != nil {
-                background.background.update(size: size, cornerRadius: 14.0, isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isVisible: false, transition: transition)
+                background.background.update(size: size, cornerRadius: SkygramStyledSurface.menu.radius(14.0), isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isVisible: false, transition: transition)
             } else {
-                background.background.update(size: size, cornerRadius: min(30.0, size.height * 0.5), isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: transition)
+                background.background.update(size: size, cornerRadius: min(SkygramStyledSurface.menu.radius(30), size.height * 0.5), isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: transition)
             }
             transition.setFrame(view: background.background, frame: CGRect(origin: CGPoint(), size: size))
         }

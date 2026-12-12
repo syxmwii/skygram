@@ -129,7 +129,7 @@ public struct SkygramStyleSpec {
             avatarDiameter: tokens.style == .nothing ? 40.0 : 46.0,
             titleWeight: titleWeight,
             monospacedTitles: tokens.typography.monospacedMetadata,
-            tabIndicator: tokens.shapes.tabIndicator > 0.0 ? .capsule : .none,
+            tabIndicator: tokens.style == .nothing ? .underline : (tokens.shapes.tabIndicator > 0.0 ? .capsule : .none),
             actionControlForeground: colors.onAccent,
             bubbleTailRadius: tokens.shapes.outgoingBubble.tailRadius
         )
@@ -150,7 +150,11 @@ public enum SkygramStyleSpecs {
         }
     }
 
-    /// The tokens of the style that was selected when the app launched.
+    public static func current(dark: Bool, part: SkygramDesignPart) -> SkygramStyleSpec {
+        let style = part.style.legacyStyle
+        return spec(for: style, dark: dark, accent: SkygramVisualStyle.accent(for: style), brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
+    }
+
     public static func current(dark: Bool) -> SkygramStyleSpec {
         return SkygramStyleSpecs.spec(for: SkygramVisualStyle.current, dark: dark, accent: SkygramVisualStyle.accent, brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
     }
@@ -191,5 +195,31 @@ enum SkygramDefaultSpec {
             tabIndicator: .capsule,
             actionControlForeground: dark ? .black : .white
         )
+    }
+}
+
+/// Optional component overrides. Falling back leaves the original Telegram geometry intact.
+public enum SkygramStyledSurface: String, Equatable {
+    case title, menu, reaction, navigation, motion
+
+    private var key: String { "skygram.style.surface." + self.rawValue }
+
+    public var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: self.key) as? Bool ?? true }
+        nonmutating set {
+            UserDefaults.standard.set(newValue, forKey: self.key)
+            NotificationCenter.default.post(name: DesignStyle.didChange, object: nil)
+        }
+    }
+
+    public func radius(_ original: CGFloat) -> CGFloat {
+        guard self.enabled, let shapes = ThemeTokensProvider.customShapes else { return original }
+        switch self {
+        case .menu: return shapes.menu
+        case .reaction: return min(original, shapes.badge)
+        case .motion: return original
+        case .navigation: return min(original, shapes.button == shapes.full ? shapes.full : min(shapes.medium, shapes.button))
+        case .title: return min(original, shapes.input)
+        }
     }
 }

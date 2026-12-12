@@ -231,7 +231,7 @@ private func ayuEffectsPresentChoice<T: Equatable>(context: AccountContext, pres
     present?(sheet)
 }
 
-public func ayuGramEffectsController(context: AccountContext) -> ViewController {
+public func ayuGramEffectsController(context: AccountContext, searchID: Int? = nil) -> ViewController {
     var presentController: ((ViewController) -> Void)?
     var pushController: ((ViewController) -> Void)?
     let changes = Signal<Int, NoError> { subscriber in
@@ -302,7 +302,7 @@ public func ayuGramEffectsController(context: AccountContext) -> ViewController 
     |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, AyuEffectsArguments)) in
         let entries = ayuEffectsEntries(data: data, effects: AyuGramSettings.shared.effects)
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(i18n("Ayu.Effects.Title", data.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, initialScrollToItem: skygramSearchScroll(searchID, ids: entries.map { $0.stableId }), animateChanges: true)
         return (state, (listState, arguments))
     }
     let controller = ItemListController(context: context, state: signal)
@@ -313,4 +313,25 @@ public func ayuGramEffectsController(context: AccountContext) -> ViewController 
         (controller?.navigationController as? NavigationController)?.pushViewController(next)
     }
     return controller
+}
+
+func skygramEffectsSearch(data: PresentationData) -> [SkygramSearchRow] {
+    return ayuEffectsEntries(data: data, effects: AyuGramSettings.shared.effects).compactMap { entry in
+        let id = entry.stableId
+        let title: String
+        var detail = ""
+        switch entry {
+        case let .toggle(_, _, _, _, _, name, subtitle, _, _):
+            title = name
+            detail = subtitle ?? ""
+        case let .picker(_, _, _, _, _, name, _, _):
+            title = name
+        case let .header(_, _, name):
+            title = name
+        default: return nil
+        }
+        return SkygramSearchRow(title: title, detail: detail) { context in
+            ayuGramEffectsController(context: context, searchID: id)
+        }
+    }
 }

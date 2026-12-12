@@ -169,7 +169,7 @@ private func ayuSendingChangesSignal() -> Signal<Int, NoError> {
     }
 }
 
-public func ayuGramSendingSettingsController(context: AccountContext) -> ViewController {
+public func ayuGramSendingSettingsController(context: AccountContext, searchID: Int? = nil) -> ViewController {
     var pushImpl: ((ViewController) -> Void)?
     var presentImpl: ((ViewController) -> Void)?
     let accountPeerId = context.account.peerId.toInt64()
@@ -234,7 +234,7 @@ public func ayuGramSendingSettingsController(context: AccountContext) -> ViewCon
         let locale = data.strings.baseLanguageCode
         let entries = ayuSendingEntries(data: data, accountPeerId: accountPeerId)
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(i18n("Ayu.Sending.Title", locale)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
-        return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true), arguments))
+        return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, initialScrollToItem: skygramSearchScroll(searchID, ids: entries.map { $0.stableId }), animateChanges: true), arguments))
     }
     let controller = ItemListController(context: context, state: signal)
     pushImpl = { [weak controller] next in
@@ -692,4 +692,23 @@ func ayuGramSendingRuleEditorController(context: AccountContext, ruleId: String?
         let _ = (controller?.navigationController as? NavigationController)?.popViewController(animated: true)
     }
     return controller
+}
+
+func skygramSendingSearch(data: PresentationData, accountPeerId: Int64) -> [SkygramSearchRow] {
+    return ayuSendingEntries(data: data, accountPeerId: accountPeerId).compactMap { entry in
+        let id = entry.stableId
+        let title: String
+        var detail = ""
+        switch entry {
+        case let .toggle(_, _, _, _, _, name, subtitle, _):
+            title = name
+            detail = subtitle ?? ""
+        case let .link(_, _, _, _, _, name, _):
+            title = name
+        default: return nil
+        }
+        return SkygramSearchRow(title: title, detail: detail) { context in
+            ayuGramSendingSettingsController(context: context, searchID: id)
+        }
+    }
 }

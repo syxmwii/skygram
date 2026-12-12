@@ -270,7 +270,11 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var didSetupDropToPaste: Bool = false
     
     let context: AccountContext
-    public internal(set) var chatLocation: ChatLocation
+    public internal(set) var chatLocation: ChatLocation {
+        didSet {
+            if oldValue.peerId != self.chatLocation.peerId { self.observeSkygramDialogMedia() }
+        }
+    }
     public internal(set) var subject: ChatControllerSubject?
     var initialTextInputState: ChatTextInputState?
     
@@ -813,11 +817,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             presentationData = presentationData.withUpdated(chatWallpaper: forcedWallpaper)
         }
         self.presentationData = presentationData
-        self.automaticMediaDownloadSettings = context.sharedContext.currentAutomaticMediaDownloadSettings
+        let dialogPreferences = SkygramDialogPreferences(account: context.account.id.int64, peer: chatLocation.peerId?.toInt64())
+        self.automaticMediaDownloadSettings = dialogPreferences.media(context.sharedContext.currentAutomaticMediaDownloadSettings)
         
         self.stickerSettings = ChatInterfaceStickerSettings()
         
-        self.presentationInterfaceState = ChatPresentationInterfaceState(chatWallpaper: self.presentationData.chatWallpaper, theme: self.presentationData.theme, preferredGlassType: .default, strings: self.presentationData.strings, dateTimeFormat: self.presentationData.dateTimeFormat, nameDisplayOrder: self.presentationData.nameDisplayOrder, limitsConfiguration: context.currentLimitsConfiguration.with { $0 }, fontSize: self.presentationData.chatFontSize, bubbleCorners: self.presentationData.chatBubbleCorners, accountPeerId: context.account.peerId, mode: mode, chatLocation: chatLocation, subject: subject, greetingData: context.prefetchManager?.preloadedGreetingSticker, pendingUnpinnedAllMessages: false, activeGroupCallInfo: nil, hasActiveGroupCall: false, threadData: nil, isGeneralThreadClosed: nil, replyMessage: nil, accountPeerColor: nil, businessIntro: nil)
+        self.presentationInterfaceState = ChatPresentationInterfaceState(chatWallpaper: self.presentationData.chatWallpaper, theme: self.presentationData.theme, preferredGlassType: .default, strings: self.presentationData.strings, dateTimeFormat: self.presentationData.dateTimeFormat, nameDisplayOrder: self.presentationData.nameDisplayOrder, limitsConfiguration: context.currentLimitsConfiguration.with { $0 }, fontSize: dialogPreferences.font ?? self.presentationData.chatFontSize, bubbleCorners: self.presentationData.chatBubbleCorners, accountPeerId: context.account.peerId, mode: mode, chatLocation: chatLocation, subject: subject, greetingData: context.prefetchManager?.preloadedGreetingSticker, pendingUnpinnedAllMessages: false, activeGroupCallInfo: nil, hasActiveGroupCall: false, threadData: nil, isGeneralThreadClosed: nil, replyMessage: nil, accountPeerColor: nil, businessIntro: nil)
         
         if case let .customChatContents(customChatContents) = subject {
             switch customChatContents.kind {
@@ -6868,17 +6873,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             }
         })
         
-        self.automaticMediaDownloadSettingsDisposable = (context.sharedContext.automaticMediaDownloadSettings
-        |> deliverOnMainQueue).startStrict(next: { [weak self] downloadSettings in
-            if let strongSelf = self, strongSelf.automaticMediaDownloadSettings != downloadSettings {
-                strongSelf.automaticMediaDownloadSettings = downloadSettings
-                strongSelf.controllerInteraction?.automaticMediaDownloadSettings = downloadSettings
-                if strongSelf.isNodeLoaded {
-                    strongSelf.chatDisplayNode.updateAutomaticMediaDownloadSettings(downloadSettings)
-                }
-            }
-        })
-        
+        self.observeSkygramDialogMedia()
+
         self.stickerSettingsDisposable = combineLatest(queue: Queue.mainQueue(),
             context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.stickerSettings]),
             self.disableStickerAnimationsPromise.get(),
@@ -6995,6 +6991,22 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     required public init(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    private func observeSkygramDialogMedia() {
+        self.automaticMediaDownloadSettingsDisposable?.dispose()
+        let dialogPreferences = SkygramDialogPreferences(account: self.context.account.id.int64, peer: self.chatLocation.peerId?.toInt64())
+        self.automaticMediaDownloadSettingsDisposable = (combineLatest(self.context.sharedContext.automaticMediaDownloadSettings, dialogPreferences.updates)
+        |> map { settings, _ in dialogPreferences.media(settings) }
+        |> deliverOnMainQueue).startStrict(next: { [weak self] downloadSettings in
+            if let strongSelf = self, strongSelf.automaticMediaDownloadSettings != downloadSettings {
+                strongSelf.automaticMediaDownloadSettings = downloadSettings
+                strongSelf.controllerInteraction?.automaticMediaDownloadSettings = downloadSettings
+                if strongSelf.isNodeLoaded {
+                    strongSelf.chatDisplayNode.updateAutomaticMediaDownloadSettings(downloadSettings)
+                }
+            }
+        })
     }
     
     private func flushRichTextCheckboxEdit(messageId: MessageId) {

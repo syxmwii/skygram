@@ -547,6 +547,7 @@ final class AyuGramBackgroundNotifier {
             self.accounts[id] = account
         }
         for (id, account) in accounts where !self.accountIds.contains(id) {
+            _ = SkygramChatLock.lockedPeers(account: id.int64)
             let accountPeerId = account.peerId
             let engine = TelegramEngine(account: account)
             self.reminderDisposables.set((combineLatest(engine.messages.chatList(group: .root, count: 100), engine.messages.chatList(group: .archive, count: 100))
@@ -564,7 +565,7 @@ final class AyuGramBackgroundNotifier {
                 }
                 for (rawMessages, _, notify, _) in list {
                     let messages = rawMessages.map { EngineMessage($0) }
-                    guard notify, let first = messages.first else {
+                    guard notify, let first = messages.first, !messages.contains(where: { SkygramChatLock.isLocked(peer: $0.id.peerId.toInt64(), account: id.int64) }) else {
                         continue
                     }
                     if !AyuGramBackgroundLean.isActive, let peer = first.enginePeers[first.id.peerId] ?? first.author {

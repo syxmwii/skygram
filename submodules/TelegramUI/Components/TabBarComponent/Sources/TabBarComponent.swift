@@ -767,21 +767,12 @@ public final class TabBarComponent: Component {
                         
                         if !handledDoubleTap {
                             if item.doubleTapAction != nil {
-                                let timer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.18, repeats: false, block: { [weak self] timer in
-                                    guard let self else {
-                                        return
-                                    }
-                                    if let pendingDoubleTapItemValue = self.pendingDoubleTapItem, pendingDoubleTapItemValue.timer === timer {
-                                        self.pendingDoubleTapItem = nil
-                                        
-                                        self.overrideSelectedItemId = pendingDoubleTapItemValue.id
-                                        if let item = component.items.first(where: { $0.id == pendingDoubleTapItemValue.id }) {
-                                            item.action(false)
-                                        }
-                                        
-                                        self.state?.updated(transition: .spring(duration: 0.4), isLocal: true)
-                                    }
-                                })
+                                // The first tap selects immediately. Expiry only clears the
+                                // gesture, otherwise a single tap also scrolls the tab to top.
+                                let timer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.32, repeats: false) { [weak self] timer in
+                                    guard let self, self.pendingDoubleTapItem?.timer === timer else { return }
+                                    self.pendingDoubleTapItem = nil
+                                }
                                 self.overrideSelectedItemId = selectionGestureState.itemId
                                 item.action(false)
                                 self.pendingDoubleTapItem = (selectionGestureState.itemId, self.overrideSelectedItemId, timer)

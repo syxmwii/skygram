@@ -59,19 +59,20 @@ private enum ChatListRecentEntryStableId: Hashable {
     case footer
 }
 
-private func ayuSearchEntryIsHidden(_ entry: ChatListSearchEntry) -> Bool {
+private func ayuSearchEntryIsHidden(_ entry: ChatListSearchEntry, locked: Set<Int64>) -> Bool {
     let hidden = AyuGramHiddenChats.shared
+    func excluded(_ peer: Int64) -> Bool { locked.contains(peer) || hidden.isHidden(peer) }
     switch entry {
     case let .localPeer(peer, _, _, _, _, _, _, _, _, _, _, _, _):
-        return hidden.isHidden(peer.id.toInt64())
+        return excluded(peer.id.toInt64())
     case let .globalPeer(peer, _, _, _, _, _, _, _, _, _, _):
-        return hidden.isHidden(peer.peer.id.toInt64())
+        return excluded(peer.peer.id.toInt64())
     case let .recentlySearchedPeer(peer, _, _, _, _, _, _, _, _, _, _):
-        return hidden.isHidden(peer.id.toInt64())
+        return excluded(peer.id.toInt64())
     case let .topic(peer, _, _, _, _, _):
-        return hidden.isHidden(peer.id.toInt64())
+        return excluded(peer.id.toInt64())
     case let .message(message, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
-        return hidden.isHidden(message.id.peerId.toInt64())
+        return excluded(message.id.peerId.toInt64())
     default:
         return false
     }
@@ -4036,7 +4037,16 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
         })
 
 
-        self.searchDisposable.set((foundItems |> mapToSignal { items -> Signal<([ChatListSearchEntry], Bool, String?)?, NoError> in
+        let privacyChanges = Signal<Void, NoError> { subscriber in
+            let tokens = [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                    subscriber.putNext(())
+                }
+            }
+            subscriber.putNext(())
+            return ActionDisposable { tokens.forEach { NotificationCenter.default.removeObserver($0) } }
+        }
+        self.searchDisposable.set((combineLatest(foundItems, privacyChanges) |> mapToSignal { items, _ -> Signal<([ChatListSearchEntry], Bool, String?)?, NoError> in
             guard let (items, isSearching, query) = items else {
                 return .single(nil)
             }
@@ -4139,6 +4149,10 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                 let previousAdsHidden = previousAdsHidden.swap(strongSelf.adsHidden)
 
                 var entriesAndFlags = foundItems?.0
+                let locked = SkygramChatLock.lockedPeers(account: strongSelf.context.account.id.int64)
+                if let entries = entriesAndFlags, !locked.isEmpty || !AyuGramHiddenChats.shared.hiddenPeerIds.isEmpty {
+                    entriesAndFlags = entries.filter { !ayuSearchEntryIsHidden($0, locked: locked) }
+                }
 
                 let isSearching = foundItems?.1 ?? false
                 let currentQuery = foundItems?.2
@@ -4171,9 +4185,6 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     }
                 }
 
-                if let entries = entriesAndFlags, !AyuGramHiddenChats.shared.hiddenPeerIds.isEmpty {
-                    entriesAndFlags = entries.filter { !ayuSearchEntryIsHidden($0) }
-                }
                 let previousEntries = previousSearchItems.swap(entriesAndFlags)
                 let previousQuery = previousSearchQuery.swap(currentQuery)
                 let newEntries = entriesAndFlags ?? []
@@ -4417,7 +4428,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     if !doesPeerMatchFilter(peer: EnginePeer(peer), filter: peersFilter) {
                         continue
                     }
-                    if AyuGramHiddenChats.shared.isHidden(peer.id.toInt64()) {
+                    if AyuGramHiddenChats.shared.isHidden(peer.id.toInt64()) || SkygramChatLock.isLocked(peer: peer.id.toInt64(), account: context.account.id.int64) {
                         continue
                     }
                     peerIds.insert(peer.id)
@@ -4459,13 +4470,15 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                 presentationDataPromise.get()
             )
             |> mapToSignal { localChannels, remoteChannels, presentationData -> Signal<RecentItems, NoError> in
-                var allChannelIds = localChannels.peerIds
+                let locked = SkygramChatLock.lockedPeers(account: context.account.id.int64)
+                let excluded = locked.union(AyuGramHiddenChats.shared.hiddenPeerIds)
+                var allChannelIds = localChannels.peerIds.filter { !excluded.contains($0.toInt64()) }
                 let isChannelsTabExpanded = localChannels.isExpanded
 
                 var cachedSubscribers: [EnginePeer.Id: Int32] = [:]
                 var recommendedChannelOrder: [EnginePeer.Id] = []
                 if let remoteChannels {
-                    for channel in remoteChannels.channels {
+                    for channel in remoteChannels.channels where !excluded.contains(channel.peer.id.toInt64()) {
                         if !allChannelIds.contains(channel.peer.id) {
                             allChannelIds.append(channel.peer.id)
                         }
@@ -4519,7 +4532,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     var result: [ChatListRecentEntry] = []
                     var existingIds = Set<PeerId>()
 
-                    for id in localChannels.peerIds {
+                    for id in localChannels.peerIds where !excluded.contains(id.toInt64()) {
                         if existingIds.contains(id) {
                             continue
                         }
@@ -4563,7 +4576,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                         ))
                     }
                     if let remoteChannels {
-                        for channel in remoteChannels.channels {
+                        for channel in remoteChannels.channels where !excluded.contains(channel.peer.id.toInt64()) {
                             if existingIds.contains(channel.peer.id) {
                                 continue
                             }

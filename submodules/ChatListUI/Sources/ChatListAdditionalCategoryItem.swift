@@ -106,6 +106,10 @@ public class ChatListAdditionalCategoryItem: ItemListItem, ListViewItemWithHeade
         if case .action = self.appearance {
             listView.clearHighlightAnimated(true)
         }
+        self.activate()
+    }
+
+    public func activate() {
         self.action()
     }
     

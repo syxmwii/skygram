@@ -44,7 +44,7 @@ func skygramStyleHighlight(_ color: UIColor, dark: Bool) -> UIColor {
 
 func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> PresentationChatBubbleCorners {
     var result = corners
-    let style = SkygramVisualStyle.current
+    let style = SkygramDesignPart.messages.style.legacyStyle
     if style == .iMessage {
         result.bubbleMode = true
         result.serifMessageText = false
@@ -54,7 +54,7 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
     }
     let shape = SkygramVisualStyle.bubbleShape
     if shape == .style && (style == .material || style == .nothing || style == .iMessage) {
-        let spec = SkygramStyleSpecs.current(dark: false)
+        let spec = SkygramStyleSpecs.current(dark: false, part: .messages)
         result.mainRadius = spec.bubbleCorner
         result.auxiliaryRadius = spec.bubbleAuxiliaryCorner
         result.mergeBubbleCorners = false
@@ -72,7 +72,7 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
 }
 
 func skygramVisualWallpaper(_ wallpaper: TelegramWallpaper, theme: PresentationTheme) -> TelegramWallpaper {
-    let style = SkygramVisualStyle.current
+    let style = SkygramDesignPart.messages.style.legacyStyle
     if style == .material {
         return .color(theme.overallDarkAppearance ? 0x141218 : 0xFFFBFE)
     }
@@ -210,13 +210,35 @@ private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: 
 }
 
 /// A palette over the user's light or dark Telegram theme. Layouts that use their own renderer keep their existing appearance.
-func skygramVisualTheme(_ theme: PresentationTheme) -> PresentationTheme {
-    let style = SkygramVisualStyle.current
+func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) -> PresentationTheme {
+    if bubbleless && !SkygramDesignPart.enabled { return theme }
+    let global = DesignStyle.current
+    let base = skygramPalette(theme, style: global.legacyStyle)
+    guard SkygramDesignPart.enabled else { return base }
+    // Always resolve each palette from the original Telegram theme, including Classic.
+    var palettes = [global: base]
+    func resolve(_ part: SkygramDesignPart) -> PresentationTheme {
+        let design = part.selection ?? global
+        if let palette = palettes[design] { return palette }
+        let palette = skygramPalette(theme, style: design.legacyStyle)
+        palettes[design] = palette
+        return palette
+    }
+    let tab = resolve(.tabBar).rootController.tabBar
+    let chat = bubbleless ? theme.chat : resolve(.messages).chat
+    let list = resolve(.chatList).chatList
+    let result = PresentationTheme(name: base.name, index: base.index, referenceTheme: base.referenceTheme, overallDarkAppearance: base.overallDarkAppearance, intro: base.intro, passcode: base.passcode, rootController: base.rootController.withUpdated(tabBar: tab), list: base.list, chatList: list, chat: chat, actionSheet: base.actionSheet, contextMenu: base.contextMenu, inAppNotification: base.inAppNotification, chart: base.chart, preview: base.preview)
+    result.forceSync = base.forceSync
+    result.starGift = base.starGift
+    return result
+}
+
+private func skygramPalette(_ theme: PresentationTheme, style: SkygramVisualStyle) -> PresentationTheme {
     guard style == .material || style == .nothing || style == .iMessage else {
         return theme
     }
     let dark = theme.overallDarkAppearance
-    let spec = SkygramStyleSpecs.current(dark: dark)
+    let spec = SkygramStyleSpecs.spec(for: style, dark: dark, accent: SkygramVisualStyle.accent(for: style), brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
     if style == .material {
         return skygramMaterialTheme(theme, dark: dark, spec: spec)
     }

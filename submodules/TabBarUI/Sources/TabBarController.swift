@@ -246,6 +246,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     
     private var debugTapCounter: (Double, Int) = (0.0, 0)
     private var debugTapIndex: Int = -1
+    private var previousLegacyTap: (controller: ObjectIdentifier, time: Double)?
     
     public func frameForControllerTab(controller: ViewController) -> CGRect? {
         if let index = self.controllers.firstIndex(of: controller) {
@@ -277,6 +278,22 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     override open func loadDisplayNode() {
         self.displayNode = TabBarControllerNode(theme: self.theme, strings: self.strings, itemSelected: { [weak self] index, longTap, itemNodes in
             if let strongSelf = self {
+                guard strongSelf.controllers.indices.contains(index) else { return }
+                let previousTap = strongSelf.previousLegacyTap
+                strongSelf.previousLegacyTap = nil
+                // The component bar supplies its own double-tap gesture. Only the classic
+                // bar passes source nodes through the selection callback.
+                if !longTap && !itemNodes.isEmpty {
+                    let controller = strongSelf.controllers[index]
+                    if controller.tabBarItemHasDoubleTapAction() {
+                        let time = CACurrentMediaTime()
+                        if let previousTap, previousTap.controller == ObjectIdentifier(controller), time - previousTap.time <= 0.32 {
+                            controller.tabBarItemPerformDoubleTapAction()
+                            return
+                        }
+                        strongSelf.previousLegacyTap = (ObjectIdentifier(controller), time)
+                    }
+                }
                 // A tap on the bar ends a swipe between tabs where it is.
                 strongSelf.finishTabSwipeImmediately()
                 
@@ -356,7 +373,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             guard let self else {
                 return false
             }
-            if index >= 0 && index < self.tabBarControllerNode.tabBarItems.count {
+            if self.controllers.indices.contains(index) && index < self.tabBarControllerNode.tabBarItems.count {
                 return self.controllers[index].tabBarItemHasDoubleTapAction()
             }
             return false
@@ -364,7 +381,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             guard let self else {
                 return
             }
-            if index >= 0 && index < self.tabBarControllerNode.tabBarItems.count {
+            if self.controllers.indices.contains(index) && index < self.tabBarControllerNode.tabBarItems.count {
                 self.controllers[index].tabBarItemPerformDoubleTapAction()
             }
         }, contextAction: { [weak self] index, view, gesture in

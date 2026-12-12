@@ -57,6 +57,8 @@ final class TabBarControllerNode: ASDisplayNode {
     private var theme: PresentationTheme
     private var strings: PresentationStrings
     private let itemSelected: (Int, Bool, [ASDisplayNode]) -> Void
+    private var quickLockObserver: NSObjectProtocol?
+    private var quickLockEnabled = UserDefaults.standard.bool(forKey: "skygram.quickLock")
     private let itemHasDoubleTapAction: (Int) -> Bool
     private let itemDoubleTapped: (Int) -> Void
     private let contextAction: (Int, ContextExtractedContentContainingView, ContextGesture) -> Void
@@ -64,7 +66,7 @@ final class TabBarControllerNode: ASDisplayNode {
     private var tabBarView = ComponentView<Empty>()
     private var legacyTabBarNode: TabBarNode?
     private var usesMaterialTabBar: Bool
-    private var barStyle = SkygramVisualStyle.current
+    private var barStyle = SkygramDesignPart.tabBar.style.legacyStyle
     private let swipeAction: (Int, TabBarItemSwipeDirection) -> Void
     private var legacyToolbarNode: ToolbarNode?
     
@@ -153,7 +155,7 @@ final class TabBarControllerNode: ASDisplayNode {
         self.disabledPressed = disabledPressed
         self.activateSearch = activateSearch
         self.deactivateSearch = deactivateSearch
-        let skygramStyle = SkygramVisualStyle.current
+        let skygramStyle = SkygramDesignPart.tabBar.style.legacyStyle
         if !AyuAndroidUI.isEnabled && (AyuLegacyUI.isEnabled || skygramStyle == .material || skygramStyle == .nothing) {
             self.legacyTabBarNode = TabBarNode(theme: theme, itemSelected: itemSelected, contextAction: contextAction, swipeAction: swipeAction)
         } else {
@@ -163,6 +165,16 @@ final class TabBarControllerNode: ASDisplayNode {
         SkygramTabBarMetrics.materialBarActive = self.usesMaterialTabBar
 
         super.init()
+        // The component caches its gesture callbacks even when the layout is unchanged.
+        quickLockObserver = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            let enabled = UserDefaults.standard.bool(forKey: "skygram.quickLock")
+            guard enabled != self.quickLockEnabled else { return }
+            self.quickLockEnabled = enabled
+            if self.legacyTabBarNode == nil, let layout = self.layoutResult {
+                _ = self.updateImpl(params: layout.params, transition: .immediate)
+            }
+        }
         
         self.setViewBlock({
             return View(frame: CGRect())
@@ -190,6 +202,10 @@ final class TabBarControllerNode: ASDisplayNode {
         }
     }
     
+    deinit {
+        if let quickLockObserver { NotificationCenter.default.removeObserver(quickLockObserver) }
+    }
+
     override func didLoad() {
         super.didLoad()
         
@@ -204,7 +220,7 @@ final class TabBarControllerNode: ASDisplayNode {
     
     // Keep the controllers, selection and navigation stacks when switching bar families.
     private func refreshBarStyle(theme: PresentationTheme) {
-        let style = SkygramVisualStyle.current
+        let style = SkygramDesignPart.tabBar.style.legacyStyle
         guard style != self.barStyle, !AyuAndroidUI.isEnabled else { return }
         self.barStyle = style
         self.layoutResult = nil

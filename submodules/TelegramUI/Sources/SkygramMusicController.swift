@@ -153,8 +153,8 @@ private struct SkygramMusicDesign {
     }
 
     static func make(theme: PresentationTheme) -> SkygramMusicDesign {
-        let spec = SkygramStyleSpecs.current(dark: theme.overallDarkAppearance)
-        switch SkygramVisualStyle.current {
+        let spec = SkygramStyleSpecs.current(dark: theme.overallDarkAppearance, part: .music)
+        switch SkygramDesignPart.music.style.legacyStyle {
         case .material:
             let tokens = SkygramMaterialTokens(spec: spec, dark: theme.overallDarkAppearance)
             return SkygramMusicDesign(
@@ -198,7 +198,7 @@ private struct SkygramMusicDesign {
                 icons: skygramMusicMaterialIcons
             )
         case .nothing:
-            let accent = SkygramVisualStyle.accent == 0 ? UIColor(red: 0.843, green: 0.063, blue: 0.125, alpha: 1.0) : spec.accent
+            let accent = SkygramVisualStyle.accent(for: .nothing) == 0 ? UIColor(red: 0.843, green: 0.063, blue: 0.125, alpha: 1.0) : spec.accent
             return SkygramMusicDesign(
                 chrome: .nothing,
                 background: spec.background,
@@ -578,7 +578,7 @@ private final class SkygramMusicWaveCell: UITableViewCell {
         self.titleLabel.text = design.uppercaseSections ? (russian ? "Моя волна" : "My Wave").uppercased() : (russian ? "Моя волна" : "My Wave")
         self.subtitleLabel.font = design.font(size: design.chrome == .material ? 14.0 : 13.0, weight: .regular)
         self.subtitleLabel.textColor = design.chrome == .material ? design.onPrimaryContainer.withAlphaComponent(0.75) : design.onSurfaceVariant
-        self.subtitleLabel.text = loading ? (russian ? "Подбираем музыку…" : "Finding music…") : (russian ? "Музыка по вашим лайкам" : "Music based on your favorites")
+        self.subtitleLabel.text = loading ? (russian ? "Подбираем музыку…" : "Finding music…") : (russian ? "По лайкам и истории" : "Based on likes and history")
         self.accessibilityLabel = "\(self.titleLabel.text ?? ""), \(self.subtitleLabel.text ?? "")"
         self.accessibilityTraits = .button
         self.setNeedsLayout()
@@ -905,6 +905,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     private var task: URLSessionDataTask?
     private var delayedSearch: DispatchWorkItem?
     private var searchGeneration = 0
+    private var styleObserver: NSObjectProtocol?
     private var observer: NSObjectProtocol?
     private var isSearching = false
     private var searchError = false
@@ -926,7 +927,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         super.init(navigationBarPresentationData: nil)
         self.title = russian ? "Музыка" : "Music"
         self.tabBarItem.title = self.title
-        let tabSymbol = SkygramVisualStyle.current == .nothing ? "waveform.path" : "music.note"
+        let tabSymbol = SkygramDesignPart.tabBar.style == .nothing ? "waveform.path" : "music.note"
         self.tabBarItem.image = UIImage(systemName: tabSymbol)?.withRenderingMode(.alwaysTemplate)
         self.tabBarItem.selectedImage = UIImage(systemName: tabSymbol)?.withRenderingMode(.alwaysTemplate)
         self.statusBar.statusBarStyle = data.theme.rootController.statusBarStyle.style
@@ -936,6 +937,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.task?.cancel()
         self.delayedSearch?.cancel()
         if let observer { NotificationCenter.default.removeObserver(observer) }
+        if let styleObserver { NotificationCenter.default.removeObserver(styleObserver) }
     }
 
     private func currentDesign() -> SkygramMusicDesign {
@@ -959,14 +961,6 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.searchBar.searchBarStyle = .minimal
         self.searchBar.backgroundImage = UIImage()
         self.searchBar.delegate = self
-        self.searchBar.tintColor = design.primary
-        self.searchBar.searchTextField.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
-        self.searchBar.searchTextField.textColor = design.onSurface
-        self.searchBar.searchTextField.font = design.font(size: 15.0, weight: .regular)
-        self.searchBar.searchTextField.layer.cornerRadius = min(design.searchRadius, 18.0)
-        self.searchBar.searchTextField.layer.masksToBounds = true
-        self.searchBar.searchTextField.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
-        self.searchBar.searchTextField.layer.borderColor = design.outline.withAlphaComponent(0.8).cgColor
         self.searchBar.searchTextField.attributedPlaceholder = NSAttributedString(string: self.searchBar.placeholder ?? "", attributes: [.foregroundColor: design.onSurfaceVariant])
         self.displayNode.view.addSubview(self.searchBar)
         self.accountPill.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
@@ -987,9 +981,6 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.sections.onChange = { [weak self] _ in self?.changeSection() }
         self.displayNode.view.addSubview(self.sections)
         self.searchSources.selectedSegmentIndex = 0
-        self.searchSources.selectedSegmentTintColor = design.secondaryContainer
-        self.searchSources.setTitleTextAttributes([.foregroundColor: design.onSurfaceVariant, .font: design.font(size: 12.0, weight: .medium)], for: .normal)
-        self.searchSources.setTitleTextAttributes([.foregroundColor: design.onSecondaryContainer, .font: design.font(size: 12.0, weight: .semibold)], for: .selected)
         self.searchSources.addTarget(self, action: #selector(self.changeSearchSource), for: .valueChanged)
         self.displayNode.view.addSubview(self.searchSources)
         self.table.backgroundColor = .clear
@@ -1007,6 +998,9 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.displayNode.view.addSubview(self.table)
         self.emptyView.isUserInteractionEnabled = false
         self.displayNode.view.addSubview(self.emptyView)
+        styleObserver = NotificationCenter.default.addObserver(forName: DesignStyle.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.refresh()
+        }
         self.observer = NotificationCenter.default.addObserver(forName: SkygramVMusicService.didChange, object: self.service, queue: .main, using: { [weak self] _ in self?.refresh() })
         self.displayNodeDidLoad()
         self.refresh()
@@ -1069,21 +1063,37 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.emptyView.frame = self.table.frame.insetBy(dx: 16.0, dy: 20.0)
     }
 
+    private let downloadsID = "skygram:downloads"
     private var selectedPlaylist: SkygramVMusicPlaylist? {
         guard let id = self.selectedPlaylistId else { return nil }
+        if id == downloadsID {
+            return SkygramVMusicPlaylist(id: id, name: russian ? "Скачанные" : "Downloads", tracks: service.downloads)
+        }
         return self.service.playlists.first { $0.id == id }
     }
 
-    private var displayed: [SkygramVMusicTrack] {
-        if let selectedPlaylist { return selectedPlaylist.tracks }
-        switch self.sections.selectedIndex {
-        case 2:
-            return self.service.favorites
-        case 3:
-            return self.service.history
-        default:
-            return self.tracks
+    private var displayed: [SkygramVMusicTrack] = []
+    private var searchesLibrary: Bool { selectedPlaylist != nil || sections.selectedIndex >= 2 }
+
+    private func refreshSearchResults(design: SkygramMusicDesign) {
+        let hint: String
+        let library: [SkygramVMusicTrack]
+        if let selectedPlaylist {
+            library = selectedPlaylist.tracks
+            hint = selectedPlaylist.name
+        } else if sections.selectedIndex == 2 {
+            library = service.favorites
+            hint = russian ? "Избранное" : "Favorites"
+        } else if sections.selectedIndex == 3 {
+            library = service.history
+            hint = russian ? "История" : "History"
+        } else {
+            library = tracks
+            hint = "V.Music"
         }
+        let placeholder = (russian ? "Поиск · " : "Search · ") + hint
+        searchBar.searchTextField.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: design.onSurfaceVariant])
+        displayed = searchesLibrary ? SkygramVMusicTrack.filtered(library, by: searchBar.text ?? "") : library
     }
     private var isHome: Bool { self.sections.selectedIndex == 0 && self.selectedPlaylist == nil }
 
@@ -1108,9 +1118,24 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         guard self.isNodeLoaded else { return }
         if self.selectedPlaylistId != nil && self.selectedPlaylist == nil {
             self.selectedPlaylistId = nil
+            self.searchBar.text = nil
         }
         self.cachedDesign = nil
         let design = self.currentDesign()
+        self.displayNode.backgroundColor = design.background
+        self.accountLabel.font = design.font(size: 13.0, weight: .semibold)
+        self.searchBar.tintColor = design.primary
+        self.searchBar.searchTextField.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
+        self.searchBar.searchTextField.textColor = design.onSurface
+        self.searchBar.searchTextField.font = design.font(size: 15.0, weight: .regular)
+        self.searchBar.searchTextField.layer.cornerRadius = min(design.searchRadius, 18.0)
+        self.searchBar.searchTextField.layer.masksToBounds = true
+        self.searchBar.searchTextField.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
+        self.searchBar.searchTextField.layer.borderColor = design.outline.withAlphaComponent(0.8).cgColor
+        self.searchSources.selectedSegmentTintColor = design.secondaryContainer
+        self.searchSources.setTitleTextAttributes([.foregroundColor: design.onSurfaceVariant, .font: design.font(size: 12.0, weight: .medium)], for: .normal)
+        self.searchSources.setTitleTextAttributes([.foregroundColor: design.onSecondaryContainer, .font: design.font(size: 12.0, weight: .semibold)], for: .selected)
+        refreshSearchResults(design: design)
         self.table.reloadData()
         self.updateEmptyState(design: design)
         self.heading.text = design.uppercaseHeading ? (self.title ?? "").uppercased() : (self.title ?? "")
@@ -1146,7 +1171,10 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         var message: String
         var symbol = design.icons.empty
         var loading = false
-        if self.selectedPlaylist != nil {
+        if searchesLibrary && !query.isEmpty {
+            message = russian ? "В этом разделе ничего не найдено" : "No results in this section"
+            symbol = "magnifyingglass"
+        } else if self.selectedPlaylist != nil {
             message = self.russian ? "В этом плейлисте пока нет треков." : "This playlist is empty."
         } else if self.sections.selectedIndex == 2 {
             if self.service.accountLoading {
@@ -1165,6 +1193,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
             }
         } else if self.sections.selectedIndex == 3 {
             message = self.russian ? "Здесь появятся прослушанные треки." : "Tracks you play appear here."
+            if service.historyPaused { message = russian ? "Запись истории приостановлена" : "History is paused" }
             symbol = design.icons.history
         } else if self.isSearching {
             message = self.russian ? "Поиск…" : "Searching…"
@@ -1184,6 +1213,13 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     }
 
     private func changeSection() {
+        delayedSearch?.cancel()
+        task?.cancel()
+        searchGeneration += 1
+        isSearching = false
+        searchError = false
+        searchBar.text = nil
+        tracks = []
         self.selectedPlaylistId = nil
         self.showingAllPlaylists = false
         if self.sections.selectedIndex == 1 {
@@ -1202,10 +1238,84 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
             self.searchBar(self.searchBar, textDidChange: query)
         }
     }
+    private var sleepTimerTitle: String {
+        let title = russian ? "Таймер сна" : "Sleep timer"
+        switch service.sleepMode {
+        case .off: return title
+        case .endOfTrack: return title + (russian ? " · до конца трека" : " · end of track")
+        case let .deadline(date):
+            let minutes = max(0, Int(ceil(date.timeIntervalSinceNow / 60)))
+            return title + " · \(minutes)" + (russian ? " мин" : " min")
+        }
+    }
+
+    private func showSleepTimer() {
+        let alert = UIAlertController(title: sleepTimerTitle, message: russian ? "Остановить V.Music" : "Pause V.Music", preferredStyle: .actionSheet)
+        for minutes in SkygramVMusicService.sleepMinutes {
+            let title = "\(minutes)" + (russian ? " мин" : " min")
+            alert.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                self?.service.setSleepMode(.deadline(Date().addingTimeInterval(Double(minutes * 60))))
+            })
+        }
+        if let track = service.current, track.live != true {
+            alert.addAction(UIAlertAction(title: russian ? "После текущего трека" : "After current track", style: .default) { [weak self] _ in
+                guard let self, self.service.current?.key == track.key else { return }
+                self.service.setSleepMode(.endOfTrack)
+            })
+        }
+        if service.sleepMode != .off {
+            alert.addAction(UIAlertAction(title: russian ? "Выключить таймер" : "Turn off timer", style: .destructive) { [weak self] _ in
+                self?.service.setSleepMode(.off)
+            })
+        }
+        presentList(alert)
+    }
+
+    private func showMusicCache() {
+        service.measureCache { [weak self] bytes in
+            guard let self, self.isNodeLoaded, self.displayNode.view.window != nil else { return }
+            let ru = self.russian
+            let used = String(format: "%.1f", Double(bytes) / 1048576.0)
+            let title = ru ? "Кэш музыки · \(used) МБ" : "Music cache · \(used) MB"
+            let message = ru ? "При превышении лимита удаляются самые старые загрузки, в том числе скачанные вручную. Текущий трек останется." : "Over the limit, the oldest downloads are removed first, including manual downloads. The current track is kept."
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .actionSheet)
+            for limit in SkygramMusicCachePolicy.limitsMB {
+                let name = limit == 0 ? (ru ? "Без лимита" : "Unlimited") : String(limit) + (ru ? " МБ" : " MB")
+                alert.addAction(UIAlertAction(title: (self.service.cacheLimitMB == limit ? "✓ " : "") + name, style: .default) { [weak self] _ in
+                    self?.service.cacheLimitMB = limit
+                })
+            }
+            if !self.service.downloads.isEmpty {
+                alert.addAction(UIAlertAction(title: ru ? "Очистить кэш…" : "Clear cache…", style: .destructive) { [weak self] _ in
+                    guard let self else { return }
+                    let confirm = UIAlertController(title: ru ? "Удалить все скачанные треки?" : "Remove all downloads?", message: nil, preferredStyle: .actionSheet)
+                    confirm.addAction(UIAlertAction(title: ru ? "Удалить" : "Remove", style: .destructive) { [weak self] _ in
+                        self?.service.clearCache()
+                    })
+                    self.presentList(confirm)
+                })
+            }
+            self.presentList(alert)
+        }
+    }
+
     @objc private func accountPressed() {
         let title = self.service.accountName.map { "V.Music · @\($0)" } ?? "V.Music"
         let message = self.service.accountError ? (self.russian ? "Не удалось связаться с аккаунтом." : "Could not reach the account.") : nil
         let alert = UIAlertController(title: title, message: message, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: sleepTimerTitle, style: .default) { [weak self] _ in
+            self?.showSleepTimer()
+        })
+        alert.addAction(UIAlertAction(title: russian ? "Статистика прослушивания" : "Listening statistics", style: .default, handler: { [weak self] _ in
+            self?.showListeningStatistics()
+        }))
+        let lyricsTitle = service.lyricsEnabled
+            ? (russian ? "Выключить тексты песен" : "Turn off lyrics")
+            : (russian ? "Включить тексты песен" : "Turn on lyrics")
+        alert.addAction(UIAlertAction(title: lyricsTitle, style: .default, handler: { [weak self] _ in
+            guard let self else { return }
+            self.service.lyricsEnabled = !self.service.lyricsEnabled
+        }))
         let automaticUpload = self.service.automaticTelegramUpload
         let uploadTitle = self.russian
             ? "Автозагрузка лайков в Telegram: \(automaticUpload ? "вкл." : "выкл.")"
@@ -1220,15 +1330,64 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         } else {
             alert.addAction(UIAlertAction(title: self.russian ? "Войти" : "Sign in", style: .default, handler: { [weak self] _ in self?.showLogin() }))
         }
+        let historyTitle = service.historyPaused ? (russian ? "Возобновить историю" : "Resume history") : (russian ? "Приостановить историю" : "Pause history")
+        alert.addAction(UIAlertAction(title: historyTitle, style: .default) { [weak self] _ in
+            self?.service.historyPaused.toggle()
+        })
         if !self.service.history.isEmpty {
             alert.addAction(UIAlertAction(title: self.russian ? "Очистить историю" : "Clear history", style: .destructive, handler: { [weak self] _ in self?.service.clearHistory() }))
         }
-        alert.addAction(UIAlertAction(title: self.russian ? "Очистить кэш музыки" : "Clear music cache", style: .destructive, handler: { [weak self] _ in self?.service.clearCache() }))
+        alert.addAction(UIAlertAction(title: russian ? "Кэш музыки" : "Music cache", style: .default) { [weak self] _ in
+            self?.showMusicCache()
+        })
         alert.addAction(UIAlertAction(title: self.russian ? "Отмена" : "Cancel", style: .cancel))
         alert.popoverPresentationController?.sourceView = self.accountPill
         alert.popoverPresentationController?.sourceRect = self.accountPill.bounds
         self.context.sharedContext.mainWindow?.presentNative(alert)
     }
+    private func showListeningStatistics() {
+        let stats = self.service.listeningStats
+        let enabled = self.service.statisticsEnabled
+        func duration(_ seconds: Double) -> String {
+            let time = Int(seconds)
+            if time < 60 { return "\(time) " + (russian ? "с" : "s") }
+            let minutes = "\(time / 60 % 60) " + (russian ? "мин" : "min")
+            return time < 3600 ? minutes : "\(time / 3600) " + (russian ? "ч " : "h ") + minutes
+        }
+        var lines = [russian ? "Только на этом устройстве, для текущего аккаунта Telegram." : "On this device only, for the current Telegram account."]
+        if stats.total > 0 {
+            lines.append((russian ? "\nПрослушано · " : "\nListened · ") + duration(stats.total))
+            if !stats.artists.isEmpty {
+                lines.append(russian ? "\nИсполнители" : "\nArtists")
+                for artist in stats.artists.sorted(by: { $0.value > $1.value }).prefix(5) {
+                    lines.append("\(artist.key) · \(duration(artist.value))")
+                }
+            }
+            lines.append(russian ? "\nТреки" : "\nTracks")
+            for track in stats.tracks.values.sorted(by: { $0.seconds > $1.seconds }).prefix(5) {
+                lines.append("\(track.title) · \(duration(track.seconds))")
+            }
+        } else {
+            lines.append(russian ? "\nЗдесь появятся время прослушивания, топ треков и исполнителей." : "\nListening time, top tracks and artists will appear here.")
+        }
+        let alert = UIAlertController(title: russian ? "Статистика V.Music" : "V.Music statistics", message: lines.joined(separator: "\n"), preferredStyle: .alert)
+        let toggle = enabled ? (russian ? "Приостановить сбор" : "Pause tracking") : (russian ? "Включить сбор" : "Start tracking")
+        alert.addAction(UIAlertAction(title: toggle, style: .default, handler: { [weak self] _ in
+            self?.service.statisticsEnabled = !enabled
+        }))
+        if stats.total > 0 {
+            alert.addAction(UIAlertAction(title: russian ? "Сбросить…" : "Reset…", style: .destructive, handler: { [weak self] _ in
+                guard let self else { return }
+                let confirm = UIAlertController(title: self.russian ? "Удалить статистику прослушивания?" : "Delete listening statistics?", message: nil, preferredStyle: .alert)
+                confirm.addAction(UIAlertAction(title: self.russian ? "Удалить" : "Delete", style: .destructive, handler: { [weak self] _ in
+                    self?.service.clearStatistics()
+                }))
+                self.presentList(confirm)
+            }))
+        }
+        self.presentList(alert)
+    }
+
     private func showLogin() {
         let alert = UIAlertController(title: self.russian ? "Войти в V.Music" : "Sign in to V.Music", message: nil, preferredStyle: .alert)
         alert.addTextField { field in
@@ -1273,6 +1432,10 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.delayedSearch?.cancel()
         self.task?.cancel()
         self.searchGeneration += 1
+        if searchesLibrary {
+            refresh()
+            return
+        }
         let generation = self.searchGeneration
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         self.tracks = []
@@ -1331,7 +1494,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         let design = self.currentDesign()
         if self.isHome {
             if !self.showingAllPlaylists {
-                return indexPath.section == 0 ? design.waveRowHeight : design.homeRowHeight
+                return indexPath.section == 0 && indexPath.row == 0 ? design.waveRowHeight : design.homeRowHeight
             }
             return indexPath.row == 0 ? 56.0 : design.homeRowHeight
         }
@@ -1343,13 +1506,21 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         if self.isHome {
             if self.showingAllPlaylists { return 1 + self.service.playlists.count }
-            return section == 0 ? 1 : max(1, min(4, self.service.playlists.count)) + (self.service.playlists.count > 4 ? 1 : 0)
+            return section == 0 ? 3 : max(1, min(4, self.service.playlists.count)) + (self.service.playlists.count > 4 ? 1 : 0)
         }
-        return self.selectedPlaylist != nil ? 1 + max(1, self.displayed.count) : self.displayed.count
+        return self.selectedPlaylist != nil ? 2 + max(1, self.displayed.count) : self.displayed.count
     }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let design = self.currentDesign()
         if self.isHome && !self.showingAllPlaylists && indexPath.section == 0 {
+            if indexPath.row != 0 {
+                let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath) as! SkygramMusicRowCell
+                let offline = indexPath.row == 1
+                let title = offline ? (russian ? "Скачанные" : "Downloads") : (russian ? "Новый плейлист" : "New playlist")
+                let detail = service.hasSession ? "V.Music" : (russian ? "На устройстве" : "On device")
+                cell.configure(symbol: offline ? "arrow.down.circle.fill" : "plus.circle.fill", title: title, subtitle: offline ? tracksCountText(service.downloads.count) : detail, tint: design.primary, titleColor: design.onSurface, showsChevron: true, design: design)
+                return cell
+            }
             let cell = tableView.dequeueReusableCell(withIdentifier: "wave", for: indexPath) as! SkygramMusicWaveCell
             cell.configure(design: design, russian: self.russian, loading: self.waveLoading)
             return cell
@@ -1359,8 +1530,19 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
             cell.configure(symbol: design.icons.back, title: self.russian ? "Назад" : "Back", subtitle: nil, tint: design.primary, titleColor: design.primary, showsChevron: false, design: design)
             return cell
         }
+        if let selectedPlaylist, indexPath.row == 1 {
+            let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath) as! SkygramMusicRowCell
+            let offline = selectedPlaylist.id == downloadsID
+            let label = offline ? (russian ? "Перемешать" : "Shuffle") : (russian ? "Управление плейлистом" : "Playlist actions")
+            cell.configure(symbol: offline ? "shuffle" : "ellipsis.circle", title: label, subtitle: tracksCountText(selectedPlaylist.tracks.count), tint: design.primary, titleColor: design.primary, showsChevron: false, design: design)
+            return cell
+        }
         if self.selectedPlaylist != nil && self.displayed.isEmpty {
             let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath) as! SkygramMusicRowCell
+            if !(searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                cell.configure(symbol: "magnifyingglass", title: russian ? "Ничего не найдено" : "No results", subtitle: nil, tint: design.onSurfaceVariant, titleColor: design.onSurface, showsChevron: false, design: design)
+                return cell
+            }
             cell.configure(symbol: design.icons.empty, title: self.russian ? "Пока пусто" : "Nothing here yet", subtitle: self.russian ? "В этом плейлисте нет треков" : "This playlist has no tracks", tint: design.onSurfaceVariant, titleColor: design.onSurface, showsChevron: false, design: design)
             return cell
         }
@@ -1377,22 +1559,32 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
             return cell
         }
         let cell = tableView.dequeueReusableCell(withIdentifier: "track", for: indexPath) as! SkygramMusicTrackCell
-        let track = self.displayed[indexPath.row - (self.selectedPlaylist != nil ? 1 : 0)]
+        let track = self.displayed[indexPath.row - (self.selectedPlaylist != nil ? 2 : 0)]
         let liked = self.service.isFavorite(track)
         let canLike = !self.service.hasSession || self.service.accountName != nil
         cell.configure(track: track, design: design, liked: liked, canLike: canLike, busy: self.service.favoriteBusy, cached: self.service.cachedURL(for: track) != nil, playing: self.service.current?.key == track.key, russian: self.russian)
+        cell.accessibilityHint = russian ? "Удерживайте для действий с треком" : "Long press for track actions"
         cell.toggle = { [weak self] in self?.service.toggleFavorite(track) }
         return cell
     }
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         if (self.selectedPlaylist != nil || self.showingAllPlaylists) && indexPath.row == 0 {
+            searchBar.text = nil
+            searchBar.resignFirstResponder()
             if self.selectedPlaylist != nil { self.selectedPlaylistId = nil } else { self.showingAllPlaylists = false }
             self.refresh()
             return
         }
         if self.isHome {
-            if !self.showingAllPlaylists && indexPath.section == 0 { self.playWave(); return }
+            if !self.showingAllPlaylists && indexPath.section == 0 {
+                switch indexPath.row {
+                case 0: playWave()
+                case 1: selectedPlaylistId = downloadsID; refresh()
+                default: namePlaylist(nil, adding: nil)
+                }
+                return
+            }
             if self.service.playlists.isEmpty { if !self.service.hasSession { self.showLogin() }; return }
             if !self.showingAllPlaylists && indexPath.row == 4 { self.showingAllPlaylists = true; self.refresh(); return }
             let index = indexPath.row - (self.showingAllPlaylists ? 1 : 0)
@@ -1401,11 +1593,15 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
             self.refresh()
             return
         }
+        if let selectedPlaylist, indexPath.row == 1 {
+            if selectedPlaylist.id == downloadsID { service.playShuffled(displayed) }
+            else { playlistActions(selectedPlaylist) }
+            return
+        }
         let queue = self.displayed
-        let index = indexPath.row - (self.selectedPlaylist != nil ? 1 : 0)
+        let index = indexPath.row - (self.selectedPlaylist != nil ? 2 : 0)
         guard queue.indices.contains(index) else { return }
-        self.searchBar.resignFirstResponder()
-        self.presentTrackActions(track: queue[index], queue: queue, index: index, sourceView: self.table, sourceRect: self.table.rectForRow(at: indexPath))
+        self.playTrack(queue[index], queue: queue, index: index)
     }
 
     private func playTrack(_ track: SkygramVMusicTrack, queue: [SkygramVMusicTrack], index: Int) {
@@ -1436,9 +1632,27 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         alert.addAction(UIAlertAction(title: self.russian ? "Слушать" : "Play", style: .default, handler: { [weak self] _ in
             self?.playTrack(track, queue: queue, index: index)
         }))
-        alert.addAction(UIAlertAction(title: self.russian ? "Слушать следующим" : "Play next", style: .default, handler: { [weak self] _ in
-            self?.service.enqueueNext(track)
-        }))
+        if service.current != nil && track.streamId != nil {
+            alert.addAction(UIAlertAction(title: russian ? "Слушать следующим" : "Play next", style: .default) { [weak self] _ in
+                self?.service.enqueueNext(track)
+            })
+            alert.addAction(UIAlertAction(title: russian ? "В конец очереди" : "Add to end of queue", style: .default) { [weak self] _ in
+                self?.service.appendToQueue(track)
+            })
+        }
+        if sections.selectedIndex == 3 {
+            alert.addAction(UIAlertAction(title: russian ? "Убрать из истории" : "Remove from history", style: .destructive) { [weak self] _ in
+                self?.service.removeFromHistory(track)
+            })
+        }
+        alert.addAction(UIAlertAction(title: russian ? "В плейлист…" : "Add to playlist…", style: .default) { [weak self] _ in
+            self?.choosePlaylist(track)
+        })
+        if let selectedPlaylist, selectedPlaylist.id != downloadsID {
+            alert.addAction(UIAlertAction(title: russian ? "Убрать из плейлиста" : "Remove from playlist", style: .destructive) { [weak self] _ in
+                self?.edit(selectedPlaylist, removing: track)
+            })
+        }
         let liked = self.service.isFavorite(track)
         alert.addAction(UIAlertAction(title: liked ? (self.russian ? "Убрать из избранного" : "Remove from favorites") : (self.russian ? "В избранное" : "Add to favorites"), style: .default, handler: { [weak self] _ in
             self?.service.toggleFavorite(track)
@@ -1448,18 +1662,25 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
                 self?.showArtist(track.artist)
             }))
         }
-        alert.addAction(UIAlertAction(title: self.russian ? "Скачать в кэш" : "Download to cache", style: .default, handler: { [weak self] _ in
-            guard let self else { return }
-            self.service.download(track) { [weak self] url in
+        let cached = service.cachedURL(for: track)
+        if cached != nil {
+            alert.addAction(UIAlertAction(title: russian ? "Удалить загрузку" : "Remove download", style: .destructive) { [weak self] _ in
+                self?.service.removeDownload(track)
+            })
+        } else if track.live != true, track.streamId != nil {
+            alert.addAction(UIAlertAction(title: self.russian ? "Скачать в кэш" : "Download to cache", style: .default, handler: { [weak self] _ in
                 guard let self else { return }
-                if url == nil {
-                    self.showError(self.russian ? "Не удалось скачать трек." : "Could not download the track.")
-                } else {
-                    self.refresh()
+                self.service.download(track) { [weak self] url in
+                    guard let self else { return }
+                    if url == nil {
+                        self.showError(self.russian ? "Не удалось скачать трек." : "Could not download the track.")
+                    } else {
+                        self.refresh()
+                    }
                 }
-            }
-        }))
-        if liked {
+            }))
+        }
+        if liked && cached?.pathExtension != "movpkg" {
             alert.addAction(UIAlertAction(title: self.russian ? "Добавить в музыку Telegram" : "Add to Telegram music", style: .default, handler: { [weak self] _ in
                 self?.service.downloadAndSaveToTelegram(track)
             }))
@@ -1472,27 +1693,112 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
 
     @objc private func trackLongPressed(_ gesture: UILongPressGestureRecognizer) {
         guard gesture.state == .began, !self.isHome, let indexPath = self.table.indexPathForRow(at: gesture.location(in: self.table)) else { return }
-        let index = indexPath.row - (self.selectedPlaylist != nil ? 1 : 0)
+        let index = indexPath.row - (self.selectedPlaylist != nil ? 2 : 0)
         guard self.displayed.indices.contains(index) else { return }
         self.presentTrackActions(track: self.displayed[index], queue: self.displayed, index: index, sourceView: self.table, sourceRect: self.table.rectForRow(at: indexPath))
+    }
+
+    private func presentList(_ alert: UIAlertController) {
+        alert.addAction(UIAlertAction(title: russian ? "Отмена" : "Cancel", style: .cancel))
+        alert.popoverPresentationController?.sourceView = table
+        alert.popoverPresentationController?.sourceRect = CGRect(x: table.bounds.midX, y: table.bounds.midY, width: 1, height: 1)
+        context.sharedContext.mainWindow?.presentNative(alert)
+    }
+
+    private func edit(_ playlist: SkygramVMusicPlaylist?, name: String? = nil, adding: SkygramVMusicTrack? = nil,
+                      removing: SkygramVMusicTrack? = nil, delete: Bool = false) {
+        service.editPlaylist(playlist, name: name, adding: adding, removing: removing, delete: delete) { [weak self] saved in
+            guard let self, !saved else { return }
+            self.showError(self.russian ? "Не удалось сохранить плейлист. Проверьте название и обновите библиотеку." : "Could not save this playlist. Check its name and refresh your library.")
+        }
+    }
+
+    private func namePlaylist(_ playlist: SkygramVMusicPlaylist?, adding: SkygramVMusicTrack?) {
+        let title = playlist == nil ? (russian ? "Новый плейлист" : "New playlist") : (russian ? "Переименовать" : "Rename")
+        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+        alert.addTextField { $0.text = playlist?.name }
+        alert.addAction(UIAlertAction(title: russian ? "Сохранить" : "Save", style: .default) { [weak self, weak alert] _ in
+            self?.edit(playlist, name: alert?.textFields?.first?.text ?? "", adding: adding)
+        })
+        presentList(alert)
+    }
+
+    private func choosePlaylist(_ track: SkygramVMusicTrack) {
+        let alert = UIAlertController(title: track.title, message: nil, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: russian ? "Новый плейлист" : "New playlist", style: .default) { [weak self] _ in
+            self?.namePlaylist(nil, adding: track)
+        })
+        for playlist in service.playlists {
+            let action = UIAlertAction(title: playlist.name, style: .default) { [weak self] _ in
+                self?.edit(playlist, adding: track)
+            }
+            action.isEnabled = !playlist.tracks.contains { $0.key == track.key }
+            alert.addAction(action)
+        }
+        presentList(alert)
+    }
+
+    private func playlistActions(_ playlist: SkygramVMusicPlaylist) {
+        let alert = UIAlertController(title: playlist.name, message: nil, preferredStyle: .actionSheet)
+        if !playlist.tracks.isEmpty {
+            alert.addAction(UIAlertAction(title: russian ? "Перемешать" : "Shuffle", style: .default) { [weak self] _ in
+                self?.service.playShuffled(playlist.tracks)
+            })
+            alert.addAction(UIAlertAction(title: russian ? "Скачать все" : "Download all", style: .default) { [weak self] _ in
+                self?.service.downloadAll(playlist.tracks) { [weak self] saved in
+                    guard let self, self.viewIfLoaded?.window != nil else { return }
+                    self.showError((self.russian ? "Доступно офлайн " : "Available offline ") + String(saved) + " / " + String(playlist.tracks.count))
+                }
+            })
+        }
+        alert.addAction(UIAlertAction(title: russian ? "Переименовать" : "Rename", style: .default) { [weak self] _ in self?.namePlaylist(playlist, adding: nil) })
+        alert.addAction(UIAlertAction(title: russian ? "Удалить" : "Delete", style: .destructive) { [weak self] _ in
+            guard let self else { return }
+            let confirm = UIAlertController(title: self.russian ? "Удалить плейлист?" : "Delete playlist?", message: playlist.name, preferredStyle: .alert)
+            confirm.addAction(UIAlertAction(title: self.russian ? "Удалить" : "Delete", style: .destructive) { [weak self] _ in self?.edit(playlist, delete: true) })
+            self.presentList(confirm)
+        })
+        presentList(alert)
     }
 
     private func playWave() {
         guard !self.waveLoading else { return }
         self.waveLoading = true
         self.refresh()
-        let artist = self.service.favorites.shuffled().first(where: { !$0.artist.isEmpty })?.artist
-        let query = artist.map { "\($0) mix" } ?? (self.russian ? "популярная музыка" : "popular music")
-        let _ = self.service.search(query) { [weak self] result in
-            guard let self else { return }
-            self.waveLoading = false
-            self.refresh()
-            guard case let .success(tracks) = result, !tracks.isEmpty else {
-                self.showError(self.russian ? "Не удалось составить подборку." : "Could not load your mix.")
-                return
+        let seeds = (Array(service.favorites.prefix(30)) + Array(service.history.prefix(15))).shuffled()
+        var artists = Set<String>()
+        let unique = seeds.filter { !$0.artist.isEmpty && artists.insert($0.artist.lowercased()).inserted }
+        let queries = unique.prefix(3).map { ($0.artist, $0.provider == "sc" ? SkygramMusicSearchSource.soundCloud : .youtube) }
+        let requests = queries.isEmpty ? [(russian ? "популярная музыка" : "popular music", SkygramMusicSearchSource.youtube)] : queries
+        let recent = Set(service.history.prefix(12).map { $0.key })
+        let generation = service.playbackGeneration
+        var batches = Array(repeating: [SkygramVMusicTrack](), count: requests.count)
+        var pending = requests.count
+        for (i, request) in requests.enumerated() {
+            service.search(request.0, source: request.1) { [weak self] result in
+                guard let self else { return }
+                if case let .success(items) = result { batches[i] = items.prefix(15).shuffled() }
+                pending -= 1
+                guard pending == 0 else { return }
+                self.waveLoading = false
+                self.refresh()
+                guard generation == self.service.playbackGeneration, self.isHome, self.viewIfLoaded?.window != nil else { return }
+                var seen = Set<String>()
+                var tracks: [SkygramVMusicTrack] = []
+                for row in 0 ..< 15 {
+                    for batch in batches where batch.indices.contains(row) {
+                        let track = batch[row]
+                        if track.live != true && !recent.contains(track.key) && seen.insert(track.key).inserted { tracks.append(track) }
+                    }
+                }
+                if tracks.isEmpty { tracks = self.service.downloads.shuffled() }
+                guard !tracks.isEmpty else {
+                    self.showError(self.russian ? "Не удалось составить подборку." : "Could not load your mix.")
+                    return
+                }
+                self.service.play(tracks, at: 0)
+                self.openPlayer()
             }
-            self.service.play(tracks, at: 0)
-            self.openPlayer()
         }
     }
 }

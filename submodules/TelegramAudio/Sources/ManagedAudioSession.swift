@@ -392,8 +392,10 @@ public final class ManagedAudioSessionImpl: NSObject, ManagedAudioSession {
         let value = self.isHeadsetPluggedIn()
         if self.isHeadsetPluggedInValue != value {
             self.isHeadsetPluggedInValue = value
-            if let (_, outputMode) = self.currentTypeAndOutputMode {
-                if case .speakerIfNoHeadphones = outputMode {
+            if let (type, outputMode) = self.currentTypeAndOutputMode {
+                if prefersBuiltInRecordingInput(type, outputMode: outputMode) {
+                    try? self.setupOutputMode(outputMode, type: type)
+                } else if case .speakerIfNoHeadphones = outputMode {
                     self.updateOutputMode(outputMode)
                 }
             }

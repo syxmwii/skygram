@@ -1,5 +1,6 @@
 """Exercise portable preference and registration models without building the iOS app."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,6 +17,81 @@ class SkygramPreferenceTests(unittest.TestCase):
             script = Path(temporary) / 'check.swift'
             script.write_text(source + '\n' + checks, encoding='utf-8')
             subprocess.run([SWIFT, str(script)], check=True, capture_output=True, text=True, timeout=30)
+
+    def test_settings_row_order(self):
+        for file, function in [('AyuGramSettingsScreen', 'ayuScreenAllEntries'),
+                               ('AyuGramPanelsController', 'ayuPanelsEntries')]:
+            source = (ROOT / 'Swiftgram/SGSettingsUI/Sources' / (file + '.swift')).read_text()
+            body = source.split('private func ' + function + '(', 1)[1].split('return entries', 1)[0]
+            ids = [int(value) for value in re.findall(r'entries\.append\(\.\w+\(id: (\d+)', body)]
+            self.assertGreater(len(ids), 10)
+            self.assertEqual(ids, sorted(set(ids)), file)
+
+    def test_settings_search_tokens_and_scroll_position(self):
+        source = (ROOT / 'Swiftgram/SGSettingsUI/Sources/SkygramSearchRow.swift').read_text()
+        self.run_swift("""
+import Foundation
+struct ListViewScrollToItem {
+    enum Position { case top(Double) }
+    enum Curve { case Default(duration: Double?) }
+    enum Direction { case Down }
+    let index: Int
+    let position: Position
+    let animated: Bool
+    let curve: Curve
+    let directionHint: Direction
+}
+""" + source[source.index("func skygramSearchScroll"):], """
+precondition(skygramSearchMatches(" FPS  камера ", "Камера · Частота кадров FPS"))
+precondition(skygramSearchMatches("стекло", "Стёкло"))
+precondition(!skygramSearchMatches("fps микрофон", "Камера · FPS"))
+precondition(!skygramSearchMatches("   ", "loop"))
+precondition(skygramSearchScroll(94, ids: [90, 91, 94, 95])?.index == 2)
+precondition(skygramSearchScroll(91, ids: [90, 94]) == nil)
+precondition(skygramSearchScroll(nil, ids: []) == nil)
+""")
+
+    def test_style_schedule(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramSchedule.swift').read_text()
+        self.run_swift(source, """
+public enum DesignStyle: String { case classic, nothing }
+var cal = Calendar(identifier: .gregorian)
+cal.timeZone = TimeZone(secondsFromGMT: 0)!
+func at(_ hour: Int) -> Date { Date(timeIntervalSince1970: Double(hour * 3600)) }
+var schedule = SkygramSchedule()
+precondition(schedule.style(at: at(8), calendar: cal) == nil)
+precondition(schedule.nextChange(after: at(0), calendar: cal) == nil)
+schedule.enabled = true
+precondition(schedule.style(at: at(8), calendar: cal) == .classic)
+precondition(schedule.style(at: at(21), calendar: cal) == .nothing)
+precondition(schedule.nextChange(after: at(8), calendar: cal) == at(21))
+precondition(schedule.nextChange(after: at(21), calendar: cal) == at(32))
+schedule.dayHour = 22
+schedule.nightHour = 6
+for hour in 0..<24 {
+    precondition(schedule.style(at: at(hour), calendar: cal) == (hour >= 22 || hour < 6 ? .classic : .nothing))
+}
+for hour in [-1, 6, 24] {
+    schedule.dayHour = hour
+    precondition(!schedule.valid && schedule.nextChange(after: at(0), calendar: cal) == nil)
+}
+""")
+
+    def test_recording_input_preference_is_scoped_to_automatic_recording(self):
+        source = (ROOT / 'submodules/TelegramAudio/Sources/ManagedAudioSessionTypes.swift').read_text()
+        self.run_swift(source, """
+for video in [false, true] {
+    let recorder = ManagedAudioSessionType.record(speaker: false, video: video, withOthers: true)
+    precondition(recorder.prefersDeviceMic(outputMode: .system, enabled: true, respectSystem: false))
+    precondition(recorder.prefersDeviceMic(outputMode: .speakerIfNoHeadphones, enabled: true, respectSystem: false))
+    precondition(!recorder.prefersDeviceMic(outputMode: .system, enabled: false, respectSystem: false))
+    precondition(!recorder.prefersDeviceMic(outputMode: .system, enabled: true, respectSystem: true))
+    precondition(!recorder.prefersDeviceMic(outputMode: .custom(.headphones), enabled: true, respectSystem: false))
+}
+for other in [ManagedAudioSessionType.voiceCall, .videoCall, .play(mixWithOthers: true), .ambient] {
+    precondition(!other.prefersDeviceMic(outputMode: .system, enabled: true, respectSystem: false))
+}
+""")
 
     def test_music_upload_is_account_local(self):
         source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramMusicPreferences.swift').read_text()
@@ -236,6 +312,34 @@ precondition(SkygramVisualStyle.accent == 7)
 precondition(SkygramVisualStyle.accentAtLaunch == 0)
 SkygramVisualStyle.select(.classic)
 precondition(SkygramVisualStyle.selected == .classic && AyuGramSettings.shared.extra.disableLiquidGlass)
+precondition(!SkygramDesignPart.enabled)
+SkygramDesignPart.enabled = true
+SkygramDesignPart.tabBar.selection = .nothing
+SkygramDesignPart.chatList.selection = .materialExpressive
+SkygramDesignPart.messages.selection = .iMessage
+SkygramDesignPart.profile.selection = .classic
+SkygramDesignPart.music.selection = .nothing
+SkygramDesignPart.player.selection = .materialExpressive
+SkygramVisualStyle.selectAccent(6, for: .material)
+precondition(SkygramVisualStyle.accent(for: .material) == 6)
+precondition(DesignStyle.current == .classic)
+for base in DesignStyle.allCases {
+    DesignStyle.select(base)
+    precondition(SkygramDesignPart.tabBar.style == .nothing)
+    precondition(SkygramDesignPart.chatList.style == .materialExpressive)
+    precondition(SkygramDesignPart.messages.style == .iMessage)
+    precondition(SkygramDesignPart.profile.style == .classic)
+    precondition(SkygramDesignPart.music.style == .nothing && SkygramDesignPart.player.style == .materialExpressive)
+    SkygramDesignPart.enabled = false
+    precondition(SkygramDesignPart.allCases.allSatisfy { $0.style == base })
+    SkygramDesignPart.enabled = true
+}
+SkygramDesignPart.tabBar.selection = nil
+precondition(SkygramDesignPart.tabBar.style == DesignStyle.current)
+defaults.set("invalid", forKey: "skygram.designMix.messages")
+precondition(SkygramDesignPart.messages.style == DesignStyle.current)
+SkygramDesignPart.reset()
+precondition(SkygramDesignPart.allCases.allSatisfy { $0.selection == nil && $0.style == DesignStyle.current })
 defaults.removePersistentDomain(forName: suite)
 ''')
 

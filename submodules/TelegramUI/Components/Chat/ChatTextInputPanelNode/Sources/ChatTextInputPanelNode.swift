@@ -3846,7 +3846,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if isAgentLayout && !isAgentCollapsed {
             inputCornerRadius = 20.0
         } else {
-            let inputTokens = ThemeTokensProvider.current(dark: interfaceState.theme.overallDarkAppearance)
+            let inputTokens = ThemeTokensProvider.current(dark: interfaceState.theme.overallDarkAppearance, part: .messages)
             inputCornerRadius = min(inputTokens.shapes.input, floor(minimalInputHeight * 0.5))
         }
         self.textInputContainerBackgroundView.update(size: textInputContainerBackgroundFrame.size, cornerRadius: inputCornerRadius, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: isTextInputGlassInteractive, isVisible: !(self.legacyChrome && !isAgentLayout), transition: textInputContainerBackgroundTransition)

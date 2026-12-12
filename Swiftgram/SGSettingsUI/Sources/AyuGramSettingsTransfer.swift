@@ -38,6 +38,7 @@ private func ayuSettingsAlert(context: AccountContext, title: String?, text: Str
 }
 
 func ayuGramExportSettings(context: AccountContext, present: @escaping (ViewController) -> Void) {
+    guard SkygramSettingsProfiles.transferEnabled else { return }
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let locale = data.strings.baseLanguageCode
     let sheet = ActionSheetController(presentationData: data)
@@ -58,6 +59,7 @@ func ayuGramExportSettings(context: AccountContext, present: @escaping (ViewCont
                     activity.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1.0, height: 1.0))
                 }
                 activity.completionWithItemsHandler = { _, completed, _, _ in
+                    try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
                     if completed && summary.skippedFiles > 0 {
                         ayuSettingsAlert(context: context, title: nil, text: i18n("Ayu.Settings.ExportSkipped", locale, "\(summary.skippedFiles)"), present: present)
                     }
@@ -88,6 +90,7 @@ func ayuGramExportSettings(context: AccountContext, present: @escaping (ViewCont
 }
 
 func ayuGramImportSettings(context: AccountContext, present: @escaping (ViewController) -> Void) {
+    guard SkygramSettingsProfiles.transferEnabled else { return }
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let locale = data.strings.baseLanguageCode
     var types: [UTType] = [.propertyList, .data]
@@ -133,4 +136,58 @@ func ayuGramImportSettings(context: AccountContext, present: @escaping (ViewCont
         ]))
     }
     context.sharedContext.mainWindow?.presentNative(picker)
+}
+
+func skygramSettingsProfiles(context: AccountContext, present: @escaping (ViewController) -> Void) {
+    guard SkygramSettingsProfiles.enabled else { return }
+    let data = context.sharedContext.currentPresentationData.with { $0 }
+    let ru = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+    let sheet = ActionSheetController(presentationData: data)
+
+    func title(_ slot: SkygramSettingsProfiles.Slot) -> String {
+        switch slot {
+        case .work: return ru ? "Работа" : "Work"
+        case .home: return ru ? "Дом" : "Home"
+        case .night: return ru ? "Ночь" : "Night"
+        }
+    }
+
+    var choices: [ActionSheetItem] = [ActionSheetTextItem(title: ru
+        ? "Работа включает секунды и выключает виджеты, звук нажатий и анимации. Ночь также скрывает секунды. Дом возвращает виджеты, звук и анимации. Свои варианты можно сохранить ниже."
+        : "Work shows seconds and turns off widgets, tap sounds and animations. Night also hides seconds. Home enables widgets, sound and animations. Save your own versions below.")]
+    var save: [ActionSheetItem] = [ActionSheetTextItem(title: ru
+        ? "Сохранить текущее оформление, звуки, свайпы, виджеты и кнопки в профиль"
+        : "Save current appearance, tap sounds, swipes, widgets and buttons to a profile")]
+
+    for slot in SkygramSettingsProfiles.Slot.allCases {
+        let saved = SkygramSettingsProfiles.isSaved(slot)
+        let label = title(slot)
+        choices.append(ActionSheetButtonItem(title: label + (saved ? (ru ? " · свой" : " · custom") : ""), action: { [weak sheet] in
+            sheet?.dismissAnimated()
+            SkygramSettingsProfiles.apply(slot)
+        }))
+        save.append(ActionSheetButtonItem(title: label, action: { [weak sheet] in
+            sheet?.dismissAnimated()
+            var actions = [
+                TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                TextAlertAction(type: .defaultAction, title: ru ? "Сохранить" : "Save", action: { SkygramSettingsProfiles.save(slot) })
+            ]
+            if saved {
+                actions.append(TextAlertAction(type: .destructiveAction, title: ru ? "Сбросить" : "Reset", action: { SkygramSettingsProfiles.reset(slot) }))
+            }
+            present(textAlertController(context: context, title: label, text: saved
+                ? (ru ? "Заменить сохранённые настройки текущими или вернуть исходный профиль?" : "Replace the saved settings with the current ones or reset this preset?")
+                : (ru ? "Сохранить текущие настройки в этот профиль?" : "Save the current settings to this profile?"), actions: actions))
+        }))
+    }
+    if SkygramSettingsProfiles.canUndo {
+        choices.append(ActionSheetButtonItem(title: ru ? "Отменить последнее переключение" : "Undo last switch", action: { [weak sheet] in
+            sheet?.dismissAnimated()
+            SkygramSettingsProfiles.undo()
+        }))
+    }
+    sheet.setItemGroups([ActionSheetItemGroup(items: choices), ActionSheetItemGroup(items: save), ActionSheetItemGroup(items: [
+        ActionSheetButtonItem(title: data.strings.Common_Cancel, action: { [weak sheet] in sheet?.dismissAnimated() })
+    ])])
+    present(sheet)
 }

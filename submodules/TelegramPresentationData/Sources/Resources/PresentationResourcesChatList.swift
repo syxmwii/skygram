@@ -40,7 +40,7 @@ private func generateBadgeBackgroundImage(theme: PresentationTheme, diameter: CG
             }
         }
         let badgeRect = CGRect(origin: CGPoint(), size: size)
-        if DesignStyle.current == .nothing {
+        if SkygramDesignPart.chatList.style == .nothing {
             // Nothing: the unread marker is a hard square, not a circle.
             let radius = min(2.0, size.width * 0.16)
             context.addPath(UIBezierPath(roundedRect: badgeRect, cornerRadius: radius).cgPath)

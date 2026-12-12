@@ -1,3 +1,4 @@
+import SGSimpleSettings
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -143,6 +144,9 @@ class ChatListRecentPeersListItemNode: ListViewItemNode {
                             },
                             isPeerSelected: { _ in
                                 return false
+                            },
+                            peerFilter: { [account = item.context.account.id.int64] peer in
+                                !SkygramChatLock.isLocked(peer: peer.id.toInt64(), account: account) && !AyuGramHiddenChats.shared.isHidden(peer.id.toInt64())
                             }
                         )
                         strongSelf.ready.set(peersNode.isReady)

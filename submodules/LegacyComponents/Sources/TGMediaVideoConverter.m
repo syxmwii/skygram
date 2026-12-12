@@ -1301,6 +1301,10 @@ static CGFloat progressOfSampleBufferInTimeRange(CMSampleBufferRef sampleBuffer,
 
 + (CGSize)maximumSizeForPreset:(TGMediaVideoConversionPreset)preset
 {
+    // Preserve the animation preset's silence while raising its video budget.
+    if (preset == TGMediaVideoConversionPresetAnimation && [[NSUserDefaults standardUserDefaults] boolForKey:@"skygram.alwaysHD"]) {
+        preset = TGMediaVideoConversionPresetCompressedVeryHigh;
+    }
     switch (preset)
     {
         case TGMediaVideoConversionPresetCompressedVeryLow:
@@ -1443,6 +1447,10 @@ static CGFloat progressOfSampleBufferInTimeRange(CMSampleBufferRef sampleBuffer,
 
 + (NSInteger)_videoBitrateKbpsForPreset:(TGMediaVideoConversionPreset)preset
 {
+    // Preserve the animation preset's silence while raising its video budget.
+    if (preset == TGMediaVideoConversionPresetAnimation && [[NSUserDefaults standardUserDefaults] boolForKey:@"skygram.alwaysHD"]) {
+        preset = TGMediaVideoConversionPresetCompressedVeryHigh;
+    }
     switch (preset)
     {
         case TGMediaVideoConversionPresetCompressedVeryLow:

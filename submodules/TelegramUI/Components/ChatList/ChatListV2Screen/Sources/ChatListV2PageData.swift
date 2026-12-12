@@ -348,14 +348,14 @@ final class ChatListV2PageData {
         } else {
             contacts = .single([])
         }
-        let extras = combineLatest(sideListParentPeer, displayArchiveIntro, contacts)
+        let extras = combineLatest(sideListParentPeer, displayArchiveIntro, contacts, skygramPinUpdates(account: context.account.id.int64))
 
         let animationHistory = ChatListV2AnimationHistory()
         let rowRefresh = ChatListV2RowRefresh<ChatListV2RowRefreshInputs>()
         let removingItemId = interactionHost.removingItemId
         self.disposable = (combineLatest(queue: self.queue, views, hideArchivedFolderByDefault, interactionHost.statePromise.get(), self.sideInsets.get(), chatListFilters, accountIsPremium, extras)
         |> map { [weak interactionHost] viewAndRequest, hideArchivedFolderByDefault, state, sideInsets, chatListFilters, isPremium, extras -> (ChatListV2PageUpdate, Request)? in
-            let (sideListParentPeer, displayArchiveIntro, contacts) = extras
+            let (sideListParentPeer, displayArchiveIntro, contacts, pins) = extras
             guard let interaction = interactionHost?.interaction else {
                 return nil
             }
@@ -374,6 +374,10 @@ final class ChatListV2PageData {
                 entries.sort()
             }
             // The entries run bottom to top (ListView's index order); the list's array is top to bottom.
+            if isMainTab && !isSideList && viewFilter == nil {
+                skygramApplyLocalPins(pins, to: &entries)
+                skygramAddFolderShortcut(context: context, state: state, entries: &entries)
+            }
             let displayEntries = Array(entries.reversed())
             // The folders (their tags) and Premium changing lays every row out again (CLN's `forceAllUpdated`).
             let refreshRevision = rowRefresh.revision(for: ChatListV2RowRefreshInputs(chatListFilters: chatListFilters, isPremium: isPremium))

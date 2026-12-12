@@ -152,10 +152,18 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         return componentView.tabBarSwipeAllowedDirections(at: self.view.convert(point, to: componentView))
     }
 
+    override public func tabBarItemHasDoubleTapAction() -> Bool {
+        return skygramQuickLockEnabled()
+    }
+
+    override public func tabBarItemPerformDoubleTapAction() {
+        skygramQuickLock(context: self.context)
+    }
+
     /// The Chats tab icon's long-press menu, ChatListUI's, as on the old screen: Edit Folders, All Chats while a folder is
     /// open, and the folders with their unread counts.
     override public func tabBarItemContextAction(sourceView: ContextExtractedContentContainingView, gesture: ContextGesture) {
-        presentChatListTabBarMenu(context: self.context, sourceView: sourceView, gesture: gesture, state: { [weak self] in
+        presentChatListTabBarMenu(host: self, context: self.context, sourceView: sourceView, gesture: gesture, state: { [weak self] in
             guard let self else {
                 return nil
             }
