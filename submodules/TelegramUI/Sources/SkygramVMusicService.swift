@@ -162,6 +162,14 @@ final class SkygramVMusicService: NSObject {
     private(set) var accountLoading = false
     private(set) var favoriteBusy = false
     var hasSession: Bool { return authToken != nil }
+    /// Account-local preference; missing values retain automatic uploads.
+    var automaticTelegramUpload: Bool {
+        get { UserDefaults.standard.object(forKey: "skygram.vmusic.automaticTelegramUpload.\(keychainAccount)") as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "skygram.vmusic.automaticTelegramUpload.\(keychainAccount)")
+            changed()
+        }
+    }
     private(set) var error: String?
     private(set) var isLoading = false
     var shuffle = false
@@ -261,14 +269,14 @@ final class SkygramVMusicService: NSObject {
                     self.favorites = Array((account.profile.liked ?? []).reversed())
                     self.serverPlaylists = account.profile.playlists ?? []
                     self.accountError = false
-                    if !remove, self.isFavorite(track) { self.downloadAndSaveToTelegram(track) }
+                    if !remove, self.isFavorite(track) { self.downloadAndSaveToTelegram(track, automatic: true) }
                 } else { self.accountError = true }
                 self.changed()
             }
             return
         }
         if isFavorite(track) { favorites.removeAll { $0.key == track.key } }
-        else { favorites.insert(track, at: 0); downloadAndSaveToTelegram(track) }
+        else { favorites.insert(track, at: 0); downloadAndSaveToTelegram(track, automatic: true) }
         if let data = try? JSONEncoder().encode(favorites) { UserDefaults.standard.set(data, forKey: favoritesKey) }
         changed()
     }
@@ -660,14 +668,15 @@ final class SkygramVMusicService: NSObject {
         changed()
     }
 
-    func downloadAndSaveToTelegram(_ track: SkygramVMusicTrack) {
+    func downloadAndSaveToTelegram(_ track: SkygramVMusicTrack, automatic: Bool = false) {
+        guard !automatic || automaticTelegramUpload else { return }
         guard !uploadingTracks.contains(track.key) else { return }
         uploadingTracks.insert(track.key)
         downloadError = false
         changed()
         download(track) { [weak self] url in
             guard let self else { return }
-            guard self.isFavorite(track) else { self.uploadingTracks.remove(track.key); return }
+            guard self.isFavorite(track), !automatic || self.automaticTelegramUpload else { self.uploadingTracks.remove(track.key); self.changed(); return }
             guard let url else { self.uploadingTracks.remove(track.key); self.downloadError = true; self.changed(); return }
             let id = Int64.random(in: Int64.min ... Int64.max)
             let uploadURL = FileManager.default.temporaryDirectory.appendingPathComponent("skygram-vmusic-\(UUID().uuidString).\(url.pathExtension)")
@@ -689,7 +698,7 @@ final class SkygramVMusicService: NSObject {
             |> take(1)
             |> deliverOnMainQueue
             |> mapToSignal { [weak self] event -> Signal<Never, StandaloneUploadMediaError> in
-                guard let self, case let .result(result) = event, case let .media(reference) = result, let uploaded = reference.media as? TelegramMediaFile, self.isFavorite(track) else { return .complete() }
+                guard let self, case let .result(result) = event, case let .media(reference) = result, let uploaded = reference.media as? TelegramMediaFile, self.isFavorite(track), !automatic || self.automaticTelegramUpload else { return .complete() }
                 return self.context.engine.peers.addSavedMusic(file: .standalone(media: uploaded))
                 |> mapError { _ in .generic }
                 |> deliverOnMainQueue

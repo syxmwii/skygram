@@ -45,6 +45,15 @@ extension ChatControllerImpl {
                 self?.present(controller, in: .window(.root))
             })
         }))
+        // Always reachable, including when streaks are disabled or no streak is earned yet.
+        let streakEnabled = SkygramStreakSettings.enabled
+        let streakToggleTitle = russian
+            ? "Серии общений: \(streakEnabled ? "вкл." : "выкл.")"
+            : "Message streaks: \(streakEnabled ? "On" : "Off")"
+        items.append(ActionSheetButtonItem(title: streakToggleTitle, color: .accent, action: { [weak sheet] in
+            sheet?.dismissAnimated()
+            SkygramStreakSettings.enabled = !SkygramStreakSettings.enabled
+        }))
         let streak = SkygramStreakStore.count(account: self.context.account.peerId.toInt64(), peer: peerId.toInt64())
         if streak > 0 {
             items.append(ActionSheetButtonItem(title: russian ? "🔥 Серия общений: \(streak) дн." : "🔥 Message streak: \(streak) d", color: .accent, action: { [weak self] in

@@ -1270,6 +1270,14 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         let title = self.service.accountName.map { "V.Music · @\($0)" } ?? "V.Music"
         let message = self.service.accountError ? (self.russian ? "Не удалось связаться с аккаунтом." : "Could not reach the account.") : nil
         let alert = UIAlertController(title: title, message: message, preferredStyle: .actionSheet)
+        let automaticUpload = self.service.automaticTelegramUpload
+        let uploadTitle = self.russian
+            ? "Автозагрузка лайков в Telegram: \(automaticUpload ? "вкл." : "выкл.")"
+            : "Auto-upload likes to Telegram: \(automaticUpload ? "On" : "Off")"
+        alert.addAction(UIAlertAction(title: uploadTitle, style: .default, handler: { [weak self] _ in
+            guard let self else { return }
+            self.service.automaticTelegramUpload = !self.service.automaticTelegramUpload
+        }))
         if self.service.hasSession {
             alert.addAction(UIAlertAction(title: self.russian ? "Обновить избранное" : "Refresh favorites", style: .default, handler: { [weak self] _ in self?.service.refreshAccount() }))
             alert.addAction(UIAlertAction(title: self.russian ? "Выйти" : "Sign out", style: .destructive, handler: { [weak self] _ in self?.service.logout() }))
