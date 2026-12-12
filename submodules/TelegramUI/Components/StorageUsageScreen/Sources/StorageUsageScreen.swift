@@ -282,7 +282,7 @@ final class StorageUsageScreenComponent: Component {
         case ayuGroup(AyuGramDeletedStorageKind)
         case ayuDeleted(AyuGramDeletedStorageKind)
         case ayuDeletedMessages
-        
+
         static func ayuBase(_ kind: AyuGramDeletedStorageKind) -> Category {
             switch kind {
             case .photos:
@@ -295,7 +295,7 @@ final class StorageUsageScreenComponent: Component {
                 return .music
             }
         }
-        
+
         static func ayuKind(_ category: Category) -> AyuGramDeletedStorageKind? {
             switch category {
             case .photos:
@@ -1870,7 +1870,7 @@ final class StorageUsageScreenComponent: Component {
                     listCategories.append(StorageCategoriesComponent.CategoryData(key: key, color: key.color, title: key.title(strings: environment.strings), size: ayuDeleted.messagesSize, sizeFraction: 0.0, isSelected: selected.contains(key), subcategories: []))
                 }
             }
-            
+
             if !listCategories.isEmpty {
                 self.categoriesView.parentState = state
                 let categoriesSize = self.categoriesView.update(

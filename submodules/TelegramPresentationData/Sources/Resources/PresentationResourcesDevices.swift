@@ -9,7 +9,7 @@ public struct PresentationResourcesDevices {
             renderSettingsIcon(name: "Item List/Icons/Devices", backgroundColors: [colorGray])
         }
     }
-    
+
     public static var iPhoneDuo: UIImage? {
         return AyuGramAdaptiveIcons.cached("devices.iPhoneDuo") {
             renderSettingsIcon(name: "Settings/Devices/iPhoneDuo", backgroundColors: [colorBlue])
@@ -65,7 +65,7 @@ public struct PresentationResourcesDevices {
             renderSettingsIcon(name: "Settings/Devices/iPhoneSimulator", backgroundColors: [colorGray])
         }
     }
-    
+
     public static var iPadPro: UIImage? {
         return AyuGramAdaptiveIcons.cached("devices.iPadPro") {
             renderSettingsIcon(name: "Settings/Devices/iPadPro", backgroundColors: [colorBlue])
@@ -81,7 +81,7 @@ public struct PresentationResourcesDevices {
             renderSettingsIcon(name: "Settings/Devices/iPadHome", backgroundColors: [colorBlue])
         }
     }
-    
+
     public static var macBookPro: UIImage? {
         return AyuGramAdaptiveIcons.cached("devices.macBookPro") {
             renderSettingsIcon(name: "Settings/Devices/MacBookPro", backgroundColors: [colorBlue])
@@ -117,7 +117,7 @@ public struct PresentationResourcesDevices {
             renderSettingsIcon(name: "Settings/Devices/MacPro", backgroundColors: [colorBlue])
         }
     }
-    
+
     public static var watch: UIImage? {
         return AyuGramAdaptiveIcons.cached("devices.watch") {
             renderSettingsIcon(name: "Settings/Devices/Watch", backgroundColors: [colorBlue])

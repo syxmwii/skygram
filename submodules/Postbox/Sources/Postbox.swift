@@ -1541,7 +1541,7 @@ public final class Transaction {
         assert(!self.disposed)
         return self.postbox?.ayuMessageIds(peerId: peerId, namespace: namespace, withFlags: flags) ?? []
     }
-    
+
     public func getMessagesHistoryViewState(input: MessageHistoryViewInput, ignoreMessagesInTimestampRange: ClosedRange<Int32>?, ignoreMessageIds: Set<MessageId>, count: Int, clipHoles: Bool, anchor: HistoryViewInputAnchor, namespaces: MessageIdNamespaces) -> MessageHistoryView {
         precondition(!self.disposed)
         guard let postbox = self.postbox else {
@@ -5384,7 +5384,7 @@ final class PostboxImpl {
         }
         return result
     }
-    
+
     fileprivate func scanMessageAttributes(peerId: PeerId, namespace: MessageId.Namespace, limit: Int, _ f: (MessageId, [MessageAttribute]) -> Bool) {
         var remainingLimit = limit
         var index = MessageIndex.upperBound(peerId: peerId, namespace: namespace)

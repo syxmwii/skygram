@@ -1123,20 +1123,20 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
                 titleFrame = CGRect(origin: CGPoint(x: leftX, y: floor((size.height - combinedHeight) / 2.0)), size: titleSize)
                 titleTransition.updateFrameAdditive(view: self.titleContainerView, frame: titleFrame)
                 titleTransition.updateFrameAdditive(node: self.titleTextNode, frame: CGRect(origin: CGPoint(), size: titleFrame.size))
-                
+
                 activityFrame = CGRect(origin: CGPoint(x: leftX, y: floor((size.height - combinedHeight) / 2.0) + titleSize.height + titleInfoSpacing), size: activitySize)
                 titleTransition.updateFrameAdditiveToCenter(node: self.activityNode, frame: activityFrame.offsetBy(dx: activitySize.width * 0.5, dy: 0.0))
             } else {
                 let contentWidth = max(titleSize.width + rightIconWidth, activitySize.width)
                 var contentX = floor((size.width - contentWidth) / 2.0)
                 contentX = max(contentX, 20.0)
-                
+
                 titleFrame = CGRect(origin: CGPoint(x: contentX + floor((contentWidth - titleSize.width) / 2.0), y: floor((size.height - combinedHeight) / 2.0)), size: titleSize)
-                
+
                 titleFrame.origin.x = max(titleFrame.origin.x, leftIconWidth)
                 titleTransition.updateFrameAdditive(view: self.titleContainerView, frame: titleFrame)
                 titleTransition.updateFrameAdditive(node: self.titleTextNode, frame: CGRect(origin: CGPoint(), size: titleFrame.size))
-                
+
                 activityFrame = CGRect(origin: CGPoint(x: titleFrame.minX + floor((titleFrame.width - activitySize.width) / 2.0), y: floor((size.height - combinedHeight) / 2.0) + titleSize.height + titleInfoSpacing), size: activitySize)
                 titleTransition.updateFrameAdditiveToCenter(node: self.activityNode, frame: activityFrame.offsetBy(dx: activitySize.width * 0.5, dy: 0.0))
             }

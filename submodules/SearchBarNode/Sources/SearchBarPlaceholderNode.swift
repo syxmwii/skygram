@@ -70,10 +70,10 @@ public final class SearchBarPlaceholderContentView: UIView {
     
     private var close: (background: GlassBackgroundView, icon: UIImageView)?
     private var legacyCancelButton: UIButton?
-    
+
     public var cancelTitle: String?
     public var cancelColor: UIColor?
-    
+
     public static func ayuCloseReserve(cancelTitle: String?) -> CGFloat {
         if AyuLegacyUI.isEnabled {
             let title = cancelTitle ?? "Cancel"
@@ -82,7 +82,7 @@ public final class SearchBarPlaceholderContentView: UIView {
         }
         return 44.0 + 8.0
     }
-    
+
     private func ayuFieldCornerRadius(height: CGFloat) -> CGFloat {
         if AyuLegacyUI.isEnabled {
             return min(height * 0.5, 12.0)
@@ -166,7 +166,7 @@ public final class SearchBarPlaceholderContentView: UIView {
     @objc private func onLegacyCancelPressed() {
         self.onCancel?()
     }
-    
+
     @objc private func onCloseTapGesture(_ recognizer: UITapGestureRecognizer) {
         if case .ended = recognizer.state {
             self.onCancel?()
@@ -508,7 +508,7 @@ public final class SearchBarPlaceholderContentView: UIView {
                         button?.removeFromSuperview()
                     })
                 }
-                
+
                 if let close = self.close {
                     self.close = nil
                     let closeBackground = close.background

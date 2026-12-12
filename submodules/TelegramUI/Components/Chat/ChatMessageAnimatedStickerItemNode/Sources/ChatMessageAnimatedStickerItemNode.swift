@@ -501,7 +501,7 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
         } else {
             self.ayuNSFWGuard?.setKey(nil)
         }
-        
+
         if item.message.id.namespace == Namespaces.Message.Local || item.message.id.namespace == Namespaces.Message.ScheduledLocal || item.message.id.namespace == Namespaces.Message.QuickReplyLocal {
             self.wasPending = true
         }

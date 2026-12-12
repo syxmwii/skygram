@@ -876,7 +876,7 @@ final class AuthorizedApplicationContext {
         self.ayuTabBarLayoutObserver = NotificationCenter.default.addObserver(forName: AyuGramTabBarLayout.didChange, object: nil, queue: .main) { [weak self] _ in
             self?.rootController.ayuRefreshTabBar()
         }
-        
+
         self.rootController.setForceInCallStatusBar((self.context.sharedContext as! SharedAccountContextImpl).currentCallStatusBarNode)
         if let groupCallController = self.context.sharedContext.currentGroupCallController as? VoiceChatController {
             if let overlayController = groupCallController.currentOverlayController {

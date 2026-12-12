@@ -2566,7 +2566,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 controller.presentInGlobalOverlay(contextController)
                 return
             }
-            
+
             guard case let .unique(gift) = arguments.gift else {
                 if self.canDeleteGift {
                     let items: [ContextMenuItem] = [
@@ -2664,7 +2664,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                         ayuGramAddNftToProfile(context: ayuContext, slug: ayuSlug, navigationController: navigationController, source: nil)
                     })))
                 }
-                
+
                 if let displayed = self.onchainProfileDisplayState(gift) {
                     items.append(.action(ContextMenuActionItem(text: displayed ? strings.Gift_View_Context_HideFromProfile : strings.Gift_View_Context_ShowOnProfile, icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: displayed ? "Peer Info/HideIcon" : "Peer Info/ShowIcon"), color: theme.contextMenu.primaryColor)
@@ -5103,7 +5103,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 if let ayuFakeControls {
                     isWearing = ayuFakeControls.isWearing
                 }
-                
+
                 if !soldOut {
                     if let uniqueGift {
                         switch uniqueGift.owner {

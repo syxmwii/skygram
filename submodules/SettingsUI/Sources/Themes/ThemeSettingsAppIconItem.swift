@@ -176,11 +176,11 @@ private final class ThemeSettingsAppIconNode : ASDisplayNode {
         longPress.minimumPressDuration = 0.4
         self.view.addGestureRecognizer(longPress)
     }
-    
+
     func setLongPressAction(_ action: (() -> Void)?) {
         self.longPressAction = action
     }
-    
+
     @objc func longPressGesture(_ recognizer: UILongPressGestureRecognizer) {
         if case .began = recognizer.state, let longPressAction = self.longPressAction {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -188,7 +188,7 @@ private final class ThemeSettingsAppIconNode : ASDisplayNode {
             longPressAction()
         }
     }
-    
+
     func showHint(_ text: String) {
         guard let window = self.view.window else {
             return
