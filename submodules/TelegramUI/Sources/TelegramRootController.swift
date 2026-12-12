@@ -90,8 +90,6 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     public var accountSettingsController: PeerInfoScreen?
     public var newsController: NewsScreen?
     private var skygramMusicController: SkygramMusicController?
-    private let skygramMiniPlayer = SkygramMusicMiniPlayer()
-    private var skygramMusicTabIndex: Int?
     
     private var permissionsDisposable: Disposable?
     private var presentationDataDisposable: Disposable?
@@ -217,25 +215,6 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     
         super.containerLayoutUpdated(layout, transition: transition)
 
-        let miniPlayerHeight: CGFloat = 56.0
-        let tabBarHeight: CGFloat = (SkygramTabBarMetrics.materialBarActive ? 80.0 : 49.0) + layout.intrinsicInsets.bottom
-        let miniPlayerFrame = CGRect(x: 10.0, y: max(0.0, layout.size.height - tabBarHeight - miniPlayerHeight - 6.0), width: max(0.0, layout.size.width - 20.0), height: miniPlayerHeight)
-        transition.updateFrame(view: self.skygramMiniPlayer, frame: miniPlayerFrame)
-        self.updateSkygramMiniPlayerVisibility()
-    }
-
-    private func updateSkygramMiniPlayerVisibility() {
-        let isTabBarTop = self.topViewController === self.rootTabController
-        let isMusicTab = (self.rootTabController?.selectedIndex ?? -1) == self.skygramMusicTabIndex
-        self.skygramMiniPlayer.updateVisibility()
-        if !isTabBarTop || isMusicTab {
-            self.skygramMiniPlayer.isHidden = true
-        }
-    }
-
-    private func openSkygramMusicPlayer() {
-        guard let musicIndex = self.skygramMusicTabIndex else { return }
-        (self.rootTabController as? TabBarControllerImpl)?.selectedIndex = musicIndex
     }
 
     public func addRootControllers(hidePhoneInSettings: Bool, showContactsTab: Bool, showCallsTab: Bool, showNewsTab: Bool) {
@@ -282,7 +261,6 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         controllers.append(chatListController)
         let musicController = SkygramMusicController(context: self.context)
-        self.skygramMusicTabIndex = controllers.count
         controllers.append(musicController)
         self.skygramMusicController = musicController
         
@@ -320,7 +298,6 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         AyuGramTabBarLayout.tag(accountSettingsController.tabBarItem, id: AyuGramTabBarLayout.settingsTab)
         AyuGramTabBarLayout.tag(newsController.tabBarItem, id: AyuGramTabBarLayout.news)
         controllers = self.ayuOrderedTabs(controllers, contacts: contactsController, calls: callListController, news: newsController, chats: chatListController, settings: accountSettingsController)
-        self.skygramMusicTabIndex = controllers.firstIndex(where: { $0 === musicController })
                 
         let chatsIndex = controllers.firstIndex(where: { $0 === chatListController }) ?? 0
         let settingsIndex = controllers.firstIndex(where: { $0 === accountSettingsController }) ?? (controllers.count - 1)
@@ -334,15 +311,6 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.rootTabController = tabBarController
         self.pushViewController(tabBarController, animated: false)
 
-        self.skygramMiniPlayer.onServiceChange = { [weak self] in
-            self?.updateSkygramMiniPlayerVisibility()
-        }
-        self.skygramMiniPlayer.bind(to: SkygramVMusicService.shared(context: self.context))
-        self.skygramMiniPlayer.onOpen = { [weak self] in
-            self?.openSkygramMusicPlayer()
-        }
-        self.view.addSubview(self.skygramMiniPlayer)
-        self.skygramMiniPlayer.isHidden = true
         if AyuAndroidUI.isEnabled {
             self.setupAyuAndroidDrawer()
         }
@@ -537,7 +505,6 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         controllers.append(self.accountSettingsController!)
         controllers = self.ayuOrderedTabs(controllers, contacts: self.contactsController, calls: self.callListController, news: self.newsController, chats: self.chatListController, settings: self.accountSettingsController)
-        self.skygramMusicTabIndex = self.skygramMusicController.flatMap { music in controllers.firstIndex(where: { $0 === music }) }
 
         // A removed selected tab would otherwise fall back to index 0 (Contacts): select Chats instead.
         var selectedIndex: Int?

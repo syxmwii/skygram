@@ -1,3 +1,5 @@
+import ComponentFlow
+import MediaPlaybackHeaderPanelComponent
 import Foundation
 import UIKit
 import AVFoundation
@@ -144,8 +146,6 @@ private struct SkygramMusicDesign {
     let waveRowHeight: CGFloat
     let trackArtworkSize: CGFloat
     let iconButtonSize: CGFloat
-    let miniArtworkSize: CGFloat
-    let miniPlaySize: CGFloat
     let icons: SkygramMusicIcons
 
     func font(size: CGFloat, weight: UIFont.Weight) -> UIFont {
@@ -195,8 +195,6 @@ private struct SkygramMusicDesign {
                 waveRowHeight: 120.0,
                 trackArtworkSize: 52.0,
                 iconButtonSize: 40.0,
-                miniArtworkSize: 44.0,
-                miniPlaySize: 40.0,
                 icons: skygramMusicMaterialIcons
             )
         case .nothing:
@@ -239,8 +237,6 @@ private struct SkygramMusicDesign {
                 waveRowHeight: 112.0,
                 trackArtworkSize: 44.0,
                 iconButtonSize: 36.0,
-                miniArtworkSize: 40.0,
-                miniPlaySize: 36.0,
                 icons: skygramMusicNothingIcons
             )
         case .iMessage:
@@ -291,8 +287,6 @@ private struct SkygramMusicDesign {
             waveRowHeight: 116.0,
             trackArtworkSize: 48.0,
             iconButtonSize: 44.0,
-            miniArtworkSize: 44.0,
-            miniPlaySize: 36.0,
             icons: skygramMusicRoundedIcons
         )
     }
@@ -906,14 +900,7 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
     private let searchSources = UISegmentedControl(items: ["YouTube", "SoundCloud"])
     private let table = UITableView(frame: .zero, style: .plain)
     private let emptyView = SkygramMusicEmptyView()
-    private let miniPlayer = UIView()
-    private let miniArtwork = SkygramMusicArtworkView()
-    private let miniTitle = UILabel()
-    private let miniArtist = UILabel()
-    private let miniTap = UIButton(type: .system)
-    private let miniPlay = UIButton(type: .system)
-    private let miniShuffle = UIButton(type: .system)
-    private let miniRepeat = UIButton(type: .system)
+    private var playbackHeader = ComponentView<Empty>()
     private var tracks: [SkygramVMusicTrack] = []
     private var task: URLSessionDataTask?
     private var delayedSearch: DispatchWorkItem?
@@ -1020,35 +1007,6 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.displayNode.view.addSubview(self.table)
         self.emptyView.isUserInteractionEnabled = false
         self.displayNode.view.addSubview(self.emptyView)
-        self.miniPlayer.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
-        self.miniPlayer.layer.cornerRadius = design.sheetRadius
-        self.miniPlayer.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
-        self.miniPlayer.layer.borderColor = design.outline.withAlphaComponent(0.7).cgColor
-        self.miniTitle.font = design.font(size: 15.0, weight: design.titleWeight)
-        self.miniTitle.textColor = design.onSurface
-        self.miniTitle.lineBreakMode = .byTruncatingTail
-        self.miniArtist.font = design.font(size: 12.0, weight: .regular)
-        self.miniArtist.textColor = design.onSurfaceVariant
-        self.miniArtist.lineBreakMode = .byTruncatingTail
-        self.miniTitle.isAccessibilityElement = false
-        self.miniArtist.isAccessibilityElement = false
-        self.miniArtwork.isAccessibilityElement = false
-        self.miniTap.addTarget(self, action: #selector(self.openPlayer), for: .touchUpInside)
-        self.miniPlay.addTarget(self, action: #selector(self.togglePlayback), for: .touchUpInside)
-        self.miniShuffle.setImage(UIImage(systemName: design.icons.shuffle), for: .normal)
-        self.miniShuffle.tintColor = design.onSurfaceVariant
-        self.miniShuffle.addTarget(self, action: #selector(self.toggleShuffleMode), for: .touchUpInside)
-        self.miniShuffle.accessibilityLabel = self.russian ? "Перемешать" : "Shuffle"
-        self.miniRepeat.addTarget(self, action: #selector(self.cycleRepeatMode), for: .touchUpInside)
-        self.miniRepeat.accessibilityLabel = self.russian ? "Повтор" : "Repeat"
-        self.miniPlayer.addSubview(self.miniArtwork)
-        self.miniPlayer.addSubview(self.miniTitle)
-        self.miniPlayer.addSubview(self.miniArtist)
-        self.miniPlayer.addSubview(self.miniTap)
-        self.miniPlayer.addSubview(self.miniShuffle)
-        self.miniPlayer.addSubview(self.miniRepeat)
-        self.miniPlayer.addSubview(self.miniPlay)
-        self.displayNode.view.addSubview(self.miniPlayer)
         self.observer = NotificationCenter.default.addObserver(forName: SkygramVMusicService.didChange, object: self.service, queue: .main, using: { [weak self] _ in self?.refresh() })
         self.displayNodeDidLoad()
         self.refresh()
@@ -1085,29 +1043,30 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.searchSources.isHidden = !showSources
         let sourcesY = segmentedY + segmentedHeight + 6.0
         self.searchSources.frame = CGRect(x: 16.0, y: sourcesY, width: max(0.0, width - 32.0), height: 28.0)
-        let contentTop = showSources ? sourcesY + 28.0 + 8.0 : segmentedY + segmentedHeight + 8.0
-        let showPlayer = self.service.current != nil
-        let miniHeight: CGFloat = showPlayer ? 72.0 : 0.0
-        let contentBottom = max(contentTop, layout.size.height - bottom - miniHeight)
+        var contentTop = showSources ? sourcesY + 28.0 + 8.0 : segmentedY + segmentedHeight + 8.0
+        if let playback = self.service.panelSource.playback {
+            let data = self.context.sharedContext.currentPresentationData.with { $0 }
+            let size = self.playbackHeader.update(
+                transition: .immediate,
+                component: AnyComponent(MediaPlaybackHeaderPanelComponent(
+                    context: self.context, theme: data.theme, strings: data.strings,
+                    data: playback, controller: { [weak self] in self }
+                )),
+                environment: {},
+                containerSize: CGSize(width: max(0, width - layout.safeInsets.left - layout.safeInsets.right), height: 40)
+            )
+            if let view = self.playbackHeader.view {
+                if view.superview == nil { self.displayNode.view.addSubview(view) }
+                view.frame = CGRect(origin: CGPoint(x: layout.safeInsets.left, y: contentTop), size: size)
+                contentTop += size.height
+            }
+        } else if let view = self.playbackHeader.view {
+            view.removeFromSuperview()
+            self.playbackHeader = ComponentView<Empty>()
+        }
+        let contentBottom = max(contentTop, layout.size.height - bottom)
         self.table.frame = CGRect(x: 0.0, y: contentTop, width: width, height: max(0.0, contentBottom - contentTop))
         self.emptyView.frame = self.table.frame.insetBy(dx: 16.0, dy: 20.0)
-        self.miniPlayer.isHidden = !showPlayer
-        self.miniPlayer.frame = CGRect(x: 12.0, y: layout.size.height - bottom - 72.0, width: max(0.0, width - 24.0), height: 60.0)
-        let artworkSize = design.miniArtworkSize
-        self.miniArtwork.frame = CGRect(x: 8.0, y: floor((60.0 - artworkSize) / 2.0), width: artworkSize, height: artworkSize)
-        self.miniArtwork.layer.cornerRadius = design.artworkRadius
-        let textX = 8.0 + artworkSize + 10.0
-        let playSize = design.miniPlaySize
-        let textWidth = max(0.0, self.miniPlayer.bounds.width - textX - (playSize + 2.0 * 30.0 + 26.0))
-        self.miniTitle.frame = CGRect(x: textX, y: 10.0, width: textWidth, height: 19.0)
-        self.miniArtist.frame = CGRect(x: textX, y: 31.0, width: textWidth, height: 16.0)
-        let miniControlSize: CGFloat = 30.0
-        let playX = max(0.0, self.miniPlayer.bounds.width - playSize - 8.0)
-        self.miniPlay.frame = CGRect(x: playX, y: floor((60.0 - playSize) / 2.0), width: playSize, height: playSize)
-        self.miniRepeat.frame = CGRect(x: playX - 4.0 - miniControlSize, y: floor((60.0 - miniControlSize) / 2.0), width: miniControlSize, height: miniControlSize)
-        self.miniShuffle.frame = CGRect(x: self.miniRepeat.frame.minX - 2.0 - miniControlSize, y: floor((60.0 - miniControlSize) / 2.0), width: miniControlSize, height: miniControlSize)
-        self.miniTap.frame = CGRect(x: 0.0, y: 0.0, width: max(0.0, self.miniShuffle.frame.minX - 4.0), height: 60.0)
-        self.miniPlay.layer.cornerRadius = design.chrome == .material ? 16.0 : (design.chrome == .nothing ? 6.0 : playSize / 2.0)
     }
 
     private var selectedPlaylist: SkygramVMusicPlaylist? {
@@ -1161,9 +1120,6 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
         self.accountPill.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
         self.accountPill.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
         self.accountPill.layer.borderColor = design.outline.withAlphaComponent(0.7).cgColor
-        self.miniPlayer.backgroundColor = design.chrome == .material ? design.surfaceHigh : design.surface
-        self.miniPlayer.layer.borderWidth = design.drawsBorders ? design.borderWidth : 0.0
-        self.miniPlayer.layer.borderColor = design.outline.withAlphaComponent(0.7).cgColor
         self.accountIcon.image = UIImage(systemName: self.service.accountName == nil ? design.icons.account : design.icons.account + ".fill")
         self.accountIcon.tintColor = design.primary
         self.accountLabel.text = self.service.accountName.map { "@\($0)" } ?? (self.russian ? "Войти" : "Sign in")
@@ -1180,23 +1136,6 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
             self.showError(self.russian ? "Не удалось скачать трек или добавить его в сохранённую музыку Telegram." : "Could not download the track or add it to Telegram saved music.")
         }
         self.lastDownloadError = self.service.downloadError
-        if let track = self.service.current {
-            self.miniTitle.text = track.title
-            self.miniTitle.textColor = design.onSurface
-            self.miniArtist.text = track.artist
-            self.miniArtist.textColor = design.onSurfaceVariant
-            self.miniArtwork.update(track: track, tint: design.primary, background: design.surfaceHighest, placeholder: design.icons.artwork)
-            self.miniPlay.backgroundColor = design.primary
-            self.miniPlay.tintColor = design.onPrimary
-            let playing = self.service.isLoading || self.service.player.rate > 0
-            self.miniPlay.setImage(UIImage(systemName: playing ? design.icons.pause : design.icons.play), for: .normal)
-            self.miniPlay.accessibilityLabel = playing ? (self.russian ? "Пауза" : "Pause") : (self.russian ? "Воспроизвести" : "Play")
-            self.miniShuffle.setImage(UIImage(systemName: design.icons.shuffle), for: .normal)
-            self.miniShuffle.tintColor = self.service.shuffle ? design.primary : design.onSurfaceVariant
-            self.miniRepeat.setImage(UIImage(systemName: self.service.repeatMode == 2 ? "repeat.1" : design.icons.repeatMode), for: .normal)
-            self.miniRepeat.tintColor = self.service.repeatMode != 0 ? design.primary : design.onSurfaceVariant
-            self.miniTap.accessibilityLabel = self.russian ? "Открыть плеер" : "Open player"
-        }
         if let layout = self.layout {
             self.containerLayoutUpdated(layout, transition: .immediate)
         }
@@ -1263,9 +1202,6 @@ final class SkygramMusicController: ViewController, UITableViewDataSource, UITab
             self.searchBar(self.searchBar, textDidChange: query)
         }
     }
-    @objc private func togglePlayback() { self.service.toggle() }
-    @objc private func toggleShuffleMode() { self.service.toggleShuffle() }
-    @objc private func cycleRepeatMode() { self.service.cycleRepeat() }
     @objc private func accountPressed() {
         let title = self.service.accountName.map { "V.Music · @\($0)" } ?? "V.Music"
         let message = self.service.accountError ? (self.russian ? "Не удалось связаться с аккаунтом." : "Could not reach the account.") : nil

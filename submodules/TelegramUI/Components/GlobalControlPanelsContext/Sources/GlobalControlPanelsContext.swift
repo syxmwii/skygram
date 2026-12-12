@@ -42,6 +42,23 @@ public final class GlobalControlPanelsContext {
         ayuMediaPanelDismissedKey.set(key)
     }
 
+    // External streams share the existing header slot. Updates and subscriptions run on main.
+    private static var streams: [Int64: MediaPlayback] = [:]
+    private static let streamUpdates = ValuePromise<[Int64: MediaPlayback]>([:])
+
+    public static func setStream(_ playback: MediaPlayback?, accountId: Int64) {
+        if !Thread.isMainThread {
+            DispatchQueue.main.async {
+                setStream(playback, accountId: accountId)
+            }
+            return
+        }
+        guard playback?.account.id.int64 == accountId || playback == nil else { return }
+        guard streams[accountId] != playback else { return }
+        streams[accountId] = playback
+        streamUpdates.set(streams)
+    }
+
     public final class MediaPlayback: Equatable {
         public let version: Int
         public let item: SharedMediaPlaylistItem
@@ -207,6 +224,8 @@ public final class GlobalControlPanelsContext {
         var tempVoicePlaylistCurrentItem: SharedMediaPlaylistItem?
         
         var playlistStateAndType: (SharedMediaPlaylistItem, SharedMediaPlaylistItem?, SharedMediaPlaylistItem?, MusicPlaybackSettingsOrder, MediaManagerPlayerType, Account, SharedMediaPlaylistLocation, Int)?
+        private var stream: MediaPlayback?
+        private var streamDisposable: Disposable?
         var mediaStatusDisposable: Disposable?
         
         var liveLocationState: (mode: LiveLocationMode, peers: [EnginePeer], messages: [EngineMessage.Id: EngineMessage], canClose: Bool, version: Int)?
@@ -230,6 +249,14 @@ public final class GlobalControlPanelsContext {
             self.stateValue = State(mediaPlayback: nil, liveLocation: nil, chatListNotice: nil, groupCall: nil)
 
             if mediaPlayback {
+                let accountId = context.account.id.int64
+                self.streamDisposable = (GlobalControlPanelsContext.streamUpdates.get()
+                |> map { $0[accountId] }
+                |> distinctUntilChanged
+                |> deliverOnMainQueue).start(next: { [weak self] value in
+                    self?.stream = value
+                    self?.notifyStateUpdated()
+                })
                 self.mediaStatusDisposable = (context.sharedContext.mediaManager.globalMediaPlayerState
                 |> mapToSignal { playlistStateAndType -> Signal<(Account, SharedMediaPlayerItemPlaybackState, MediaManagerPlayerType)?, NoError> in
                     if let (account, state, type) = playlistStateAndType {
@@ -712,6 +739,7 @@ public final class GlobalControlPanelsContext {
         }
 
         deinit {
+            self.streamDisposable?.dispose()
             self.mediaStatusDisposable?.dispose()
             self.liveLocationDisposable?.dispose()
             self.suggestedChatListNoticeDisposable?.dispose()
@@ -722,7 +750,7 @@ public final class GlobalControlPanelsContext {
         
         private func notifyStateUpdated() {
             self.stateValue = State(
-                mediaPlayback: self.playlistStateAndType.flatMap { playlistStateAndType -> MediaPlayback? in
+                mediaPlayback: self.stream ?? self.playlistStateAndType.flatMap { playlistStateAndType -> MediaPlayback? in
                     if playlistStateAndType.4 == .music, let dismissedKey = self.ayuDismissedMediaKey, dismissedKey == String(describing: playlistStateAndType.0.stableId), AyuGramSettings.shared.extra.musicIsland {
                         return nil
                     }

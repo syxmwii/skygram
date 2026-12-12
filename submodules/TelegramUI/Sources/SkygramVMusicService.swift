@@ -128,7 +128,12 @@ private enum SkygramVMusicKeychain {
 final class SkygramVMusicService: NSObject {
     static let didChange = Notification.Name("Skygram.VMusic.didChange")
     let player = AVPlayer()
-    private let context: AccountContext
+    let context: AccountContext
+    private(set) lazy var panelSource = SkygramMusicPanelSource(service: self)
+    private(set) var panelSeekId = 0
+    private var panelVisible = false
+    private let telegramPlayback = MetaDisposable()
+    private let activeAccount = MetaDisposable()
     private let session: URLSession
     private let favoritesKey: String
     private let historyKey: String
@@ -208,9 +213,7 @@ final class SkygramVMusicService: NSObject {
         |> deliverOnMainQueue).start(next: { [weak service] _ in
             guard let service, sharedServices[id] === service else { return }
             sharedServices.removeValue(forKey: id)
-            service.generation += 1
-            service.resolveTask?.cancel()
-            service.pause()
+            service.closePanel()
         }))
         return service
     }
@@ -230,9 +233,24 @@ final class SkygramVMusicService: NSObject {
         config.timeoutIntervalForRequest = 25.0
         self.session = URLSession(configuration: config)
         super.init()
+        // Yield the common header and audio session to Telegram music and voice messages.
+        self.telegramPlayback.set((context.sharedContext.mediaManager.globalMediaPlayerState
+        |> deliverOnMainQueue).start(next: { [weak self] value in
+            guard let self, self.panelVisible, let (_, state, _) = value, case let .state(item) = state else { return }
+            if case .playing = item.status.status {
+                self.closePanel()
+            }
+        }))
         self.playbackObserver = self.player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.changed() }
         }
+        // A stream belongs to its account: leave it when another account becomes primary.
+        let accountId = context.account.id
+        self.activeAccount.set((context.sharedContext.activeAccountContexts
+        |> deliverOnMainQueue).start(next: { [weak self] primary, _, _ in
+            guard let self, self.panelVisible, let primary, primary.account.id != accountId else { return }
+            self.closePanel()
+        }))
         self.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main, using: { [weak self] notification in
             guard let self, notification.object as? AVPlayerItem === self.player.currentItem else { return }
             if self.repeatMode == 2 { self.seek(0); self.resume() } else { self.next() }
@@ -246,13 +264,30 @@ final class SkygramVMusicService: NSObject {
         self.playbackObserver?.invalidate()
         self.player.pause()
         self.audioSession?.dispose()
+        self.telegramPlayback.dispose()
+        self.activeAccount.dispose()
         self.accountRemovalDisposable.dispose()
         self.uploadDisposables.dispose()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         self.session.invalidateAndCancel()
     }
 
-    private func changed() { NotificationCenter.default.post(name: Self.didChange, object: self) }
+    private func changed() {
+        panelSource.update(context: context, visible: panelVisible)
+        NotificationCenter.default.post(name: Self.didChange, object: self)
+    }
+
+    func closePanel() {
+        panelVisible = false
+        generation += 1
+        resolveTask?.cancel()
+        statusObserver?.invalidate()
+        isLoading = false
+        index = nil
+        queue = []
+        player.replaceCurrentItem(with: nil)
+        pause()
+    }
     func isFavorite(_ track: SkygramVMusicTrack) -> Bool { favorites.contains { $0.key == track.key } }
     func toggleFavorite(_ track: SkygramVMusicTrack) {
         if let token = authToken {
@@ -384,6 +419,7 @@ final class SkygramVMusicService: NSObject {
         pause()
         player.replaceCurrentItem(with: nil)
         statusObserver?.invalidate()
+        panelVisible = true
         queue = tracks
         self.index = index
         self.recordInHistory(tracks[index])
@@ -472,7 +508,10 @@ final class SkygramVMusicService: NSObject {
     }
     func seek(_ seconds: Double) {
         guard seconds.isFinite else { return }
-        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
+        panelSeekId += 1
+        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600)) { [weak self] finished in
+            if finished { DispatchQueue.main.async { self?.changed() } }
+        }
         changed()
     }
     func next() {
