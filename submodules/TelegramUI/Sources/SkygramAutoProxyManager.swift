@@ -9,7 +9,6 @@ import SGSimpleSettings
 final class SkygramAutoProxyManager {
     private struct Cache: Codable { let date: Date; let candidates: [SkygramProxyCandidate] }
     private let cacheKey = "skygram.autoProxy.cache.v1"
-    private let ownedKey = "skygram.autoProxy.lastOwned.v1"
     private let context: AccountContext
     private let settingsDisposable = MetaDisposable()
     private let networkDisposable = MetaDisposable()
@@ -33,7 +32,9 @@ final class SkygramAutoProxyManager {
     private var settings: ProxySettings?
     private var connection: ConnectionStatus = .waitingForNetwork
     private var foreground = false
-    private var owned: ProxyServerSettings?
+    private static var owned: ProxyServerSettings? {
+        return SkygramAutoProxySettings.lastOwnedServer.flatMap { try? JSONDecoder().decode(ProxyServerSettings.self, from: $0) }
+    }
     private var pending: ProxyServerSettings?
     private var lastFetch = Date.distantPast
     private var lastProbe = Date.distantPast
@@ -43,7 +44,6 @@ final class SkygramAutoProxyManager {
 
     init(context: AccountContext) {
         self.context = context
-        if let data = UserDefaults.standard.data(forKey: ownedKey) { self.owned = try? JSONDecoder().decode(ProxyServerSettings.self, from: data) }
         if let data = UserDefaults.standard.data(forKey: cacheKey), let cache = try? JSONDecoder().decode(Cache.self, from: data), Date().timeIntervalSince(cache.date) < 86400 {
             self.candidates = Self.servers(cache.candidates)
         }
@@ -61,7 +61,8 @@ final class SkygramAutoProxyManager {
         |> deliverOnMainQueue).start(next: { [weak self] view in
             guard let self else { return }
             self.settings = view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? .defaultSettings
-            if SkygramAutoProxySettings.enabled, let owned = self.owned, let settings = self.settings, !settings.enabled, settings.activeServer == owned {
+            if SkygramAutoProxySettings.enabled, let settings = self.settings, !settings.enabled,
+               SkygramAutoProxySettings.proxyUseDisabled || (settings.activeServer != nil && settings.activeServer == Self.owned) {
                 SkygramAutoProxySettings.enabled = false
                 return
             }
@@ -160,27 +161,27 @@ final class SkygramAutoProxyManager {
     }
 
     private func evaluate() {
-        guard foreground, SkygramAutoProxySettings.enabled, let settings, pending == nil else { return }
-        let manualProxyActive = settings.enabled && settings.activeServer != nil && settings.activeServer != owned
+        guard foreground, SkygramAutoProxySettings.enabled, !SkygramAutoProxySettings.proxyUseDisabled, let settings, pending == nil else { return }
+        let owned = Self.owned
+        let manualProxySelected = settings.activeServer != nil && settings.activeServer != owned
         let managedProxyActive = settings.enabled && settings.activeServer != nil && settings.activeServer == owned
         let networkAvailable: Bool
-        let healthy: Bool
+        let connecting: Bool
         switch connection {
-        case .waitingForNetwork: networkAvailable = false; healthy = false
-        case .connecting: networkAvailable = true; healthy = false
-        case .updating, .online: networkAvailable = true; healthy = true
+        case .waitingForNetwork: networkAvailable = false; connecting = false
+        case .connecting: networkAvailable = true; connecting = true
+        case .updating, .online: networkAvailable = true; connecting = false
+        }
+        let healthy = networkAvailable && !connecting
+        if healthy {
+            self.failedServers.removeAll()
         }
         // A managed proxy that has been stuck in "connecting" for a while is treated as failed:
         // the next probe candidate takes its place instead of waiting for a manual tap.
-        let stuckConnecting = managedProxyActive && Date().timeIntervalSince(connectionStateSince) >= 8.0
+        let stuckConnecting = managedProxyActive && connecting && Date().timeIntervalSince(connectionStateSince) >= 8.0
         if !stuckConnecting {
             let graceElapsed = Date().timeIntervalSince(lastChange) >= 15
-            guard SkygramAutoProxyPolicy.maySwitch(enabled: SkygramAutoProxySettings.enabled, foreground: foreground, networkAvailable: networkAvailable, manualProxyActive: manualProxyActive, managedProxyActive: managedProxyActive, managedConnectionHealthy: healthy, graceElapsed: graceElapsed) else { return }
-        } else if !networkAvailable {
-            return
-        }
-        if healthy {
-            self.failedServers.removeAll()
+            guard SkygramAutoProxyPolicy.maySwitch(enabled: SkygramAutoProxySettings.enabled, foreground: foreground, networkAvailable: networkAvailable, manualProxyActive: manualProxySelected, managedProxyActive: managedProxyActive, managedConnectionHealthy: healthy, graceElapsed: graceElapsed) else { return }
         }
         if stuckConnecting, let activeServer = settings.activeServer {
             self.failedServers[activeServer] = Date()
@@ -190,25 +191,23 @@ final class SkygramAutoProxyManager {
             if let failedAt = self.failedServers[candidate], Date().timeIntervalSince(failedAt) < 180.0 { return false }
             if case .available = statuses[candidate] { return true }
             return false
-        }) else { return }
+        }), let encoded = try? JSONEncoder().encode(next) else { return }
         let expectedEnabled = settings.enabled
         let expectedServer = settings.activeServer
         pending = next
         lastChange = Date()
         updateDisposable.set((updateProxySettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
-            guard SkygramAutoProxySettings.enabled, current.enabled == expectedEnabled, current.activeServer == expectedServer else { return current }
+            guard SkygramAutoProxySettings.enabled, !SkygramAutoProxySettings.proxyUseDisabled,
+                  current.enabled == expectedEnabled, current.activeServer == expectedServer,
+                  current.activeServer == nil || current.activeServer == Self.owned else { return current }
             var updated = current
             if !updated.servers.contains(next) { updated.servers.append(next) }
             updated.activeServer = next
             updated.enabled = true
+            SkygramAutoProxySettings.lastOwnedServer = encoded
             return updated
-        }) |> deliverOnMainQueue).start(next: { [weak self] changed in
-            guard let self else { return }
-            if changed {
-                self.owned = next
-                if let encoded = try? JSONEncoder().encode(next) { UserDefaults.standard.set(encoded, forKey: self.ownedKey) }
-            }
-            self.pending = nil
+        }) |> deliverOnMainQueue).start(next: { [weak self] _ in
+            self?.pending = nil
         }))
     }
 }

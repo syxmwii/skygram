@@ -60,16 +60,26 @@ final class SkygramMusicMiniPlayer: UIView {
         self.bringSubviewToFront(self.previousButton)
         self.bringSubviewToFront(self.playButton)
         self.bringSubviewToFront(self.nextButton)
+        self.isHidden = true
+    }
 
-        self.observer = NotificationCenter.default.addObserver(forName: SkygramVMusicService.didChange, object: nil, queue: .main, using: { [weak self] note in
-            guard let self, let service = note.object as? SkygramVMusicService else { return }
-            self.service = service
-            self.update()
-        })
-        if let active = SkygramVMusicService.active {
-            self.service = active
-            self.update()
+    var onServiceChange: (() -> Void)?
+
+    func bind(to service: SkygramVMusicService) {
+        if let observer = self.observer {
+            NotificationCenter.default.removeObserver(observer)
         }
+        self.service = service
+        self.observer = NotificationCenter.default.addObserver(forName: SkygramVMusicService.didChange, object: service, queue: .main, using: { [weak self] _ in
+            guard let self else { return }
+            // The host decides where the bar may show (not over the Music tab or a pushed chat).
+            if let onServiceChange = self.onServiceChange {
+                onServiceChange()
+            } else {
+                self.updateVisibility()
+            }
+        })
+        self.updateVisibility()
     }
 
     required init?(coder: NSCoder) {
@@ -102,16 +112,7 @@ final class SkygramMusicMiniPlayer: UIView {
     }
 
     func updateVisibility() {
-        guard let track = self.service?.current else {
-            self.isHidden = true
-            return
-        }
-        self.isHidden = track.title.isEmpty
-        self.update()
-    }
-
-    private func update() {
-        guard let service = self.service, let track = service.current else {
+        guard let service = self.service, let track = service.current, !track.title.isEmpty else {
             self.isHidden = true
             return
         }

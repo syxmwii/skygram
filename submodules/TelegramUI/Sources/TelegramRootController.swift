@@ -309,6 +309,10 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.rootTabController = tabBarController
         self.pushViewController(tabBarController, animated: false)
 
+        self.skygramMiniPlayer.onServiceChange = { [weak self] in
+            self?.updateSkygramMiniPlayerVisibility()
+        }
+        self.skygramMiniPlayer.bind(to: SkygramVMusicService.shared(context: self.context))
         self.skygramMiniPlayer.onOpen = { [weak self] in
             self?.openSkygramMusicPlayer()
         }
