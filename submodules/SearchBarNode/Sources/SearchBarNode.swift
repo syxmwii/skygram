@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SGSimpleSettings
 import SwiftSignalKit
 import AsyncDisplayKit
 import Display
@@ -836,6 +837,14 @@ public final class SearchBarNodeTheme: Equatable {
     }
 }
 
+func skygramSearchRadius(height: CGFloat, fallback: CGFloat) -> CGFloat {
+    switch SkygramVisualStyle.current {
+    case .nothing: return min(5.0, height * 0.5)
+    case .material, .iMessage: return height * 0.5
+    default: return fallback
+    }
+}
+
 public enum SearchBarStyle {
     case modern
     case legacy
@@ -1228,6 +1237,7 @@ public class SearchBarNode: ASDisplayNode, UITextFieldDelegate {
         } else {
             textBackgroundFrame.size.width -= padding
         }
+        self.textBackgroundNode.cornerRadius = skygramSearchRadius(height: textBackgroundHeight, fallback: self.fieldStyle.cornerDiameter * 0.5)
         transition.updateFrame(node: self.textBackgroundNode, frame: textBackgroundFrame)
         
         var textFrame = CGRect(origin: CGPoint(x: 0.0, y: textBackgroundFrame.minY), size: CGSize(width: max(1.0, textBackgroundFrame.size.width - 24.0 - 27.0), height: textBackgroundFrame.size.height))

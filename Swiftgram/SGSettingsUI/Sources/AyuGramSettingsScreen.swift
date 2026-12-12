@@ -83,7 +83,7 @@ private enum AyuScreenToggle: Equatable {
     case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
     case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
     case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
-    case showSeconds, chatLockGrace
+    case showSeconds, chatLockGrace, typingAnimation, streaks, shortcuts, customSwipes, uploadLikes, widgetMaster, currency, weather, hideWidgets
 }
 
 private enum AyuScreenLink: Equatable {
@@ -94,7 +94,6 @@ private enum AyuScreenLink: Equatable {
     case quickSwipes
     case cacheCleanup
     case spamFilter
-    case widgets
     case update, checkUpdates, exportSettings, importSettings, ghostExceptions, sendingSettings, panels, readAllMessages
     case page(AyuScreenPage)
     case profileDesigner
@@ -231,8 +230,8 @@ private enum AyuScreenEntry: ItemListNodeEntry {
     }
 }
 
-private func ayuScreenEntries(page: AyuScreenPage, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
-    let all = ayuScreenAllEntries(data: data, privacy: privacy, extra: extra, client: client, hasAppearance: hasAppearance, update: update)
+private func ayuScreenEntries(account: Int64, page: AyuScreenPage, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
+    let all = ayuScreenAllEntries(account: account, data: data, privacy: privacy, extra: extra, client: client, hasAppearance: hasAppearance, update: update)
     let sections = Set(page.sections.map { $0.rawValue })
     return all.filter { sections.contains($0.section) }
 }
@@ -243,7 +242,7 @@ private func ayuScreenPage(for key: AyuScreenToggle, context: AccountContext) ->
     }
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let settings = AyuGramSettings.shared
-    let all = ayuScreenAllEntries(data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
+    let all = ayuScreenAllEntries(account: context.account.id.int64, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
     for page in AyuScreenPage.subpages + [.power] {
         let sections = Set(page.sections.map { $0.rawValue })
         let contains = all.contains(where: { entry in
@@ -259,7 +258,7 @@ private func ayuScreenPage(for key: AyuScreenToggle, context: AccountContext) ->
     return .main
 }
 
-private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
+private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
     let locale = data.strings.baseLanguageCode
     func s(_ key: String) -> String {
         return i18n(key, locale)
@@ -330,6 +329,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 436, section: .chats, key: .repeatMessage, symbol: "arrow.2.squarepath", tint: .indigo, title: s("Ayu.RepeatMessage"), subtitle: nil, value: extra.repeatMessage, enabled: true))
     entries.append(.toggle(id: 437, section: .chats, key: .confirmStickers, symbol: "face.smiling.inverse", tint: .pink, title: s("Ayu.ConfirmStickers"), subtitle: nil, value: extra.confirmStickers, enabled: true))
     entries.append(.toggle(id: 438, section: .chats, key: .confirmGifs, symbol: "play.rectangle.fill", tint: .purple, title: s("Ayu.ConfirmGifs"), subtitle: nil, value: extra.confirmGifs, enabled: true))
+    entries.append(.toggle(id: 6407, section: .chats, key: .streaks, symbol: "flame.fill", tint: .orange, title: swipeRussian ? "Огоньки переписки" : "Message streaks", subtitle: swipeRussian ? "Считает последовательные дни в личных чатах на этом устройстве." : "Counts consecutive days in private chats on this device.", value: SkygramStreakSettings.enabled, enabled: true))
     entries.append(.toggle(id: 439, section: .chats, key: .replyReminder, symbol: "bell.badge.fill", tint: .orange, title: s("Skygram.ReplyReminder.Title"), subtitle: s("Skygram.ReplyReminder.Info"), value: UserDefaults.standard.bool(forKey: "skygram.replyReminder.enabled"), enabled: true))
 
     let ai = AyuGramAssistantConfig.current
@@ -372,12 +372,17 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.header(id: 600, section: .client, text: s("Ayu.ClientSection")))
     let swipeRussian = locale.lowercased().hasPrefix("ru")
     entries.append(.header(id: 6400, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Чаты и папки" : "Chats and folders"))
-    entries.append(.link(id: 6121, section: .client, link: .localFolders, symbol: "folder.fill", tint: .orange, title: swipeRussian ? "Локальные папки" : "Local folders", label: "NEW"))
-    entries.append(.link(id: 6115, section: .client, link: .quickSwipes, symbol: "hand.draw.fill", tint: .indigo, title: swipeRussian ? "Быстрые свайпы" : "Quick swipes", label: "NEW"))
-    entries.append(.link(id: 6119, section: .client, link: .spamFilter, symbol: "hand.raised.fill", tint: .red, title: swipeRussian ? "Анти-спам" : "Anti-spam", label: SkygramSpamFilter.enabled ? "NEW · \(SkygramSpamFilter.words.count)" : (swipeRussian ? "NEW · выкл" : "NEW · off")))
+    entries.append(.link(id: 6121, section: .client, link: .localFolders, symbol: "folder.fill", tint: .orange, title: swipeRussian ? "Локальные папки" : "Local folders", label: ""))
+    entries.append(.toggle(id: 6410, section: .client, key: .customSwipes, symbol: "hand.draw.fill", tint: .blue, title: swipeRussian ? "Свои действия при свайпе" : "Custom swipe actions", subtitle: nil, value: SkygramSwipeSettings.enabled, enabled: true))
+    entries.append(.link(id: 6115, section: .client, link: .quickSwipes, symbol: "hand.draw.fill", tint: .indigo, title: swipeRussian ? "Быстрые свайпы" : "Quick swipes", label: ""))
+    entries.append(.link(id: 6119, section: .client, link: .spamFilter, symbol: "hand.raised.fill", tint: .red, title: swipeRussian ? "Анти-спам" : "Anti-spam", label: SkygramSpamFilter.enabled ? "\(SkygramSpamFilter.words.count)" : (swipeRussian ? "выкл" : "off")))
     entries.append(.header(id: 6401, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Интерфейс" : "Interface"))
-    entries.append(.toggle(id: 6405, section: .client, key: .showSeconds, symbol: "clock.fill", tint: .teal, title: swipeRussian ? "Секунды во времени сообщений" : "Seconds in message time", subtitle: "NEW", value: SkygramMessageTime.showSeconds, enabled: true))
-    entries.append(.link(id: 6120, section: .client, link: .widgets, symbol: "square.grid.2x2.fill", tint: .blue, title: swipeRussian ? "Виджеты" : "Widgets", label: SkygramWidgetsSettings.enabled ? "NEW" : (swipeRussian ? "NEW · выкл" : "NEW · off")))
+    entries.append(.toggle(id: 6405, section: .client, key: .showSeconds, symbol: "clock.fill", tint: .teal, title: swipeRussian ? "Секунды во времени сообщений" : "Seconds in message time", subtitle: nil, value: SkygramMessageTime.showSeconds, enabled: true))
+    entries.append(.toggle(id: 6406, section: .client, key: .typingAnimation, symbol: "text.cursor", tint: .purple, title: swipeRussian ? "Плавное появление букв" : "Animate typed characters", subtitle: swipeRussian ? "Локальная анимация обычного ввода." : "Local animation for regular text input.", value: SkygramTypingAnimation.enabled, enabled: true))
+    entries.append(.toggle(id: 6413, section: .client, key: .widgetMaster, symbol: "square.grid.2x2.fill", tint: .blue, title: swipeRussian ? "Виджеты у строки поиска" : "Search widgets", subtitle: nil, value: SkygramWidgetsSettings.enabled, enabled: true))
+    entries.append(.toggle(id: 6414, section: .client, key: .currency, symbol: "banknote.fill", tint: .blue, title: swipeRussian ? "Курсы ЦБ" : "Currency rates", subtitle: nil, value: SkygramWidgetsSettings.currency, enabled: SkygramWidgetsSettings.enabled))
+    entries.append(.toggle(id: 6415, section: .client, key: .weather, symbol: "cloud.sun.fill", tint: .blue, title: swipeRussian ? "Погода в Москве" : "Moscow weather", subtitle: nil, value: SkygramWidgetsSettings.weather, enabled: SkygramWidgetsSettings.enabled))
+    entries.append(.toggle(id: 6416, section: .client, key: .hideWidgets, symbol: "magnifyingglass", tint: .blue, title: swipeRussian ? "Скрывать при вводе запроса" : "Hide while searching", subtitle: nil, value: SkygramWidgetsSettings.hideInSearch, enabled: SkygramWidgetsSettings.enabled))
     entries.append(.link(id: 6118, section: .client, link: .cacheCleanup, symbol: "trash.circle.fill", tint: .orange, title: swipeRussian ? "Автоочистка кэша" : "Auto cache cleanup", label: SkygramCacheCleanupInterval.title(SkygramCacheCleanupSettings.interval, russian: swipeRussian)))
     entries.append(.header(id: 6402, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Прокси и сеть" : "Proxy and network"))
     entries.append(.toggle(id: 611, section: .client, key: .autoProxy, symbol: "network", tint: .teal, title: locale.lowercased().hasPrefix("ru") ? "Автопрокси · @proxynet" : "Auto proxy · @proxynet", subtitle: locale.lowercased().hasPrefix("ru") ? "Подбирает публичные MTProxy из @proxynet и переключает сервер при потере связи. Ручной прокси имеет приоритет; оператор прокси видит ваш IP." : "Picks public MTProxy servers from @proxynet and switches on connection failure. Manual proxies take priority; the proxy operator can see your IP.", value: SkygramAutoProxySettings.enabled, enabled: true))
@@ -387,6 +392,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 6114, section: .client, link: .refreshProxies, symbol: "arrow.clockwise", tint: .teal, title: locale.lowercased().hasPrefix("ru") ? "Обновить список прокси" : "Refresh proxy list", label: ""))
     entries.append(.header(id: 6403, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Дополнения" : "Add-ons"))
     entries.append(.link(id: 616, section: .client, link: .plugins, symbol: "puzzlepiece.extension.fill", tint: .green, title: s("Ayu.Plugins.Title"), label: AyuGramPluginManager.shared.plugins.isEmpty ? "" : "\(AyuGramPluginManager.shared.plugins.filter { $0.enabled }.count)"))
+    entries.append(.toggle(id: 6411, section: .client, key: .shortcuts, symbol: "text.badge.plus", tint: .blue, title: swipeRussian ? "Подставлять сниппеты и /quick" : "Expand snippets and /quick", subtitle: nil, value: SkygramSnippets.enabled, enabled: true))
     entries.append(.link(id: 617, section: .client, link: .snippets, symbol: "text.badge.plus", tint: .blue, title: s("Skygram.Snippets.Title"), label: "\(SkygramSnippets.all.count)"))
     entries.append(.header(id: 6404, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Локальные функции" : "Local features"))
     entries.append(.toggle(id: 610, section: .client, key: .premium, symbol: "star.fill", tint: .purple, title: s("Ayu.LocalPremium"), subtitle: s("Ayu.LocalPremiumInfo"), value: client.localPremium, enabled: true))
@@ -421,6 +427,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 643, section: .music, key: .lyricsRomanization, symbol: "character.textbox", tint: .purple, title: s("Ayu.LyricsRomanization"), subtitle: s("Ayu.LyricsRomanizationInfo"), value: extra.lyricsRomanization, enabled: true))
     entries.append(.toggle(id: 644, section: .music, key: .musicLinkCards, symbol: "music.note.list", tint: .pink, title: s("Ayu.MusicLinkCards"), subtitle: s("Ayu.MusicLinkCardsInfo"), value: extra.musicLinkCards, enabled: true))
     entries.append(.toggle(id: 645, section: .music, key: .musicIsland, symbol: "waveform.circle.fill", tint: .indigo, title: s("Ayu.MusicIsland"), subtitle: s("Ayu.MusicIslandInfo"), value: extra.musicIsland, enabled: true))
+    entries.append(.toggle(id: 6412, section: .music, key: .uploadLikes, symbol: "music.note", tint: .blue, title: swipeRussian ? "Добавлять лайки V.Music в музыку профиля Telegram" : "Save V.Music likes to Telegram profile music", subtitle: nil, value: SkygramMusicPreferences.uploadsLikes(account: account), enabled: true))
     entries.append(.footer(id: 650, section: .music, text: s("Ayu.LocalOnly")))
     if !AyuGramLegacySettingsLayout.isEnabled {
         entries.append(.link(id: 648, section: .client, link: .page(.power), symbol: "battery.100percent", tint: .green, title: s("Ayu.Power.Section"), label: ""))
@@ -450,6 +457,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.header(id: 690, section: .security, text: s("Ayu.SecuritySection")))
     entries.append(.link(id: 691, section: .security, link: .buildInfo, symbol: security.status == .official ? "checkmark.shield.fill" : "exclamationmark.shield.fill", tint: security.status == .official ? .green : (security.status == .modified ? .red : .gray), title: s("Ayu.BuildStatus"), label: ayuGramBuildStatusTitle(security.status, locale: data.strings.baseLanguageCode)))
     let vulnerable = AyuGramLinkSafety.isVulnerableSystem
+    entries.append(.toggle(id: 6408, section: .security, key: .chatLockGrace, symbol: "lock.fill", tint: .green, title: swipeRussian ? "Запоминать разблокировку чата" : "Remember chat unlock", subtitle: swipeRussian ? "Интервал — \(SkygramChatLock.graceMinutes) мин. При выключении код запрашивается при каждом открытии." : "Interval · \(SkygramChatLock.graceMinutes) min. Disable to ask on each open.", value: SkygramChatLock.graceMinutes > 0, enabled: true))
     entries.append(.toggle(id: 694, section: .security, key: .scriptGuard, symbol: vulnerable ? "exclamationmark.triangle.fill" : "checkmark.shield.fill", tint: vulnerable ? .red : .green, title: s("Ayu.Guard.Script"), subtitle: i18n(vulnerable ? "Ayu.Guard.ScriptVulnerable" : "Ayu.Guard.ScriptSafe", data.strings.baseLanguageCode, AyuGramLinkSafety.systemVersionText), value: AyuGramLinkSafety.scriptGuard, enabled: true))
     entries.append(.toggle(id: 695, section: .security, key: .sessionGuard, symbol: "person.badge.key.fill", tint: .orange, title: s("Ayu.Guard.Session"), subtitle: s("Ayu.Guard.SessionInfo"), value: AyuGramLinkSafety.sessionGuard, enabled: true))
     entries.append(.link(id: 696, section: .security, link: .hiddenChats, symbol: "eye.slash.fill", tint: .gray, title: s("Ayu.Hidden.Title"), label: ""))
@@ -523,8 +531,34 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .confirmRead: settings.updateExtra { $0.confirmReadReceipt = value }
     case .anonymousStats: settings.updateExtra { $0.anonymousStats = value }
-    case .showSeconds: SkygramMessageTime.showSeconds = value
-    case .chatLockGrace: SkygramChatLock.graceMinutes = value ? 5 : 0
+    case .showSeconds:
+        SkygramMessageTime.showSeconds = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    case .customSwipes:
+        SkygramSwipeSettings.enabled = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    case .shortcuts:
+        SkygramSnippets.enabled = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    case .uploadLikes:
+        SkygramMusicPreferences.setUploadsLikes(value, account: context.account.id.int64)
+    case .widgetMaster:
+        SkygramWidgetsSettings.enabled = value
+    case .currency:
+        SkygramWidgetsSettings.currency = value
+    case .weather:
+        SkygramWidgetsSettings.weather = value
+    case .hideWidgets:
+        SkygramWidgetsSettings.hideInSearch = value
+    case .typingAnimation:
+        SkygramTypingAnimation.enabled = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    case .streaks:
+        SkygramStreakSettings.enabled = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    case .chatLockGrace:
+        SkygramChatLock.graceMinutes = value ? 5 : 0
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .autoProxy: SkygramAutoProxySettings.enabled = value
     case .proxyOffWiFi: SkygramProxyConditions.disableOnWiFi = value
     case .proxyOffCellular: SkygramProxyConditions.disableOnCellular = value
@@ -820,8 +854,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         skygramCacheCleanupMenu(context: context, present: present)
     case .spamFilter:
         skygramSpamFilterMenu(context: context, present: present)
-    case .widgets:
-        skygramWidgetsMenu(context: context, present: present)
     case .refreshProxies:
         SkygramAutoProxySettings.requestRefresh()
         let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -1080,7 +1112,7 @@ private func skygramSearchSettings(context: AccountContext, open: @escaping (Ayu
     present(promptController(context: context, text: i18n("Skygram.SettingsSearch.Title", locale), value: "", placeholder: i18n("Skygram.SettingsSearch.Placeholder", locale), characterLimit: 80, apply: { query in
         guard let query = query?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty else { return }
         let settings = AyuGramSettings.shared
-        let entries = ayuScreenAllEntries(data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: AyuGramUpdates.shared.availableUpdate)
+        let entries = ayuScreenAllEntries(account: context.account.id.int64, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: AyuGramUpdates.shared.availableUpdate)
         let sheet = ActionSheetController(presentationData: data)
         var matches: [ActionSheetItem] = []
         for entry in entries {
@@ -1183,7 +1215,7 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
     |> deliverOnMainQueue
     |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, AyuScreenArguments)) in
         let settings = AyuGramSettings.shared
-        let entries = ayuScreenEntries(page: page, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
+        let entries = ayuScreenEntries(account: context.account.id.int64, page: page, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
         let closeButton: ItemListNavigationButton? = page == .ai ? ItemListNavigationButton(content: .text(data.strings.Common_Close), style: .regular, enabled: true, action: { dismissModal?() }) : nil
         let searchButton = ItemListNavigationButton(content: .icon(.search), style: .regular, enabled: true, action: {
             skygramSearchSettings(context: context, open: { link in

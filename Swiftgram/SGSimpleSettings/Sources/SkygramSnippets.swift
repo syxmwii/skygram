@@ -1,6 +1,11 @@
 import Foundation
 
 public enum SkygramSnippets {
+    public static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: "skygram.snippets.enabled") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "skygram.snippets.enabled") }
+    }
+
     private static let key = "skygram.snippets.v1"
 
     public static var all: [String: String] {
@@ -29,7 +34,7 @@ public enum SkygramSnippets {
     }
 
     public static func expansion(for text: String) -> String? {
-        guard text == text.trimmingCharacters(in: .whitespacesAndNewlines), let command = normalizedCommand(text), text.lowercased() == command else { return nil }
+        guard enabled, text == text.trimmingCharacters(in: .whitespacesAndNewlines), let command = normalizedCommand(text), text.lowercased() == command else { return nil }
         return all[command]
     }
 
@@ -51,6 +56,7 @@ public enum SkygramSnippets {
     }
 
     public static func expansion(for text: String, account: Int64, peer: Int64) -> String? {
+        guard enabled else { return nil }
         if text.lowercased() == "/quick", let value = quickReply(account: account, peer: peer) { return value }
         return expansion(for: text)
     }

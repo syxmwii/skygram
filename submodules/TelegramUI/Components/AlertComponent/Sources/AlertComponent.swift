@@ -638,7 +638,13 @@ private final class AlertScreenComponent: Component {
             let sideInsets = centeredAlertSideInsets(alertWidth: alertSize.width, alertMinY: alertY, alertMaxY: alertY + alertSize.height, containerSize: availableSize, safeInsets: environment.safeInsets, reservedCorners: environment.reservedCorners)
             let alertX = sideInsets.left + floorToScreenPixels((availableSize.width - sideInsets.left - sideInsets.right - alertSize.width) / 2.0)
             transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(x: alertX, y: alertY), size: alertSize))
-            let skygramAlertCorner: CGFloat = SkygramVisualStyle.current == .material ? 28.0 : (legacy ? 14.0 : 35.0)
+            let skygramAlertCorner: CGFloat
+            switch SkygramVisualStyle.current {
+            case .nothing: skygramAlertCorner = 6.0
+            case .material: skygramAlertCorner = 28.0
+            case .iMessage: skygramAlertCorner = 20.0
+            default: skygramAlertCorner = legacy ? 14.0 : 35.0
+            }
             self.backgroundView.update(size: alertSize, cornerRadius: skygramAlertCorner, isDark: environment.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
             
             return availableSize

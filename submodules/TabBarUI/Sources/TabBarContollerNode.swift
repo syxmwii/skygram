@@ -61,11 +61,11 @@ final class TabBarControllerNode: ASDisplayNode {
     private let itemDoubleTapped: (Int) -> Void
     private let contextAction: (Int, ContextExtractedContentContainingView, ContextGesture) -> Void
     
-    private let tabBarView = ComponentView<Empty>()
-    private let legacyTabBarNode: TabBarNode?
-    /// Whether this node was built with the Material bar. The bar kind is fixed per node, so its height must not
-    /// follow a style switched later at runtime, or the layout reserves 80pt for a 49pt bar (and vice versa).
-    private let usesMaterialTabBar: Bool
+    private var tabBarView = ComponentView<Empty>()
+    private var legacyTabBarNode: TabBarNode?
+    private var usesMaterialTabBar: Bool
+    private var barStyle = SkygramVisualStyle.current
+    private let swipeAction: (Int, TabBarItemSwipeDirection) -> Void
     private var legacyToolbarNode: ToolbarNode?
     
     private let disabledOverlayNode: ASDisplayNode
@@ -145,6 +145,7 @@ final class TabBarControllerNode: ASDisplayNode {
         self.itemHasDoubleTapAction = itemHasDoubleTapAction
         self.itemDoubleTapped = itemDoubleTapped
         self.contextAction = contextAction
+        self.swipeAction = swipeAction
         self.disabledOverlayNode = ASDisplayNode()
         self.disabledOverlayNode.backgroundColor = theme.rootController.tabBar.backgroundColor.withAlphaComponent(0.5)
         self.disabledOverlayNode.alpha = 0.0
@@ -201,7 +202,36 @@ final class TabBarControllerNode: ASDisplayNode {
         }
     }
     
+    // Keep the controllers, selection and navigation stacks when switching bar families.
+    private func refreshBarStyle(theme: PresentationTheme) {
+        let style = SkygramVisualStyle.current
+        guard style != self.barStyle, !AyuAndroidUI.isEnabled else { return }
+        self.barStyle = style
+        self.layoutResult = nil
+        self.appliedPlacement = nil
+        self.legacyToolbarNode?.removeFromSupernode()
+        self.legacyToolbarNode = nil
+        self.toolbar?.view?.removeFromSuperview()
+        self.toolbar = nil
+        self.legacyTabBarNode?.removeFromSupernode()
+        self.legacyTabBarNode = nil
+        self.disabledOverlayNode.removeFromSupernode()
+        self.tabBarView.view?.removeFromSuperview()
+        self.tabBarView = ComponentView<Empty>()
+        self.usesMaterialTabBar = style == .material
+        SkygramTabBarMetrics.materialBarActive = self.usesMaterialTabBar
+        if AyuLegacyUI.isEnabled || style == .material || style == .nothing {
+            let bar = TabBarNode(theme: theme, itemSelected: self.itemSelected, contextAction: self.contextAction, swipeAction: self.swipeAction)
+            bar.tabBarItems = self.tabBarItems
+            bar.selectedIndex = self.selectedIndex
+            self.legacyTabBarNode = bar
+            self.addSubnode(bar)
+            self.addSubnode(self.disabledOverlayNode)
+        }
+    }
+
     func updateTheme(_ theme: PresentationTheme) {
+        self.refreshBarStyle(theme: theme)
         self.theme = theme
         self.backgroundColor = theme.list.plainBackgroundColor
         

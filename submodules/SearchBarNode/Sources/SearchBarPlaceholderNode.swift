@@ -84,10 +84,7 @@ public final class SearchBarPlaceholderContentView: UIView {
     }
 
     private func ayuFieldCornerRadius(height: CGFloat) -> CGFloat {
-        if AyuLegacyUI.isEnabled {
-            return min(height * 0.5, 12.0)
-        }
-        return height * 0.5
+        return skygramSearchRadius(height: height, fallback: AyuLegacyUI.isEnabled ? min(height * 0.5, 12.0) : height * 0.5)
     }
     
     private(set) var placeholderString: NSAttributedString?

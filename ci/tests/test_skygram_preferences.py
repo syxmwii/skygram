@@ -17,6 +17,42 @@ class SkygramPreferenceTests(unittest.TestCase):
             script.write_text(source + '\n' + checks, encoding='utf-8')
             subprocess.run([SWIFT, str(script)], check=True, capture_output=True, text=True, timeout=30)
 
+    def test_music_upload_is_account_local(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramMusicPreferences.swift').read_text()
+        self.run_swift(source, """
+enum AyuGramSettings { static let didChange = Notification.Name("test.preferences") }
+SkygramMusicPreferences.setUploadsLikes(false, account: 121)
+precondition(!SkygramMusicPreferences.uploadsLikes(account: 121))
+precondition(SkygramMusicPreferences.uploadsLikes(account: 122))
+SkygramMusicPreferences.setUploadsLikes(true, account: 121)
+precondition(SkygramMusicPreferences.uploadsLikes(account: 121))
+""")
+
+    def test_optional_chat_actions_and_widgets(self):
+        models = ROOT / 'Swiftgram/SGSimpleSettings/Sources'
+        source = '\n'.join((models / name).read_text() for name in (
+            'SkygramSwipeActions.swift', 'SkygramSnippets.swift', 'SkygramWidgetsSettings.swift'))
+        self.run_swift(source, """
+SkygramSwipeSettings.up = .select
+SkygramSwipeSettings.enabled = false
+precondition(SkygramSwipeSettings.action(verticalOffset: -80) == .reply)
+SkygramSwipeSettings.enabled = true
+precondition(SkygramSwipeSettings.action(verticalOffset: -80) == .select)
+SkygramSnippets.setQuickReply("saved", account: 1, peer: 5)
+SkygramSnippets.enabled = false
+precondition(SkygramSnippets.expansion(for: "/quick", account: 1, peer: 5) == nil)
+SkygramSnippets.enabled = true
+precondition(SkygramSnippets.expansion(for: "/quick", account: 1, peer: 5) == "saved")
+for flags in 0..<32 {
+    SkygramWidgetsSettings.enabled = flags & 1 != 0
+    SkygramWidgetsSettings.weather = flags & 2 != 0
+    SkygramWidgetsSettings.currency = flags & 4 != 0
+    SkygramWidgetsSettings.hideInSearch = flags & 8 != 0
+    let visible = flags & 1 != 0 && flags & 6 != 0 && flags & 24 != 24
+    precondition(SkygramWidgetsSettings.isVisible(searching: flags & 16 != 0) == visible)
+}
+""")
+
     def test_chat_export_escapes_html_and_keeps_attachment_names_in_json(self):
         source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramChatExportFormats.swift').read_text()
         self.run_swift(source, '''

@@ -8532,14 +8532,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 var translation = recognizer.translation(in: self.view)
                 // MARK: Swiftgram — vertical travel selects the configured action.
                 self.skygramSwipeVerticalOffset = translation.y
-                let swipeSelection: SkygramSwipeAction
-                if translation.y < -36.0 {
-                    swipeSelection = SkygramSwipeSettings.up
-                } else if translation.y > 36.0 {
-                    swipeSelection = SkygramSwipeSettings.down
-                } else {
-                    swipeSelection = SkygramSwipeSettings.right
-                }
+                let swipeSelection = SkygramSwipeSettings.action(verticalOffset: Double(translation.y))
                 if swipeSelection != self.skygramSwipeActiveAction {
                     self.skygramSwipeActiveAction = swipeSelection
                     if swipeSelection != .none, swipeSelection != .reply {

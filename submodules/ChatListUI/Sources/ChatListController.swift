@@ -3536,15 +3536,16 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         } else {
             button = UIButton(type: .custom)
             button.setImage(UIImage(systemName: "sparkles", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20.0, weight: .semibold)), for: .normal)
-            button.layer.cornerRadius = 24.0
-            button.layer.shadowColor = UIColor.black.cgColor
-            button.layer.shadowOpacity = 0.22
-            button.layer.shadowRadius = 8.0
-            button.layer.shadowOffset = CGSize(width: 0.0, height: 3.0)
             button.addTarget(self, action: #selector(self.ayuAssistantPressed), for: .touchUpInside)
             self.ayuAssistantButton = button
             self.view.addSubview(button)
         }
+        let style = SkygramVisualStyle.current
+        button.layer.cornerRadius = style == .nothing ? 6.0 : (style == .material ? 16.0 : 24.0)
+        button.layer.shadowOpacity = style == .nothing ? 0.0 : 0.22
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowRadius = 8.0
+        button.layer.shadowOffset = CGSize(width: 0.0, height: 3.0)
         button.isHidden = false
         button.backgroundColor = self.presentationData.theme.list.itemCheckColors.fillColor
         button.tintColor = self.presentationData.theme.list.itemCheckColors.foregroundColor
@@ -3582,11 +3583,6 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         } else {
             button = UIButton(type: .custom)
             button.setImage(UIImage(systemName: "pencil", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22.0, weight: .semibold)), for: .normal)
-            button.layer.cornerRadius = 28.0
-            button.layer.shadowColor = UIColor.black.cgColor
-            button.layer.shadowOpacity = 0.24
-            button.layer.shadowRadius = 10.0
-            button.layer.shadowOffset = CGSize(width: 0.0, height: 4.0)
             button.addTarget(self, action: #selector(self.ayuAndroidFabPressed), for: .touchUpInside)
             button.addTarget(self, action: #selector(self.ayuAndroidFabTouchDown(_:forEvent:)), for: .touchDown)
             self.ayuAndroidFabButton = button
@@ -3595,6 +3591,12 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 self?.ayuUpdateAndroidFabScroll(deltaY: deltaY, isAtTop: isAtTop)
             }
         }
+        let style = SkygramVisualStyle.current
+        button.layer.cornerRadius = style == .nothing ? 6.0 : (style == .material ? 16.0 : 28.0)
+        button.layer.shadowOpacity = style == .nothing ? 0.0 : 0.24
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowRadius = 10.0
+        button.layer.shadowOffset = CGSize(width: 0.0, height: 4.0)
         button.isHidden = false
         button.backgroundColor = self.presentationData.theme.list.itemCheckColors.fillColor
         button.tintColor = self.presentationData.theme.list.itemCheckColors.foregroundColor

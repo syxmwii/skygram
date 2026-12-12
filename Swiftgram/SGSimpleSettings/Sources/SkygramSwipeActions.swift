@@ -25,6 +25,18 @@ public enum SkygramSwipeAction: String, CaseIterable {
 }
 
 public enum SkygramSwipeSettings {
+    public static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: "skygram.swipes.enabled") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "skygram.swipes.enabled") }
+    }
+
+    public static func action(verticalOffset: Double) -> SkygramSwipeAction {
+        guard enabled else { return .reply }
+        if verticalOffset < -36 { return up }
+        if verticalOffset > 36 { return down }
+        return right
+    }
+
     public static let didChange = Notification.Name("Skygram.SwipeSettings.didChange")
 
     private static let upKey = "skygram.swipe.up"

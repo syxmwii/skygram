@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -37,7 +38,13 @@ final class PeerInfoScreenItemSectionContainerNode: ASDisplayNode {
     }
     
     private static var ayuCornerRadius: CGFloat {
-        return AyuLegacyUI.isEnabled ? 11.0 : 26.0
+        if AyuLegacyUI.isEnabled { return 11.0 }
+        switch SkygramVisualStyle.current {
+        case .material: return 26.0
+        case .nothing: return 6.0
+        case .iMessage: return 18.0
+        default: return 26.0
+        }
     }
 
     private func ayuApplyPlateCorners(itemNode: PeerInfoScreenItemNode, theme: PresentationTheme, isTop: Bool, isBottom: Bool, hasCorners: Bool) {

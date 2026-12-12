@@ -237,6 +237,9 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             self.theme = theme
             if self.isNodeLoaded {
                 self.tabBarControllerNode.updateTheme(theme)
+                if let layout = self.validLayout {
+                    self.containerLayoutUpdated(layout, transition: .immediate)
+                }
             }
         }
     }

@@ -62,7 +62,10 @@ public enum SkygramChatLock {
             return UserDefaults.standard.object(forKey: "skygram.chatLock.grace") as? Int ?? 1
         }
         set {
+            lock.lock()
+            unlockedAt.removeAll()
             UserDefaults.standard.set(max(0, min(60, newValue)), forKey: "skygram.chatLock.grace")
+            lock.unlock()
             NotificationCenter.default.post(name: SkygramChatLock.didChange, object: nil)
         }
     }

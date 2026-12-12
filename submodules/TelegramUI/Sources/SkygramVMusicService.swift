@@ -1,3 +1,4 @@
+import SGSimpleSettings
 import Foundation
 import AVFoundation
 import SwiftSignalKit
@@ -164,9 +165,9 @@ final class SkygramVMusicService: NSObject {
     var hasSession: Bool { return authToken != nil }
     /// Account-local preference; missing values retain automatic uploads.
     var automaticTelegramUpload: Bool {
-        get { UserDefaults.standard.object(forKey: "skygram.vmusic.automaticTelegramUpload.\(keychainAccount)") as? Bool ?? true }
+        get { SkygramMusicPreferences.uploadsLikes(account: context.account.id.int64) }
         set {
-            UserDefaults.standard.set(newValue, forKey: "skygram.vmusic.automaticTelegramUpload.\(keychainAccount)")
+            SkygramMusicPreferences.setUploadsLikes(newValue, account: context.account.id.int64)
             changed()
         }
     }
