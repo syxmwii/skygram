@@ -289,6 +289,8 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 69, section: .pages, link: .camera, symbol: "camera.fill", tint: .gray, title: s("Skygram.Camera.Title"), label: ""))
     entries.append(.link(id: 70, section: .pages, link: .additionalSettings, symbol: "slider.horizontal.3", tint: .blue, title: s("Skygram.AdditionalSettings"), label: ""))
 
+    entries.append(.link(id: 71, section: .pages, link: .upstreamPro, symbol: "star.fill", tint: .purple, title: "Swiftgram Pro", label: ""))
+
     entries.append(.header(id: 100, section: .ghost, text: s("Ayu.Ghost")))
     entries.append(.toggle(id: 110, section: .ghost, key: .ghost, symbol: "eye.slash.fill", tint: .purple, title: s("Ayu.Ghost"), subtitle: s("Ayu.GhostSubtitle"), value: ghost, enabled: true))
     let ghostExceptionCount = AyuGramSettings.shared.ghostExceptions.count
@@ -898,14 +900,7 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
             present(ayuGramUpdateAlert(context: context, info: info))
         }
     case .checkUpdates:
-        AyuGramUpdates.shared.check { info in
-            if let info {
-                present(ayuGramUpdateAlert(context: context, info: info))
-            } else {
-                let data = context.sharedContext.currentPresentationData.with { $0 }
-                present(textAlertController(context: context, title: nil, text: i18n("Ayu.UpToDate", data.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
-            }
-        }
+        ayuGramOpenLink(context: context, url: "https://github.com/syxmwii/skygram/releases")
     case .channel:
         ayuGramOpenLink(context: context, url: AyuGramUpdates.channelURL)
     case .donate:
