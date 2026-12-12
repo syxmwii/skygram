@@ -1,68 +1,50 @@
-> **Skygram** — форк AyuGram-iOS. Инструкция по сборке: [SKYGRAM.md](SKYGRAM.md).
+# Skygram for iOS
 
-# AyuGram for iOS
+Skygram — открытый Telegram-клиент на базе [AyuGram-iOS, ветка custom](https://github.com/mapix3/AyuGram-iOS/tree/custom), Swiftgram и Telegram for iOS. Основная рабочая ветка этого форка — **custom**, база Telegram — 13.5.
 
-Unofficial, open-source Telegram client for iOS built on [Swiftgram](https://github.com/Swiftgram/Telegram-iOS), which is itself based on [Telegram for iOS](https://github.com/TelegramMessenger/Telegram-iOS).
+## Возможности
 
-Updates: [t.me/ayugramiosupdates](https://t.me/ayugramiosupdates)
+- Настройки приватности и локальная история изменений и удалений сообщений, унаследованные от AyuGram.
+- Оформление Skygram, Material, Nothing и iMessage со светлыми и тёмными палитрами и предпросмотром. Покрытие оформления различается по экранам; это не полные копии других приложений.
+- Нативная вкладка V.Music: поиск, аккаунт, избранное, плейлисты, кэширование и существующий музыкальный плеер Skygram.
+- Локальные папки и дополнительные закрепления, сниппеты и шаблоны ответов для чатов.
+- Экспорт переписки в ZIP с JSON, HTML, PDF и доступными вложениями.
+- Настройки камеры, качества медиа, эффектов и звуков нажатия.
+- Автоматический подбор публичных MTProxy из `@proxynet` с приоритетом ручного выбора.
+- Локальные напоминания ответить в личных чатах и счётчик дней взаимной переписки.
 
-## Features
+Некоторые функции требуют включения в настройках Skygram. Локальные данные не синхронизируются между устройствами. Напоминания зависят от полученных клиентом обновлений, а счётчик переписки — от загруженной истории. Блокировку отдельных чатов пока нельзя считать полностью проверенной защитой: системные уведомления и поиск требуют дополнительной проверки.
 
-- **Ghost mode** — hide read receipts, online status, typing, recording and story views, separately or all at once.
-- **Message history** — keep deleted and edited messages from chosen chats on your device, with photos, videos, voice and round messages; save voice messages as M4A.
-- **Content** — save and forward from restricted chats, allow screenshots.
-- **Appearance** — themes, backgrounds and video wallpapers (Custom build).
-- **Update notice** — tells you when a newer build is published and opens the channel.
+## Установка и сборка
 
-Saved messages, history and settings stay on the device. AyuGram also talks to its own relay (`ayugram-push.ayugram-status.workers.dev`) and to GitHub:
+Готовые опубликованные версии: [GitHub Releases](https://github.com/syxmwii/skygram/releases). Неподписанный IPA из артефактов Actions нужно переподписать для установки на устройство.
 
-- **Every launch:** `update.json` from this repository, and the `integrity.json` of the installed build from its release, to tell an official build from a patched one.
-- **Every launch:** a moderation check on the relay with a random install id, the build, its signing source and bundle id, and SHA-256 hashes of the logged-in Telegram account ids. These hashes are not salted, so whoever runs the relay can match them to known Telegram ids; this check does not depend on the anonymous statistics switch.
-- **Anonymous statistics** (can be turned off): build, variant, signing team, iOS version and device model.
-- **Notifications through the relay** (opt-in): the relay decrypts each push to show it, so it sees the notification text.
-- **AI assistant and Copilot** (with the AyuGram provider): your question, or the analysed messages, go through the relay to Gemini or Groq. Other providers are called directly with your own key.
-- **Supporter badge and scam reports** (when used): the account id, the payment code, or the report with its attachments.
+1. Добавьте `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` из [my.telegram.org](https://my.telegram.org) в **Settings → Secrets and variables → Actions**. Не публикуйте их в исходниках.
+2. Откройте **Actions → Skygram iOS → Run workflow**, выберите ветку `custom`.
+3. После успешной сборки скачайте IPA из артефактов запуска.
 
-## Branches
+Apple-сертификат и личный Team ID для формирования IPA не требуются. Параметры macOS runner, Xcode, Bazel и установки описаны в [SKYGRAM.md](SKYGRAM.md); закреплённые версии находятся в `versions.json`.
 
-| Branch | Build | Contents |
-| --- | --- | --- |
-| `standard` | Standard | Swiftgram with the AyuGram features |
-| `custom` | Custom | `standard` plus the appearance options |
-| `upstream` | — | Unmodified Swiftgram this project is based on |
+Проверки, доступные на Linux:
 
-The first commit on `standard` is the unmodified Swiftgram source. Every change AyuGram makes is in the commits after it, so you can compare `upstream...standard` (and `standard...custom`) on GitHub to see exactly what is different.
+```sh
+python3 -m unittest discover -s ci/tests -p 'test_*.py'
+```
 
-## Building
+Эти проверки не заменяют сборку Xcode и проверку интерфейса на iPhone.
 
-The app is built by GitHub Actions as unsigned IPAs. Sign them with your own certificate (AltStore, SideStore, Sideloadly, ESign, Feather, …) or run them in LiveContainer.
+## Сетевые сервисы и данные
 
-1. Fork or clone this repository.
-2. In **Settings → Secrets and variables → Actions**, add:
-   - `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` — your own, from [my.telegram.org](https://my.telegram.org)
-   - `APPLE_TEAM_ID` — your 10-character Apple team ID
-   - `APP_BUNDLE_ID` — the bundle identifier to build with
-3. Open **Actions → AyuGram iOS → Run workflow** and choose the variant.
-4. Download the IPA from the run's artifacts.
+Telegram используется для аккаунтов и переписки. V.Music используется при работе музыкального раздела; авторизация и библиотека зависят от доступности этого сервиса. При добавлении трека в музыку Telegram аудио отдельно загружается в Telegram. Публичный MTProxy видит IP-адрес и время подключения; автоматический режим можно отключить.
 
-`ci/` contains the build driver and the checks that run before the full build.
+Обращения к известной инфраструктуре AyuGram отключены. Связанные с их сервером функции недоступны без замены сервиса. Автоматическая проверка обновлений AyuGram отключена. Выбранные пользователем внешние ИИ-провайдеры получают передаваемые им запросы. Подробности и ограничения — в [SKYGRAM.md](SKYGRAM.md).
 
-## Updating to a new Swiftgram or Telegram version
+Поддерживаются ссылки `skygram://`; прежние `ayugram://` сохранены для совместимости. Внутренние имена AyuGram/Swiftgram и исходное авторство сохранены там, где необходимы для совместимости и лицензирования.
 
-Fetch the new upstream revision into the `upstream` branch, then merge `upstream` into `standard` and `standard` into `custom`, resolving any conflicts.
+## Разработка и связь
 
-## Publishing an update
+Новые изменения исходного клиента переносятся из **upstream/custom** с сохранением функций Skygram. Успех локальных тестов не означает успешную компиляцию iOS.
 
-1. Build a new version. The build number is in `build-manifest.json` next to the IPA.
-2. Post the IPA in the channel.
-3. Edit `update.json` on `standard`: set `build` to the new build number, `version` to the version you want to show, and `url` to the post link.
+Ошибки: [Issues](https://github.com/syxmwii/skygram/issues). Разработчик: [@s3cretikov](https://t.me/s3cretikov).
 
-Everyone on an older build sees the update notice on the next launch. Only put a build number in `update.json` once that build is actually published.
-
-## License
-
-GPL-2.0, the same as Telegram for iOS and Swiftgram. See [LICENSE](LICENSE).
-
-## Disclaimer
-
-This project is not affiliated with Telegram or Swiftgram. It uses its own `api_id`, and the Telegram name and logo belong to their owners.
+Лицензия: [GPL-2.0](LICENSE). Skygram основан на работе авторов Telegram, Swiftgram и AyuGram.
