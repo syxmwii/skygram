@@ -25,19 +25,28 @@ private final class StyleArguments {
     let select: (DesignStyle) -> Void
     let selectSeed: (Int) -> Void
     let togglePreview: () -> Void
+    let selectShape: (SkygramBubbleShape) -> Void
+    let setBrightness: (Int32) -> Void
+    let setSaturation: (Int32) -> Void
 
-    init(select: @escaping (DesignStyle) -> Void, selectSeed: @escaping (Int) -> Void, togglePreview: @escaping () -> Void) {
+    init(select: @escaping (DesignStyle) -> Void, selectSeed: @escaping (Int) -> Void, togglePreview: @escaping () -> Void, selectShape: @escaping (SkygramBubbleShape) -> Void, setBrightness: @escaping (Int32) -> Void, setSaturation: @escaping (Int32) -> Void) {
         self.select = select
         self.selectSeed = selectSeed
         self.togglePreview = togglePreview
+        self.selectShape = selectShape
+        self.setBrightness = setBrightness
+        self.setSaturation = setSaturation
     }
 }
 
 private enum StyleEntry: ItemListNodeEntry {
-    case preview(DesignStyle, Bool, Int)
+    case preview(DesignStyle, Bool, Int, Int32, Int32)
     case option(Int, DesignStyle, String, Bool)
     case previewMode(String)
     case seed(Int, String, Bool)
+    case adjustmentLabel(Int, String)
+    case adjustment(Int, Int32, Bool)
+    case shape(Int, SkygramBubbleShape, String, Bool)
     case footer(String)
 
     var section: ItemListSectionId { return 0 }
@@ -51,6 +60,10 @@ private enum StyleEntry: ItemListNodeEntry {
             return 10
         case let .seed(index, _, _):
             return 11 + index
+        case let .adjustmentLabel(id, _), let .adjustment(id, _, _):
+            return id
+        case let .shape(index, _, _, _):
+            return 30 + index
         case .footer:
             return 40
         }
@@ -59,8 +72,8 @@ private enum StyleEntry: ItemListNodeEntry {
 
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         switch self {
-        case let .preview(style, dark, seed):
-            return StylePreviewItem(style: style, dark: dark, seedIndex: seed, sectionId: section)
+        case let .preview(style, dark, seed, brightness, saturation):
+            return StylePreviewItem(style: style, dark: dark, seedIndex: seed, brightness: brightness, saturation: saturation, sectionId: section)
         case let .option(_, style, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.select(style) })
@@ -70,6 +83,14 @@ private enum StyleEntry: ItemListNodeEntry {
         case let .seed(index, title, selected):
             let arguments = arguments as! StyleArguments
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.selectSeed(index) })
+        case let .adjustmentLabel(_, title):
+            return ItemListTextItem(presentationData: presentationData, text: .plain(title), sectionId: section)
+        case let .adjustment(_, value, brightness):
+            let arguments = arguments as! StyleArguments
+            return SliderPercentageItem(theme: presentationData.theme, strings: presentationData.strings, value: value, sectionId: section, systemStyle: .glass, updated: brightness ? arguments.setBrightness : arguments.setSaturation)
+        case let .shape(_, shape, title, selected):
+            let arguments = arguments as! StyleArguments
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: section, style: .blocks, action: { arguments.selectShape(shape) })
         case let .footer(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: section)
         }
@@ -88,6 +109,14 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
     }
     var previewDarkValue = context.sharedContext.currentPresentationData.with { $0.theme.overallDarkAppearance }
     let previewDark = ValuePromise<Bool>(previewDarkValue, ignoreRepeated: true)
+    // Sliders fire on every drag step; the preview follows immediately, the app theme once the finger settles.
+    var pendingThemeApply: DispatchWorkItem?
+    let scheduleThemeApply = {
+        pendingThemeApply?.cancel()
+        let work = DispatchWorkItem { skygramApplyDesignStyle(DesignStyle.current, context: context) }
+        pendingThemeApply = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+    }
     let arguments = StyleArguments(select: { style in
         skygramApplyDesignStyle(style, context: context)
     }, selectSeed: { index in
@@ -96,6 +125,15 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
     }, togglePreview: {
         previewDarkValue.toggle()
         previewDark.set(previewDarkValue)
+    }, selectShape: { shape in
+        SkygramVisualStyle.selectBubbleShape(shape)
+        skygramApplyDesignStyle(DesignStyle.current, context: context)
+    }, setBrightness: { value in
+        SkygramVisualStyle.setMaterialBrightness(value)
+        scheduleThemeApply()
+    }, setSaturation: { value in
+        SkygramVisualStyle.setMaterialSaturation(value)
+        scheduleThemeApply()
     })
 
     let signal = combineLatest(context.sharedContext.presentationData, changes, previewDark.get())
@@ -104,7 +142,10 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         let selected = DesignStyle.current
         let seed = SkygramVisualStyle.accent
-        var entries: [StyleEntry] = [.preview(selected, isPreviewDark, seed)]
+        let brightness = SkygramVisualStyle.materialBrightness
+        let saturation = SkygramVisualStyle.materialSaturation
+        let shape = SkygramVisualStyle.bubbleShape
+        var entries: [StyleEntry] = [.preview(selected, isPreviewDark, seed, brightness, saturation)]
         for (index, style) in DesignStyle.allCases.enumerated() {
             entries.append(.option(index + 1, style, designTitle(style, russian: russian), selected == style))
         }
@@ -113,6 +154,14 @@ public func skygramVisualStyleController(context: AccountContext) -> ViewControl
             for (index, option) in MaterialSeed.allCases.enumerated() {
                 entries.append(.seed(index, (russian ? "Seed-цвет: " : "Seed colour: ") + option.title, index == seed))
             }
+            entries.append(.adjustmentLabel(20, russian ? "ЯРКОСТЬ КАРТОЧЕК" : "CARD BRIGHTNESS"))
+            entries.append(.adjustment(21, brightness, true))
+            entries.append(.adjustmentLabel(22, russian ? "НАСЫЩЕННОСТЬ" : "SATURATION"))
+            entries.append(.adjustment(23, saturation, false))
+        }
+        let shapeNames = russian ? ["Форма сообщений: как в стиле", "Форма сообщений: округлая", "Форма сообщений: прямоугольная"] : ["Message shape: style default", "Message shape: rounded", "Message shape: rectangular"]
+        for (index, option) in SkygramBubbleShape.allCases.enumerated() {
+            entries.append(.shape(index, option, shapeNames[index], option == shape))
         }
         let note: String
         switch selected {
@@ -136,13 +185,17 @@ private final class StylePreviewItem: ListViewItem, ItemListItem {
     let style: DesignStyle
     let dark: Bool
     let seedIndex: Int
+    let brightness: Int32
+    let saturation: Int32
     let sectionId: ItemListSectionId
     var isAlwaysPlain: Bool { return true }
 
-    init(style: DesignStyle, dark: Bool, seedIndex: Int, sectionId: ItemListSectionId) {
+    init(style: DesignStyle, dark: Bool, seedIndex: Int, brightness: Int32, saturation: Int32, sectionId: ItemListSectionId) {
         self.style = style
         self.dark = dark
         self.seedIndex = seedIndex
+        self.brightness = brightness
+        self.saturation = saturation
         self.sectionId = sectionId
     }
 
@@ -228,7 +281,7 @@ private final class StylePreviewNode: ListViewItemNode {
     }
 
     func update(_ item: StylePreviewItem, params: ListViewItemLayoutParams) -> ListViewItemNodeLayout {
-        let tokens = ThemeTokensProvider.tokens(style: item.style, dark: item.dark, seed: MaterialSeed(rawValue: item.seedIndex) ?? .purple)
+        let tokens = ThemeTokensProvider.tokens(style: item.style, dark: item.dark, seed: MaterialSeed(rawValue: item.seedIndex) ?? .purple, brightness: item.brightness, saturation: item.saturation)
         let colors = tokens.colors
         let shapes = tokens.shapes
         let typography = tokens.typography

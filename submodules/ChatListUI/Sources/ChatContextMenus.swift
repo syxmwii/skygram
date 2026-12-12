@@ -20,6 +20,7 @@ import SGSimpleSettings
 import SGStrings
 import PromptUI
 import LocalAuth
+import LocalAuthentication
 
 private func skygramShowLocalChats(context: AccountContext, host: ChatListMenuHost, peerIds: [Int64], title: String, info: String) {
     let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -612,7 +613,27 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                             let skygramLockTitle: String = ayuLocale.lowercased().hasPrefix("ru") ? (skygramIsLocked ? "Снять блокировку" : "Заблокировать чат") : (skygramIsLocked ? "Remove lock" : "Lock chat")
                             items.append(.action(ContextMenuActionItem(text: skygramLockTitle, icon: { theme in generateTintedImage(image: UIImage(systemName: skygramIsLocked ? "lock.open" : "lock"), color: theme.contextMenu.primaryColor) }, action: { _, f in
                                 f(.default)
-                                SkygramChatLock.setLocked(!skygramIsLocked, peer: peerId.toInt64(), account: context.account.id.int64)
+                                let account = context.account.id.int64
+                                guard skygramIsLocked else {
+                                    SkygramChatLock.setLocked(true, peer: peerId.toInt64(), account: account)
+                                    return
+                                }
+                                // Removing the lock is as sensitive as opening the chat: ask the device owner first.
+                                let authContext = LAContext()
+                                var authError: NSError?
+                                guard authContext.canEvaluatePolicy(.deviceOwnerAuthentication, error: &authError) else {
+                                    // Without a device passcode the lock can never be opened; let the owner remove it.
+                                    if authError?.code == LAError.passcodeNotSet.rawValue {
+                                        SkygramChatLock.setLocked(false, peer: peerId.toInt64(), account: account)
+                                    }
+                                    return
+                                }
+                                authContext.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: skygramLockTitle, reply: { success, _ in
+                                    guard success else { return }
+                                    DispatchQueue.main.async {
+                                        SkygramChatLock.setLocked(false, peer: peerId.toInt64(), account: account)
+                                    }
+                                })
                             })))
                         }
 

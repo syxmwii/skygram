@@ -17,6 +17,8 @@ private struct SkygramImageExportMessage {
 }
 
 private enum SkygramImageRenderer {
+    static let maximumHeight: CGFloat = 12000.0
+
     static func render(messages: [SkygramImageExportMessage], showText: Bool, showDates: Bool, russian: Bool) -> UIImage? {
         guard !messages.isEmpty else { return nil }
         let width: CGFloat = 1080.0
@@ -83,7 +85,9 @@ private enum SkygramImageRenderer {
             heights.append(height)
         }
         let contentHeight = heights.reduce(0.0, +) + verticalGap * CGFloat(max(0, rows.count - 1))
-        let height = min(12000.0, contentHeight + horizontalInset * 2.0)
+        // Past this height the PNG would be clipped; refuse instead of silently dropping selected messages.
+        guard contentHeight + horizontalInset * 2.0 <= SkygramImageRenderer.maximumHeight else { return nil }
+        let height = contentHeight + horizontalInset * 2.0
 
         let format = UIGraphicsImageRendererFormat()
         format.opaque = true
@@ -264,7 +268,7 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
             return
         }
         guard let image = SkygramImageRenderer.render(messages: chosen, showText: self.showText, showDates: self.showDates, russian: self.russian), let data = image.pngData() else {
-            self.showError(self.russian ? "Не удалось подготовить изображение." : "Could not prepare the image.")
+            self.showError(self.russian ? "Не удалось подготовить изображение. Если выбрано много длинных сообщений, выберите меньше." : "Could not prepare the image. If many long messages are selected, select fewer.")
             return
         }
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("skygram-chat-export.png")

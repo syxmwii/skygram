@@ -7,7 +7,12 @@ public enum SkygramChatLock {
 
     private static let lock = NSLock()
     private static var cache: [Int64: Set<Int64>] = [:]
-    private static var unlockedAt: [Int64: Date] = [:]
+    /// Keyed by account and peer: the same peer id in two accounts must not share an unlock.
+    private static var unlockedAt: [String: Date] = [:]
+
+    private static func graceKey(peer: Int64, account: Int64) -> String {
+        return "\(account):\(peer)"
+    }
 
     private static func key(_ account: Int64) -> String {
         return "skygram.lockedChats.v1.\(account)"
@@ -40,7 +45,7 @@ public enum SkygramChatLock {
             values.insert(peer)
         } else {
             values.remove(peer)
-            unlockedAt[peer] = nil
+            unlockedAt[graceKey(peer: peer, account: account)] = nil
         }
         cache[account] = values
         if let data = try? JSONEncoder().encode(values.sorted()) {
@@ -62,9 +67,9 @@ public enum SkygramChatLock {
         }
     }
 
-    public static func markUnlocked(peer: Int64) {
+    public static func markUnlocked(peer: Int64, account: Int64) {
         lock.lock()
-        unlockedAt[peer] = Date()
+        unlockedAt[graceKey(peer: peer, account: account)] = Date()
         lock.unlock()
     }
 
@@ -77,7 +82,7 @@ public enum SkygramChatLock {
             return true
         }
         lock.lock()
-        let date = unlockedAt[peer]
+        let date = unlockedAt[graceKey(peer: peer, account: account)]
         lock.unlock()
         guard let date else {
             return true

@@ -207,7 +207,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         super.containerLayoutUpdated(layout, transition: transition)
 
         let miniPlayerHeight: CGFloat = 56.0
-        let tabBarHeight: CGFloat = (SkygramVisualStyle.current == .material ? 80.0 : 49.0) + layout.intrinsicInsets.bottom
+        let tabBarHeight: CGFloat = (SkygramTabBarMetrics.materialBarActive ? 80.0 : 49.0) + layout.intrinsicInsets.bottom
         let miniPlayerFrame = CGRect(x: 10.0, y: max(0.0, layout.size.height - tabBarHeight - miniPlayerHeight - 6.0), width: max(0.0, layout.size.width - 20.0), height: miniPlayerHeight)
         transition.updateFrame(view: self.skygramMiniPlayer, frame: miniPlayerFrame)
         self.updateSkygramMiniPlayerVisibility()

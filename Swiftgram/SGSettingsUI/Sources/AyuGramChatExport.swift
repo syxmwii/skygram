@@ -273,7 +273,12 @@ private final class AyuExportJob {
             if let path {
                 paths[attachment.messageId] = path
             }
-            self.collectMedia(attachments: attachments, index: index + 1, fetch: fetch, paths: paths, completion: completion)
+            // A cached resource emits synchronously, still inside `disposable.set(...)` above; starting the next
+            // step right here would have its subscription replaced and disposed by that outer `set`, stalling the
+            // export. Hop to the next run loop turn (this also keeps the stack flat for long media lists).
+            Queue.mainQueue().justDispatch({ [weak self] in
+                self?.collectMedia(attachments: attachments, index: index + 1, fetch: fetch, paths: paths, completion: completion)
+            })
         }))
     }
 
@@ -520,7 +525,7 @@ public func ayuGramExportChat(context: AccountContext, peerId: EnginePeer.Id, ti
                 })
                 return
             }
-            ayuExportLoadHistory(job: job, offsetId: 0, loaded: [], completion: { [weak job] messages in
+            ayuExportLoadHistory(job: job, offsetId: 0, since: since, loaded: [], completion: { [weak job] messages in
                 // Deleted messages AyuGram kept are gone from the server; they come from the device.
                 let _ = (context.engine.ayuGramDeletedChatMessages(peerId: peerId)
                 |> deliverOnMainQueue).startStandalone(next: { kept in
@@ -559,8 +564,9 @@ public func ayuGramExportChat(context: AccountContext, peerId: EnginePeer.Id, ti
     ], actionLayout: .vertical))
 }
 
-/// Pages the history newest to oldest until the server returns an empty page.
-private func ayuExportLoadHistory(job: AyuExportJob, offsetId: Int32, loaded: [EngineMessage], completion: @escaping ([EngineMessage]) -> Void) {
+/// Pages the history newest to oldest until the server returns an empty page,
+/// or, for a period export, until the pages reach messages older than `since`.
+private func ayuExportLoadHistory(job: AyuExportJob, offsetId: Int32, since: Int32?, loaded: [EngineMessage], completion: @escaping ([EngineMessage]) -> Void) {
     guard !job.isCancelled else {
         return
     }
@@ -579,8 +585,12 @@ private func ayuExportLoadHistory(job: AyuExportJob, offsetId: Int32, loaded: [E
             completion(messages)
             return
         }
+        if let since, result.messages.contains(where: { $0.timestamp < since }) {
+            completion(messages)
+            return
+        }
         let total = max(result.totalCount, messages.count)
         job.update(i18n("Ayu.ExportChatLoading", job.locale, "\(messages.count) / \(total)"), Float(messages.count) / Float(max(total, 1)))
-        ayuExportLoadHistory(job: job, offsetId: oldest.id.id, loaded: messages, completion: completion)
+        ayuExportLoadHistory(job: job, offsetId: oldest.id.id, since: since, loaded: messages, completion: completion)
     }))
 }

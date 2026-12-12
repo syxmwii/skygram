@@ -23,6 +23,7 @@ final class SkygramChatLockScreen: ViewController {
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
     private let button = UIButton(type: .system)
+    private let cancelButton = UIButton(type: .system)
     private var evaluating = false
 
     init(context: AccountContext, peerId: Int64, title: String, russian: Bool, onUnlocked: @escaping () -> Void) {
@@ -79,6 +80,19 @@ final class SkygramChatLockScreen: ViewController {
         self.button.layer.cornerCurve = .continuous
         self.button.addTarget(self, action: #selector(self.unlockPressed), for: .touchUpInside)
         view.addSubview(self.button)
+
+        // Without a way back the lock screen would trap the user over the chat until Face ID succeeds.
+        self.cancelButton.setTitle(self.russian ? "Назад" : "Back", for: .normal)
+        self.cancelButton.titleLabel?.font = .systemFont(ofSize: 17.0, weight: .regular)
+        self.cancelButton.tintColor = self.presentationData?.theme.list.itemAccentColor ?? .systemBlue
+        self.cancelButton.addTarget(self, action: #selector(self.cancelPressed), for: .touchUpInside)
+        view.addSubview(self.cancelButton)
+    }
+
+    @objc private func cancelPressed() {
+        guard !self.unlocked else { return }
+        self.dismiss(animated: true, completion: nil)
+        self.onCancelled?()
     }
 
     override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
@@ -91,6 +105,7 @@ final class SkygramChatLockScreen: ViewController {
         self.subtitleLabel.frame = CGRect(x: 24.0, y: centerY + 32.0, width: width - 48.0, height: 44.0)
         let buttonWidth = min(width - 96.0, 260.0)
         self.button.frame = CGRect(x: (width - buttonWidth) / 2.0, y: centerY + 96.0, width: buttonWidth, height: 46.0)
+        self.cancelButton.frame = CGRect(x: (width - buttonWidth) / 2.0, y: centerY + 152.0, width: buttonWidth, height: 44.0)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -127,10 +142,11 @@ final class SkygramChatLockScreen: ViewController {
                 self.evaluating = false
                 if success {
                     self.unlocked = true
-                    SkygramChatLock.markUnlocked(peer: self.peerId)
-                    self.dismiss(animated: true, completion: {
-                        self.onUnlocked()
-                    })
+                    SkygramChatLock.markUnlocked(peer: self.peerId, account: self.context.account.id.int64)
+                    // The base ViewController drops the completion of dismiss(animated:completion:),
+                    // so notify the chat directly; otherwise it never asks again for this controller.
+                    self.dismiss(animated: true, completion: nil)
+                    self.onUnlocked()
                 } else {
                     self.button.isHidden = false
                 }

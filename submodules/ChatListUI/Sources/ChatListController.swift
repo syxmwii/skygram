@@ -1846,6 +1846,10 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                             source = .controller(ContextControllerContentSourceImpl(controller: communityController, sourceNode: node, navigationController: strongSelf.navigationController as? NavigationController))
                         } else if let location = location {
                             source = .location(ChatListContextLocationContentSource(controller: strongSelf, location: location))
+                        } else if SkygramChatLock.isLocked(peer: peer.peerId.toInt64(), account: strongSelf.context.account.id.int64) {
+                            // The peek would render the locked chat's messages without asking: show only the menu.
+                            let center = node.view.convert(CGPoint(x: node.bounds.midX, y: node.bounds.midY), to: nil)
+                            source = .location(ChatListContextLocationContentSource(controller: strongSelf, location: center))
                         } else {
                             let chatController = strongSelf.context.sharedContext.makeChatController(context: strongSelf.context, chatLocation: .peer(id: peer.peerId), subject: nil, botStart: nil, mode: .standard(.previewing), params: nil)
                             chatController.customNavigationController = strongSelf.navigationController as? NavigationController

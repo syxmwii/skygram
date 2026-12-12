@@ -36,17 +36,17 @@ struct DesignTonalPalette {
     let hue: CGFloat
     let saturation: CGFloat
 
-    init(seed: UIColor) {
+    init(seed: UIColor, chroma: CGFloat = 1.0) {
         var h: CGFloat = 0.0
         var s: CGFloat = 0.0
         var b: CGFloat = 0.0
         var a: CGFloat = 0.0
         if seed.getHue(&h, saturation: &s, brightness: &b, alpha: &a) {
             self.hue = h
-            self.saturation = min(0.92, max(0.10, s * 0.9 + 0.06))
+            self.saturation = min(0.95, max(0.02, (s * 0.9 + 0.06) * chroma))
         } else {
             self.hue = 0.75
-            self.saturation = 0.40
+            self.saturation = min(0.95, max(0.02, 0.40 * chroma))
         }
     }
 
@@ -99,8 +99,13 @@ enum ThemeTokensPresets {
         return ThemeTokens(style: .classic, isDark: dark, colors: colors, shapes: Shapes.classicShapes(), typography: Typography.system(), spacing: Spacing.standard(), borders: Borders.classic(), motion: Motion.classic())
     }
 
-    static func material(dark: Bool, seed: MaterialSeed) -> ThemeTokens {
-        let palette = DesignTonalPalette(seed: seed.color)
+    /// `brightness` and `saturation` are the 0…100 sliders from the style screen; 50 is the neutral M3 scheme.
+    /// Saturation scales the chroma of every role, brightness lifts or lowers the surface tones only,
+    /// so text and accent contrast stay on the M3 scale.
+    static func material(dark: Bool, seed: MaterialSeed, brightness: Int32 = 50, saturation: Int32 = 50) -> ThemeTokens {
+        let chroma = 0.3 + CGFloat(max(0, min(100, saturation))) / 100.0 * 1.4
+        let lift = (CGFloat(max(0, min(100, brightness))) - 50.0) / 50.0 * (dark ? 6.0 : 3.0)
+        let palette = DesignTonalPalette(seed: seed.color, chroma: chroma)
         let secondary = designRotatedHue(palette, by: -28.0)
         let tertiary = designRotatedHue(palette, by: 58.0)
 
@@ -114,11 +119,11 @@ enum ThemeTokensPresets {
         let tertiaryColor = dark ? tertiary.tone(80) : tertiary.tone(40)
         let tertiaryContainer = dark ? tertiary.tone(30) : tertiary.tone(90)
 
-        let background = dark ? palette.tone(6) : palette.tone(98)
-        let surfaceLow = dark ? palette.tone(10) : palette.tone(96)
-        let surfaceContainer = dark ? palette.tone(12) : palette.tone(94)
-        let surfaceHigh = dark ? palette.tone(17) : palette.tone(92)
-        let surfaceHighest = dark ? palette.tone(22) : palette.tone(90)
+        let background = dark ? palette.tone(6 + lift) : palette.tone(98 + lift)
+        let surfaceLow = dark ? palette.tone(10 + lift) : palette.tone(96 + lift)
+        let surfaceContainer = dark ? palette.tone(12 + lift) : palette.tone(94 + lift)
+        let surfaceHigh = dark ? palette.tone(17 + lift) : palette.tone(92 + lift)
+        let surfaceHighest = dark ? palette.tone(22 + lift) : palette.tone(90 + lift)
         let text = dark ? palette.tone(90) : palette.tone(10)
         let secondaryText = dark ? palette.tone(80) : palette.tone(30)
         let tertiaryText = dark ? palette.tone(60) : palette.tone(50)
@@ -249,10 +254,10 @@ enum ThemeTokensPresets {
 }
 
 public enum ThemeTokensProvider {
-    public static func tokens(style: DesignStyle, dark: Bool, seed: MaterialSeed) -> ThemeTokens {
+    public static func tokens(style: DesignStyle, dark: Bool, seed: MaterialSeed, brightness: Int32 = 50, saturation: Int32 = 50) -> ThemeTokens {
         switch style {
         case .materialExpressive:
-            return ThemeTokensPresets.material(dark: dark, seed: seed)
+            return ThemeTokensPresets.material(dark: dark, seed: seed, brightness: brightness, saturation: saturation)
         case .nothing:
             return ThemeTokensPresets.nothing(dark: dark)
         case .iMessage:
@@ -263,7 +268,7 @@ public enum ThemeTokensProvider {
     }
 
     public static func current(dark: Bool) -> ThemeTokens {
-        return tokens(style: DesignStyle.current, dark: dark, seed: MaterialSeed(rawValue: SkygramVisualStyle.accent) ?? .purple)
+        return tokens(style: DesignStyle.current, dark: dark, seed: MaterialSeed(rawValue: SkygramVisualStyle.accent) ?? .purple, brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
     }
 }
 

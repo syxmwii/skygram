@@ -436,6 +436,11 @@ final class AuthorizedApplicationContext {
                                 }
                             }
                             
+                            // A locked chat must not leak its messages through the in-app banner.
+                            if SkygramChatLock.isLocked(peer: firstMessage.id.peerId.toInt64(), account: strongSelf.context.account.id.int64) {
+                                return
+                            }
+
                             if inAppNotificationSettings.displayPreviews {
                                 let presentationData = strongSelf.context.sharedContext.currentPresentationData.with { $0 }
                                 strongSelf.notificationController.enqueue(ChatMessageNotificationItem(context: strongSelf.context, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, messages: messages, threadData: threadData, tapAction: {

@@ -140,7 +140,7 @@ public enum SkygramStyleSpecs {
     public static func spec(for style: SkygramVisualStyle, dark: Bool, accent: Int, brightness: Int32, saturation: Int32) -> SkygramStyleSpec {
         switch style {
         case .material:
-            return SkygramStyleSpec(tokens: ThemeTokensProvider.tokens(style: .materialExpressive, dark: dark, seed: MaterialSeed(rawValue: accent) ?? .purple))
+            return SkygramStyleSpec(tokens: ThemeTokensProvider.tokens(style: .materialExpressive, dark: dark, seed: MaterialSeed(rawValue: accent) ?? .purple, brightness: brightness, saturation: saturation))
         case .nothing:
             return SkygramStyleSpec(tokens: ThemeTokensProvider.tokens(style: .nothing, dark: dark, seed: .purple))
         case .iMessage:

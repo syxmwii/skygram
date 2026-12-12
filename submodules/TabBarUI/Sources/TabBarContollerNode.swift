@@ -63,6 +63,9 @@ final class TabBarControllerNode: ASDisplayNode {
     
     private let tabBarView = ComponentView<Empty>()
     private let legacyTabBarNode: TabBarNode?
+    /// Whether this node was built with the Material bar. The bar kind is fixed per node, so its height must not
+    /// follow a style switched later at runtime, or the layout reserves 80pt for a 49pt bar (and vice versa).
+    private let usesMaterialTabBar: Bool
     private var legacyToolbarNode: ToolbarNode?
     
     private let disabledOverlayNode: ASDisplayNode
@@ -149,11 +152,14 @@ final class TabBarControllerNode: ASDisplayNode {
         self.disabledPressed = disabledPressed
         self.activateSearch = activateSearch
         self.deactivateSearch = deactivateSearch
-        if AyuLegacyUI.isEnabled || SkygramVisualStyle.current == .material || SkygramVisualStyle.current == .nothing {
+        let skygramStyle = SkygramVisualStyle.current
+        if AyuLegacyUI.isEnabled || skygramStyle == .material || skygramStyle == .nothing {
             self.legacyTabBarNode = TabBarNode(theme: theme, itemSelected: itemSelected, contextAction: contextAction, swipeAction: swipeAction)
         } else {
             self.legacyTabBarNode = nil
         }
+        self.usesMaterialTabBar = skygramStyle == .material
+        SkygramTabBarMetrics.materialBarActive = skygramStyle == .material
 
         super.init()
         
@@ -256,7 +262,7 @@ final class TabBarControllerNode: ASDisplayNode {
         }
         let bottomInset = layout.insets(options: options).bottom
         let isSmaller = !layout.safeInsets.left.isZero
-        let baseHeight: CGFloat = SkygramVisualStyle.current == .material ? 80.0 : (isSmaller ? 34.0 : 49.0)
+        let baseHeight: CGFloat = self.usesMaterialTabBar ? 80.0 : (isSmaller ? 34.0 : 49.0)
         return sgTabBarHeightModifier(tabBarHeight: baseHeight + bottomInset, layout: layout, defaultBarSmaller: isSmaller)
     }
     
@@ -637,4 +643,9 @@ final class TabBarControllerNode: ASDisplayNode {
         self.isChangingSelectedIndex = true
         self.requestUpdate()
     }
+}
+
+/// The kind of root tab bar actually on screen, for layouts outside TabBarUI that sit above it.
+public enum SkygramTabBarMetrics {
+    public static var materialBarActive = false
 }

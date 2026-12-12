@@ -65,7 +65,11 @@ public enum SkygramVisualStyle: String, CaseIterable {
 
     public static func select(_ style: SkygramVisualStyle) {
         UserDefaults.standard.set(style.rawValue, forKey: key)
-        AyuGramSettings.shared.updateExtra { $0.disableLiquidGlass = style == .classic }
+        // "Disable Liquid Glass" is its own toggle in Appearance. The design picker never yields `.classic`,
+        // so only the legacy classic pick may turn it on; picking a design must not silently reset it.
+        if style == .classic {
+            AyuGramSettings.shared.updateExtra { $0.disableLiquidGlass = true }
+        }
         // One source of truth for the design: the legacy style maps back into it.
         let design: DesignStyle
         switch style {
