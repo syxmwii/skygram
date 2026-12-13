@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SGSimpleSettings
 import AsyncDisplayKit
 import Display
 import ComponentFlow
@@ -165,15 +166,33 @@ final class NotificationItemContainerNode: ASDisplayNode {
         }
     }
     
+    private let islandShade: UIView = {
+        let view = UIView()
+        view.backgroundColor = .black
+        view.isUserInteractionEnabled = false
+        view.alpha = 0
+        return view
+    }()
+    private let island = SkygramDetail.islandAlerts.enabled
+    private var collapsedIsland: [Double] {
+        let y = max(15, (validLayout?.statusBarHeight ?? 0) * 0.5)
+        return [Double(min(1, 120 / max(1, bannerFrame.width))), Double(min(1, 32 / max(1, bannerFrame.height))), Double(y)]
+    }
+
     func animateIn() {
         guard self.validLayout != nil, !self.bannerFrame.isEmpty, !self.isDismissing, !self.isDismissed else {
             return
         }
         let snapshot = self.motion != nil ? self.motionSnapshot() : MotionSnapshot(
-            values: [0.19, 0.19, Double(self.bounds.minY - self.bannerFrame.height / 2.0)],
+            values: island ? collapsedIsland : [0.19, 0.19, Double(self.bounds.minY - self.bannerFrame.height / 2.0)],
             velocities: [0.0, 0.0, 0.0],
             blurRadius: Self.blurRadius
         )
+        if island && !UIAccessibility.isReduceMotionEnabled && motion == nil {
+            islandShade.layer.animateAlpha(from: 1, to: 0, duration: 0.19)
+            contentNode?.layer.animateAlpha(from: 0, to: 1, duration: 0.18, delay: 0.09)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
         self.animateMotion(presenting: true, from: snapshot)
     }
     
@@ -187,6 +206,13 @@ final class NotificationItemContainerNode: ASDisplayNode {
             return
         }
         self.isDismissing = true
+        if island && !UIAccessibility.isReduceMotionEnabled, let content = contentNode {
+            islandShade.alpha = 1
+            islandShade.layer.animateAlpha(from: 0, to: 1, duration: 0.16)
+            let start = content.layer.presentation()?.opacity ?? 1
+            content.alpha = 0
+            content.layer.animateAlpha(from: CGFloat(start), to: 0, duration: 0.12)
+        }
 
         self.freezeGestureBounds()
         self.animateMotion(presenting: false, from: self.motionSnapshot())
@@ -231,8 +257,8 @@ final class NotificationItemContainerNode: ASDisplayNode {
         self.motionGeneration += 1
         let generation = self.motionGeneration
         let layer = self.animationContainerNode.layer
-        let targets = presenting ? [1.0, 1.0, Double(self.bannerFrame.midY)] : [0.19, 0.19, Double(self.bounds.minY - self.bannerFrame.height)]
-        let parameters: [(dampingRatio: Double, response: Double)] = [(0.69762, 0.728), (0.62275, 0.48669), (0.63333, 0.62832)]
+        let targets = presenting ? [1.0, 1.0, Double(self.bannerFrame.midY)] : (island ? collapsedIsland : [0.19, 0.19, Double(self.bounds.minY - self.bannerFrame.height)])
+        let parameters: [(dampingRatio: Double, response: Double)] = island ? [(0.74, 0.45), (0.72, 0.42), (0.78, 0.45)] : [(0.69762, 0.728), (0.62275, 0.48669), (0.63333, 0.62832)]
         let springs = parameters.enumerated().map { index, parameters in
             NotificationItemSpring(start: snapshot.values[index], velocity: snapshot.velocities[index], target: targets[index], dampingRatio: parameters.dampingRatio, response: parameters.response)
         }
@@ -352,7 +378,8 @@ final class NotificationItemContainerNode: ASDisplayNode {
             }
             
             let placement = horizontalContainerFillingPlacementForLayout(layout: layout, margin: 0.0, includesSafeInsets: false)
-            let containerWidth = placement.width
+            let containerWidth = island ? min(placement.width, 360) : placement.width
+            if island { contentInsets.top = max(contentInsets.top, (layout.statusBarHeight ?? 0) + 6) }
             let containerCenterX = placement.left == placement.right ? layout.size.width / 2.0 : placement.left + containerWidth / 2.0
             
             let contentWidth = containerWidth - contentInsets.left - contentInsets.right
@@ -369,10 +396,15 @@ final class NotificationItemContainerNode: ASDisplayNode {
             if let legacyBackgroundNode = self.legacyBackgroundNode {
                 transition.updateFrame(node: legacyBackgroundNode, frame: CGRect(origin: CGPoint(x: -16.0, y: -16.0), size: CGSize(width: backgroundSize.width + 32.0, height: backgroundSize.height + 36.0)))
             } else {
-                self.backgroundView.update(size: backgroundSize, cornerRadius: 24.0, isDark: self.theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: ComponentTransition(transition))
+                self.backgroundView.update(size: backgroundSize, cornerRadius: island ? min(32, backgroundSize.height / 2) : 24.0, isDark: self.theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: ComponentTransition(transition))
                 transition.updateFrame(view: self.backgroundView, frame: CGRect(origin: .zero, size: backgroundSize))
             }
             
+            if island {
+                if islandShade.superview == nil { self.animationContainerNode.view.addSubview(islandShade) }
+                islandShade.frame = CGRect(origin: .zero, size: backgroundSize)
+                islandShade.layer.cornerRadius = backgroundSize.height / 2
+            }
             transition.updateFrame(node: contentNode, frame: CGRect(origin: CGPoint(x: floor(containerCenterX - contentWidth / 2.0) - bannerFrame.minX, y: 0.0), size: CGSize(width: contentWidth, height: contentHeight)))
             if let snapshot {
                 self.animateMotion(presenting: !self.isDismissing, from: snapshot)

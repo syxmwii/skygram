@@ -14,6 +14,7 @@ import AccountContext
 import TelegramPresentationData
 import PresentationDataUtils
 import ItemListUI
+import SGItemListUI
 import ComponentFlow
 import GlassBackgroundComponent
 import SGSimpleSettings
@@ -2491,7 +2492,7 @@ private enum AyuGramMarketSubmitEntry: ItemListNodeEntry {
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .pickFile(_, title, label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 args.pickFile()
             })
         case let .text(_, _, text):
@@ -2514,15 +2515,15 @@ private enum AyuGramMarketSubmitEntry: ItemListNodeEntry {
                 }
             })
         case let .media(_, mediaId, title, label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 args.removeMedia(mediaId)
             })
         case let .addMedia(_, title, enabled):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: enabled ? .generic : .disabled, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: enabled ? .generic : .disabled, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 args.addMedia()
             })
         case let .submit(_, title, enabled):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: enabled ? .generic : .disabled, alignment: .center, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: enabled ? .generic : .disabled, alignment: .center, sectionId: self.section, style: .blocks, action: {
                 args.submit()
             })
         }

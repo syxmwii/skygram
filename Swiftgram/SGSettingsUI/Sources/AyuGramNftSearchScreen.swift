@@ -7,6 +7,7 @@ import TelegramCore
 import TelegramPresentationData
 import PresentationDataUtils
 import ItemListUI
+import SGItemListUI
 import OverlayStatusController
 import SGSimpleSettings
 import SGStrings
@@ -48,13 +49,13 @@ private enum AyuNftSearchEntry: ItemListNodeEntry {
         let arguments = arguments as! AyuNftSearchArguments
         switch self {
         case let .input(_, _, text, placeholder, isNumber):
-            return ItemListSingleLineInputItem(presentationData: presentationData, systemStyle: .glass, title: NSAttributedString(), text: text, placeholder: placeholder, type: isNumber ? .number : .regular(capitalization: false, autocorrection: false), returnKeyType: .search, clearType: .always, sectionId: self.section, textUpdated: { value in
+            return ItemListSingleLineInputItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: NSAttributedString(), text: text, placeholder: placeholder, type: isNumber ? .number : .regular(capitalization: false, autocorrection: false), returnKeyType: .search, clearType: .always, sectionId: self.section, textUpdated: { value in
                 arguments.updateQuery(value)
             }, action: {
                 arguments.submit()
             })
         case let .action(_, _, title, payload):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon("arrow.right.circle.fill", color: AyuGramRowColor.blue), title: title, label: "", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon("arrow.right.circle.fill", color: AyuGramRowColor.blue), title: title, label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openPayload(payload)
             })
         case let .header(_, _, text):
@@ -62,13 +63,13 @@ private enum AyuNftSearchEntry: ItemListNodeEntry {
         case let .footer(_, _, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .status(_, _, text):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: text, enabled: false, label: "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: nil)
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: text, enabled: false, label: "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: nil)
         case let .row(_, _, index, title, label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon("gift.fill", color: AyuGramRowColor.purple), title: title, label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon("gift.fill", color: AyuGramRowColor.purple), title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openRow(index)
             })
         case let .more(_, _, title):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.loadMore()
             })
         case let .grid(_, _, cells):

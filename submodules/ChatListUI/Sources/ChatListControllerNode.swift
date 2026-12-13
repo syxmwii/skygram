@@ -1947,6 +1947,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         if showWidgets {
             let hasTopicTags = searchAccessory != nil
             searchAccessory = AnyComponent(SkygramSearchAccessoryComponent(
+                host: self.controller, account: self.context.account.id.int64,
                 theme: self.presentationData.theme,
                 topicTags: searchAccessory,
                 currency: SkygramWidgetsSettings.currency,

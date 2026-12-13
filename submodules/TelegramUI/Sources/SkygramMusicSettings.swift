@@ -56,15 +56,15 @@ private enum MusicEntry: ItemListNodeEntry {
         case let .info(_, _, value):
             return ItemListTextItem(presentationData: data, text: .plain(value), sectionId: section)
         case let .field(_, placeholder, password):
-            return ItemListSingleLineInputItem(presentationData: data, systemStyle: .glass, title: NSAttributedString(), text: password ? form.password : form.username, placeholder: placeholder, type: password ? .password : .regular(capitalization: false, autocorrection: false), returnKeyType: password ? .done : .default, clearType: .always, sectionId: section, textUpdated: { value in
+            return ItemListSingleLineInputItem(presentationData: data, systemStyle: skygramMusicGlass ? .glass : .legacy, title: NSAttributedString(), text: password ? form.password : form.username, placeholder: placeholder, type: password ? .password : .regular(capitalization: false, autocorrection: false), returnKeyType: password ? .done : .default, clearType: .always, sectionId: section, textUpdated: { value in
                 if password { form.password = value } else { form.username = value }
             }, action: { if password { form.perform(.login) } }, dismissKeyboardOnEnter: password)
         case let .link(_, _, title, label, option):
-            return ItemListDisclosureItem(presentationData: data, systemStyle: .glass, title: title, label: label, sectionId: section, style: .blocks, action: { form.perform(option) })
+            return ItemListDisclosureItem(presentationData: data, systemStyle: skygramMusicGlass ? .glass : .legacy, title: title, label: label, sectionId: section, style: .blocks, action: { form.perform(option) })
         case let .action(_, _, title, option, destructive, enabled):
-            return ItemListActionItem(presentationData: data, systemStyle: .glass, title: title, kind: enabled ? (destructive ? .destructive : .generic) : .disabled, alignment: .natural, sectionId: section, style: .blocks, action: { if enabled { form.perform(option) } })
+            return ItemListActionItem(presentationData: data, systemStyle: skygramMusicGlass ? .glass : .legacy, title: title, kind: enabled ? (destructive ? .destructive : .generic) : .disabled, alignment: .natural, sectionId: section, style: .blocks, action: { if enabled { form.perform(option) } })
         case let .toggle(_, _, title, option, value):
-            return ItemListSwitchItem(presentationData: data, systemStyle: .glass, title: title, value: value, maximumNumberOfLines: 0, sectionId: section, style: .blocks, updated: { enabled in
+            return ItemListSwitchItem(presentationData: data, systemStyle: skygramMusicGlass ? .glass : .legacy, title: title, value: value, maximumNumberOfLines: 0, sectionId: section, style: .blocks, updated: { enabled in
                 switch option {
                 case .history: form.service.historyPaused = !enabled
                 case .lyrics: form.service.lyricsEnabled = enabled
@@ -121,7 +121,7 @@ func skygramMusicSettings(context: AccountContext, service: SkygramVMusicService
             rows.append(.link(32, 3, ru ? "Статистика прослушивания" : "Listening statistics", "", .statistics))
             if !service.history.isEmpty { rows.append(.action(33, 3, ru ? "Очистить историю" : "Clear history", .clearHistory, true, true)) }
         }
-        let presentation = ItemListPresentationData(data)
+        let presentation = ItemListPresentationData(data.skygramMusicPresentation)
         let state = ItemListControllerState(presentationData: presentation, title: .text(title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         return (state, (ItemListNodeState(presentationData: presentation, entries: rows, style: .blocks, animateChanges: false), form))
     }
@@ -130,7 +130,7 @@ func skygramMusicSettings(context: AccountContext, service: SkygramVMusicService
         guard let controller, let form else { return }
         guard option == .login else { perform(option); return }
         guard !service.accountLoading else { return }
-        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let data = context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
         let ru = data.strings.baseLanguageCode.hasPrefix("ru")
         let username = form.username.trimmingCharacters(in: .whitespacesAndNewlines)
         let error: (String) -> Void = { [weak controller] text in

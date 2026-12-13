@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SGSimpleSettings
 import AsyncDisplayKit
 import Display
 import ContextUI
@@ -914,7 +915,7 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
                 }
 
                 let ayuGramSendStyle = AyuGramSendAnimation.currentStyle
-                if ayuGramSendStyle == .sparkles || ayuGramSendStyle == .warp {
+                if SkygramDetail.sendStyle == 0 && (ayuGramSendStyle == .sparkles || ayuGramSendStyle == .warp) {
                     let hostLayer = self.itemNode.layer
                     let flight = AyuGramSendFlight(
                         targetFrame: self.view.layer.convert(targetAbsoluteRect, to: hostLayer),
@@ -1489,6 +1490,20 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
     /// Timing of every send transition in this chat, and of the history scroll that accompanies it.
     let animationParameters: AnimationParameters
     var currentAnimationParameters: AnimationParameters {
+        guard !UIAccessibility.isReduceMotionEnabled else { return .bezier }
+        switch SkygramDetail.sendStyle {
+        case 1: return .bezier
+        case 2: return .spring
+        case 3, 4:
+            let minimal = SkygramDetail.sendStyle == 4
+            let duration = chatMessageTransitionAnimationDuration(minimal ? 0.14 : 0.36)
+            let x: Float = minimal ? 0.25 : 0.05
+            let y: Float = minimal ? 0.5 : 0.75
+            return AnimationParameters(duration: duration, textHorizontalDuration: duration,
+                verticalCurve: .custom(x, y, 0.2, 1), horizontalCurve: .custom(x, y, 0.2, 1),
+                verticalListCurve: .Custom(duration: duration, x, y, 0.2, 1), textScaleDip: false)
+        default: break
+        }
         if case .spring = AyuGramSendAnimation.currentStyle {
             return .ayuGramSpring
         }

@@ -5812,6 +5812,7 @@ extension ChatControllerImpl {
                 return
             }
 
+            strongSelf.chatDisplayNode.scrollSkyGradient(offset)
             //print("didScrollWithOffset offset: \(offset), itemNode: \(String(describing: itemNode))")
             
             if offset > 0.0 {

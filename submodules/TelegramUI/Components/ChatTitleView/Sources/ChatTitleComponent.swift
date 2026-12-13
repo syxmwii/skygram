@@ -160,6 +160,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     private var ignoreParentTransitionRequests: Bool = false
     public var requestUpdate: ((ContainedViewLayoutTransition) -> Void)?
     
+    public var portraitAction: (() -> Void)?
     public var tapAction: (() -> Void)?
     public var longTapAction: (() -> Void)?
     
@@ -295,6 +296,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     leadingIcon: contentData.leadingIcon,
                     activities: self.activities,
                     networkState: self.networkState,
+                    portraitTapped: { [weak self] in self?.portraitAction?() },
                     tapped: { [weak self] in
                         guard let self else {
                             return
@@ -374,6 +376,7 @@ public final class ChatTitleComponent: Component {
     public let leadingIcon: ChatTitleLeadingIcon?
     public let activities: Activities?
     public let networkState: AccountNetworkState?
+    public let portraitTapped: (() -> Void)?
     public let tapped: () -> Void
     public let longTapped: () -> Void
     
@@ -390,6 +393,7 @@ public final class ChatTitleComponent: Component {
         leadingIcon: ChatTitleLeadingIcon? = nil,
         activities: Activities?,
         networkState: AccountNetworkState?,
+        portraitTapped: (() -> Void)? = nil,
         tapped: @escaping () -> Void,
         longTapped: @escaping () -> Void
     ) {
@@ -405,6 +409,7 @@ public final class ChatTitleComponent: Component {
         self.leadingIcon = leadingIcon
         self.activities = activities
         self.networkState = networkState
+        self.portraitTapped = portraitTapped
         self.tapped = tapped
         self.longTapped = longTapped
     }
@@ -661,10 +666,15 @@ public final class ChatTitleComponent: Component {
         }
         
         @objc private func onTapGesture(_ recognizer: TapLongTapOrDoubleTapGestureRecognizer) {
-            if let (gesture, _) = recognizer.lastRecognizedGestureAndLocation {
+            if let (gesture, point) = recognizer.lastRecognizedGestureAndLocation {
                 switch gesture {
                 case .tap:
-                    self.component?.tapped()
+                    if let avatar = self.centeredAvatar.view, avatar.superview === self.contentContainer,
+                       avatar.frame.insetBy(dx: -8, dy: -1).contains(point), let expand = self.component?.portraitTapped {
+                        expand()
+                    } else {
+                        self.component?.tapped()
+                    }
                 case .longTap:
                     self.component?.longTapped()
                 default:
@@ -1206,7 +1216,15 @@ public final class ChatTitleComponent: Component {
             // Keep transient states (typing, recording, reconnecting) and accessibility
             // descriptions intact. An idle one-to-one conversation can use the second line.
             var portraitPeer: EnginePeer?
-            if headerStyle == .iMessage, SkygramChatFeature.titlePortrait.enabled, availableSize.height >= 44, availableSize.width >= 110,
+            if SkygramDetail.hidePresence.enabled, component.activities?.items.isEmpty != false,
+               case let .peer(peerView, nil, _, _, false, _, _, _, _) = component.content,
+               peerView.peerId.namespace == Namespaces.Peer.CloudUser {
+                switch component.networkState {
+                case .online, .none: state = .none
+                default: break
+                }
+            }
+            if (headerStyle == .iMessage && SkygramChatFeature.titlePortrait.enabled) || SkygramDetail.centerPortrait.enabled, availableSize.height >= 44, availableSize.width >= 110,
                case let .peer(peerView, nil, _, _, false, _, _, _, _) = component.content,
                peerView.peerId.namespace == Namespaces.Peer.CloudUser,
                peerView.peerId != component.context.account.peerId, !peerView.peerId.isReplies,
@@ -1476,7 +1494,9 @@ public final class ChatTitleComponent: Component {
             let maxTitleWidth = max(0, availableSize.width - titleLeftIconsWidth - titleRightIconsWidth - containerSideInset * 2.0)
             let titleFont: UIFont
             if portraitPeer != nil {
-                titleFont = Font.semibold(13.0)
+                titleFont = Font.semibold(SkygramDetail.largeTitle.enabled ? 15 : 13)
+            } else if SkygramDetail.largeTitle.enabled {
+                titleFont = Font.semibold(19)
             } else if let styledTypography {
                 let font = styledTypography.chatTitle.font
                 titleFont = font.withSize(min(19, font.pointSize))
@@ -1531,7 +1551,7 @@ public final class ChatTitleComponent: Component {
             
             var titleY = floor((containerFrame.height - contentSize.height) * 0.5)
             if let portraitPeer {
-                let side = min(26, max(0, containerFrame.height - titleSize.height - 2))
+                let side = min(30, max(0, containerFrame.height - titleSize.height - 1))
                 let size = CGSize(width: side, height: side)
                 let _ = self.centeredAvatar.update(
                     transition: .immediate,

@@ -22,6 +22,16 @@ class NativeMusicPanelTests(unittest.TestCase):
         self.assertIn('GlobalControlPanelsContext.setStream', source)
         self.assertIn('stream.bind(panel:', self.read(COMPONENT / 'MediaPlaybackHeaderPanelComponent.swift'))
 
+    def test_island_observes_and_controls_the_active_source(self):
+        component = self.read(COMPONENT / 'MediaPlaybackHeaderPanelComponent.swift')
+        self.assertNotIn('stream == nil, AyuGramSettings.shared.extra.musicIsland', component)
+        for token in ('stream.seekStream(seconds)', 'stream.streamStatus', 'stream.loadStreamCover',
+                      'previousStream !== stream', 'self.panel?.close?()'):
+            self.assertIn(token, component)
+        source = self.read(SOURCES / 'SkygramMusicPanelSource.swift')
+        self.assertIn('service?.seek(seconds)', source)
+        self.assertIn('track.skygramCoverURL', source)
+
     def test_music_uses_telegram_controls(self):
         music = self.read(SOURCES / 'SkygramMusicController.swift')
         settings = self.read(SOURCES / 'SkygramMusicSettings.swift')

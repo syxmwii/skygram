@@ -7,6 +7,12 @@ public struct AyuGramTabBarLayoutSettings: Codable, Equatable {
     public var heightOffset: Double = 0.0
     public var lift: Double = 0.0
     public var liquidTabBar: Bool = false
+    public var statusMenu = false
+    public var avatarLeading = false
+    public var compactHeight: Double = 54
+    public var glassOpacity: Double = 100
+    public var showQuickLock = true
+    public var showQuickNotifications = true
     public var hideNews: Bool = false
     public var preferChannelJoin: Bool = true
 
@@ -27,11 +33,17 @@ public struct AyuGramTabBarLayoutSettings: Codable, Equatable {
         self.lift = AyuGramTabBarLayout.clampLift(try container.decodeIfPresent(Double.self, forKey: .lift) ?? 0.0)
         self.preferChannelJoin = try container.decodeIfPresent(Bool.self, forKey: .preferChannelJoin) ?? true
         self.liquidTabBar = try container.decodeIfPresent(Bool.self, forKey: .liquidTabBar) ?? false
+        self.statusMenu = try container.decodeIfPresent(Bool.self, forKey: .statusMenu) ?? false
+        avatarLeading = try container.decodeIfPresent(Bool.self, forKey: .avatarLeading) ?? false
+        compactHeight = max(44, min(60, try container.decodeIfPresent(Double.self, forKey: .compactHeight) ?? 54))
+        glassOpacity = max(35, min(100, try container.decodeIfPresent(Double.self, forKey: .glassOpacity) ?? 100))
+        showQuickLock = try container.decodeIfPresent(Bool.self, forKey: .showQuickLock) ?? true
+        showQuickNotifications = try container.decodeIfPresent(Bool.self, forKey: .showQuickNotifications) ?? true
         self.hideNews = try container.decodeIfPresent(Bool.self, forKey: .hideNews) ?? false
     }
 
     public var isDefault: Bool {
-        return self.order == AyuGramTabBarLayout.defaultOrder && self.titles.isEmpty && self.heightOffset == 0.0 && self.lift == 0.0 && !self.liquidTabBar && !self.hideNews && self.preferChannelJoin
+        return self.order == AyuGramTabBarLayout.defaultOrder && self.titles.isEmpty && self.heightOffset == 0.0 && self.lift == 0.0 && !self.liquidTabBar && !self.statusMenu && !avatarLeading && compactHeight == 54 && glassOpacity == 100 && showQuickLock && showQuickNotifications && !self.hideNews && self.preferChannelJoin
     }
 }
 

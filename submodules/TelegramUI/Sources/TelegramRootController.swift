@@ -1,5 +1,6 @@
 import AyuGramProfileExtras
 import SGSimpleSettings
+import FetchManagerImpl
 import TelegramUIPreferences
 import Foundation
 import UIKit
@@ -89,6 +90,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     public var chatListController: ChatListController?
     public var accountSettingsController: PeerInfoScreen?
     public var newsController: ViewController?
+    private lazy var liveIsland = SkygramActivityCapsule(context: self.context)
     private var liquidTabBar: SkygramLiquidTabBar?
 
     var liquidSearchTarget: ViewController? {
@@ -267,6 +269,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
     
         super.containerLayoutUpdated(layout, transition: transition)
+        liveIsland.attach(to: self.view, layout: layout)
 
     }
 
@@ -1301,3 +1304,153 @@ extension MediaEditorScreenImpl.Result: @retroactive MediaEditorScreenResult {
     }
 }
 #endif
+
+
+/// An in-app accessory. It never uses the sensor cutout or a separate window.
+private final class SkygramActivityCapsule: UIButton {
+    private let live: SkygramLiveStatus
+    private weak var context: AccountContext?
+    private let fetch = MetaDisposable()
+    private var fetching = false
+    private var activeDownloads = 0
+    private var clock: Foundation.Timer?
+    private var top: CGFloat = 0
+    private var availableWidth: CGFloat = 0
+    private var expanded = false
+    private var dismissed = false
+    private var lastKind = ""
+    private var foreground = UIApplication.shared.applicationState == .active
+    private var previousText = ""
+
+    init(context: AccountContext) {
+        self.context = context
+        self.live = SkygramLiveStatus.status(context.account.id.int64)
+        super.init(frame: .zero)
+        backgroundColor = .black
+        setTitleColor(.white, for: .normal)
+        titleLabel?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        titleLabel?.lineBreakMode = .byTruncatingTail
+        clipsToBounds = true
+        isHidden = true
+        addTarget(self, action: #selector(pressed), for: .touchUpInside)
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(hideActivity))
+        swipe.direction = .up
+        addGestureRecognizer(swipe)
+        addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(toggleTrack(_:))))
+        let center = NotificationCenter.default
+        for name in [SkygramLiveStatus.changed, DesignStyle.didChange, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification] {
+            center.addObserver(self, selector: #selector(changed(_:)), name: name, object: nil)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    deinit { fetch.dispose(); clock?.invalidate() }
+
+    func attach(to parent: UIView, layout: ContainerViewLayout) {
+        availableWidth = layout.size.width
+        top = max(layout.safeInsets.top, layout.statusBarHeight ?? 0) + 48
+        if superview !== parent { parent.addSubview(self) }
+        render()
+    }
+
+    @objc private func changed(_ note: Notification) {
+        if note.name == UIApplication.willResignActiveNotification { foreground = false }
+        if note.name == UIApplication.didBecomeActiveNotification { foreground = true }
+        if note.name == SkygramLiveStatus.changed && (note.object as? SkygramLiveStatus) !== live { return }
+        render()
+    }
+
+    @objc private func pressed() {
+        expanded.toggle()
+        render()
+    }
+
+    @objc private func toggleTrack(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .began && !live.title.isEmpty && live.recordedSince == nil { live.toggle?() }
+    }
+
+    @objc private func hideActivity() {
+        dismissed = true
+        render()
+    }
+
+    private func render() {
+        let enabled = foreground && SkygramDetail.islandActivities.enabled && availableWidth > 100
+        if enabled != fetching {
+            fetching = enabled
+            if enabled, let manager = context?.fetchManager as? FetchManagerImpl {
+                fetch.set((manager.entriesSummary |> deliverOnMainQueue).start(next: { [weak self] entries in
+                    self?.activeDownloads = entries.filter { !$0.isPaused }.count
+                    self?.render()
+                }))
+            } else {
+                fetch.set(nil)
+                activeDownloads = 0
+            }
+        }
+        let ru = context?.sharedContext.currentPresentationData.with { $0.strings.baseLanguageCode.hasPrefix("ru") } ?? false
+        let now = Date()
+        func time(_ seconds: TimeInterval) -> String {
+            let value = Int(max(0, seconds))
+            return String(format: "%02d:%02d", value / 60, value % 60)
+        }
+        var rows: [(String, String, String)] = []
+        if let since = live.recordedSince {
+            rows.append(("record", "● " + time(now.timeIntervalSince(since)), ru ? "Запись" : "Recording"))
+        }
+        let count = activeDownloads + live.downloads
+        if count > 0 { rows.append(("download", "↓ " + String(count), ru ? "Загрузки" : "Downloads")) }
+        if let end = live.deadline, end > now {
+            rows.append(("timer", "◷ " + time(ceil(end.timeIntervalSince(now))), ru ? "Таймер сна" : "Sleep timer"))
+        } else if live.endOfTrack {
+            rows.append(("timer", "◷ ♫", ru ? "До конца трека" : "End of track"))
+        }
+        if !live.title.isEmpty {
+            rows.append(("music", live.playing ? "♫  ▂▅▃▆" : "♫  Ⅱ", live.title))
+        }
+        let kind = rows.first?.0 ?? ""
+        if kind != lastKind || !enabled {
+            expanded = false
+            dismissed = false
+            lastKind = kind
+        }
+        let visible = enabled && !dismissed && !rows.isEmpty
+        if visible && (live.recordedSince != nil || live.deadline != nil) {
+            if clock == nil {
+                clock = Foundation.Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.render() }
+            }
+        } else {
+            clock?.invalidate()
+            clock = nil
+        }
+        guard visible, let first = rows.first else { isHidden = true; return }
+        let full = rows.map { $0.1 + "  " + $0.2 }.joined(separator: "\n")
+        let title = expanded ? full : first.1 + (rows.count > 1 ? "  +\(rows.count - 1)" : "")
+        accessibilityLabel = full
+        accessibilityHint = ru ? "Нажмите для раскрытия, смахните вверх, чтобы скрыть. Удерживайте для паузы музыки." : "Tap to expand, swipe up to hide, hold to pause music."
+        let height: CGFloat = expanded ? CGFloat(22 * rows.count + 20) : 32
+        let width: CGFloat = min(availableWidth - 32, expanded ? 292 : (rows.count > 1 ? 128 : 100))
+        let target = CGRect(x: floor((availableWidth - width) / 2), y: top, width: width, height: height)
+        let entering = isHidden
+        if entering || frame != target { superview?.bringSubviewToFront(self) }
+        isHidden = false
+        let animate = !UIAccessibility.isReduceMotionEnabled
+        if entering {
+            frame = animate ? CGRect(x: target.midX - 40, y: top - 40, width: 80, height: 24) : target
+            alpha = animate ? 0 : 1
+        }
+        if previousText != title || entering {
+            titleLabel?.numberOfLines = expanded ? rows.count : 1
+            titleLabel?.textAlignment = .center
+            setTitle(title, for: .normal)
+            previousText = title
+        }
+        guard entering || frame != target else { return }
+        UIView.animate(withDuration: animate ? 0.42 : 0, delay: 0, usingSpringWithDamping: 0.83, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.frame = target
+            self.alpha = 1
+            self.layer.cornerRadius = min(height / 2, 24)
+            self.layoutIfNeeded()
+        }
+    }
+}

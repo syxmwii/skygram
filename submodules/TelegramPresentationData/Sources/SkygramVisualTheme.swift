@@ -42,6 +42,26 @@ func skygramStyleHighlight(_ color: UIColor, dark: Bool) -> UIColor {
     return UIColor(red: red * amount, green: green * amount, blue: blue * amount, alpha: alpha)
 }
 
+private func editedCorners(_ value: PresentationChatBubbleCorners) -> PresentationChatBubbleCorners {
+    guard SkygramDetail.bubbleEditor.enabled, value.bubbleMode else { return value }
+    var result = value
+    let radii = [SkygramDetail.topLeft, .topRight, .bottomLeft, .bottomRight].map { Int($0.amount) }
+    result.skygramCornerSignature = radii.reduce(1) { $0 * 101 + $1 }
+    result.mainRadius = CGFloat(radii.max() ?? 0) * 0.16
+    result.auxiliaryRadius = min(5, result.mainRadius)
+    result.hasTails = SkygramDetail.bubbleTails.enabled
+    result.skygramMessageGap = CGFloat(SkygramDetail.gap.amount) * 0.06
+    return result
+}
+
+private func editedFill(_ fill: UIColor) -> [UIColor] {
+    guard SkygramDetail.bubbleEditor.enabled else { return [fill] }
+    let alpha = 0.7 + CGFloat(SkygramDetail.opacity.amount) * 0.003
+    let base = fill.withAlphaComponent(alpha)
+    guard SkygramDetail.bubbleGradient.enabled else { return [base] }
+    return [base, skygramStyleHighlight(base, dark: false)]
+}
+
 func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> PresentationChatBubbleCorners {
     var result = corners
     let style = SkygramDesignPart.messages.style.legacyStyle
@@ -74,7 +94,7 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
         result.auxiliaryRadius = 3.0
         result.hasTails = false
     }
-    return result
+    return editedCorners(result)
 }
 
 func skygramVisualWallpaper(_ wallpaper: TelegramWallpaper, theme: PresentationTheme) -> TelegramWallpaper {
@@ -178,6 +198,20 @@ public struct SkygramMaterialTokens {
 /// The Material 3 theme over the Material style's palette. Every surface has an M3 role, and
 /// dividers exist only where a list or a sheet needs one: navigation, the tab bar and the input
 /// panel use a tonal surface instead.
+private func styledMediaPanel(_ panel: PresentationThemeInputMediaPanel, surface: UIColor, raised: UIColor, text: UIColor, secondary: UIColor, accent: UIColor, border: UIColor) -> PresentationThemeInputMediaPanel {
+    // Preserve Telegram's vibrancy masks. Only the opaque surfaces use the section palette.
+    return panel.withUpdated(
+        panelSeparatorColor: border, panelIconColor: secondary,
+        panelHighlightedIconBackgroundColor: accent.withAlphaComponent(0.14), panelHighlightedIconColor: accent,
+        panelContentControlOpaqueOverlayColor: raised, panelContentControlOpaqueSelectionColor: accent.withAlphaComponent(0.18),
+        panelContentOpaqueSearchOverlayColor: raised, panelContentOpaqueSearchOverlaySelectedColor: surface,
+        panelContentOpaqueSearchOverlayHighlightColor: accent.withAlphaComponent(0.14),
+        stickersBackgroundColor: surface, stickersSectionTextColor: secondary, stickersSearchBackgroundColor: raised,
+        stickersSearchPlaceholderColor: secondary, stickersSearchPrimaryColor: text, stickersSearchControlColor: accent,
+        gifsBackgroundColor: surface, backgroundColor: surface
+    )
+}
+
 private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: SkygramStyleSpec) -> PresentationTheme {
     let t = SkygramMaterialTokens(spec: spec, dark: dark)
 
@@ -187,7 +221,10 @@ private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: 
     let root = theme.rootController.withUpdated(tabBar: tab, navigationBar: navigation, navigationSearchBar: search)
 
     let switches = theme.list.itemSwitchColors.withUpdated(positiveColor: t.primary)
-    let list = theme.list.withUpdated(blocksBackgroundColor: t.surface, modalBlocksBackgroundColor: t.surface, plainBackgroundColor: t.surface, modalPlainBackgroundColor: t.surface, itemPrimaryTextColor: t.onSurface, itemSecondaryTextColor: t.onSurfaceVariant, itemAccentColor: t.primary, itemBlocksBackgroundColor: t.surfaceContainerLow, itemModalBlocksBackgroundColor: t.surfaceContainerLow, itemHighlightedBackgroundColor: t.surfaceContainerHigh, itemBlocksSeparatorColor: t.outlineVariant, itemPlainSeparatorColor: t.outlineVariant, disclosureArrowColor: t.onSurfaceVariant, sectionHeaderTextColor: t.onSurfaceVariant, itemSwitchColors: switches)
+    let list = theme.list.withUpdated(blocksBackgroundColor: t.surface, modalBlocksBackgroundColor: t.surface, plainBackgroundColor: t.surface, modalPlainBackgroundColor: t.surface, itemPrimaryTextColor: t.onSurface, itemSecondaryTextColor: t.onSurfaceVariant, itemAccentColor: t.primary, itemBlocksBackgroundColor: t.surfaceContainerLow, itemModalBlocksBackgroundColor: t.surfaceContainerLow, itemHighlightedBackgroundColor: t.surfaceContainerHigh, itemBlocksSeparatorColor: t.outlineVariant, itemPlainSeparatorColor: t.outlineVariant, disclosureArrowColor: t.onSurfaceVariant, sectionHeaderTextColor: t.onSurfaceVariant, itemSwitchColors: switches,
+        itemCheckColors: theme.list.itemCheckColors.withUpdated(fillColor: t.primary, strokeColor: t.outlineVariant, foregroundColor: t.onPrimary),
+        controlSecondaryColor: t.onSurfaceVariant, mediaPlaceholderColor: t.surfaceContainerHigh, inputClearButtonColor: t.onSurfaceVariant,
+        itemInputField: theme.list.itemInputField.withUpdated(backgroundColor: t.surfaceContainerHigh, strokeColor: t.outlineVariant, placeholderColor: t.onSurfaceVariant, primaryColor: t.onSurface, controlColor: t.primary))
 
     let chatList = theme.chatList.withUpdated(backgroundColor: t.surface, itemSeparatorColor: t.outlineVariant.withAlphaComponent(0.5), itemBackgroundColor: t.surfaceContainerLow, pinnedItemBackgroundColor: t.surfaceContainerLow, itemHighlightedBackgroundColor: t.surfaceContainerHigh, pinnedItemHighlightedBackgroundColor: t.surfaceContainerHigh, itemSelectedBackgroundColor: t.secondaryContainer, titleColor: t.onSurface, dateTextColor: t.onSurfaceVariant, authorNameColor: t.onSurface, messageTextColor: t.onSurfaceVariant, checkmarkColor: t.primary, unreadBadgeActiveBackgroundColor: t.primary, unreadBadgeActiveTextColor: t.onPrimary)
 
@@ -196,14 +233,17 @@ private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: 
         let fill = isOutgoing ? spec.outgoingFill : spec.incomingFill
         let text = isOutgoing ? spec.outgoingText : spec.incomingText
         let highlight = skygramStyleHighlight(fill, dark: dark)
-        let replacement = current.withUpdated(withWallpaper: current.withWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: .clear), withoutWallpaper: current.withoutWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: .clear))
+        let replacement = current.withUpdated(withWallpaper: current.withWallpaper.withUpdated(fill: editedFill(fill), highlightedFill: highlight, stroke: .clear), withoutWallpaper: current.withoutWallpaper.withUpdated(fill: editedFill(fill), highlightedFill: highlight, stroke: .clear))
         let detail = text.withAlphaComponent(0.86)
         let link = isOutgoing ? text : t.primary
         return value.withUpdated(bubble: replacement, primaryTextColor: text, secondaryTextColor: detail, linkTextColor: link, linkHighlightColor: link.withAlphaComponent(0.18), accentTextColor: link, accentControlColor: link, accentControlDisabledColor: link.withAlphaComponent(0.45), mediaActiveControlColor: text, mediaInactiveControlColor: text.withAlphaComponent(0.35), mediaControlInnerBackgroundColor: fill, pendingActivityColor: detail, fileTitleColor: text, fileDescriptionColor: detail, fileDurationColor: detail, textSelectionColor: link.withAlphaComponent(0.22), textSelectionKnobColor: link)
     }
     let message = theme.chat.message.withUpdated(incoming: bubble(theme.chat.message.incoming, isOutgoing: false), outgoing: bubble(theme.chat.message.outgoing, isOutgoing: true), outgoingCheckColor: spec.outgoingText.withAlphaComponent(0.86))
     let input = theme.chat.inputPanel.withUpdated(panelBackgroundColor: t.surface, panelBackgroundColorNoWallpaper: t.surface, panelSeparatorColor: .clear, panelControlAccentColor: t.primary, panelControlColor: t.onSurfaceVariant, inputBackgroundColor: t.surfaceContainerHigh, inputStrokeColor: .clear, inputPlaceholderColor: t.onSurfaceVariant, inputTextColor: t.onSurface, inputControlColor: t.primary, actionControlFillColor: t.primary, actionControlForegroundColor: t.onPrimary, primaryTextColor: t.onSurface, secondaryTextColor: t.onSurfaceVariant)
-    let chat = theme.chat.withUpdated(message: message, inputPanel: input)
+    let media = styledMediaPanel(theme.chat.inputMediaPanel, surface: t.surface, raised: t.surfaceContainerHigh, text: t.onSurface, secondary: t.onSurfaceVariant, accent: t.primary, border: t.outlineVariant)
+    let buttons = theme.chat.inputButtonPanel.withUpdated(panelSeparatorColor: t.outlineVariant, panelBackgroundColor: t.surface, buttonFillColor: t.surfaceContainerHigh, buttonHighlightColor: t.primary.withAlphaComponent(0.15), buttonStrokeColor: t.outlineVariant, buttonHighlightedFillColor: t.surfaceContainerHigh, buttonHighlightedStrokeColor: t.primary, buttonTextColor: t.onSurface)
+    let history = theme.chat.historyNavigation.withUpdated(fillColor: t.surface, strokeColor: t.outlineVariant, foregroundColor: t.primary, badgeBackgroundColor: t.primary, badgeStrokeColor: t.surface, badgeTextColor: t.onPrimary)
+    let chat = theme.chat.withUpdated(message: message, inputPanel: input, inputMediaPanel: media, inputButtonPanel: buttons, historyNavigation: history)
 
     let actions = theme.actionSheet.withUpdated(opaqueItemBackgroundColor: t.surfaceContainerHigh, itemBackgroundColor: t.surfaceContainerHigh, opaqueItemHighlightedBackgroundColor: t.surfaceContainerHighest, itemHighlightedBackgroundColor: t.surfaceContainerHighest, opaqueItemSeparatorColor: t.outlineVariant, standardActionTextColor: t.primary, primaryTextColor: t.onSurface, secondaryTextColor: t.onSurfaceVariant, controlAccentColor: t.primary, inputBackgroundColor: t.surfaceContainerHighest, inputBorderColor: .clear, inputPlaceholderColor: t.onSurfaceVariant, inputTextColor: t.onSurface, inputClearButtonColor: t.onSurfaceVariant, checkContentColor: t.primary)
     let menu = theme.contextMenu.withUpdated(backgroundColor: t.surfaceContainerHigh, itemSeparatorColor: t.outlineVariant, sectionSeparatorColor: t.outlineVariant, itemBackgroundColor: t.surfaceContainerHigh, itemHighlightedBackgroundColor: t.surfaceContainerHighest, primaryColor: t.onSurface, secondaryColor: t.onSurfaceVariant)
@@ -233,19 +273,47 @@ func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) ->
     let tab = resolve(.tabBar).rootController.tabBar
     let messages = bubbleless ? theme.chat : resolve(.messages).chat
     let composer = bubbleless && SkygramDesignPart.composer.selection == nil ? theme.chat : resolve(.composer).chat
-    let chat = messages.withUpdated(inputPanel: composer.inputPanel, inputMediaPanel: composer.inputMediaPanel)
+    let chat = messages.withUpdated(inputPanel: composer.inputPanel, inputMediaPanel: composer.inputMediaPanel, inputButtonPanel: composer.inputButtonPanel)
     let navigation = resolve(.navigation).rootController
     let menu = resolve(.menu)
     let list = resolve(.chatList).chatList
     let result = PresentationTheme(name: base.name, index: base.index, referenceTheme: base.referenceTheme, overallDarkAppearance: base.overallDarkAppearance, intro: base.intro, passcode: base.passcode, rootController: base.rootController.withUpdated(tabBar: tab, navigationBar: navigation.navigationBar, navigationSearchBar: navigation.navigationSearchBar), list: base.list, chatList: list, chat: chat, actionSheet: menu.actionSheet, contextMenu: menu.contextMenu, inAppNotification: base.inAppNotification, chart: base.chart, preview: base.preview)
+    if SkygramDesignPart.music.style != global {
+        result.skygramMusicTheme = resolve(.music)
+    }
     result.forceSync = base.forceSync
     result.starGift = base.starGift
     return result
 }
 
+public func skygramDialogAppearance(_ data: PresentationData, design: DesignStyle) -> (PresentationTheme, PresentationChatBubbleCorners) {
+    let palette = skygramPalette(data.theme, style: design.legacyStyle)
+    let spec = SkygramStyleSpecs.spec(for: design.legacyStyle, dark: palette.overallDarkAppearance, accent: SkygramVisualStyle.accent(for: design.legacyStyle), brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
+    let spacing = ThemeTokensProvider.tokens(style: design, dark: palette.overallDarkAppearance, seed: MaterialSeed(rawValue: SkygramVisualStyle.accent(for: .material)) ?? .purple).spacing
+    var corners = data.chatBubbleCorners
+    corners.bubbleMode = true
+    corners.mainRadius = spec.bubbleCorner
+    corners.auxiliaryRadius = spec.bubbleAuxiliaryCorner
+    corners.mergeBubbleCorners = true
+    corners.hasTails = spec.bubbleTails
+    corners.skygramTextPadding = spacing.bubblePaddingHorizontal
+    corners.skygramVerticalPadding = spacing.bubblePaddingVertical
+    return (palette, editedCorners(corners))
+}
+
 private func skygramPalette(_ theme: PresentationTheme, style: SkygramVisualStyle) -> PresentationTheme {
     guard style == .material || style == .nothing || style == .iMessage else {
-        return theme
+        guard SkygramDetail.bubbleEditor.enabled else { return theme }
+        func edit(_ part: PresentationThemePartedColors) -> PresentationThemePartedColors {
+            let original = part.bubble
+            guard let first = original.withWallpaper.fill.first, let second = original.withoutWallpaper.fill.first else { return part }
+            return part.withUpdated(bubble: original.withUpdated(withWallpaper: original.withWallpaper.withUpdated(fill: editedFill(first)), withoutWallpaper: original.withoutWallpaper.withUpdated(fill: editedFill(second))))
+        }
+        let message = theme.chat.message.withUpdated(incoming: edit(theme.chat.message.incoming), outgoing: edit(theme.chat.message.outgoing))
+        let result = PresentationTheme(name: theme.name, index: theme.index, referenceTheme: theme.referenceTheme, overallDarkAppearance: theme.overallDarkAppearance, intro: theme.intro, passcode: theme.passcode, rootController: theme.rootController, list: theme.list, chatList: theme.chatList, chat: theme.chat.withUpdated(message: message), actionSheet: theme.actionSheet, contextMenu: theme.contextMenu, inAppNotification: theme.inAppNotification, chart: theme.chart, preview: theme.preview)
+        result.forceSync = theme.forceSync
+        result.starGift = theme.starGift
+        return result
     }
     let dark = theme.overallDarkAppearance
     let spec = SkygramStyleSpecs.spec(for: style, dark: dark, accent: SkygramVisualStyle.accent(for: style), brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
@@ -257,7 +325,10 @@ private func skygramPalette(_ theme: PresentationTheme, style: SkygramVisualStyl
     let search = theme.rootController.navigationSearchBar.withUpdated(backgroundColor: spec.surface, accentColor: spec.accent, inputFillColor: spec.raised, inputTextColor: spec.foreground, inputPlaceholderTextColor: spec.secondary, inputIconColor: spec.secondary)
     let root = theme.rootController.withUpdated(tabBar: tab, navigationBar: navigation, navigationSearchBar: search)
     let switches = theme.list.itemSwitchColors.withUpdated(positiveColor: spec.accent)
-    let list = theme.list.withUpdated(blocksBackgroundColor: spec.background, modalBlocksBackgroundColor: spec.background, plainBackgroundColor: spec.background, modalPlainBackgroundColor: spec.background, itemPrimaryTextColor: spec.foreground, itemSecondaryTextColor: spec.secondary, itemAccentColor: spec.accent, itemBlocksBackgroundColor: spec.surface, itemModalBlocksBackgroundColor: spec.surface, itemHighlightedBackgroundColor: spec.raised, itemBlocksSeparatorColor: spec.border, itemPlainSeparatorColor: spec.border, disclosureArrowColor: spec.secondary, sectionHeaderTextColor: spec.secondary, itemSwitchColors: switches)
+    let list = theme.list.withUpdated(blocksBackgroundColor: spec.background, modalBlocksBackgroundColor: spec.background, plainBackgroundColor: spec.background, modalPlainBackgroundColor: spec.background, itemPrimaryTextColor: spec.foreground, itemSecondaryTextColor: spec.secondary, itemAccentColor: spec.accent, itemBlocksBackgroundColor: spec.surface, itemModalBlocksBackgroundColor: spec.surface, itemHighlightedBackgroundColor: spec.raised, itemBlocksSeparatorColor: spec.border, itemPlainSeparatorColor: spec.border, disclosureArrowColor: spec.secondary, sectionHeaderTextColor: spec.secondary, itemSwitchColors: switches,
+        itemCheckColors: theme.list.itemCheckColors.withUpdated(fillColor: spec.accent, strokeColor: spec.border, foregroundColor: spec.actionControlForeground),
+        controlSecondaryColor: spec.secondary, mediaPlaceholderColor: spec.raised, inputClearButtonColor: spec.secondary,
+        itemInputField: theme.list.itemInputField.withUpdated(backgroundColor: spec.raised, strokeColor: spec.border, placeholderColor: spec.secondary, primaryColor: spec.foreground, controlColor: spec.accent))
     let chatList = theme.chatList.withUpdated(backgroundColor: spec.chatListBackground, itemSeparatorColor: spec.border, itemBackgroundColor: spec.chatListRowBackground, pinnedItemBackgroundColor: spec.chatListRowBackground, itemHighlightedBackgroundColor: spec.raised, pinnedItemHighlightedBackgroundColor: spec.raised, itemSelectedBackgroundColor: spec.raised, titleColor: spec.foreground, dateTextColor: spec.secondary, authorNameColor: spec.foreground, messageTextColor: spec.secondary, checkmarkColor: spec.accent, unreadBadgeActiveBackgroundColor: spec.accent, unreadBadgeActiveTextColor: spec.actionControlForeground)
     func bubble(_ value: PresentationThemePartedColors, isOutgoing: Bool) -> PresentationThemePartedColors {
         let current = value.bubble
@@ -265,14 +336,17 @@ private func skygramPalette(_ theme: PresentationTheme, style: SkygramVisualStyl
         let text = isOutgoing ? spec.outgoingText : spec.incomingText
         let highlight = skygramStyleHighlight(fill, dark: dark)
         let stroke: UIColor = spec.bubbleBorder ? spec.border : .clear
-        let replacement = current.withUpdated(withWallpaper: current.withWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: stroke), withoutWallpaper: current.withoutWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: stroke))
+        let replacement = current.withUpdated(withWallpaper: current.withWallpaper.withUpdated(fill: editedFill(fill), highlightedFill: highlight, stroke: stroke), withoutWallpaper: current.withoutWallpaper.withUpdated(fill: editedFill(fill), highlightedFill: highlight, stroke: stroke))
         let detail = text.withAlphaComponent(0.8)
         let link = isOutgoing ? text : spec.accent
         return value.withUpdated(bubble: replacement, primaryTextColor: text, secondaryTextColor: detail, linkTextColor: link, linkHighlightColor: link.withAlphaComponent(0.18), accentTextColor: link, accentControlColor: link, accentControlDisabledColor: link.withAlphaComponent(0.45), mediaActiveControlColor: text, mediaInactiveControlColor: text.withAlphaComponent(0.35), mediaControlInnerBackgroundColor: fill, pendingActivityColor: detail, fileTitleColor: text, fileDescriptionColor: detail, fileDurationColor: detail, textSelectionColor: link.withAlphaComponent(0.22), textSelectionKnobColor: link)
     }
     let message = theme.chat.message.withUpdated(incoming: bubble(theme.chat.message.incoming, isOutgoing: false), outgoing: bubble(theme.chat.message.outgoing, isOutgoing: true), outgoingCheckColor: spec.outgoingText.withAlphaComponent(0.8))
     let input = theme.chat.inputPanel.withUpdated(panelBackgroundColor: spec.surface, panelBackgroundColorNoWallpaper: spec.surface, panelSeparatorColor: spec.border, panelControlAccentColor: spec.accent, panelControlColor: spec.secondary, inputBackgroundColor: spec.surface, inputStrokeColor: spec.border, inputPlaceholderColor: spec.secondary, inputTextColor: spec.foreground, inputControlColor: spec.accent, actionControlFillColor: spec.accent, actionControlForegroundColor: spec.actionControlForeground, primaryTextColor: spec.foreground, secondaryTextColor: spec.secondary)
-    let chat = theme.chat.withUpdated(message: message, inputPanel: input)
+    let media = styledMediaPanel(theme.chat.inputMediaPanel, surface: spec.surface, raised: spec.raised, text: spec.foreground, secondary: spec.secondary, accent: spec.accent, border: spec.border)
+    let buttons = theme.chat.inputButtonPanel.withUpdated(panelSeparatorColor: spec.border, panelBackgroundColor: spec.surface, buttonFillColor: spec.raised, buttonHighlightColor: spec.accent.withAlphaComponent(0.15), buttonStrokeColor: spec.border, buttonHighlightedFillColor: spec.raised, buttonHighlightedStrokeColor: spec.accent, buttonTextColor: spec.foreground)
+    let history = theme.chat.historyNavigation.withUpdated(fillColor: spec.surface, strokeColor: spec.border, foregroundColor: spec.accent, badgeBackgroundColor: spec.accent, badgeStrokeColor: spec.surface, badgeTextColor: spec.actionControlForeground)
+    let chat = theme.chat.withUpdated(message: message, inputPanel: input, inputMediaPanel: media, inputButtonPanel: buttons, historyNavigation: history)
     let actions = theme.actionSheet.withUpdated(opaqueItemBackgroundColor: spec.surface, itemBackgroundColor: spec.surface, opaqueItemHighlightedBackgroundColor: spec.raised, itemHighlightedBackgroundColor: spec.raised, opaqueItemSeparatorColor: spec.border, standardActionTextColor: spec.accent, primaryTextColor: spec.foreground, secondaryTextColor: spec.secondary, controlAccentColor: spec.accent)
     let menu = theme.contextMenu.withUpdated(backgroundColor: spec.surface, itemSeparatorColor: spec.border, sectionSeparatorColor: spec.border, itemBackgroundColor: spec.surface, itemHighlightedBackgroundColor: spec.raised, primaryColor: spec.foreground, secondaryColor: spec.secondary)
     let result = PresentationTheme(name: theme.name, index: theme.index, referenceTheme: theme.referenceTheme, overallDarkAppearance: dark, intro: theme.intro, passcode: theme.passcode, rootController: root, list: list, chatList: chatList, chat: chat, actionSheet: actions, contextMenu: menu, inAppNotification: theme.inAppNotification, chart: theme.chart, preview: theme.preview)

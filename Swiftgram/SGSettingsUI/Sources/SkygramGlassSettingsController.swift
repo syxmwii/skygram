@@ -5,6 +5,7 @@ import SwiftSignalKit
 import AccountContext
 import TelegramPresentationData
 import ItemListUI
+import SGItemListUI
 import SGSimpleSettings
 
 private final class SkygramGlassArguments {
@@ -64,28 +65,28 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
             return SkygramGlassPreviewItem(data: presentationData, title: text, usesGlass: usesGlass, nativeGlass: nativeGlass, sectionId: section)
         case let .messages(title, value, enabled):
             let arguments = arguments as! SkygramGlassArguments
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: enabled, sectionId: section, style: .blocks, updated: arguments.updateMessages)
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: value, enabled: enabled, sectionId: section, style: .blocks, updated: arguments.updateMessages)
         case let .effects(title):
             let arguments = arguments as! SkygramGlassArguments
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: section, style: .blocks, action: arguments.openEffects)
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, label: "", sectionId: section, style: .blocks, action: arguments.openEffects)
         case let .replacement(title, value):
             let arguments = arguments as! SkygramGlassArguments
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: value, sectionId: section, style: .blocks, action: arguments.openReplacement)
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, label: value, sectionId: section, style: .blocks, action: arguments.openReplacement)
         case let .inlineButtons(title, value):
             let arguments = arguments as! SkygramGlassArguments
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: arguments.update)
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: arguments.update)
         case let .profile(title, value):
             let arguments = arguments as! SkygramGlassArguments
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: arguments.updateProfile)
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: arguments.updateProfile)
         case let .gifts(title, value):
             let arguments = arguments as! SkygramGlassArguments
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: arguments.updateGifts)
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: arguments.updateGifts)
         case let .system(title, value, enabled):
             let arguments = arguments as! SkygramGlassArguments
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: enabled, sectionId: section, style: .blocks, updated: arguments.updateSystem)
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: value, enabled: enabled, sectionId: section, style: .blocks, updated: arguments.updateSystem)
         case let .tint(title, value, enabled):
             let arguments = arguments as! SkygramGlassArguments
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: enabled, sectionId: section, style: .blocks, updated: arguments.updateTint)
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: value, enabled: enabled, sectionId: section, style: .blocks, updated: arguments.updateTint)
         case let .footer(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: section)
         }

@@ -654,7 +654,9 @@ final class SkygramVMusicService: NSObject {
     private lazy var hlsCache = SkygramHLSCache(account: keychainAccount)
     private let cacheLock = NSLock()
     private var cacheGeneration = 0
-    private var cacheRequests: [String: [(URL?) -> Void]] = [:]
+    private var cacheRequests: [String: [(URL?) -> Void]] = [:] {
+        didSet { if oldValue.count != cacheRequests.count { updateLiveStatus() } }
+    }
     private var uploadingTracks: Set<String> = []
     private(set) var downloadError = false
     private(set) var queue: [SkygramVMusicTrack] = [] { didSet { queueDirty = true } }
@@ -847,12 +849,32 @@ final class SkygramVMusicService: NSObject {
         self.telegramPlayback.dispose()
         self.activeAccount.dispose()
         self.accountRemovalDisposable.dispose()
+        SkygramLiveStatus.status(context.account.id.int64).clear(owner: self)
         self.uploadDisposables.dispose()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         self.session.invalidateAndCancel()
     }
 
+    private let meter = SkygramFileMeter()
+    private func updateLiveStatus() {
+        var deadline: Date?
+        if case let .deadline(date) = sleepMode { deadline = date }
+        let live = SkygramLiveStatus.status(context.account.id.int64)
+        live.readLevels = { [weak self] completion in
+            guard let self, self.isPlaying, let current = self.current, let url = self.cachedURL(for: current),
+                  ["mp3", "m4a"].contains(url.pathExtension.lowercased()) else { completion(nil); return }
+            let generation = self.generation
+            self.meter.read(url: url, seconds: self.player.currentTime().seconds) { [weak self] result in
+                completion(self?.generation == generation ? result : nil)
+            }
+        }
+        live.update(owner: self, title: panelVisible ? (current?.title ?? "") : "", playing: panelVisible && isPlaying,
+                    downloads: cacheRequests.count, deadline: deadline, endOfTrack: sleepMode == .endOfTrack,
+                    toggle: { [weak self] in self?.toggle() })
+    }
+
     private func changed() {
+        updateLiveStatus()
         persistQueue()
         panelSource.update(context: context, visible: panelVisible)
         NotificationCenter.default.post(name: Self.didChange, object: self)
@@ -1711,5 +1733,48 @@ final class SkygramVMusicService: NSObject {
                 self?.changed()
             }))
         }
+    }
+}
+
+
+/// One bounded PCM window per visible widget tick. No tap on the playback session.
+private final class SkygramFileMeter {
+    private let queue = DispatchQueue(label: "skygram.widget.levels", qos: .utility)
+    private var file: AVAudioFile?
+    private var lastURL: URL?
+
+    func read(url: URL, seconds: Double, completion: @escaping (String?) -> Void) {
+        queue.async {
+            let result = self.sample(url: url, seconds: seconds)
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    private func sample(url: URL, seconds: Double) -> String? {
+        if lastURL != url {
+            file = try? AVAudioFile(forReading: url)
+            lastURL = url
+        }
+        guard let file, file.length > 0 else { return nil }
+        let offset = seconds * file.processingFormat.sampleRate
+        guard offset.isFinite, offset >= 0, offset < Double(file.length),
+              let pcm = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4096) else { return nil }
+        file.framePosition = AVAudioFramePosition(offset)
+        do { try file.read(into: pcm) } catch { return nil }
+        guard pcm.frameLength >= 4, let data = pcm.floatChannelData, pcm.format.channelCount > 0 else { return nil }
+        let glyphs = Array("▁▂▃▄▅▆▇█")
+        let width = Int(pcm.frameLength) / 4
+        var result = ""
+        for bin in 0..<4 {
+            var power: Float = 0
+            for i in (bin * width)..<((bin + 1) * width) {
+                let value = data[0][i * pcm.stride]
+                power += value * value
+            }
+            let rms = sqrt(power / Float(width))
+            guard rms.isFinite else { return nil }
+            result.append(glyphs[Int(min(7, rms * 24))])
+        }
+        return result
     }
 }

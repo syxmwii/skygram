@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import Display
 import SwiftSignalKit
@@ -629,7 +630,7 @@ final class AyuMusicIslandView: UIView, UIGestureRecognizerDelegate {
             self.miniPlayButton.accessibilityLabel = label
             self.playButton.accessibilityLabel = label
         }
-        self.closeButton.accessibilityLabel = strings.hide
+        self.closeButton.accessibilityLabel = self.isExpanded ? strings.hide : strings.stop
         self.previousButton.accessibilityLabel = strings.previous
         self.nextButton.accessibilityLabel = strings.next
 
@@ -668,12 +669,13 @@ final class AyuMusicIslandView: UIView, UIGestureRecognizerDelegate {
     }
 
     func layout(size: CGSize, animated: Bool) {
+        let speed = SkygramDetail.playerSpeed.durationFactor
         let apply = {
             self.layoutContent(size: size)
         }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         if animated && !reduceMotion {
-            UIView.animate(withDuration: 0.45, delay: 0.0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: apply, completion: nil)
+            UIView.animate(withDuration: 0.45 * speed, delay: 0.0, usingSpringWithDamping: 1 - 0.18 * SkygramDetail.playerBounce.strength, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: apply, completion: nil)
         } else {
             apply()
         }
@@ -695,9 +697,9 @@ final class AyuMusicIslandView: UIView, UIGestureRecognizerDelegate {
                 UIView.animate(withDuration: 0.2, delay: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: contentAnimations, completion: contentCompletion)
             } else if expanded {
                 self.expandedContainer.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
-                UIView.animate(withDuration: 0.32, delay: 0.08, options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState], animations: contentAnimations, completion: contentCompletion)
+                UIView.animate(withDuration: 0.32 * speed, delay: 0.08 * speed, options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState], animations: contentAnimations, completion: contentCompletion)
             } else {
-                UIView.animate(withDuration: 0.2, delay: 0.0, options: [.curveEaseIn, .allowUserInteraction, .beginFromCurrentState], animations: contentAnimations, completion: contentCompletion)
+                UIView.animate(withDuration: 0.2 * speed, delay: 0.0, options: [.curveEaseIn, .allowUserInteraction, .beginFromCurrentState], animations: contentAnimations, completion: contentCompletion)
             }
         } else {
             contentAnimations()

@@ -21,6 +21,10 @@ import ChatTitleView
 import EmojiStatusComponent
 
 extension ChatControllerImpl {
+    @objc func skygramSearchFromHeader() {
+        self.beginMessageSearch("")
+    }
+
     func updateRightNavigationButtons(presentationInterfaceState: ChatPresentationInterfaceState, transition: ContainedViewLayoutTransition) {
         var buttonsAnimated = transition.isAnimated
         let sideListKind = self.currentSideListKind(presentationInterfaceState: presentationInterfaceState)
@@ -65,8 +69,17 @@ extension ChatControllerImpl {
            moreInfoNavigationButton != nil,
            case let .peer(peerId) = presentationInterfaceState.chatLocation,
            peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.account.peerId, !peerId.isReplies,
-           SkygramStyledSurface.title.enabled, SkygramDesignPart.chatTitle.style == .iMessage, SkygramChatFeature.titlePortrait.enabled {
+           (SkygramStyledSurface.title.enabled && SkygramDesignPart.chatTitle.style == .iMessage && SkygramChatFeature.titlePortrait.enabled) || SkygramDetail.centerPortrait.enabled {
             rightBarButtons.removeAll { $0 === avatar }
+            if SkygramDetail.headerSearch.enabled, rightBarButtons.count == 1 {
+                skygramHeaderSearchButton.accessibilityLabel = presentationInterfaceState.strings.Common_Search
+                rightBarButtons.append(skygramHeaderSearchButton)
+            }
+        }
+        if SkygramDetail.reverseHeaderButtons.enabled, rightBarButtons.count == 2,
+           let more = moreInfoNavigationButton?.buttonItem, rightBarButtons.contains(where: { $0 === more }),
+           self.rightNavigationButton?.action != .toggleSideList {
+            rightBarButtons.reverse()
         }
         var rightBarButtonsUpdated = false
         let currentRightBarButtons = self.navigationItem.rightBarButtonItems ?? []

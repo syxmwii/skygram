@@ -22,6 +22,45 @@ class ChatFeatures(unittest.TestCase):
             path.write_text(text)
             subprocess.run([swift, str(path)], check=True, timeout=30)
 
+    def test_widget_order_sizes_events_and_live_status(self):
+        model = source("Swiftgram/SGSimpleSettings/Sources/SkygramWidgetsSettings.swift")
+        self.run_swift("import Foundation\nlet storage = UserDefaults(suiteName: UUID().uuidString)!\n" +
+                       model.replace("UserDefaults.standard", "storage") + """
+typealias Widgets = SkygramWidgetsSettings
+storage.set(["music", "music", "invalid"], forKey: "skygram.widgets.order")
+precondition(Widgets.order.first == "music" && Widgets.order.count == Widgets.identifiers.count)
+Widgets.order = ["date"]
+precondition(Widgets.order.first == "music")
+Widgets.order = Array(Widgets.identifiers.reversed())
+precondition(Widgets.order == Array(Widgets.identifiers.reversed()))
+for size in [2, 0, 1] {
+    Widgets.cycleSize("music")
+    precondition(Widgets.size("music") == size && Widgets.size("date") == 1)
+}
+Widgets.currency = false
+Widgets.weather = false
+precondition(!Widgets.isVisible(searching: false))
+Widgets.events = true
+precondition(Widgets.isVisible(searching: false))
+let day = Date()
+Widgets.setEvent("  Test  ", account: 1, date: day)
+precondition(Widgets.event(1, day) == "Test" && Widgets.event(2, day).isEmpty)
+Widgets.setEvent("", account: 1, date: day)
+precondition(Widgets.event(1, day).isEmpty)
+let a = NSObject(), b = NSObject()
+let live = SkygramLiveStatus.status(1)
+live.recording(owner: a, active: true)
+live.recording(owner: b, active: true)
+live.recording(owner: a, active: false)
+precondition(live.recordedSince != nil && SkygramLiveStatus.status(2).recordedSince == nil)
+live.recording(owner: b, active: false)
+live.update(owner: a, title: "Test", playing: true, downloads: 2, deadline: day, endOfTrack: false, toggle: {})
+live.clear(owner: b)
+precondition(live.title == "Test" && live.recordedSince == nil)
+live.clear(owner: a)
+precondition(live.title.isEmpty && live.downloads == 0 && live.deadline == nil)
+""")
+
     def test_ai_custom_providers(self):
         folder = "Swiftgram/SGSettingsUI/Sources/"
         assistant = source(folder + "AyuGramAssistant.swift")
@@ -197,8 +236,17 @@ let first = SkygramDialogPreferences(account: account, peer: 5)
 let second = SkygramDialogPreferences(account: account, peer: 6)
 let other = SkygramDialogPreferences(account: account + 1, peer: 5)
 let original = MediaAutoDownloadSettings()
+first.favorites = ["👍", "🔥", "❤", "🥰", "👏", "🎉", "💯"]
+precondition(first.favorites.count == 6 && first.favorites.first == "👍")
+precondition(other.favorites.isEmpty && second.favorites.isEmpty)
+first.favorites = []
+precondition(first.favorites.isEmpty)
 first.manual = true
 first.font = .large
+first.design = "nothing"
+precondition(first.design == "nothing" && second.design == nil && other.design == nil)
+first.design = nil
+precondition(first.design == nil && first.manual)
 precondition(first.font == .large && second.font == nil && other.font == nil)
 precondition(!first.media(original).wifi.enabled && !first.media(original).cellular.enabled)
 precondition(!first.media(original).energyUsageSettings.autoplayVideo)

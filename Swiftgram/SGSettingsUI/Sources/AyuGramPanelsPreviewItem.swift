@@ -22,12 +22,13 @@ final class AyuGramPanelsPreviewItem: ListViewItem, ItemListItem {
     let lift: CGFloat
     let hint: String
     let compactHint: String?
+    let layout: AyuGramTabBarLayoutSettings
     let hiddenText: String
     let tapped: (String) -> Void
     let sectionId: ItemListSectionId
     var isAlwaysPlain: Bool { true }
 
-    init(data: ItemListPresentationData, tabs: [AyuGramPanelsPreviewTab], showTitles: Bool, wide: Bool, search: Bool, hidden: Bool, heightOffset: CGFloat, lift: CGFloat, hint: String, hiddenText: String, compactHint: String?, tapped: @escaping (String) -> Void, sectionId: ItemListSectionId) {
+    init(data: ItemListPresentationData, tabs: [AyuGramPanelsPreviewTab], showTitles: Bool, wide: Bool, search: Bool, hidden: Bool, heightOffset: CGFloat, lift: CGFloat, hint: String, hiddenText: String, compactHint: String?, layout: AyuGramTabBarLayoutSettings, tapped: @escaping (String) -> Void, sectionId: ItemListSectionId) {
         self.data = data
         self.tabs = tabs
         self.showTitles = showTitles
@@ -39,6 +40,7 @@ final class AyuGramPanelsPreviewItem: ListViewItem, ItemListItem {
         self.hint = hint
         self.hiddenText = hiddenText
         self.compactHint = compactHint
+        self.layout = layout
         self.tapped = tapped
         self.sectionId = sectionId
     }
@@ -173,10 +175,10 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
         guard let item, item.compactHint != nil else { return }
         collapsed.toggle()
         let changes = { self.applyVisibility(item) }
-        if UIAccessibility.isReduceMotionEnabled {
+        if UIAccessibility.isReduceMotionEnabled || !SkygramStyledSurface.motion.enabled {
             changes()
         } else {
-            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: changes)
+            UIView.animate(withDuration: 0.4 * SkygramDetail.panelSpeed.durationFactor, delay: 0, usingSpringWithDamping: 1 - 0.22 * SkygramDetail.panelBounce.strength, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: changes)
         }
     }
 
@@ -250,19 +252,26 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
             self.previewToggle.isHidden = item.compactHint == nil
             self.previewToggle.isAccessibilityElement = item.compactHint != nil
             self.previewToggle.accessibilityLabel = item.compactHint
-            let showSearch = item.search && screenWidth >= 200
+            let leading = item.layout.avatarLeading
+            let showSearch = item.search && screenWidth >= 200 && !item.layout.statusMenu
+            let height = CGFloat(item.layout.compactHeight)
+            self.compact.layer.cornerRadius = height / 2
+            self.compact.effect = UIAccessibility.isReduceTransparencyEnabled ? nil : UIBlurEffect(style: .systemThinMaterial)
+            self.compact.backgroundColor = theme.list.itemBlocksBackgroundColor.withAlphaComponent(UIAccessibility.isReduceTransparencyEnabled ? 1 : CGFloat(item.layout.glassOpacity / 130))
             let pillWidth = min(screenWidth - 16, showSearch ? 192 : 158)
             self.compact.transform = .identity
-            self.compact.frame = CGRect(x: (screenWidth - pillWidth) / 2, y: screenHeight - bottom - 44, width: pillWidth, height: 44)
+            self.compact.frame = CGRect(x: (screenWidth - pillWidth) / 2, y: screenHeight - bottom - height, width: pillWidth, height: height)
             self.compact.layer.borderColor = self.bar.layer.borderColor
             self.compact.tintColor = accent
             self.compactTab.image = UIImage(systemName: tabs.first(where: { $0.id == AyuGramTabBarLayout.chats })?.symbol ?? "bubble.left.fill")
-            self.compactTab.frame = CGRect(x: 12, y: 12, width: 20, height: 20)
-            self.compactAvatar.frame = CGRect(x: 41, y: 7, width: 30, height: 30)
+            self.compactTab.frame = CGRect(x: leading ? pillWidth - 32 : 12, y: height / 2 - 10, width: 20, height: 20)
+            self.compactAvatar.frame = CGRect(x: leading ? 8 : 41, y: height / 2 - 15, width: 30, height: 30)
             self.compactTitle.textColor = theme.list.itemPrimaryTextColor
-            self.compactTitle.frame = CGRect(x: 77, y: 0, width: pillWidth - (showSearch ? 115 : 86), height: 44)
+            self.compactTitle.numberOfLines = item.layout.statusMenu ? 2 : 1
+            self.compactTitle.text = item.layout.statusMenu ? (item.data.strings.baseLanguageCode.hasPrefix("ru") ? "Skygram\nВ сети" : "Skygram\nOnline") : "Skygram"
+            self.compactTitle.frame = CGRect(x: leading ? 44 : 77, y: 0, width: pillWidth - (showSearch ? 115 : 86), height: height)
             self.compactSearch.isHidden = !showSearch
-            self.compactSearch.frame = CGRect(x: pillWidth - 31, y: 13, width: 18, height: 18)
+            self.compactSearch.frame = CGRect(x: pillWidth - (leading ? 66 : 31), y: height / 2 - 9, width: 18, height: 18)
 
             let validIds = Set(tabs.map { $0.id })
             for (id, button) in self.buttons where !validIds.contains(id) {

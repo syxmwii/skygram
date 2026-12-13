@@ -191,3 +191,79 @@ func skygramSettingsProfiles(context: AccountContext, present: @escaping (ViewCo
     ])])
     present(sheet)
 }
+
+func skygramThemeFiles(context: AccountContext, present: @escaping (ViewController) -> Void, applied: @escaping () -> Void) {
+    let data = context.sharedContext.currentPresentationData.with { $0 }
+    let ru = data.strings.baseLanguageCode.hasPrefix("ru")
+    let sheet = ActionSheetController(presentationData: data)
+    let defaults = UserDefaults.standard
+    func showFileError() {
+        ayuSettingsAlert(context: context, title: nil, text: ru ? "Не удалось открыть или сохранить тему Skygram." : "Could not open or save this Skygram theme.", present: present)
+    }
+    func confirm(_ bytes: Data) {
+        guard SkygramSettingsProfiles.validTheme(bytes) else { showFileError(); return }
+        present(textAlertController(context: context, title: ru ? "Применить тему?" : "Apply theme?", text: ru ? "Текущий вид можно вернуть в меню тем." : "Restore the previous appearance from the themes menu.", actions: [
+            TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+            TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {
+                SkygramSettingsProfiles.applyTheme(bytes)
+                applied()
+            })
+        ]))
+    }
+    var items: [ActionSheetItem] = []
+    func add(_ name: String, _ action: @escaping () -> Void) {
+        items.append(ActionSheetButtonItem(title: name, action: { [weak sheet] in
+            sheet?.dismissAnimated()
+            action()
+        }))
+    }
+    for slot in 1...3 {
+        let key = "skygram.theme.slot.\(slot)"
+        let saved = defaults.data(forKey: key)
+        if let saved {
+            add((ru ? "Применить тему " : "Apply theme ") + String(slot)) { confirm(saved) }
+        }
+        let title = saved == nil ? (ru ? "Сохранить в слот " : "Save in slot ") : (ru ? "Перезаписать тему " : "Replace theme ")
+        add(title + String(slot)) {
+            guard let bytes = SkygramSettingsProfiles.themeData() else { showFileError(); return }
+            if saved == nil { defaults.set(bytes, forKey: key); return }
+            present(textAlertController(context: context, title: nil, text: title + String(slot) + "?", actions: [
+                TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: { defaults.set(bytes, forKey: key) })
+            ]))
+        }
+    }
+    if let previous = defaults.data(forKey: "skygram.theme.previous") {
+        add(ru ? "Вернуть прошлое оформление" : "Restore previous appearance") { confirm(previous) }
+    }
+    if SkygramSettingsProfiles.transferEnabled {
+        add(ru ? "Экспорт .skytheme" : "Export .skytheme") {
+            guard let bytes = SkygramSettingsProfiles.themeData(), let window = context.sharedContext.mainWindow else { showFileError(); return }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Skygram-\(UUID().uuidString).skytheme")
+            do { try bytes.write(to: url, options: .atomic) } catch { showFileError(); return }
+            let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            if let view = window.viewController?.view {
+                activity.popoverPresentationController?.sourceView = view
+                activity.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            }
+            activity.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: url) }
+            window.presentNative(activity)
+        }
+        add(ru ? "Импорт .skytheme" : "Import .skytheme") {
+            let picker = AyuSettingsDocumentPicker(forOpeningContentTypes: [.data], asCopy: true)
+            picker.delegate = picker
+            picker.picked = { url in
+                guard url.pathExtension.lowercased() == "skytheme",
+                      let handle = try? FileHandle(forReadingFrom: url) else { showFileError(); return }
+                defer { handle.closeFile() }
+                guard let bytes = try? handle.read(upToCount: 32769) else { showFileError(); return }
+                confirm(bytes)
+            }
+            context.sharedContext.mainWindow?.presentNative(picker)
+        }
+    }
+    sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [
+        ActionSheetButtonItem(title: data.strings.Common_Cancel, action: { [weak sheet] in sheet?.dismissAnimated() })
+    ])])
+    present(sheet)
+}

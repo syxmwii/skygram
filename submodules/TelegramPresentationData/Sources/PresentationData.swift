@@ -73,6 +73,8 @@ public struct PresentationChatBubbleCorners: Equatable, Hashable {
     public var mergeBubbleCorners: Bool
     // Resolve once per theme, including on style changes, outside message layout.
     public var skygramTextPadding: CGFloat? = nil
+    public var skygramCornerSignature: Int = 0
+    public var skygramMessageGap: CGFloat = 0
     public var skygramVerticalPadding: CGFloat? = nil
     public var hasTails: Bool
     // Mirrors PresentationChatBubbleSettings.bubbleMode. Only the app's presentation data carries false: every other
@@ -690,6 +692,30 @@ public func serviceColor(with color: UIColor) -> UIColor {
     return color
 }
 
+// Match Telegram's own wallpaper sample against the eight contrast-tested palettes.
+private func materialSeedForWallpaper(_ wallpaper: TelegramWallpaper, sampled: UIColor?) -> Int? {
+    let colors: [UIColor]
+    switch wallpaper {
+    case let .color(value): colors = [UIColor(rgb: value)]
+    case let .gradient(value): colors = value.colors.map { UIColor(rgb: $0) }
+    case let .file(file) where !file.settings.colors.isEmpty:
+        colors = file.settings.colors.map { UIColor(rgb: $0) }
+    default: colors = sampled.map { [$0] } ?? []
+    }
+    func hue(_ color: UIColor) -> (CGFloat, CGFloat)? {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard color.getHue(&h, saturation: &s, brightness: &b, alpha: &a), s > 0.06, b > 0.08 else { return nil }
+        return (h, s * b)
+    }
+    guard let target = colors.compactMap(hue).max(by: { $0.1 < $1.1 }) else { return nil }
+    func distance(_ seed: MaterialSeed) -> CGFloat {
+        guard let value = hue(seed.color) else { return 1 }
+        let delta = abs(value.0 - target.0)
+        return min(delta, 1 - delta)
+    }
+    return MaterialSeed.allCases.min(by: { distance($0) < distance($1) })?.rawValue
+}
+
 private var serviceBackgroundColorForWallpaper: (TelegramWallpaper, UIColor)?
 
 public func chatServiceBackgroundColor(wallpaper: TelegramWallpaper, mediaBox: MediaBox) -> Signal<UIColor, NoError> {
@@ -861,6 +887,10 @@ public func updatedPresentationData(accountManager: AccountManager<TelegramAccou
                             effectiveColors = nil
                         }
                         
+                        if SkygramDetail.wallpaperAccent.enabled {
+                            let sampled = currentWallpaper == effectiveChatWallpaper ? serviceBackgroundColor : nil
+                            SkygramVisualStyle.updateWallpaperAccent(materialSeedForWallpaper(effectiveChatWallpaper, sampled: sampled))
+                        }
                         let themeValue = skygramVisualTheme(makePresentationTheme(mediaBox: accountManager.mediaBox, themeReference: effectiveTheme, baseTheme: preferredBaseTheme, accentColor: effectiveColors?.colorFor(baseTheme: preferredBaseTheme ?? .day), bubbleColors: effectiveColors?.customBubbleColors ?? [], wallpaper: effectiveColors?.wallpaper, baseColor: effectiveColors?.baseColor, serviceBackgroundColor: serviceBackgroundColor) ?? defaultPresentationTheme)
                         
                         if autoNightModeTriggered && !switchedToNightModeWallpaper {

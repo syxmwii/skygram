@@ -1110,7 +1110,9 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         }
         
         let presentationData = updatedPresentationData.initial
-        self.currentPresentationData = ChatPresentationData(theme: ChatPresentationThemeData(theme: presentationData.theme, wallpaper: presentationData.chatWallpaper), fontSize: SkygramDialogPreferences(account: context.account.id.int64, peer: chatLocation.peerId?.toInt64()).font ?? presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true, largeEmoji: presentationData.largeEmoji, chatBubbleCorners: presentationData.chatBubbleCorners, animatedEmojiScale: 1.0)
+        let initialDialog = SkygramDialogPreferences(account: context.account.id.int64, peer: chatLocation.peerId?.toInt64())
+        let initialAppearance = initialDialog.design.flatMap(DesignStyle.init(rawValue:)).map { skygramDialogAppearance(presentationData, design: $0) }
+        self.currentPresentationData = ChatPresentationData(theme: ChatPresentationThemeData(theme: initialAppearance?.0 ?? presentationData.theme, wallpaper: presentationData.chatWallpaper), fontSize: initialDialog.font ?? presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true, largeEmoji: presentationData.largeEmoji, chatBubbleCorners: initialAppearance?.1 ?? presentationData.chatBubbleCorners, animatedEmojiScale: 1.0)
         
         self.chatPresentationDataPromise = Promise()
         
@@ -2988,11 +2990,14 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 let animatedEmojiConfig = ChatHistoryAnimatedEmojiConfiguration.with(appConfiguration: appConfiguration)
                 
                 let effectiveSize = dialog.font ?? presentationData.chatFontSize
-                if !didSetPresentationData || effectiveSize != strongSelf.currentPresentationData.fontSize || previousTheme !== presentationData.theme || previousStrings !== presentationData.strings || previousWallpaper != presentationData.chatWallpaper || previousAnimatedEmojiScale != animatedEmojiConfig.scale {
+                let appearance = dialog.design.flatMap(DesignStyle.init(rawValue:)).map { skygramDialogAppearance(presentationData, design: $0) }
+                let chatTheme = appearance?.0 ?? presentationData.theme
+                let corners = appearance?.1 ?? presentationData.chatBubbleCorners
+                if !didSetPresentationData || effectiveSize != strongSelf.currentPresentationData.fontSize || previousTheme.theme !== chatTheme || corners != strongSelf.currentPresentationData.chatBubbleCorners || previousStrings !== presentationData.strings || previousWallpaper != presentationData.chatWallpaper || previousAnimatedEmojiScale != animatedEmojiConfig.scale {
                     didSetPresentationData = true
                     
-                    let themeData = ChatPresentationThemeData(theme: presentationData.theme, wallpaper: presentationData.chatWallpaper)
-                    let chatPresentationData = ChatPresentationData(theme: themeData, fontSize: effectiveSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true, largeEmoji: presentationData.largeEmoji, chatBubbleCorners: presentationData.chatBubbleCorners, animatedEmojiScale: animatedEmojiConfig.scale)
+                    let themeData = ChatPresentationThemeData(theme: chatTheme, wallpaper: presentationData.chatWallpaper)
+                    let chatPresentationData = ChatPresentationData(theme: themeData, fontSize: effectiveSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true, largeEmoji: presentationData.largeEmoji, chatBubbleCorners: corners, animatedEmojiScale: animatedEmojiConfig.scale)
                     
                     strongSelf.currentPresentationData = chatPresentationData
                     

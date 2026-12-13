@@ -7,6 +7,7 @@ import AccountContext
 import TelegramPresentationData
 import PresentationDataUtils
 import ItemListUI
+import SGItemListUI
 import SGSimpleSettings
 import SGStrings
 
@@ -95,19 +96,19 @@ private enum AyuWritingStyleEntry: ItemListNodeEntry {
         let arguments = arguments as! AyuWritingStyleArguments
         switch self {
         case let .learn(value, title, text):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, text: text, value: value, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, text: text, value: value, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggleLearning(value)
             })
         case let .notesHeader(text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .notes(text, placeholder):
-            return ItemListMultilineInputItem(presentationData: presentationData, systemStyle: .glass, text: text, placeholder: placeholder, maxLength: ItemListMultilineInputItemTextLimit(value: 900, display: true), sectionId: self.section, style: .blocks, minimalHeight: 140.0, textUpdated: { value in
+            return ItemListMultilineInputItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, text: text, placeholder: placeholder, maxLength: ItemListMultilineInputItemTextLimit(value: 900, display: true), sectionId: self.section, style: .blocks, minimalHeight: 140.0, textUpdated: { value in
                 arguments.notesUpdated(value)
             })
         case let .notesFooter(text), let .resetFooter(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .reset(title):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.reset()
             })
         }

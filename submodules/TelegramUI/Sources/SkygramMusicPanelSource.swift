@@ -77,6 +77,24 @@ final class SkygramMusicPanelSource: StreamPanelLocation {
         GlobalControlPanelsContext.setStream(updated, accountId: context.account.id.int64)
     }
 
+    var streamStatus: Signal<MediaPlayerStatus, NoError> { status.get() }
+
+    func seekStream(_ seconds: Double) {
+        guard seconds.isFinite, seconds >= 0 else { return }
+        service?.seek(seconds)
+    }
+
+    func loadStreamCover(_ completion: @escaping (UIImage) -> Void) -> Disposable? {
+        guard let track = service?.current, let url = track.skygramCoverURL else { return nil }
+        let task = URLSession.shared.dataTask(with: url) { data, response, _ in
+            guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode),
+                  let data, data.count <= 2 * 1024 * 1024, let image = UIImage(data: data) else { return }
+            DispatchQueue.main.async { completion(image) }
+        }
+        task.resume()
+        return ActionDisposable { task.cancel() }
+    }
+
     func bind(panel: MediaNavigationAccessoryPanel, controller: @escaping () -> ViewController?) {
         panel.containerNode.headerNode.playbackStatus = status.get() |> deliverOnMainQueue
         panel.togglePlayPause = { [weak service] in service?.toggle() }

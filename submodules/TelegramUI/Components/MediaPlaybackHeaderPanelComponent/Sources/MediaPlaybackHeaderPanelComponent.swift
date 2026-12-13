@@ -17,7 +17,10 @@ import TelegramStringFormatting
 import SGSimpleSettings
 import SGStrings
 
-public protocol StreamPanelLocation: SharedMediaPlaylistLocation {
+public protocol StreamPanelLocation: AnyObject, SharedMediaPlaylistLocation {
+    var streamStatus: Signal<MediaPlayerStatus, NoError> { get }
+    func seekStream(_ seconds: Double)
+    func loadStreamCover(_ completion: @escaping (UIImage) -> Void) -> Disposable?
     func bind(panel: MediaNavigationAccessoryPanel, controller: @escaping () -> ViewController?)
 }
 
@@ -128,7 +131,7 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
                 return
             }
             if let controller = component.controller(), self.window != nil {
-                controller.requestLayout(transition: animated ? .animated(duration: 0.45, curve: .spring) : .immediate)
+                controller.requestLayout(transition: animated && SkygramStyledSurface.motion.enabled && !UIAccessibility.isReduceMotionEnabled ? .animated(duration: 0.45 * SkygramDetail.playerSpeed.durationFactor, curve: .spring) : .immediate)
             }
         }
 
@@ -170,6 +173,14 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
             self.artworkFetchDisposable?.dispose()
             let fallback = ayuInlineMakeFallbackArtwork(title: "", isVoiceOrVideo: false, isDark: component.theme.overallDarkAppearance)
             island.applyArtwork(fallback, key: trackId, animated: true)
+            if let stream = component.data.playlistLocation as? StreamPanelLocation {
+                self.artworkDataDisposable = stream.loadStreamCover { [weak self] image in
+                    guard let self, self.loadedArtworkTrackId == trackId else { return }
+                    self.cachedArtworkImage = image
+                    self.island?.applyArtwork(image, key: trackId, animated: !UIAccessibility.isReduceMotionEnabled)
+                }
+                return
+            }
             let (dataDisposable, fetchDisposable) = ayuInlineLoadTelegramArtwork(account: component.data.account, item: component.data.item, completion: { [weak self] image in
                 guard let self, self.loadedArtworkTrackId == trackId, let image else {
                     return
@@ -208,16 +219,30 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
                 guard let self, let component = self.component else {
                     return
                 }
-                component.context.sharedContext.mediaManager.playlistControl(.seek(seconds), type: component.data.kind)
+                if let stream = component.data.playlistLocation as? StreamPanelLocation {
+                    stream.seekStream(seconds)
+                } else {
+                    component.context.sharedContext.mediaManager.playlistControl(.seek(seconds), type: component.data.kind)
+                }
             }
             island.onHide = { [weak self] in
                 guard let self, let component = self.component else {
                     return
                 }
                 self.setExpanded(false, animated: false)
-                component.context.sharedContext.mediaManager.setPlaylist(nil, type: component.data.kind, control: SharedMediaPlayerControlAction.playback(.pause))
+                if component.data.playlistLocation is StreamPanelLocation {
+                    self.panel?.close?()
+                } else {
+                    component.context.sharedContext.mediaManager.setPlaylist(nil, type: component.data.kind, control: SharedMediaPlayerControlAction.playback(.pause))
+                }
             }
             self.islandStatusDisposable?.dispose()
+            if let stream = component.data.playlistLocation as? StreamPanelLocation {
+                self.islandStatusDisposable = (stream.streamStatus |> deliverOnMainQueue).start(next: { [weak self] status in
+                    self?.handleIslandStatus(status)
+                })
+                return island
+            }
             self.islandStatusDisposable = (component.context.sharedContext.mediaManager.globalMediaPlayerState
             |> deliverOnMainQueue).start(next: { [weak self] value in
                 guard let self else {
@@ -299,7 +324,7 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
                 hasNext = false
             }
 
-            let canSeek = item.playbackData?.type != .instantVideo && status.duration > 0.0
+            let canSeek = item.playbackData?.type != .instantVideo && status.duration.isFinite && status.duration > 0.0
             let theme = component.theme
             return AyuInlineMusicState(
                 trackId: String(describing: item.stableId),
@@ -604,7 +629,15 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
         func update(component: MediaPlaybackHeaderPanelComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
             let stream = component.data.playlistLocation as? StreamPanelLocation
             let previousStream = self.component?.data.playlistLocation as? StreamPanelLocation
-            if (previousStream != nil) != (stream != nil) || self.component?.context !== component.context {
+            if previousStream !== stream || self.component?.context !== component.context {
+                self.islandStatusDisposable?.dispose()
+                self.artworkDataDisposable?.dispose()
+                self.artworkFetchDisposable?.dispose()
+                self.loadedArtworkTrackId = nil
+                self.cachedArtworkImage = nil
+                self.island?.removeFromSuperview()
+                self.island = nil
+                self.isExpanded = false
                 self.playlistPreloadDisposable?.dispose()
                 self.panel?.view.removeFromSuperview()
                 self.panel = nil
@@ -644,7 +677,7 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
             }
 
             let useIsland: Bool
-            if stream == nil, AyuGramSettings.shared.extra.musicIsland, case .music = component.data.kind {
+            if AyuGramSettings.shared.extra.musicIsland, case .music = component.data.kind {
                 useIsland = true
             } else {
                 useIsland = false
@@ -700,9 +733,9 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
                 island.isHidden = false
                 island.setExpanded(self.isExpanded)
                 let islandFrame = CGRect(origin: CGPoint(), size: size)
-                let animated = !islandIsNew && island.frame.size.height != islandFrame.size.height
+                let animated = SkygramStyledSurface.motion.enabled && !UIAccessibility.isReduceMotionEnabled && !islandIsNew && island.frame.size.height != islandFrame.size.height
                 if animated {
-                    UIView.animate(withDuration: 0.45, delay: 0.0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                    UIView.animate(withDuration: 0.45 * SkygramDetail.playerSpeed.durationFactor, delay: 0.0, usingSpringWithDamping: 1 - 0.18 * SkygramDetail.playerBounce.strength, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
                         island.frame = islandFrame
                     }, completion: nil)
                 } else {

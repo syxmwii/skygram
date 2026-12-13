@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -230,7 +231,7 @@ final class NotificationContainerControllerNode: ASDisplayNode {
         #else
             timeout = 5.0
         #endif
-        let timeoutTimer = SwiftSignalKit.Timer(timeout: 5.0, repeat: false, completion: { [weak self] in
+        let timeoutTimer = SwiftSignalKit.Timer(timeout: SkygramDetail.islandAlerts.enabled && !UIAccessibility.isVoiceOverRunning ? 2.5 : timeout, repeat: false, completion: { [weak self] in
             if let strongSelf = self {
                 if let (_, topItemNode) = strongSelf.topItemAndNode {
                     strongSelf.topItemAndNode = nil

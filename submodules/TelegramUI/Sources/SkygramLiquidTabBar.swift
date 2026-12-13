@@ -16,6 +16,17 @@ import PresentationDataUtils
 
 // The ordinary bar keeps its own layout, selection, gestures and bottom inset.
 // Only the compact state and its menu are hosted above it.
+@available(iOS 13.0, *)
+func skygramMenuSymbol(_ symbol: String) -> UIImage? {
+    let pack = SkygramDetail.iconPack
+    guard pack != 0 else { return UIImage(systemName: symbol) }
+    let base = symbol.replacingOccurrences(of: ".fill", with: "")
+    let name = pack == 2 ? base + ".fill" : base
+    let weight: UIImage.SymbolWeight = pack == 3 ? .light : (pack == 2 ? .bold : .regular)
+    let configuration = UIImage.SymbolConfiguration(weight: weight)
+    return UIImage(systemName: name, withConfiguration: configuration) ?? UIImage(systemName: symbol, withConfiguration: configuration)
+}
+
 final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
     private let context: AccountContext
     private weak var root: TelegramRootController?
@@ -39,7 +50,19 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
     private let searchButton = UIButton(type: .system)
     private let profileButton = UIButton(type: .custom)
     private let name = UILabel()
-    private let dot = UIView()
+    private let dot = UIImageView()
+    private let subtitle = UILabel()
+    private var leading: Bool { AyuGramTabBarLayout.settings.avatarLeading }
+    private var kites: Bool { AyuGramTabBarLayout.settings.statusMenu }
+    private var companion: Bool { kites && frame.width - (bar?.bounds.width ?? frame.width) > 55 }
+    private var statusKey: String { "skygram.localStatus.\(context.account.id.int64)" }
+    private var statusIndex: Int { min(3, max(0, UserDefaults.standard.integer(forKey: statusKey))) }
+    private var statuses: [(String, String, UIColor)] {
+        [(ru ? "В сети" : "Online", "circle.fill", UIColor(rgb: 0x34c759)),
+         (ru ? "Отошёл" : "Away", "moon.fill", UIColor(rgb: 0xff9500)),
+         (ru ? "Не беспокоить" : "Do not disturb", "minus.circle.fill", UIColor(rgb: 0xff3b30)),
+         (ru ? "Невидимый" : "Invisible", "circle", UIColor(rgb: 0x8e8e93))]
+    }
     private let backdrop = UIControl()
     private let card = SkygramGlassSurface()
     private var rows: [UIButton] = []
@@ -55,6 +78,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         self.root = root
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(restoreBar), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(resumeBar), name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(restoreBar), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
         for name in [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification, SkygramLocalPins.didChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(dismissImmediately), name: name, object: nil)
@@ -73,7 +97,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         dot.layer.cornerRadius = 6
         dot.layer.borderWidth = 2
         if #available(iOS 13.0, *) {
-            searchButton.setImage(UIImage(systemName: "magnifyingglass"), for: .normal)
+            searchButton.setImage(skygramMenuSymbol("magnifyingglass"), for: .normal)
         }
         searchButton.addTarget(self, action: #selector(openSearch), for: .touchUpInside)
         pill.addSubview(searchButton)
@@ -81,6 +105,10 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         pill.addSubview(profileButton)
         profileButton.addSubview(avatar.view)
         profileButton.addSubview(name)
+        subtitle.font = Font.regular(12)
+        subtitle.lineBreakMode = .byTruncatingTail
+        profileButton.addSubview(subtitle)
+        dot.contentMode = .scaleAspectFit
         profileButton.addSubview(dot)
         backdrop.addSubview(card)
         observer = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: .main) { [weak self] _ in
@@ -113,6 +141,11 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         item = nil
     }
 
+    @objc private func resumeBar() {
+        guard let bar, let item, bar.window != nil else { return }
+        update(bar: bar, frame: frame, item: item)
+    }
+
     @objc private func restoreBar() {
         generation += 1
         collapsed = false
@@ -120,13 +153,19 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         dismissImmediately()
         let wasCompact = pill.superview != nil
         pill.layer.removeAllAnimations()
+        avatar.view.layer.removeAllAnimations()
         for control in [icon, profileButton, searchButton] {
             control.layer.removeAllAnimations()
             control.alpha = 1
         }
+        for view in [name, subtitle, dot] as [UIView] {
+            view.layer.removeAllAnimations()
+            view.alpha = 1
+        }
         pill.removeFromSuperview()
         if let bar, wasCompact {
             bar.layer.removeAnimation(forKey: "opacity")
+            bar.layer.removeAnimation(forKey: "skygramCollapse")
             bar.alpha = 1
             bar.isHidden = false
             bar.isUserInteractionEnabled = true
@@ -139,7 +178,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             return
         }
         if self.bar !== bar || self.host !== host || self.item !== item { detach() }
-        if self.frame != frame { dismissImmediately() }
+        if self.frame != frame || subtitle.isHidden == kites { dismissImmediately() }
         self.frame = frame
         self.host = host
         self.bar = bar
@@ -149,6 +188,12 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         icon.accessibilityLabel = ru ? "Развернуть вкладки" : "Expand tabs"
         profileButton.accessibilityHint = ru ? "Быстрые действия" : "Quick actions"
         updateStatus()
+        if !collapsed && companion {
+            if pill.superview == nil { host.addSubview(pill) }
+            layoutCompanion()
+        } else if !collapsed && pill.superview != nil && bar.isUserInteractionEnabled && pill.alpha == 1 {
+            pill.removeFromSuperview()
+        }
         if collapsed {
             if bar.isHidden { layoutPill() }
             host.bringSubviewToFront(pill)
@@ -157,6 +202,22 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func updateStatus() {
+        subtitle.isHidden = !kites
+        dot.layer.borderWidth = kites ? 0 : 2
+        if kites {
+            let status = statuses[statusIndex]
+            subtitle.text = status.0
+            subtitle.textColor = data.theme.list.itemSecondaryTextColor
+            profileButton.accessibilityHint = ru ? "Выбрать локальный статус" : "Choose local status"
+            profileButton.accessibilityValue = status.0
+            dot.clipsToBounds = false
+            dot.backgroundColor = .clear
+            dot.tintColor = status.2
+            if #available(iOS 13.0, *) { dot.image = skygramMenuSymbol(status.1) }
+            return
+        }
+        dot.image = nil
+        dot.clipsToBounds = true
         let ghost = AyuGramSettings.shared.storedSnapshot.ghostMode
         dot.backgroundColor = ghost ? UIColor(rgb: 0x5856d6) : UIColor(rgb: 0x34c759)
         dot.layer.borderColor = data.theme.list.plainBackgroundColor.cgColor
@@ -195,26 +256,50 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
     }
 
     private var pillGeometry: SkygramPillGeometry {
-        SkygramPillGeometry(available: frame.width, nameWidth: name.intrinsicContentSize.width,
-                                           search: searchButton.currentImage != nil && root?.liquidSearchTarget != nil)
+        SkygramPillGeometry(available: frame.width, nameWidth: kites ? max(100, name.intrinsicContentSize.width, subtitle.intrinsicContentSize.width) + 22 : name.intrinsicContentSize.width,
+                                           search: !kites && searchButton.currentImage != nil && root?.liquidSearchTarget != nil)
+    }
+
+    private func layoutCompanion() {
+        let side = min(52, frame.height)
+        pill.frame = CGRect(x: leading ? frame.minX : frame.maxX - side, y: floor(frame.midY - side / 2), width: side, height: side)
+        pill.style(dark: data.theme.overallDarkAppearance, radius: side / 2)
+        pill.alpha = 1
+        pill.isUserInteractionEnabled = true
+        profileButton.frame = pill.bounds
+        avatar.frame = CGRect(x: (side - 36) / 2, y: (side - 36) / 2, width: 36, height: 36)
+        dot.frame = CGRect(x: side - 17, y: side - 17, width: 14, height: 14)
+        icon.alpha = 0
+        name.alpha = 0
+        subtitle.alpha = 0
+        searchButton.isHidden = true
     }
 
     private func layoutPill() {
+        icon.alpha = 1
+        name.alpha = 1
+        subtitle.alpha = 1
         let geometry = pillGeometry
         let width = geometry.width
-        let height = min(54, frame.height)
+        let height = min(CGFloat(AyuGramTabBarLayout.settings.compactHeight), frame.height + 4)
         pill.frame = CGRect(x: floor(frame.midX - width / 2), y: floor(frame.midY - height / 2), width: width, height: height)
         pill.style(dark: data.theme.overallDarkAppearance, radius: height / 2)
-        icon.frame = CGRect(x: 4, y: 0, width: 46, height: height)
+        icon.frame = CGRect(x: leading ? width - 50 : 4, y: 0, width: 46, height: height)
         icon.tintColor = data.theme.list.itemAccentColor
         searchButton.isHidden = geometry.searchWidth == 0
         searchButton.accessibilityLabel = ru ? "Поиск" : "Search"
         searchButton.tintColor = icon.tintColor
-        searchButton.frame = CGRect(x: width - geometry.searchWidth, y: 0, width: geometry.searchWidth, height: height)
-        profileButton.frame = CGRect(x: 50, y: 0, width: geometry.profileWidth, height: height)
+        searchButton.frame = CGRect(x: width - geometry.searchWidth - (leading ? 50 : 0), y: 0, width: geometry.searchWidth, height: height)
+        profileButton.frame = CGRect(x: leading ? 6 : 50, y: 0, width: geometry.profileWidth, height: height)
         avatar.frame = CGRect(x: 0, y: (height - 36) / 2, width: 36, height: 36)
         dot.frame = CGRect(x: 25, y: avatar.frame.maxY - 11, width: 12, height: 12)
         name.frame = CGRect(x: 43, y: 0, width: geometry.nameWidth, height: height)
+        if kites {
+            dot.frame = CGRect(x: geometry.profileWidth - 30, y: floor(height / 2) - 8, width: 16, height: 16)
+            let labelWidth = max(0, geometry.profileWidth - 77)
+            name.frame = CGRect(x: 44, y: floor(height / 2) - 18, width: labelWidth, height: 19)
+            subtitle.frame = CGRect(x: 44, y: floor(height / 2) + 1, width: labelWidth, height: 16)
+        }
         name.textColor = data.theme.list.itemPrimaryTextColor
     }
 
@@ -223,7 +308,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             UIView.performWithoutAnimation(change)
             completion?(true)
         } else {
-            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0,
+            UIView.animate(withDuration: 0.4 * SkygramDetail.panelSpeed.durationFactor, delay: 0, usingSpringWithDamping: 1 - 0.22 * SkygramDetail.panelBounce.strength, initialSpringVelocity: 0,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: change, completion: completion)
         }
     }
@@ -234,42 +319,60 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         let token = generation
         collapsed = value
         closeMenu()
-        let geometry = pillGeometry
-        let compactWidth = geometry.width
-        let profileX = 50 + geometry.profileWidth * 0.5
-        let searchX = compactWidth - geometry.searchWidth * 0.5
+        let hasCompanion = companion
         if pill.superview == nil {
             layoutPill()
             host.addSubview(pill)
             pill.alpha = 0
             pill.bounds.size.width = frame.width
-            profileButton.center.x += (frame.width - compactWidth) * 0.5
-            searchButton.center.x += frame.width - compactWidth
-            icon.center.x = frame.width * 0.5
+            profileButton.center.x = (leading ? 6 : frame.width - 52) + profileButton.bounds.width / 2
+            name.alpha = 0
+            subtitle.alpha = 0
+            searchButton.center.x = frame.width - 23
+            icon.center.x = frame.width * (leading ? 0.65 : 0.35)
         }
         if bar.isHidden { bar.alpha = 0 }
         bar.isHidden = false
         bar.isUserInteractionEnabled = !value
-        pill.isUserInteractionEnabled = value
+        pill.isUserInteractionEnabled = value || hasCompanion
         feedback.impact(.light)
+        // Animate the presentation layer only. Telegram still owns the bar's layout and hit area.
+        if !reduced {
+            let fromScale = bar.layer.presentation()?.transform.m11 ?? 1
+            let eased = CABasicAnimation(keyPath: "transform.scale")
+            eased.fromValue = value ? fromScale : (bar.layer.animation(forKey: "skygramCollapse") == nil ? 0.84 : fromScale)
+            eased.toValue = value ? 0.84 : 1
+            eased.duration = 0.26 * SkygramDetail.panelSpeed.durationFactor
+            eased.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            eased.isRemovedOnCompletion = false
+            eased.fillMode = .forwards
+            bar.layer.add(eased, forKey: "skygramCollapse")
+        }
         spring({ [weak self] in
             guard let self else { return }
-            self.pill.bounds.size.width = value ? compactWidth : self.frame.width
-            let openingSearch = afterExpansion != nil
-            self.icon.center.x = (value || openingSearch) ? 27 : self.frame.width * 0.5
-            self.icon.alpha = openingSearch ? 0 : 1
-            self.profileButton.alpha = openingSearch ? 0 : 1
-            self.profileButton.center.x = profileX + (value ? 0 : (self.frame.width - compactWidth) * 0.5)
-            self.searchButton.center.x = openingSearch ? 27 : searchX + (value ? 0 : self.frame.width - compactWidth)
-            self.pill.alpha = value ? 1 : 0
+            if value {
+                self.layoutPill()
+                self.pill.alpha = 1
+            } else if hasCompanion {
+                self.layoutCompanion()
+            } else {
+                self.pill.bounds.size.width = self.frame.width
+                self.icon.center.x = afterExpansion == nil ? self.frame.width * (self.leading ? 0.65 : 0.35) : 27
+                self.profileButton.center.x = (self.leading ? 6 : self.frame.width - 52) + self.profileButton.bounds.width / 2
+                self.searchButton.center.x = afterExpansion == nil ? self.frame.width - 23 : 27
+                self.name.alpha = 0
+                self.subtitle.alpha = 0
+                self.pill.alpha = 0
+            }
+            self.pill.layoutIfNeeded()
             bar.alpha = value ? 0 : 1
         }, completion: { [weak self] _ in
             guard let self, self.generation == token else { return }
             bar.isHidden = value
+            bar.layer.removeAnimation(forKey: "skygramCollapse")
             bar.alpha = 1
             if !value {
-                self.pill.removeFromSuperview()
-                self.icon.alpha = 1
+                if !hasCompanion { self.pill.removeFromSuperview(); self.icon.alpha = 1 }
                 self.profileButton.alpha = 1
                 afterExpansion?()
             } else {
@@ -282,7 +385,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         if backdrop.superview != nil && backdrop.isUserInteractionEnabled { closeMenu(); return }
         dismissImmediately()
         backdrop.isUserInteractionEnabled = true
-        guard let host, collapsed else { return }
+        guard let host, collapsed || companion else { return }
         let ghost = AyuGramSettings.shared.storedSnapshot.ghostMode
         var entries: [(String, String, () -> Void)] = [
             (ru ? "Режим призрака" : "Ghost mode", ghost ? "checkmark.circle.fill" : "eye.slash", { [weak self] in
@@ -302,12 +405,27 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             (ru ? "Настройки Skygram" : "Skygram settings", "gearshape", { [weak self] in self?.root?.openLiquidSettings() })
         ]
         if accounts.isEmpty { entries.remove(at: 3) }
+        if !AyuGramTabBarLayout.settings.showQuickLock { entries.remove(at: 2) }
+        if !AyuGramTabBarLayout.settings.showQuickNotifications { entries.remove(at: 1) }
+        if kites {
+            entries = statuses.enumerated().map { index, status in
+                (status.0, status.1, { [weak self] in
+                    guard let self else { return }
+                    UserDefaults.standard.set(index, forKey: self.statusKey)
+                    self.updateStatus()
+                    if !self.reduced {
+                        self.dot.transform = CGAffineTransform(scaleX: 0.45, y: 0.45)
+                        self.spring({ [weak self] in self?.dot.transform = .identity })
+                    }
+                })
+            }
+        }
         rows.forEach { $0.removeFromSuperview() }
         rows.removeAll()
         actions = entries.map { $0.2 }
         backdrop.frame = host.bounds
         backdrop.accessibilityViewIsModal = true
-        let width = min(268, host.bounds.width - 32)
+        let width = min(kites ? 232 : 268, host.bounds.width - 32)
         let height = CGFloat(entries.count) * 48 + 12
         guard pill.frame.minY > height + 12 + host.safeAreaInsets.top else {
             let sheet = ActionSheetController(presentationData: data)
@@ -323,20 +441,34 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             context.sharedContext.mainWindow?.present(sheet, on: .root)
             return
         }
-        card.frame = CGRect(x: floor(pill.center.x - width / 2), y: pill.frame.minY - height - 8, width: width, height: height)
+        card.frame = CGRect(x: max(16, min(host.bounds.width - width - 16, kites ? (leading ? pill.frame.minX : pill.frame.maxX - width) : floor(pill.center.x - width / 2))), y: pill.frame.minY - height - 8, width: width, height: height)
         card.style(dark: data.theme.overallDarkAppearance, radius: 25)
         for (index, entry) in entries.enumerated() {
             let button = UIButton(type: .system)
             button.frame = CGRect(x: 16, y: 6 + CGFloat(index) * 48, width: width - 32, height: 48)
-            button.contentHorizontalAlignment = .left
-            if #available(iOS 13.0, *) { button.setImage(UIImage(systemName: entry.1), for: .normal) }
-            button.setTitle("   " + entry.0, for: .normal)
-            button.titleLabel?.font = Font.regular(16)
-            button.titleLabel?.adjustsFontSizeToFitWidth = true
-            button.setTitleColor(data.theme.list.itemPrimaryTextColor, for: .normal)
-            button.tintColor = data.theme.list.itemAccentColor
+            button.accessibilityLabel = entry.0
+            let symbol = UIImageView(frame: CGRect(x: kites ? button.bounds.width - 21 : 0, y: 14, width: 20, height: 20))
+            symbol.contentMode = .scaleAspectFit
+            symbol.tintColor = kites ? statuses[index].2 : data.theme.list.itemAccentColor
+            if #available(iOS 13.0, *) { symbol.image = skygramMenuSymbol(entry.1) }
+            button.addSubview(symbol)
+            let label = UILabel(frame: CGRect(x: 30, y: 0, width: button.bounds.width - (kites ? 60 : 30), height: 48))
+            label.font = Font.regular(16)
+            label.text = entry.0
+            label.textColor = data.theme.list.itemPrimaryTextColor
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.82
+            button.addSubview(label)
+            if kites && index == statusIndex {
+                let check = UIImageView(frame: CGRect(x: 0, y: 15, width: 18, height: 18))
+                check.contentMode = .scaleAspectFit
+                check.tintColor = data.theme.list.itemPrimaryTextColor
+                if #available(iOS 13.0, *) { check.image = UIImage(systemName: "checkmark") }
+                button.addSubview(check)
+                button.accessibilityTraits.insert(.selected)
+            }
             button.tag = index
-            if index == 0 && ghost { button.accessibilityTraits.insert(.selected) }
+            if !kites && index == 0 && ghost { button.accessibilityTraits.insert(.selected) }
             button.addTarget(self, action: #selector(selected(_:)), for: .touchUpInside)
             card.addSubview(button)
             rows.append(button)
@@ -351,7 +483,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             self?.card.transform = .identity
         }, completion: { [weak self] _ in
             guard let self, self.menuGeneration == token else { return }
-            self.revealPins(token: token)
+            if !self.kites { self.revealPins(token: token) }
         })
     }
 
@@ -504,6 +636,14 @@ private final class SkygramGlassSurface: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func style(dark: Bool, radius: CGFloat) {
+        layer.cornerRadius = radius
+        layer.borderColor = UIColor.white.withAlphaComponent(dark ? 0.24 : 0.4).cgColor
+        layer.borderWidth = 1 / UIScreen.main.scale
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOffset = CGSize(width: 0, height: 5)
+        layer.shadowOpacity = dark ? 0.2 : 0.09
+        layer.shadowRadius = 12
+        glass.alpha = UIAccessibility.isReduceTransparencyEnabled ? 1 : CGFloat(AyuGramTabBarLayout.settings.glassOpacity / 100)
         self.darkMode = dark
         self.radius = radius
         setNeedsLayout()
@@ -512,6 +652,7 @@ private final class SkygramGlassSurface: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 0, bounds.height > 0 else { return }
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
         glass.frame = bounds
         glass.update(size: bounds.size, cornerRadius: radius, isDark: darkMode, tintColor: .init(kind: .panel), transition: .immediate)
     }

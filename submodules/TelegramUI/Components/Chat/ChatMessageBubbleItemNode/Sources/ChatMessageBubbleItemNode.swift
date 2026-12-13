@@ -4348,6 +4348,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
         
         var layoutInsets = UIEdgeInsets(top: mergedTop.merged ? layoutConstants.bubble.mergedSpacing : layoutConstants.bubble.defaultSpacing, left: 0.0, bottom: mergedBottom.merged ? layoutConstants.bubble.mergedSpacing : layoutConstants.bubble.defaultSpacing, right: 0.0)
+        layoutInsets.top += item.presentationData.chatBubbleCorners.skygramMessageGap
+        layoutInsets.bottom += item.presentationData.chatBubbleCorners.skygramMessageGap
         if dateHeaderAtBottom.hasDate && dateHeaderAtBottom.hasTopic {
             layoutInsets.top += layoutConstants.timestampDateAndTopicHeaderHeight
         } else {

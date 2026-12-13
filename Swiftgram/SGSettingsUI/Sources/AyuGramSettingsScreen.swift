@@ -88,7 +88,7 @@ private enum AyuScreenToggle: Equatable, Codable {
     case cancelSendButton
     case folderTabs, folderShortcut, quickLock, styleSchedule, snippetSuggestions
     case chatFeature(SkygramChatFeature), profileSwitch, transferSwitch
-    case showSeconds, chatLockGrace, typingAnimation, streaks, shortcuts, customSwipes, uploadLikes, widgetMaster, currency, weather, widgetClock, widgetCalendar, widgetWind, widgetRain, hideWidgets, lightCharts
+    case showSeconds, chatLockGrace, typingAnimation, streaks, shortcuts, customSwipes, uploadLikes, widgetMaster, currency, weather, widgetClock, widgetCalendar, widgetWind, widgetRain, widgetEvents, widgetContacts, widgetMusic, hideWidgets, lightCharts
 }
 
 private struct SkygramFavoriteSettings {
@@ -209,7 +209,7 @@ private enum AyuScreenEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! AyuScreenArguments
         let visualStyle = SkygramVisualStyle.current
-        let systemStyle: ItemListSystemStyle = visualStyle == .nothing ? .legacy : .glass
+        let systemStyle = skygramSettingsListStyle
         let rowStyle: ItemListStyle = visualStyle == .nothing ? .plain : .blocks
         switch self {
         case let .hero(_, title, _, _, _):
@@ -369,6 +369,8 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.header(id: 400, section: .content, text: s("Ayu.ContentSection")))
     entries.append(.toggle(id: 410, section: .content, key: .ignoreProtection, symbol: "lock.open.fill", tint: .orange, title: s("Ayu.IgnoreProtection"), subtitle: s("Ayu.IgnoreProtectionInfo"), value: extra.ignoreCopyProtection, enabled: true))
     entries.append(.toggle(id: 420, section: .content, key: .screenshots, symbol: "camera.fill", tint: .gray, title: s("Ayu.AllowScreenshots"), subtitle: s("Ayu.AllowScreenshotsInfo"), value: extra.allowScreenshots, enabled: true))
+    entries.append(.toggle(id: 423, section: .content, key: .chatFeature(.businessPanel), symbol: "briefcase", tint: .blue, title: swipeRussian ? "Панель бизнес-бота" : "Business bot panel", subtitle: swipeRussian ? "Скрытие панели не меняет права бота. Откройте чат заново." : "Hiding the panel does not change bot permissions. Reopen the chat.", value: SkygramChatFeature.businessPanel.enabled, enabled: true))
+    entries.append(.toggle(id: 424, section: .content, key: .chatFeature(.businessAttribution), symbol: "text.bubble", tint: .blue, title: swipeRussian ? "Подпись бизнес-бота" : "Business bot attribution", subtitle: swipeRussian ? "Показывать отметку у времени сообщения на этом устройстве." : "Show the bot label next to the message time on this device.", value: SkygramChatFeature.businessAttribution.enabled, enabled: true))
     entries.append(.toggle(id: 425, section: .content, key: .ignoreIOSRestrictions, symbol: "eye.fill", tint: .blue, title: s("Ayu.IgnoreIOSRestrictions"), subtitle: s("Ayu.IgnoreIOSRestrictionsInfo"), value: extra.ignoreIOSRestrictions, enabled: true))
     entries.append(.link(id: 426, section: .content, link: .sensitiveContent, symbol: "exclamationmark.shield.fill", tint: .red, title: s("Ayu.SensitiveContent"), label: ""))
     entries.append(.toggle(id: 427, section: .content, key: .nsfwFilter, symbol: "eye.trianglebadge.exclamationmark.fill", tint: .pink, title: s("Ayu.NSFWFilter"), subtitle: s("Ayu.NSFWFilterInfo"), value: extra.nsfwFilter, enabled: true))
@@ -388,7 +390,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.toggle(id: 440, section: .chats, key: .chatFeature(.localFolders), symbol: "folder.fill", tint: .teal, title: swipeRussian ? "Локальные папки" : "Local folders", subtitle: swipeRussian ? "Скрывает папки и их меню без удаления данных." : "Hide folders and their menus without deleting data.", value: SkygramChatFeature.localFolders.enabled, enabled: true))
     entries.append(.toggle(id: 441, section: .chats, key: .chatFeature(.notes), symbol: "note.text", tint: .orange, title: swipeRussian ? "Личные заметки в профилях" : "Private profile notes", subtitle: nil, value: SkygramChatFeature.notes.enabled, enabled: true))
     entries.append(.toggle(id: 442, section: .chats, key: .chatFeature(.smartFolders), symbol: "folder.fill", tint: .blue, title: swipeRussian ? "Умные папки" : "Smart folders", subtitle: swipeRussian ? "Удерживайте вкладку «Чаты», чтобы увидеть непрочитанные личные сообщения, упоминания и диалоги без вашего ответа." : "Hold Chats to see unread DMs, mentions and chats awaiting your reply.", value: SkygramChatFeature.smartFolders.enabled, enabled: true))
-    entries.append(.toggle(id: 443, section: .chats, key: .chatFeature(.wrapped), symbol: "chart.bar.fill", tint: .purple, title: "Skygram Wrapped", subtitle: swipeRussian ? "Считает сообщения на устройстве только при открытии отчёта." : "Counts messages locally only when you open the report.", value: SkygramChatFeature.wrapped.enabled, enabled: true))
+    entries.append(.toggle(id: 443, section: .chats, key: .chatFeature(.wrapped), symbol: "chart.bar.fill", tint: .purple, title: "Skygram Wrapped", subtitle: swipeRussian ? "Можно закрыть отчёт и вернуться к расчёту. Время работы в фоне ограничено iOS." : "Leave the report and return to your progress. iOS limits background time.", value: SkygramChatFeature.wrapped.enabled, enabled: true))
     if SkygramChatFeature.wrapped.enabled {
         entries.append(.link(id: 444, section: .chats, link: .wrappedReport, symbol: "calendar", tint: .indigo, title: swipeRussian ? "Итоги общения" : "Chat highlights", label: ""))
     }
@@ -468,6 +470,9 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.toggle(id: 713, section: .client, key: .widgetRain, symbol: "cloud.rain.fill", tint: .teal, title: swipeRussian ? "Вероятность осадков" : "Chance of precipitation", subtitle: nil, value: SkygramWidgetsSettings.rain, enabled: SkygramWidgetsSettings.enabled))
     entries.append(.toggle(id: 714, section: .client, key: .widgetClock, symbol: "clock.fill", tint: .teal, title: swipeRussian ? "Местное время" : "Local time", subtitle: nil, value: SkygramWidgetsSettings.clock, enabled: SkygramWidgetsSettings.enabled))
     entries.append(.toggle(id: 715, section: .client, key: .widgetCalendar, symbol: "calendar", tint: .teal, title: swipeRussian ? "Дата" : "Date", subtitle: nil, value: SkygramWidgetsSettings.calendar, enabled: SkygramWidgetsSettings.enabled))
+    entries.append(.toggle(id: 716, section: .client, key: .widgetEvents, symbol: "calendar.badge.plus", tint: .blue, title: swipeRussian ? "События на неделю" : "Week planner", subtitle: swipeRussian ? "Локальные записи. Удерживайте виджет для смены размера, перетащите для сортировки." : "Local events. Hold a widget to resize or drag to reorder.", value: SkygramWidgetsSettings.events, enabled: SkygramWidgetsSettings.enabled))
+    entries.append(.toggle(id: 717, section: .client, key: .widgetContacts, symbol: "person.2.fill", tint: .teal, title: swipeRussian ? "Быстрые контакты" : "Quick contacts", subtitle: swipeRussian ? "Из локальных закреплений" : "From local pins", value: SkygramWidgetsSettings.contacts, enabled: SkygramWidgetsSettings.enabled))
+    entries.append(.toggle(id: 718, section: .client, key: .widgetMusic, symbol: "music.note", tint: .blue, title: swipeRussian ? "Сейчас играет" : "Now playing", subtitle: "V.Music", value: SkygramWidgetsSettings.music, enabled: SkygramWidgetsSettings.enabled))
     entries.append(.toggle(id: 720, section: .client, key: .hideWidgets, symbol: "magnifyingglass", tint: .blue, title: swipeRussian ? "Скрывать при вводе запроса" : "Hide while searching", subtitle: nil, value: SkygramWidgetsSettings.hideInSearch, enabled: SkygramWidgetsSettings.enabled))
     entries.append(.link(id: 730, section: .client, link: .cacheCleanup, symbol: "trash.circle.fill", tint: .orange, title: swipeRussian ? "Автоочистка кэша" : "Auto cache cleanup", label: SkygramCacheCleanupInterval.title(SkygramCacheCleanupSettings.interval, russian: swipeRussian)))
     entries.append(.header(id: 740, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Прокси и сеть" : "Proxy and network"))
@@ -492,7 +497,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.header(id: 900, section: .appearance, text: s("Skygram.Appearance.Title")))
     entries.append(.link(id: 910, section: .appearance, link: .visualStyle, symbol: "paintpalette.fill", tint: .purple, title: locale.lowercased().hasPrefix("ru") ? "Стиль интерфейса" : "Interface style", label: ""))
     let schedule = SkygramSchedule.current
-    entries.append(.toggle(id: 920, section: .appearance, key: .chatFeature(.titlePortrait), symbol: "person.crop.circle", tint: .indigo, title: swipeRussian ? "Аватар по центру в iMessage" : "Centered avatar in iMessage", subtitle: swipeRussian ? "В личных чатах без активного статуса набора. Применяется при открытии чата." : "For idle private chats. Reopen the chat to apply.", value: SkygramChatFeature.titlePortrait.enabled, enabled: true))
+    entries.append(.toggle(id: 920, section: .appearance, key: .chatFeature(.titlePortrait), symbol: "person.crop.circle", tint: .indigo, title: swipeRussian ? "Аватар по центру в iMessage" : "Centered avatar in iMessage", subtitle: swipeRussian ? "Нажмите на фото, чтобы открыть его крупно, или на имя для профиля. Откройте чат заново." : "Tap the photo to enlarge it or the name for the profile. Reopen the chat to apply.", value: SkygramChatFeature.titlePortrait.enabled, enabled: true))
     entries.append(.toggle(id: 930, section: .appearance, key: .styleSchedule, symbol: "sunrise.fill", tint: .orange, title: swipeRussian ? "Стиль по расписанию" : "Scheduled style", subtitle: nil, value: schedule.enabled, enabled: true))
     entries.append(.link(id: 940, section: .appearance, link: .editSchedule, symbol: "clock.fill", tint: .indigo, title: swipeRussian ? "Дневной и ночной стиль" : "Day and night styles", label: String(format: "%02d:00 / %02d:00", schedule.dayHour, schedule.nightHour)))
     entries.append(.header(id: 950, section: .appearance, text: swipeRussian ? "Применять выбранный стиль" : "Apply selected style to"))
@@ -704,6 +709,9 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         SkygramWidgetsSettings.clock = value
     case .widgetCalendar:
         SkygramWidgetsSettings.calendar = value
+    case .widgetEvents: SkygramWidgetsSettings.events = value
+    case .widgetContacts: SkygramWidgetsSettings.contacts = value
+    case .widgetMusic: SkygramWidgetsSettings.music = value
     case .hideWidgets:
         SkygramWidgetsSettings.hideInSearch = value
     case .typingAnimation:

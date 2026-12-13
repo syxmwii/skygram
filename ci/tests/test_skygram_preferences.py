@@ -25,10 +25,20 @@ class SkygramPreferenceTests(unittest.TestCase):
         model = liquid[liquid.index('private struct SkygramPillGeometry'):]
         self.run_swift(layout + '\n' + model, """
 var setting = try JSONDecoder().decode(AyuGramTabBarLayoutSettings.self, from: Data("{}".utf8))
-precondition(!setting.liquidTabBar && setting.isDefault)
+precondition(!setting.liquidTabBar && !setting.statusMenu && setting.isDefault)
+precondition(setting.compactHeight == 54 && setting.glassOpacity == 100)
+precondition(!setting.avatarLeading && setting.showQuickLock && setting.showQuickNotifications)
+let invalid = try JSONDecoder().decode(AyuGramTabBarLayoutSettings.self, from: Data(#"{"compactHeight":-50,"glassOpacity":500}"#.utf8))
+precondition(invalid.compactHeight == 44 && invalid.glassOpacity == 100)
+setting.avatarLeading = true
+setting.showQuickLock = false
+setting.glassOpacity = 58
+setting.statusMenu = true
+precondition(!setting.isDefault)
 setting.liquidTabBar = true
 let restored = try JSONDecoder().decode(AyuGramTabBarLayoutSettings.self, from: JSONEncoder().encode(setting))
-precondition(restored.liquidTabBar && !restored.isDefault)
+precondition(restored.liquidTabBar && restored.statusMenu && !restored.isDefault)
+precondition(restored.avatarLeading && !restored.showQuickLock && restored.glassOpacity == 58)
 for width: CGFloat in [150, 179, 180, 240, 390, 1024] {
     for name: CGFloat in [0, 40, 1000] {
         for enabled in [true, false] {
@@ -65,6 +75,46 @@ precondition(scroll.update(y: -80, collapsed: false) == nil)
         self.assertIn('if item.compactHint == nil { collapsed = false }', preview)
         self.assertIn('UIAccessibility.isReduceMotionEnabled', preview)
         self.assertNotIn('AyuGramTabBarLayout.update', preview)
+
+    def test_wrapped_job_outlives_screen_and_clears_on_privacy_changes(self):
+        source = (ROOT / 'Swiftgram/SGSettingsUI/Sources/SkygramWrappedController.swift').read_text()
+        screen, worker = source.split('private final class WrappedJob:')
+        self.assertIn('attach(current)', screen)
+        self.assertNotIn('work.dispose()', screen)
+        self.assertIn('Self.jobs[key] = self', worker)
+        self.assertIn('context.account.id.int64', worker)
+        self.assertIn('single.map', worker)
+        self.assertIn('AyuGramHiddenChats.didChangeNotification', worker)
+        self.assertIn('SkygramChatLock.didChange', worker)
+        self.assertIn('UIApplication.shared.endBackgroundTask(task)', worker)
+        for method in ('func cancel()', 'func finish()'):
+            self.assertIn('endBackground()', worker.split(method, 1)[1].split('\n    }', 1)[0])
+
+    def test_business_visibility_controls_are_independent(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramChatFeatures.swift').read_text()
+        self.run_swift(source, """
+let panel = SkygramChatFeature.businessPanel
+let label = SkygramChatFeature.businessAttribution
+let keys = [panel, label].map { "skygram.features." + $0.rawValue }
+keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+precondition(panel.enabled && label.enabled)
+panel.enabled = false
+precondition(!panel.enabled && label.enabled)
+label.enabled = false
+panel.enabled = true
+precondition(panel.enabled && !label.enabled)
+keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+""")
+
+    def test_music_style_is_independent_of_tab_bar(self):
+        ui = ROOT / 'submodules/TelegramUI/Sources'
+        music = (ui / 'SkygramMusicController.swift').read_text()
+        self.assertNotIn('AyuGramTabBarLayout.settings.liquidTabBar', music)
+        self.assertIn('downloading: service.isDownloading(track)', music)
+        for name in ('SkygramMusicController.swift', 'SkygramMusicSettings.swift'):
+            text = (ui / name).read_text()
+            self.assertIn('skygramMusicPresentation', text)
+            self.assertIn('skygramMusicGlass ? .glass : .legacy', text)
 
     def test_music_download_badge(self):
         music = (ROOT / 'submodules/TelegramUI/Sources/SkygramMusicController.swift').read_text()
@@ -412,6 +462,19 @@ precondition(SkygramVisualStyle.selected == .material && !AyuGramSettings.shared
 precondition(SkygramVisualStyle.atLaunch == .skygram)
 SkygramVisualStyle.selectAccent(9)
 precondition(SkygramVisualStyle.accent == 7)
+SkygramDetail.wallpaperAccent.enabled = true
+SkygramVisualStyle.updateWallpaperAccent(3)
+precondition(SkygramVisualStyle.accent == 3)
+SkygramVisualStyle.updateWallpaperAccent(nil)
+precondition(SkygramVisualStyle.accent == 7)
+SkygramVisualStyle.updateWallpaperAccent(4)
+SkygramDetail.wallpaperAccent.enabled = false
+precondition(SkygramVisualStyle.accent == 7)
+SkygramDetail.typingTravel.amount = -10
+SkygramDetail.playerSpeed.amount = 140
+precondition(SkygramDetail.typingTravel.strength == 0 && SkygramDetail.playerSpeed.durationFactor == 0.5)
+SkygramDetail.resetMotion()
+precondition(SkygramDetail.typingTravel.strength == 1 && SkygramDetail.playerSpeed.durationFactor == 1)
 SkygramVisualStyle.setMaterialBrightness(20)
 SkygramVisualStyle.setMaterialSaturation(80)
 precondition(SkygramVisualStyle.materialBrightness == 20 && SkygramVisualStyle.materialSaturation == 80)

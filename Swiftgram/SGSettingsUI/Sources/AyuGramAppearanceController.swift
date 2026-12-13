@@ -37,7 +37,7 @@ private enum AyuAppearanceEntry: ItemListNodeEntry {
         case let .setting(value): return value.item(presentationData: presentationData, arguments: arguments)
         case let .kindOption(_, kind, title, selected):
             let args = arguments as! SGItemListArguments<AyuAppearanceToggle, AyuAppearanceSlider, AyuAppearanceUnused, AyuAppearanceAction, AyuAppearanceAction>
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: (selected ? "✓  " : "      ") + title, kind: selected ? .generic : .neutral, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 args.action(.selectKind(kind))
             }, longTapAction: {
                 args.action(.previewKind(kind))

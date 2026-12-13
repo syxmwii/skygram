@@ -241,6 +241,18 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     let wrappingNode: SpaceWarpNode
     let contentContainerNode: ChatNodeContainer
     let contentDimNode: ASDisplayNode
+    private var skyGradient: CAGradientLayer?
+    private var skyPhase: CGFloat = 0
+    func scrollSkyGradient(_ offset: CGFloat) {
+        guard let gradient = skyGradient, !UIAccessibility.isReduceMotionEnabled, offset.isFinite else { return }
+        skyPhase = (skyPhase + offset * 0.003).truncatingRemainder(dividingBy: 2 * .pi)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gradient.startPoint = CGPoint(x: 0.5 + 0.45 * sin(skyPhase), y: 0)
+        gradient.endPoint = CGPoint(x: 0.5 - 0.45 * sin(skyPhase), y: 1)
+        CATransaction.commit()
+    }
+
     let backgroundNode: WallpaperBackgroundNode
     /// False for a wallpaper its host owns (`ChatExternalWallpaper`, a profile's chat tabs): the chat only reads it
     /// (bubble and service backgrounds, content stats) and never inserts, lays out, retints, fades or animates it.
@@ -2579,6 +2591,18 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.ayuBackdrop?.frame = wallpaperBounds
         if self.ownsBackgroundNode {
             transition.updateFrame(node: self.backgroundNode, frame: wallpaperBounds)
+            if SkygramDetail.scrollGradient.enabled {
+                let gradient = skyGradient ?? CAGradientLayer()
+                if skyGradient == nil {
+                    skyGradient = gradient
+                    self.backgroundNode.layer.addSublayer(gradient)
+                }
+                gradient.frame = self.backgroundNode.bounds
+                gradient.colors = [self.chatPresentationInterfaceState.theme.rootController.navigationBar.accentTextColor.withAlphaComponent(0.23).cgColor, UIColor.clear.cgColor, UIColor.systemPurple.withAlphaComponent(0.17).cgColor]
+            } else {
+                skyGradient?.removeFromSuperlayer()
+                skyGradient = nil
+            }
 
             // Outside the chat screen (a profile pane, hashtag search, an overlay) the history covers only part of the
             // window, and a context menu lifts a message preview out of it: past a portal source the size of the

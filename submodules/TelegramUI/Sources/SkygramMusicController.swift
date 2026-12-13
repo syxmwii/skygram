@@ -66,10 +66,34 @@ private let skygramMusicRoundedIcons = SkygramMusicIcons(
     allPlaylists: "square.grid.2x2"
 )
 
+private func skygramChosenMusicIcons(_ fallback: SkygramMusicIcons) -> SkygramMusicIcons {
+    switch SkygramDetail.iconPack {
+    case 1: return skygramMusicMaterialIcons
+    case 2: return skygramMusicRoundedIcons
+    case 3: return skygramMusicNothingIcons
+    default: return fallback
+    }
+}
+
 private enum SkygramMusicChrome: Equatable {
     case material
     case nothing
     case rounded
+}
+
+var skygramMusicGlass: Bool {
+    guard !AyuLegacyUILaunch.isEnabled else { return false }
+    switch SkygramDesignPart.music.style {
+    case .classic, .iMessage: return true
+    case .materialExpressive, .nothing: return false
+    }
+}
+
+extension PresentationData {
+    var skygramMusicPresentation: PresentationData {
+        guard let palette = theme.skygramMusicTheme else { return self }
+        return withUpdated(theme: palette)
+    }
 }
 
 private struct SkygramMusicDesign {
@@ -114,8 +138,8 @@ private struct SkygramMusicDesign {
                 onSurface: tokens.onSurface,
                 onSurfaceVariant: tokens.onSurfaceVariant,
                 primary: tokens.primary,
-                cardRadius: 12.0,
-                artworkRadius: 8.0,
+                cardRadius: 22.0,
+                artworkRadius: 15.0,
                 borderWidth: 1.0 / UIScreen.main.scale,
                 drawsBorders: false,
                 monospaced: false,
@@ -123,7 +147,7 @@ private struct SkygramMusicDesign {
                 horizontalInset: 16.0,
                 trackRowHeight: 72.0,
                 trackArtworkSize: 52.0,
-                icons: skygramMusicMaterialIcons
+                icons: skygramChosenMusicIcons(skygramMusicMaterialIcons)
             )
         case .nothing:
             let accent = SkygramVisualStyle.accent(for: .nothing) == 0 ? UIColor(red: 0.843, green: 0.063, blue: 0.125, alpha: 1.0) : spec.accent
@@ -147,7 +171,7 @@ private struct SkygramMusicDesign {
                 horizontalInset: 12.0,
                 trackRowHeight: 68.0,
                 trackArtworkSize: 44.0,
-                icons: skygramMusicNothingIcons
+                icons: skygramChosenMusicIcons(skygramMusicNothingIcons)
             )
         case .iMessage:
             return rounded(theme: theme, spec: spec, cardRadius: 20.0, artworkRadius: 12.0, titleWeight: .semibold)
@@ -161,7 +185,7 @@ private struct SkygramMusicDesign {
         let primary = theme.list.itemAccentColor
         return SkygramMusicDesign(
             chrome: .rounded,
-            background: theme.list.plainBackgroundColor,
+            background: theme.list.blocksBackgroundColor,
             surface: surface,
             surfaceLow: surface,
             surfaceHigh: theme.list.itemHighlightedBackgroundColor,
@@ -173,14 +197,22 @@ private struct SkygramMusicDesign {
             cardRadius: cardRadius,
             artworkRadius: artworkRadius,
             borderWidth: 1.0 / UIScreen.main.scale,
-            drawsBorders: true,
+            drawsBorders: false,
             monospaced: spec.monospacedTitles,
             titleWeight: titleWeight,
             horizontalInset: 16.0,
             trackRowHeight: 72.0,
             trackArtworkSize: 48.0,
-            icons: skygramMusicRoundedIcons
+            icons: skygramChosenMusicIcons(skygramMusicRoundedIcons)
         )
+    }
+}
+
+extension SkygramVMusicTrack {
+    var skygramCoverURL: URL? {
+        let candidate = self.image ?? ((self.provider ?? "yt") == "yt" && self.streamId != nil ? "https://i.ytimg.com/vi/\(self.videoId)/mqdefault.jpg" : nil)
+        guard let candidate, let url = URL(string: candidate), url.scheme == "https", let host = url.host?.lowercased(), host == "i.ytimg.com" || host.hasSuffix(".sndcdn.com") || host.hasSuffix(".scdn.co") else { return nil }
+        return url
     }
 }
 
@@ -266,14 +298,14 @@ private final class SkygramMusicArtworkView: UIView {
     func update(track: SkygramVMusicTrack, tint: UIColor, background: UIColor, placeholder: String) {
         self.backgroundColor = background
         self.imageView.tintColor = tint
-        let candidate = track.image ?? ((track.provider ?? "yt") == "yt" && track.streamId != nil ? "https://i.ytimg.com/vi/\(track.videoId)/mqdefault.jpg" : nil)
+        let candidate = track.skygramCoverURL?.absoluteString
         if let candidate, artworkKey == candidate, task != nil || imageView.contentMode == .scaleAspectFill { return }
         task?.cancel()
         task = nil
         artworkKey = candidate
         self.imageView.contentMode = .center
         self.imageView.image = UIImage(systemName: placeholder)
-        guard let candidate, let url = URL(string: candidate), url.scheme == "https", let host = url.host?.lowercased(), host == "i.ytimg.com" || host.hasSuffix(".sndcdn.com") || host.hasSuffix(".scdn.co") else { return }
+        guard let candidate, let url = URL(string: candidate) else { return }
         if let image = Self.cache.object(forKey: candidate as NSString) {
             self.imageView.contentMode = .scaleAspectFill
             self.imageView.image = image
@@ -332,7 +364,6 @@ private final class SkygramMusicTrackView: UIView {
     private let favoriteTag = NSObject()
     private let playbackArea = AccessibilityAreaNode()
     private weak var favoriteView: UIView?
-    private let separator = UIView()
     private var design: SkygramMusicDesign?
     private var restingColor: UIColor = .clear
     var toggle: (() -> Void)?
@@ -343,7 +374,6 @@ private final class SkygramMusicTrackView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true
-        addSubview(separator)
         playbackArea.accessibilityTraits = .button
         playbackArea.activate = { [weak self] in
             guard let play = self?.play else { return false }
@@ -381,13 +411,13 @@ private final class SkygramMusicTrackView: UIView {
         transition.updateBackgroundColor(layer: layer, color: color)
     }
 
-    func configure(track: SkygramVMusicTrack, theme: PresentationTheme, design: SkygramMusicDesign, liked: Bool, canLike: Bool, busy: Bool, cached: Bool, downloading: Bool, effects: Bool, reduced: Bool, playing: Bool, russian: Bool, size: String?) {
+    func configure(track: SkygramVMusicTrack, theme: PresentationTheme, design: SkygramMusicDesign, liked: Bool, canLike: Bool, busy: Bool, cached: Bool, downloading: Bool, reduced: Bool, playing: Bool, russian: Bool, size: String?) {
         self.design = design
-        let plain = design.chrome == .rounded
-        restingColor = plain ? design.background : (design.chrome == .material ? design.surfaceLow : design.surface)
+        restingColor = playing ? design.primary.withAlphaComponent(0.13) : design.surfaceLow
         backgroundColor = restingColor
-        layer.cornerRadius = plain ? 0 : design.cardRadius
-        layer.borderWidth = !plain && design.drawsBorders ? design.borderWidth : 0
+        layer.cornerRadius = design.cardRadius
+        layer.cornerCurve = .continuous
+        layer.borderWidth = design.drawsBorders ? design.borderWidth : 0
         layer.borderColor = design.outline.cgColor
 
         let artist = size.map { $0 + " · " + track.artist } ?? track.artist
@@ -399,7 +429,7 @@ private final class SkygramMusicTrackView: UIView {
             line("title", track.title, design.font(size: 16, weight: design.titleWeight), playing ? design.primary : design.onSurface),
             line("artist", artist, design.font(size: design.chrome == .material ? 14 : 13, weight: .regular), design.onSurfaceVariant)
         ], alignment: .left, spacing: 2)
-        let badge = MusicDownloadBadge(enabled: effects, downloading: downloading, cached: cached)
+        let badge = MusicDownloadBadge(enabled: true, downloading: downloading, cached: cached)
         let artwork = MusicArtworkComponent(track: track, tint: design.primary, background: design.chrome == .material ? design.surfaceHigh : design.surfaceHighest, placeholder: design.icons.artwork, radius: design.artworkRadius, side: min(46, design.trackArtworkSize), badge: badge, reduced: reduced)
         let enabled = canLike && !busy
         let label = liked ? (russian ? "Убрать из избранного" : "Remove from favorites") : (russian ? "В избранное" : "Add to favorites")
@@ -412,12 +442,8 @@ private final class SkygramMusicTrackView: UIView {
             tag: favoriteTag, accessibility: ComponentAccessibility(label: label)
         )
         var trailing: [AnyComponentWithIdentity<Empty>] = []
-        if cached && !effects {
-            let download = Image(image: UIImage(systemName: design.icons.download), tintColor: design.onSurfaceVariant, size: CGSize(width: 15, height: 15), contentMode: .scaleAspectFit)
-            trailing.append(AnyComponentWithIdentity(id: "download", component: AnyComponent(download)))
-        }
         trailing.append(AnyComponentWithIdentity(id: "favorite", component: AnyComponent(favorite)))
-        if effects {
+        do {
             let dots = Image(image: UIImage(systemName: "ellipsis"), tintColor: design.onSurfaceVariant, size: CGSize(width: 20, height: 20), contentMode: .scaleAspectFit)
             let button = PlainButtonComponent(
                 content: AnyComponent(dots), minSize: CGSize(width: 44, height: 44),
@@ -431,34 +457,30 @@ private final class SkygramMusicTrackView: UIView {
             insets: UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 6), isInteractive: true
         )
         let item = ListActionItemComponent(
-            theme: theme, style: .glass, title: AnyComponent(title), verticalAlignment: .middle,
+            theme: theme, style: skygramMusicGlass ? .glass : .legacy, title: AnyComponent(title), verticalAlignment: .middle,
             contentInsets: UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0),
             leftIcon: .custom(AnyComponentWithIdentity(id: "artwork", component: AnyComponent(artwork)), false),
             accessory: .custom(accessory), action: { [weak self] _ in self?.play?() }, highlighting: .disabled
         )
         let measured = content.update(transition: .immediate, component: AnyComponent(item), environment: {}, containerSize: CGSize(width: max(144, bounds.width), height: bounds.height))
         if let componentView = content.view {
-            if componentView.superview == nil { insertSubview(componentView, belowSubview: separator) }
+            if componentView.superview == nil { insertSubview(componentView, belowSubview: playbackArea.view) }
             componentView.frame = CGRect(x: 0, y: floor((bounds.height - measured.height) / 2), width: measured.width, height: measured.height)
         }
         favoriteView = content.findTaggedView(tag: favoriteTag)
         playbackArea.accessibilityLabel = track.title + ", " + artist
         playbackArea.accessibilityTraits = playing ? [.button, .selected] : .button
-        moreView = effects ? content.findTaggedView(tag: moreTag) : nil
+        moreView = content.findTaggedView(tag: moreTag)
         switch badge {
         case .hidden: playbackArea.accessibilityValue = nil
         case .saving: playbackArea.accessibilityValue = russian ? "Скачивается" : "Downloading"
         case .saved: playbackArea.accessibilityValue = russian ? "Скачано" : "Downloaded"
         }
-        playbackArea.frame = CGRect(x: 0, y: 0, width: max(0, bounds.width - (effects ? 96 : 50)), height: bounds.height)
+        playbackArea.frame = CGRect(x: 0, y: 0, width: max(0, bounds.width - 96), height: bounds.height)
         var controls: [UIView] = [playbackArea.view]
         if let favoriteView { controls.append(favoriteView) }
         if let moreView { controls.append(moreView) }
         accessibilityElements = controls
-        let pixel = 1.0 / UIScreen.main.scale
-        separator.frame = CGRect(x: 62, y: bounds.height - pixel, width: max(0, bounds.width - 62), height: pixel)
-        separator.backgroundColor = design.outline
-        separator.isHidden = !plain
     }
 }
 
@@ -593,7 +615,7 @@ final class SkygramMusicController: ViewController {
     private var task: URLSessionDataTask?
     private var delayedSearch: DispatchWorkItem?
     private var searchGeneration = 0
-    private var layoutObserver: NSObjectProtocol?
+    private var presentationUpdates: Disposable?
     private var styleObserver: NSObjectProtocol?
     private var observer: NSObjectProtocol?
     private var isSearching = false
@@ -610,7 +632,7 @@ final class SkygramMusicController: ViewController {
         self.detail = detailTitle != nil
         self.context = context
         self.service = SkygramVMusicService.shared(context: context)
-        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let data = context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         self.russian = russian
         let theme = SegmentedControlTheme(theme: data.theme)
@@ -640,7 +662,7 @@ final class SkygramMusicController: ViewController {
         self.collectionTask?.cancel()
         self.delayedSearch?.cancel()
         if let observer { NotificationCenter.default.removeObserver(observer) }
-        if let layoutObserver { NotificationCenter.default.removeObserver(layoutObserver) }
+        presentationUpdates?.dispose()
         if let styleObserver { NotificationCenter.default.removeObserver(styleObserver) }
     }
 
@@ -648,7 +670,7 @@ final class SkygramMusicController: ViewController {
         if let cachedDesign = self.cachedDesign {
             return cachedDesign
         }
-        let design = SkygramMusicDesign.make(theme: self.context.sharedContext.currentPresentationData.with { $0 }.theme)
+        let design = SkygramMusicDesign.make(theme: self.context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation.theme })
         self.cachedDesign = design
         return design
     }
@@ -681,9 +703,9 @@ final class SkygramMusicController: ViewController {
         searchBar.isHidden = showingAllPlaylists
         list.beganInteractiveDragging = { [weak self] _ in self?.searchBar.deactivate(clear: false) }
         displayNode.addSubnode(list)
-        layoutObserver = NotificationCenter.default.addObserver(forName: AyuGramTabBarLayout.didChange, object: nil, queue: .main) { [weak self] _ in
+        presentationUpdates = (context.sharedContext.presentationData |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.refresh()
-        }
+        })
         styleObserver = NotificationCenter.default.addObserver(forName: DesignStyle.didChange, object: nil, queue: .main) { [weak self] _ in
             self?.refresh()
         }
@@ -712,7 +734,7 @@ final class SkygramMusicController: ViewController {
         var contentTop = (showSources ? searchSources.frame.maxY : sections.frame.maxY) + 8.0
         if detail { contentTop = showingAllPlaylists ? searchBar.frame.minY : searchBar.frame.maxY }
         if let playback = self.service.panelSource.playback {
-            let data = self.context.sharedContext.currentPresentationData.with { $0 }
+            let data = self.context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
             let size = self.playbackHeader.update(
                 transition: .immediate,
                 component: AnyComponent(MediaPlaybackHeaderPanelComponent(
@@ -859,7 +881,7 @@ final class SkygramMusicController: ViewController {
         self.cachedDesign = nil
         let design = self.currentDesign()
         self.displayNode.backgroundColor = design.background
-        let presentation = context.sharedContext.currentPresentationData.with { $0 }
+        let presentation = context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
         navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentation), transition: .immediate)
         searchBar.updateThemeAndStrings(theme: SearchBarNodeTheme(theme: presentation.theme, hasBackground: false, hasSeparator: false), presentationTheme: presentation.theme, strings: presentation.strings)
         let theme = SegmentedControlTheme(theme: presentation.theme)
@@ -889,7 +911,7 @@ final class SkygramMusicController: ViewController {
             return
         }
         let query = searchBar.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let data = context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
         let message: String
         var button: String?
         var action: () -> Void = {}
@@ -1146,7 +1168,7 @@ final class SkygramMusicController: ViewController {
                 sheet.add(self.russian ? "Очистить" : "Clear", color: .destructive) { [weak self] in
                     guard let self, !self.service.history.isEmpty else { return }
                     let undo = self.service.clearHistoryWithUndo()
-                    let data = self.context.sharedContext.currentPresentationData.with { $0 }
+                    let data = self.context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
                     let message = self.russian ? "История прослушивания очищена" : "Listening history cleared"
                     self.musicPresenter.present(UndoOverlayController(presentationData: data, content: .info(title: nil, text: message, timeout: 5.0, customUndoText: data.strings.Undo_Undo), elevatedLayout: false, action: { action in
                         guard case .undo = action else { return false }
@@ -1215,7 +1237,7 @@ final class SkygramMusicController: ViewController {
     }
 
     private func notifyMusic(_ message: String) {
-        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let data = context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
         guard musicPresenter.viewIfLoaded?.window != nil else { return }
         musicPresenter.present(UndoOverlayController(presentationData: data, content: .info(title: nil, text: message, timeout: 3.0, customUndoText: nil), elevatedLayout: false, action: { _ in false }), in: .window(.root))
     }
@@ -1272,15 +1294,14 @@ final class SkygramMusicController: ViewController {
 
     private func updateMusicList(presentation: ItemListPresentationData, design: SkygramMusicDesign) {
         var items: [ListViewItem] = []
-        let effects = AyuGramTabBarLayout.settings.liquidTabBar
-        let reduced = context.sharedContext.currentPresentationData.with { $0.reduceMotion } || UIAccessibility.isReduceMotionEnabled
+        let reduced = context.sharedContext.currentPresentationData.with { $0.reduceMotion } || UIAccessibility.isReduceMotionEnabled || !SkygramStyledSurface.motion.enabled
         let ru = russian
         func header(_ title: String, _ section: Int32) {
             items.append(ItemListSectionHeaderItem(presentationData: presentation, text: title, sectionId: section))
         }
         func link(_ title: String, _ symbol: String, _ label: String = "", section: Int32 = 0, accent: Bool = false, enabled: Bool = true, action: @escaping () -> Void) {
             let icon = generateTintedImage(image: UIImage(systemName: symbol), color: design.primary)
-            items.append(ItemListDisclosureItem(presentationData: presentation, systemStyle: .glass, icon: icon, title: title, enabled: enabled, titleColor: accent ? .accent : .primary, label: label, sectionId: section, style: .blocks, disclosureStyle: accent ? .none : .arrow, action: enabled ? action : nil))
+            items.append(ItemListDisclosureItem(presentationData: presentation, systemStyle: skygramMusicGlass ? .glass : .legacy, icon: icon, title: title, enabled: enabled, titleColor: accent ? .accent : .primary, label: label, sectionId: section, style: .blocks, disclosureStyle: accent ? .none : .arrow, action: enabled ? action : nil))
         }
         if isHome {
             if !showingAllPlaylists {
@@ -1326,14 +1347,14 @@ final class SkygramMusicController: ViewController {
                 }
             }
             for (index, track) in displayed.enumerated() {
-                items.append(MusicTrackItem(height: design.trackRowHeight, inset: design.chrome == .rounded ? 0 : design.horizontalInset, configure: { [weak self] row in
+                items.append(MusicTrackItem(height: design.trackRowHeight, inset: design.horizontalInset, configure: { [weak self] row in
                     guard let self else { return }
                     let service = self.service
                     var size: String?
                     if downloads, let bytes = service.downloadedBytes(track) {
                         size = String(format: "%.1f", Double(bytes) / 1048576.0) + (ru ? " МБ" : " MB")
                     }
-                    row.configure(track: track, theme: presentation.theme, design: design, liked: service.isFavorite(track), canLike: !service.hasSession || service.accountName != nil, busy: service.favoriteBusy || service.accountLoading, cached: service.cachedURL(for: track) != nil, downloading: effects && service.isDownloading(track), effects: effects, reduced: reduced, playing: service.current?.key == track.key, russian: ru, size: size)
+                    row.configure(track: track, theme: presentation.theme, design: design, liked: service.isFavorite(track), canLike: !service.hasSession || service.accountName != nil, busy: service.favoriteBusy || service.accountLoading, cached: service.cachedURL(for: track) != nil, downloading: service.isDownloading(track), reduced: reduced, playing: service.current?.key == track.key, russian: ru, size: size)
                     row.toggle = { [weak service] in
                         guard let service, !service.favoriteBusy, !service.accountLoading, !service.hasSession || service.accountName != nil else { return }
                         service.toggleFavorite(track)
@@ -1490,7 +1511,7 @@ final class SkygramMusicController: ViewController {
                 self?.service.downloadAndSaveToTelegram(track)
             }
         }
-        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let data = context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
         let items: [ContextMenuItem] = alert.choices.map { choice in
             let destructive: Bool
             switch choice.color {
@@ -1510,7 +1531,7 @@ final class SkygramMusicController: ViewController {
     }
 
     private func presentList(_ menu: MusicMenu) {
-        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let data = context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
         let sheet = ActionSheetController(presentationData: data)
         var items: [ActionSheetItem] = [ActionSheetTextItem(title: menu.heading)]
         for choice in menu.choices {

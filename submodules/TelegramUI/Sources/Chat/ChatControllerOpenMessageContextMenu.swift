@@ -54,7 +54,7 @@ extension ChatControllerImpl {
                 contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState: self.presentationInterfaceState, context: self.context, messages: updatedMessages, controllerInteraction: self.controllerInteraction, selectAll: selectAll, interfaceInteraction: self.interfaceInteraction, messageNode: node as? ChatMessageItemView),
                 peerMessageAllowedReactions(context: self.context, message: topMessage, ignoreDefault: canBypassReactionRestrictions),
                 peerMessageSelectedReactions(context: self.context, message: EngineMessage(topMessage)),
-                topMessageReactions(context: self.context, message: topMessage, subPeerId: self.chatLocation.threadId.flatMap(EnginePeer.Id.init), ignoreDefault: canBypassReactionRestrictions),
+                topMessageReactions(context: self.context, message: topMessage, subPeerId: self.chatLocation.threadId.flatMap(EnginePeer.Id.init), ignoreDefault: canBypassReactionRestrictions, favorites: SkygramDialogPreferences(account: self.context.account.id.int64, peer: self.chatLocation.peerId?.toInt64()).favorites),
                 ApplicationSpecificNotice.getChatTextSelectionTips(accountManager: self.context.sharedContext.accountManager)
             ).startStandalone(next: { [weak self] peer, actions, allowedReactionsAndStars, selectedReactions, topReactions, chatTextSelectionTips in
                 guard let self else {
@@ -130,7 +130,22 @@ extension ChatControllerImpl {
                 actions.animationCache = self.controllerInteraction?.presentationContext.animationCache
                                                          
                 if canAddMessageReactions(message: EngineMessage(topMessage)), let allowedReactions = allowedReactions, !topReactions.isEmpty {
-                    actions.reactionItems = topReactions.map { ReactionContextItem.reaction(item: $0, icon: .none) }
+                    let favorites = SkygramDialogPreferences(account: self.context.account.id.int64, peer: self.chatLocation.peerId?.toInt64()).favorites
+                    var ordered = topReactions
+                    if !favorites.isEmpty && !message.areReactionsTags(accountPeerId: self.context.account.peerId) {
+                        for emoji in favorites.reversed() {
+                            if let index = ordered.firstIndex(where: { item in
+                                if case let .builtin(value) = item.reaction.rawValue {
+                                    return value.replacingOccurrences(of: "\u{FE0F}", with: "") == emoji
+                                }
+                                return false
+                            }) {
+                                let item = ordered.remove(at: index)
+                                ordered.insert(item, at: 0)
+                            }
+                        }
+                    }
+                    actions.reactionItems = ordered.map { ReactionContextItem.reaction(item: $0, icon: .none) }
                     actions.selectedReactionItems = selectedReactions.reactions
                     if message.areReactionsTags(accountPeerId: self.context.account.peerId) {
                         if self.presentationInterfaceState.isPremium {

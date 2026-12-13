@@ -96,15 +96,15 @@ private enum AyuVideoEntry: ItemListNodeEntry {
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .toggle(_, _, key, symbol, color, title, subtitle, value, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: color), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: color), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggle(key, value)
             })
         case let .picker(_, _, key, symbol, color, title, label, enabled):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: color), title: title, enabled: enabled, label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: color), title: title, enabled: enabled, label: label, sectionId: self.section, style: .blocks, action: {
                 if enabled { arguments.pick(key) }
             })
         case let .slider(_, _, key, value):
-            return SliderPercentageItem(theme: presentationData.theme, strings: presentationData.strings, value: value, sectionId: self.section, systemStyle: .glass, updated: key == .cameraJPEG ? arguments.jpegQuality : arguments.outgoingPhotoQuality)
+            return SliderPercentageItem(theme: presentationData.theme, strings: presentationData.strings, value: value, sectionId: self.section, systemStyle: skygramSettingsListStyle, updated: key == .cameraJPEG ? arguments.jpegQuality : arguments.outgoingPhotoQuality)
         case let .footer(_, _, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }

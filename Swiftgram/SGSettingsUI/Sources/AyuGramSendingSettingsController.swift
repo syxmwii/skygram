@@ -7,6 +7,7 @@ import AccountContext
 import TelegramPresentationData
 import PresentationDataUtils
 import ItemListUI
+import SGItemListUI
 import PromptUI
 import SGSimpleSettings
 import SGStrings
@@ -82,11 +83,11 @@ private enum AyuSendingEntry: ItemListNodeEntry {
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .toggle(_, _, key, symbol, color, title, subtitle, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: color), title: title, text: subtitle, value: value, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: color), title: title, text: subtitle, value: value, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggle(key, value)
             })
         case let .link(_, _, link, symbol, color, title, label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: symbol.flatMap { ayuGramRowIcon($0, color: color) }, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: symbol.flatMap { ayuGramRowIcon($0, color: color) }, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.open(link)
             })
         case let .footer(_, _, text):
@@ -356,11 +357,11 @@ private enum AyuSendingRulesEntry: ItemListNodeEntry {
         let arguments = arguments as! AyuSendingRulesArguments
         switch self {
         case let .add(_, title):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.edit(nil)
             })
         case let .rule(_, ruleId, title, subtitle, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, text: subtitle, value: enabled, maximumNumberOfLines: 2, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, text: subtitle, value: enabled, maximumNumberOfLines: 2, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.setEnabled(ruleId, value)
             }, action: {
                 arguments.edit(ruleId)
@@ -551,11 +552,11 @@ private enum AyuSendingRuleEditorEntry: ItemListNodeEntry {
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .input(_, field, value, placeholder):
-            return ItemListSingleLineInputItem(presentationData: presentationData, systemStyle: .glass, title: NSAttributedString(), text: value, placeholder: placeholder, type: .regular(capitalization: false, autocorrection: false), clearType: .always, maxLength: field == .source ? 256 : 1024, sectionId: self.section, textUpdated: { text in
+            return ItemListSingleLineInputItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: NSAttributedString(), text: value, placeholder: placeholder, type: .regular(capitalization: false, autocorrection: false), clearType: .always, maxLength: field == .source ? 256 : 1024, sectionId: self.section, textUpdated: { text in
                 arguments.updateField(field, text)
             }, action: {})
         case let .option(_, option, title, subtitle, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, text: subtitle, value: value, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, text: subtitle, value: value, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.updateOption(option, value)
             })
         case let .test(_, before, after, beforeTitle, afterTitle, unchangedTitle):
@@ -563,7 +564,7 @@ private enum AyuSendingRuleEditorEntry: ItemListNodeEntry {
         case let .footer(_, _, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .delete(_, title):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .destructive, alignment: .center, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: .destructive, alignment: .center, sectionId: self.section, style: .blocks, action: {
                 arguments.delete()
             })
         }

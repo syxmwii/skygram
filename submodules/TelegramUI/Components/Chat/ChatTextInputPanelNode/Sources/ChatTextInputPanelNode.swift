@@ -1326,7 +1326,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         fatalError("init(coder:) has not been implemented")
     }
     
+    private var recordingStatus: SkygramLiveStatus?
     deinit {
+        recordingStatus?.recording(owner: self, active: false)
         self.statusDisposable.dispose()
         self.sendWithReturnKeyDisposable?.dispose()
         if let ayuAIStreamObserver = self.ayuAIStreamObserver {
@@ -1345,6 +1347,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     
     override public func didExitHierarchy() {
         super.didExitHierarchy()
+        recordingStatus?.recording(owner: self, active: false)
+        recordingStatus = nil
         // The chat left the screen: dictation stops listening, what was heard stays.
         self.dictationStorage?.stopListening()
     }
@@ -1748,6 +1752,13 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         return max(33.0, maxHeight - (textFieldInsets.top + textFieldInsets.bottom + self.textInputViewInternalInsets.top + self.textInputViewInternalInsets.bottom))
     }
     
+    private var skyLeadingEmojiWidth: CGFloat {
+        guard SkygramDetail.reverseAccessories.enabled, !self.isAgentLayout, !self.extendedSearchLayout,
+              self.dictationStorage?.isDictating != true, accessoryItemButtons.count == 1,
+              let (item, button) = accessoryItemButtons.first, case .input = item.key else { return 0 }
+        return max(0, button.buttonWidth - 2)
+    }
+
     private func calculateTextFieldMetrics(width: CGFloat, sendActionControlsWidth: CGFloat, maxHeight: CGFloat, metrics: LayoutMetrics, bottomInset: CGFloat, interfaceState: ChatPresentationInterfaceState) -> (accessoryButtonsWidth: CGFloat, textFieldHeight: CGFloat, isOverflow: Bool) {
         let sendActionControlsWidth: CGFloat = self.legacyChrome ? 0.0 : sendActionControlsWidth
         let maxHeight = max(maxHeight, 40.0)
@@ -1799,6 +1810,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             actualTextInputViewInternalInsets.left += 31.0
         }
         
+        let leadingWidth = hasSendAsButton ? 0 : self.skyLeadingEmojiWidth
+        actualTextInputViewInternalInsets.left += leadingWidth
+        textInputViewRealInsets.right = max(0, textInputViewRealInsets.right - min(leadingWidth, max(0, accessoryButtonsWidth - 14)))
         var textFieldHeight: CGFloat
         var isOverflow = false
         if let richTextInputNode = self.richTextInputNode {
@@ -2332,6 +2346,13 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         
         var displaySendAsAvatarButton = false
         let mediaRecordingState = interfaceState.inputTextPanelState.mediaRecordingState
+        if case .audio? = mediaRecordingState, let account = self.context?.account.id.int64 {
+            recordingStatus = SkygramLiveStatus.status(account)
+            recordingStatus?.recording(owner: self, active: true)
+        } else if let status = recordingStatus {
+            status.recording(owner: self, active: false)
+            recordingStatus = nil
+        }
         if let sendAsPeers = interfaceState.sendAsPeers, !sendAsPeers.isEmpty && interfaceState.editMessageState == nil {
             menuButtonExpanded = false
             displaySendAsAvatarButton = true
@@ -3903,6 +3924,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             actualTextInputViewInternalInsets.left += 31.0
         }
         
+        let leadingEmoji = hasSendAsButton ? 0 : self.skyLeadingEmojiWidth
+        if leadingEmoji > 0 {
+            actualTextInputViewInternalInsets.left += leadingEmoji
+            let reserved = max(0, accessoryButtonsWidth - 14 - (inputHasText || hasMediaDraft || hasForward || isEditingMedia ? 0 : 10))
+            textInputViewRealInsets.right = max(0, textInputViewRealInsets.right - min(leadingEmoji, reserved))
+        }
         let textFieldFrame = CGRect(origin: CGPoint(x: actualTextInputViewInternalInsets.left, y: actualTextInputViewInternalInsets.top + textFieldTopContentOffset), size: CGSize(width: textInputFrame.size.width - (actualTextInputViewInternalInsets.left + actualTextInputViewInternalInsets.right), height: textInputHeight - actualTextInputViewInternalInsets.top - actualTextInputViewInternalInsets.bottom))
         let textInputNodeClippingContainerFrame = CGRect(origin: CGPoint(x: textFieldFrame.minX - actualTextInputViewInternalInsets.left, y: textFieldFrame.minY - actualTextInputViewInternalInsets.top), size: CGSize(width: textFieldFrame.width + actualTextInputViewInternalInsets.left + actualTextInputViewInternalInsets.right,  height: textFieldFrame.height + actualTextInputViewInternalInsets.top + actualTextInputViewInternalInsets.bottom))
         let shouldUpdateLayout = textInputNodeClippingContainerFrame.size != self.textInputNodeClippingContainer.frame.size
@@ -3990,7 +4017,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         // Dictation's stop button stands where the field's last accessory button (32 pt wide) puts its glyph.
         let dictationAccessoryFrame = CGRect(x: nextButtonTopRight.x - 33.0, y: nextButtonTopRight.y, width: 34.0, height: minimalInputHeight)
-        for (item, button) in self.accessoryItemButtons.reversed() {
+        let accessories = SkygramDetail.reverseAccessories.enabled && !isAgentLayout && !isDictating ? self.accessoryItemButtons : Array(self.accessoryItemButtons.reversed())
+        for (item, button) in accessories {
             let buttonSize = CGSize(width: button.buttonWidth, height: minimalInputHeight)
             // On its way out of sight (a voice draft takes the field) it goes as it is, rather than turning into the next
             // state's icon as it fades (emoji into stickers): it catches up once it is gone. In sight is what is on
@@ -4001,7 +4029,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             } else {
                 button.updateLayout(item: item, size: buttonSize)
             }
-            let buttonFrame = CGRect(origin: CGPoint(x: nextButtonTopRight.x - buttonSize.width, y: nextButtonTopRight.y + floor((minimalInputHeight - buttonSize.height) / 2.0)), size: buttonSize)
+            let buttonFrame = CGRect(origin: CGPoint(x: leadingEmoji > 0 ? 4 : nextButtonTopRight.x - buttonSize.width, y: nextButtonTopRight.y + floor((minimalInputHeight - buttonSize.height) / 2.0)), size: buttonSize)
             if button.superview == nil {
                 self.textInputContainerBackgroundView.contentView.addSubview(button)
                 button.frame = buttonFrame.offsetBy(dx: -additionalOffset, dy: 0.0)
@@ -4216,6 +4244,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             mediaActionButtonsFrame.origin = CGPoint(x: textInputContainerBackgroundFrame.maxX - 25.0 - mediaActionButtonsSize.width * 0.5, y: floor(agentRowMidY - mediaActionButtonsSize.height * 0.5))
         } else if mediaActionButtonsHidden && !self.legacyChrome {
             mediaActionButtonsFrame.origin.x = width + 8.0
+        }
+        if SkygramDetail.swapComposer.enabled && !isAgentLayout && !mediaActionButtonsHidden && !isRecording && !isDictating && settingsButtonSize == nil && attachmentButtonX >= 0 && !SGSimpleSettings.shared.hideRecordingButton {
+            let rightCenter = mediaActionButtonsFrame.midX
+            mediaActionButtonsFrame.origin.x = attachmentButtonX + 20 - mediaActionButtonsFrame.width * 0.5
+            attachmentButtonX = rightCenter - 20
         }
         // In the agent layout the mic and send buttons sit inside the input container, so they go on its glass and
         // follow it when it is pressed and stretches. Their frames stay in the panel's space and are offset into it.
@@ -6513,12 +6546,13 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             label.textColor = attributes[.foregroundColor] as? UIColor ?? textView.textColor
             label.text = text
             label.alpha = 0.0
+            let travel = SkygramDetail.typingTravel.strength
             switch SkygramTypingAnimation.style {
-            case .rise: label.transform = CGAffineTransform(translationX: 0, y: 2)
+            case .rise: label.transform = CGAffineTransform(translationX: 0, y: 2 * travel)
             case .fade: label.transform = .identity
-            case .pop: label.transform = CGAffineTransform(scaleX: 0.78, y: 0.78)
-            case .slide: label.transform = CGAffineTransform(translationX: -3, y: 0)
-            case .tilt: label.transform = CGAffineTransform(rotationAngle: -0.18)
+            case .pop: label.transform = CGAffineTransform(scaleX: 1 - 0.22 * travel, y: 1 - 0.22 * travel)
+            case .slide: label.transform = CGAffineTransform(translationX: -3 * travel, y: 0)
+            case .tilt: label.transform = CGAffineTransform(rotationAngle: -0.18 * travel)
             }
             let characterRange = NSRange(location: range.location, length: 1)
             textView.textStorage.addAttribute(.foregroundColor, value: UIColor.clear, range: characterRange)
@@ -6527,7 +6561,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             self.typingAnimationRange = characterRange
             self.typingAnimationColor = attributes[.foregroundColor] as? UIColor
             self.typingAnimationLabel = label
-            UIView.animate(withDuration: 0.13, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: {
+            UIView.animate(withDuration: 0.13 * SkygramDetail.typingSpeed.durationFactor, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: {
                 label.alpha = 1.0
                 label.transform = .identity
             }, completion: { [weak self] _ in

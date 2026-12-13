@@ -452,6 +452,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         let view = self.displayNode.view
         view.addSubview(self.rootView)
         self.rootView.clipsToBounds = true
+        let playerStyle = SkygramDesignPart.player.style
         self.rootView.backgroundColor = .black
         self.rootView.layer.cornerCurve = .continuous
         self.rootView.transform = CGAffineTransform(translationX: 0.0, y: max(UIScreen.main.bounds.height, UIScreen.main.bounds.width) + 40.0)
@@ -596,11 +597,21 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
 
         self.moreBackground.backgroundColor = UIColor(white: 1.0, alpha: 0.16)
         self.moreBackground.isUserInteractionEnabled = false
-        self.moreBackground.layer.cornerRadius = 15.0
+        self.moreBackground.layer.cornerRadius = playerStyle == .nothing ? 5 : (playerStyle == .materialExpressive ? 11 : 15)
+        if playerStyle == .nothing {
+            for label in [self.titleLabel, self.headerTitleLabel, self.contextTitleLabel, self.queueTitleLabel, self.contextCaptionLabel] {
+                label.font = UIFont.monospacedSystemFont(ofSize: label.font.pointSize, weight: .medium)
+            }
+        } else if playerStyle == .materialExpressive {
+            let tokens = SkygramMaterialTokens(spec: SkygramStyleSpecs.current(dark: true, part: .player), dark: true)
+            self.moreBackground.backgroundColor = tokens.primary
+            self.grabber.backgroundColor = tokens.primary.withAlphaComponent(0.8)
+            self.moreButton.tintColor = tokens.onPrimary
+        }
         self.moreButton.addSubview(self.moreBackground)
         let moreConfig = UIImage.SymbolConfiguration(pointSize: 15.0, weight: .bold)
         self.moreButton.setImage(UIImage(systemName: "ellipsis", withConfiguration: moreConfig), for: .normal)
-        self.moreButton.tintColor = .white
+        if playerStyle != .materialExpressive { self.moreButton.tintColor = .white }
         self.moreButton.showsMenuAsPrimaryAction = true
         self.rootView.addSubview(self.moreButton)
 

@@ -8,6 +8,7 @@ import TelegramPresentationData
 import TelegramUIPreferences
 import PresentationDataUtils
 import ItemListUI
+import SGItemListUI
 import PromptUI
 import SGSimpleSettings
 import SGStrings
@@ -21,11 +22,11 @@ private enum AyuPanelsSection: Int32 {
 }
 
 private enum AyuPanelsToggle: Equatable {
-    case titles, wide, search, hideBar, classicHighlight, preferJoin, liquidGlass
+    case titles, wide, search, hideBar, classicHighlight, preferJoin, liquidGlass, statusMenu, avatarLeading, quickLock, quickNotifications
 }
 
 private enum AyuPanelsSlider: Equatable {
-    case height, lift
+    case height, lift, compactHeight, glassOpacity
 }
 
 private final class AyuPanelsArguments {
@@ -43,7 +44,7 @@ private final class AyuPanelsArguments {
 }
 
 private enum AyuPanelsEntry: ItemListNodeEntry {
-    case preview(id: Int, tabs: [AyuGramPanelsPreviewTab], showTitles: Bool, wide: Bool, search: Bool, hidden: Bool, height: Double, lift: Double, hint: String, hiddenText: String, compactHint: String?)
+    case preview(id: Int, tabs: [AyuGramPanelsPreviewTab], showTitles: Bool, wide: Bool, search: Bool, hidden: Bool, height: Double, lift: Double, hint: String, hiddenText: String, compactHint: String?, layout: AyuGramTabBarLayoutSettings)
     case header(id: Int, section: AyuPanelsSection, text: String)
     case tab(id: Int, tabId: String, symbol: String, color: UIColor, title: String, label: String)
     case toggle(id: Int, key: AyuPanelsToggle, symbol: String, color: UIColor, title: String, subtitle: String, value: Bool, enabled: Bool)
@@ -70,7 +71,7 @@ private enum AyuPanelsEntry: ItemListNodeEntry {
 
     var stableId: Int {
         switch self {
-        case let .preview(id, _, _, _, _, _, _, _, _, _, _):
+        case let .preview(id, _, _, _, _, _, _, _, _, _, _, _):
             return id
         case let .header(id, _, _), let .footer(id, _, _):
             return id
@@ -87,8 +88,8 @@ private enum AyuPanelsEntry: ItemListNodeEntry {
 
     static func ==(lhs: AyuPanelsEntry, rhs: AyuPanelsEntry) -> Bool {
         switch (lhs, rhs) {
-        case let (.preview(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10), .preview(b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10)):
-            return a0 == b0 && a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4 && a5 == b5 && a6 == b6 && a7 == b7 && a8 == b8 && a9 == b9 && a10 == b10
+        case let (.preview(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11), .preview(b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11)):
+            return a0 == b0 && a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4 && a5 == b5 && a6 == b6 && a7 == b7 && a8 == b8 && a9 == b9 && a10 == b10 && a11 == b11
         case let (.header(a0, a1, a2), .header(b0, b1, b2)):
             return a0 == b0 && a1 == b1 && a2 == b2
         case let (.footer(a0, a1, a2), .footer(b0, b1, b2)):
@@ -113,18 +114,18 @@ private enum AyuPanelsEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! AyuPanelsArguments
         switch self {
-        case let .preview(_, tabs, showTitles, wide, search, hidden, height, lift, hint, hiddenText, compactHint):
-            return AyuGramPanelsPreviewItem(data: presentationData, tabs: tabs, showTitles: showTitles, wide: wide, search: search, hidden: hidden, heightOffset: CGFloat(height), lift: CGFloat(lift), hint: hint, hiddenText: hiddenText, compactHint: compactHint, tapped: { id in
+        case let .preview(_, tabs, showTitles, wide, search, hidden, height, lift, hint, hiddenText, compactHint, layout):
+            return AyuGramPanelsPreviewItem(data: presentationData, tabs: tabs, showTitles: showTitles, wide: wide, search: search, hidden: hidden, heightOffset: CGFloat(height), lift: CGFloat(lift), hint: hint, hiddenText: hiddenText, compactHint: compactHint, layout: layout, tapped: { id in
                 arguments.tapTab(id)
             }, sectionId: self.section)
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .tab(_, tabId, symbol, color, title, label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: color), title: title, label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: color), title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.tapTab(tabId)
             })
         case let .toggle(_, key, symbol, color, title, subtitle, value, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: enabled ? color : AyuGramRowColor.gray), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: enabled ? color : AyuGramRowColor.gray), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggle(key, value)
             })
         case let .slider(_, key, title, value, range, unit):
@@ -132,7 +133,7 @@ private enum AyuPanelsEntry: ItemListNodeEntry {
                 arguments.slide(key, value)
             }, sectionId: self.section)
         case let .action(_, title):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .destructive, alignment: .center, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: .destructive, alignment: .center, sectionId: self.section, style: .blocks, action: {
                 arguments.reset()
             })
         case let .footer(_, _, text):
@@ -214,7 +215,7 @@ private func ayuPanelsEntries(data: PresentationData, calls: CallListSettings) -
     let visible = layout.order.filter { ayuPanelsIsVisible($0, calls: calls) }
 
     var entries: [AyuPanelsEntry] = []
-    entries.append(.preview(id: 1, tabs: visible.map { AyuGramPanelsPreviewTab(id: $0, title: title($0), symbol: ayuPanelsSymbol($0)) }, showTitles: simple.showTabNames, wide: simple.wideTabBar, search: simple.tabBarSearchEnabled, hidden: simple.hideTabBar, height: layout.heightOffset, lift: layout.lift, hint: s("Ayu.Panels.Hint"), hiddenText: s("Ayu.Panels.HiddenBar"), compactHint: layout.liquidTabBar && !simple.hideTabBar ? s("Skygram.Panels.PreviewHint") : nil))
+    entries.append(.preview(id: 1, tabs: visible.map { AyuGramPanelsPreviewTab(id: $0, title: title($0), symbol: ayuPanelsSymbol($0)) }, showTitles: simple.showTabNames, wide: simple.wideTabBar, search: simple.tabBarSearchEnabled, hidden: simple.hideTabBar, height: layout.heightOffset, lift: layout.lift, hint: s("Ayu.Panels.Hint"), hiddenText: s("Ayu.Panels.HiddenBar"), compactHint: layout.liquidTabBar && !simple.hideTabBar ? s("Skygram.Panels.PreviewHint") : nil, layout: layout))
 
     entries.append(.header(id: 10, section: .tabs, text: s("Ayu.Panels.TabsHeader")))
     for (index, id) in layout.order.enumerated() {
@@ -237,11 +238,23 @@ private func ayuPanelsEntries(data: PresentationData, calls: CallListSettings) -
     entries.append(.toggle(id: 25, key: .classicHighlight, symbol: "rectangle.bottomthird.inset.filled", color: AyuGramRowColor.purple, title: russianPanels ? "Выделять активную вкладку" : "Highlight the active tab", subtitle: russianPanels ? "Подложка под выбранной вкладкой в классическом интерфейсе." : "A backdrop under the selected tab in the classic interface.", value: SkygramInterfacePreferences.classicTabHighlight, enabled: !simple.hideTabBar))
     entries.append(.toggle(id: 26, key: .hideBar, symbol: "eye.slash.fill", color: AyuGramRowColor.red, title: s("Ayu.Panels.HideBar"), subtitle: s("Ayu.Panels.HideBarInfo"), value: simple.hideTabBar, enabled: true))
     entries.append(.toggle(id: 27, key: .liquidGlass, symbol: "circle.hexagongrid.fill", color: AyuGramRowColor.teal, title: s("Skygram.Panels.LiquidBar"), subtitle: s("Skygram.Panels.LiquidBarInfo"), value: layout.liquidTabBar, enabled: true))
+    entries.append(.toggle(id: 28, key: .statusMenu, symbol: "person.crop.circle", color: AyuGramRowColor.teal, title: russianPanels ? "Панель статусов Kites" : "Kites status bar", subtitle: russianPanels ? "Вместо быстрых действий. Статус виден только вам и не меняет онлайн или уведомления Telegram." : "Replaces quick actions. Only you see this status. Telegram presence and notifications stay unchanged.", value: layout.statusMenu, enabled: layout.liquidTabBar))
 
-    entries.append(.header(id: 30, section: .size, text: s("Ayu.Panels.SizeHeader")))
-    entries.append(.slider(id: 31, key: .height, title: s("Ayu.Panels.Height"), value: layout.heightOffset, range: AyuGramTabBarLayout.heightRange, unit: s("Ayu.Panels.Unit")))
-    entries.append(.slider(id: 32, key: .lift, title: s("Ayu.Panels.Lift"), value: layout.lift, range: AyuGramTabBarLayout.liftRange, unit: s("Ayu.Panels.Unit")))
-    entries.append(.footer(id: 33, section: .size, text: s("Ayu.Panels.SizeFooter")))
+    if layout.liquidTabBar {
+        entries.append(.toggle(id: 29, key: .avatarLeading, symbol: "person.crop.circle", color: AyuGramRowColor.blue, title: russianPanels ? "Аватар слева" : "Avatar on the left", subtitle: russianPanels ? "В сжатой панели и возле вкладок Kites." : "In the compact bar and next to Kites tabs.", value: layout.avatarLeading, enabled: true))
+    }
+    if layout.liquidTabBar && !layout.statusMenu {
+        entries.append(.toggle(id: 30, key: .quickLock, symbol: "lock", color: AyuGramRowColor.indigo, title: russianPanels ? "Блокировка в быстрых действиях" : "Quick lock shortcut", subtitle: russianPanels ? "Показывать пункт «Заблокировать»." : "Show the Lock app action.", value: layout.showQuickLock, enabled: true))
+        entries.append(.toggle(id: 31, key: .quickNotifications, symbol: "bell", color: AyuGramRowColor.orange, title: russianPanels ? "Уведомления в быстрых действиях" : "Notifications shortcut", subtitle: russianPanels ? "Показывать переход к настройкам звука." : "Show the notification settings action.", value: layout.showQuickNotifications, enabled: true))
+    }
+    entries.append(.header(id: 32, section: .size, text: s("Ayu.Panels.SizeHeader")))
+    entries.append(.slider(id: 33, key: .height, title: s("Ayu.Panels.Height"), value: layout.heightOffset, range: AyuGramTabBarLayout.heightRange, unit: s("Ayu.Panels.Unit")))
+    entries.append(.slider(id: 34, key: .lift, title: s("Ayu.Panels.Lift"), value: layout.lift, range: AyuGramTabBarLayout.liftRange, unit: s("Ayu.Panels.Unit")))
+    if layout.liquidTabBar {
+        entries.append(.slider(id: 35, key: .compactHeight, title: russianPanels ? "Высота капсулы" : "Compact height", value: layout.compactHeight, range: 44 ... 60, unit: s("Ayu.Panels.Unit")))
+        entries.append(.slider(id: 36, key: .glassOpacity, title: russianPanels ? "Плотность стекла" : "Glass opacity", value: layout.glassOpacity, range: 35 ... 100, unit: "%"))
+    }
+    entries.append(.footer(id: 37, section: .size, text: s("Ayu.Panels.SizeFooter")))
 
     if !layout.isDefault || simple.hideTabBar || simple.wideTabBar || !simple.showTabNames || !calls.showContactsTab || !calls.showTab || !simple.tabBarSearchEnabled || !SkygramInterfacePreferences.classicTabHighlight {
         entries.append(.action(id: 40, title: s("Ayu.Panels.Reset")))
@@ -380,6 +393,18 @@ public func ayuGramPanelsController(context: AccountContext, searchID: Int? = ni
             return
         case .classicHighlight:
             SkygramInterfacePreferences.classicTabHighlight = value
+        case .avatarLeading:
+            AyuGramTabBarLayout.update { $0.avatarLeading = value }
+            return
+        case .quickLock:
+            AyuGramTabBarLayout.update { $0.showQuickLock = value }
+            return
+        case .quickNotifications:
+            AyuGramTabBarLayout.update { $0.showQuickNotifications = value }
+            return
+        case .statusMenu:
+            AyuGramTabBarLayout.update { $0.statusMenu = value }
+            return
         case .liquidGlass:
             AyuGramTabBarLayout.update { $0.liquidTabBar = value }
             return
@@ -388,6 +413,8 @@ public func ayuGramPanelsController(context: AccountContext, searchID: Int? = ni
     }, slide: { key, value in
         AyuGramTabBarLayout.update { settings in
             switch key {
+            case .compactHeight: settings.compactHeight = max(44, min(60, value))
+            case .glassOpacity: settings.glassOpacity = max(35, min(100, value))
             case .height:
                 settings.heightOffset = value
             case .lift:

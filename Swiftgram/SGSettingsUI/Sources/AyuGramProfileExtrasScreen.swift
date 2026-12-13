@@ -110,11 +110,11 @@ private enum AyuProfileExtrasEntry: ItemListNodeEntry {
         case let .intro(_, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .retry(_, title):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.perform(.retry)
             })
         case let .toggle(_, _, key, symbol, title, value, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: AyuGramRowColor.blue), title: title, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: AyuGramRowColor.blue), title: title, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggle(key, value)
             })
         case let .brightness(_, value, enabled):
@@ -128,15 +128,15 @@ private enum AyuProfileExtrasEntry: ItemListNodeEntry {
         case let .footer(_, _, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .status(_, _, symbol, title, label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: AyuGramRowColor.gray), title: title, label: label, sectionId: self.section, style: .blocks, disclosureStyle: .none, action: nil)
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: AyuGramRowColor.gray), title: title, label: label, sectionId: self.section, style: .blocks, disclosureStyle: .none, action: nil)
         case let .action(_, _, key, symbol, title, enabled):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: enabled ? AyuGramRowColor.blue : AyuGramRowColor.gray), title: title, enabled: enabled, label: "", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: enabled ? AyuGramRowColor.blue : AyuGramRowColor.gray), title: title, enabled: enabled, label: "", sectionId: self.section, style: .blocks, action: {
                 if enabled {
                     arguments.perform(key)
                 }
             })
         case let .destructive(_, _, key, title, enabled):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: enabled ? .destructive : .disabled, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: enabled ? .destructive : .disabled, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 if enabled {
                     arguments.perform(key)
                 }
@@ -154,7 +154,7 @@ private enum AyuProfileExtrasEntry: ItemListNodeEntry {
                 arguments.moveNft?(from, to)
             })
         case let .username(_, index, title, enabled):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon("at", color: AyuGramRowColor.teal), title: title, enabled: enabled, label: "", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon("at", color: AyuGramRowColor.teal), title: title, enabled: enabled, label: "", sectionId: self.section, style: .blocks, action: {
                 if enabled {
                     arguments.openUsername(index)
                 }
@@ -166,13 +166,13 @@ private enum AyuProfileExtrasEntry: ItemListNodeEntry {
                 }
             })
         case let .choice(_, _, key, symbol, title, selected, enabled):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: selected ? AyuGramRowColor.blue : AyuGramRowColor.gray), title: title, enabled: enabled, label: selected ? "✓" : "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: selected ? AyuGramRowColor.blue : AyuGramRowColor.gray), title: title, enabled: enabled, label: selected ? "✓" : "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: {
                 if enabled {
                     arguments.perform(key)
                 }
             })
         case let .color(_, _, key, symbol, title, color, label, enabled):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon(symbol, color: color.map { UIColor(rgb: $0) } ?? AyuGramRowColor.gray), title: title, enabled: enabled, label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon(symbol, color: color.map { UIColor(rgb: $0) } ?? AyuGramRowColor.gray), title: title, enabled: enabled, label: label, sectionId: self.section, style: .blocks, action: {
                 if enabled {
                     arguments.perform(key)
                 }

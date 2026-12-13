@@ -37,18 +37,23 @@ public enum SkygramSettingsProfiles {
     }
 
     private static let flags: Set<String> = [
+        "skygram.detail.bubbleEditor", "skygram.detail.bubbleTails", "skygram.detail.bubbleGradient", "skygram.detail.scrollGradient", "skygram.detail.swapComposer", "skygram.detail.reverseAccessories", "skygram.detail.islandAlerts", "skygram.detail.islandActivities",
         "skygram.charts.light",
         "skygram.designMix.enabled", "skygram.typingAnimation.enabled", "skygram.interface.classicTabHighlight",
         "skygram.cancelSendingButton", "skygram.folderShortcut", "skygram.folderTabs", "skygram.messageTime.showSeconds",
         "skygram.glass.giftProgress", "skygram.glass.inlineButtons", "skygram.glass.inlineButtonsTint",
+        "skygram.detail.centerPortrait", "skygram.detail.hidePresence", "skygram.detail.largeTitle",
+        "skygram.detail.headerSearch", "skygram.detail.reverseHeaderButtons", "skygram.detail.wallpaperAccent",
         "skygram.glass.profilePills", "skygram.glass.systemInlineButtons", "skygram.style.surface.motion",
         "skygram.style.surface.title", "skygram.style.surface.menu", "skygram.style.surface.reaction",
         "skygram.style.surface.navigation", "skygram.snippets.enabled", "skygram.snippets.suggestions", "skygram.swipes.enabled",
+        "skygram.widgets.events", "skygram.widgets.contacts", "skygram.widgets.music",
         "skygram.widgets.enabled", "skygram.widgets.clock", "skygram.widgets.calendar", "skygram.widgets.wind", "skygram.widgets.rain", "skygram.widgets.currency", "skygram.widgets.weather", "skygram.widgets.hideInSearch"
     ]
     private static let transferOnly: Set<String> = [
         "skygram.quickLock", "skygram.alwaysHD", "skygram.streak.enabled", "skygram.forward.remember", "skygram.forward.hideNames",
         "skygram.forward.hideCaptions", "skygram.features.unifiedChats", "skygram.features.localPins", "skygram.features.localFolders",
+        "skygram.features.businessPanel", "skygram.features.businessAttribution",
         "skygram.features.titlePortrait", "skygram.features.smartFolders", "skygram.features.notes", "skygram.features.wrapped"
     ]
     private static let styles: Set<String> = ["classic", "materialExpressive", "nothing", "iMessage"]
@@ -66,6 +71,11 @@ public enum SkygramSettingsProfiles {
         "skygram.swipe.up": actions, "skygram.swipe.down": actions, "skygram.swipe.right": actions
     ]
     private static let ranges: [String: ClosedRange<Int>] = [
+        "skygram.sendStyle": 0...4, "skygram.iconPack": 0...3,
+        "skygram.detail.topLeft": 0...100, "skygram.detail.topRight": 0...100, "skygram.detail.bottomLeft": 0...100, "skygram.detail.bottomRight": 0...100, "skygram.detail.opacity": 0...100, "skygram.detail.gap": 0...100,
+        "skygram.detail.panelSpeed": 0...100, "skygram.detail.panelBounce": 0...100,
+        "skygram.detail.playerSpeed": 0...100, "skygram.detail.playerBounce": 0...100,
+        "skygram.detail.typingSpeed": 0...100, "skygram.detail.typingTravel": 0...100,
         "skygram.composerRoundness": 0...100, "skygram.chatCardRoundness": 0...100,
         "skygram.tapSound.preset": 0...4, "skygram.glass.replacement": 0...2,
         "skygram.visualStyle.materialBrightness.v1": 0...100, "skygram.visualStyle.materialSaturation.v1": 0...100,
@@ -84,6 +94,33 @@ public enum SkygramSettingsProfiles {
         if CFGetTypeID(number) == CFBooleanGetTypeID() { return flags.contains(key) || transferOnly.contains(key) }
         guard let range = ranges[key], let integer = value as? Int else { return false }
         return range.contains(integer)
+    }
+
+    private static var themeKeys: Set<String> {
+        let prefixes = ["skygram.design", "skygram.visualStyle.", "skygram.style.", "skygram.detail.", "skygram.glass.", "skygram.typingAnimation."]
+        return Set(keys.filter { key in prefixes.contains(where: { key.hasPrefix($0) }) })
+            .union(["skygram.sendStyle", "skygram.iconPack", "skygram.composerRoundness", "skygram.chatCardRoundness"])
+    }
+
+    public static func themeData() -> Data? {
+        let values = snapshot().filter { themeKeys.contains($0.key) }
+        return try? JSONSerialization.data(withJSONObject: ["format": "Skygram/1", "values": values], options: [.sortedKeys])
+    }
+
+    private static func decodeTheme(_ data: Data) -> [String: Any]? {
+        guard data.count <= 32768, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              root.count == 2, root["format"] as? String == "Skygram/1",
+              let values = checked(root["values"]), Set(values.keys).isSubset(of: themeKeys) else { return nil }
+        return values
+    }
+
+    public static func validTheme(_ data: Data) -> Bool { decodeTheme(data) != nil }
+
+    public static func applyTheme(_ data: Data) {
+        guard let values = decodeTheme(data), let previous = themeData() else { return }
+        UserDefaults.standard.set(previous, forKey: "skygram.theme.previous")
+        for key in themeKeys { UserDefaults.standard.set(values[key], forKey: key) }
+        notify()
     }
 
     private static func checked(_ object: Any?) -> [String: Any]? {

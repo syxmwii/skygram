@@ -26,7 +26,18 @@ public enum SkygramVisualStyle: String, CaseIterable {
 
     public static var accent: Int { accent(for: selected) }
 
+    private static let wallpaperSeed = "skygram.material.wallpaperSeed"
+    public static func updateWallpaperAccent(_ seed: Int?) {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: wallpaperSeed) as? Int != seed else { return }
+        defaults.set(seed, forKey: wallpaperSeed)
+    }
+
     public static func accent(for selected: SkygramVisualStyle) -> Int {
+        if selected == .material, SkygramDetail.wallpaperAccent.enabled,
+           let seed = UserDefaults.standard.object(forKey: wallpaperSeed) as? Int, (0 ... 7).contains(seed) {
+            return seed
+        }
         let defaults = UserDefaults.standard
         let key = accentKey + "." + selected.rawValue
         let value = defaults.object(forKey: key) as? Int ?? defaults.integer(forKey: accentKey)

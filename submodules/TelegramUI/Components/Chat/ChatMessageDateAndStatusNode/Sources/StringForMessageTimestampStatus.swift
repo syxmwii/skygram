@@ -106,7 +106,7 @@ public func messageTimestampStatusAuthorTitle(context: AccountContext, message: 
     
     if authorTitle == nil {
         for attribute in message.attributes {
-            if let attribute = attribute as? InlineBusinessBotMessageAttribute {
+            if SkygramChatFeature.businessAttribution.enabled, let attribute = attribute as? InlineBusinessBotMessageAttribute {
                 if let title = attribute.title {
                     authorTitle = title
                 } else if let peerId = attribute.peerId, let peer = message.peers[peerId] {

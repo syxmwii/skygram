@@ -1,4 +1,7 @@
 import Display
+import TelegramCore
+import SwiftSignalKit
+import PromptUI
 import AsyncDisplayKit
 import AccountContext
 import PresentationDataUtils
@@ -12,6 +15,17 @@ import ComponentFlow
 final class SkygramSearchWidgetsView: UIView {
     static let preferredHeight: CGFloat = 40.0
 
+    private let eventPill = SkygramSearchWidgetsView.makePill()
+    private let contactsPill = SkygramSearchWidgetsView.makePill()
+    private let musicPill = SkygramSearchWidgetsView.makePill()
+    private var pills: [(UILabel, UILabel, UIView)] {
+        [currencyPill, weatherPill, windPill, rainPill, clockPill, datePill, eventPill, contactsPill, musicPill]
+    }
+    weak var host: ChatListControllerImpl?
+    var account: Int64 = 0
+    private var dragged = false
+    private var startX: CGFloat = 0
+    private var live: SkygramLiveStatus { SkygramLiveStatus.status(account) }
     private let scrollView = UIScrollView()
     private let stackView = UIStackView()
     private let currencyPill = SkygramSearchWidgetsView.makePill()
@@ -49,9 +63,21 @@ final class SkygramSearchWidgetsView: UIView {
         self.stackView.alignment = .center
         self.stackView.distribution = .fill
         self.scrollView.addSubview(self.stackView)
-        self.stackView.addArrangedSubview(self.currencyPill.2)
-        self.stackView.addArrangedSubview(self.weatherPill.2)
-        for pill in [windPill, rainPill, clockPill, datePill] { stackView.addArrangedSubview(pill.2) }
+        for (index, pill) in pills.enumerated() {
+            pill.2.tag = index
+            stackView.addArrangedSubview(pill.2)
+            let hold = UILongPressGestureRecognizer(target: self, action: #selector(reorder(_:)))
+            hold.minimumPressDuration = 0.32
+            pill.2.addGestureRecognizer(hold)
+            if index >= 6 {
+                pill.2.accessibilityTraits = .button
+                let tap = UITapGestureRecognizer(target: self, action: #selector(openExtra(_:)))
+                tap.require(toFail: hold)
+                pill.2.addGestureRecognizer(tap)
+                pill.1.widthAnchor.constraint(lessThanOrEqualToConstant: 188).isActive = true
+            }
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(liveChanged), name: SkygramLiveStatus.changed, object: nil)
         for pill in [weatherPill, windPill, rainPill] {
             pill.2.accessibilityTraits = .button
             pill.2.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openWeather)))
@@ -64,6 +90,144 @@ final class SkygramSearchWidgetsView: UIView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc private func reorder(_ gesture: UILongPressGestureRecognizer) {
+        guard let view = gesture.view else { return }
+        let x = gesture.location(in: stackView).x
+        let key = SkygramWidgetsSettings.identifiers[view.tag]
+        switch gesture.state {
+        case .began:
+            startX = x
+            dragged = false
+            scrollView.isScrollEnabled = false
+            stackView.bringSubviewToFront(view)
+            view.alpha = 0.8
+            UISelectionFeedbackGenerator().selectionChanged()
+        case .changed:
+            if abs(x - startX) > 5 { dragged = true }
+            guard dragged else { return }
+            view.transform = CGAffineTransform(translationX: x - startX, y: 0)
+            let left = scrollView.contentOffset.x
+            let delta: CGFloat = x < left + 24 ? -10 : (x > left + bounds.width - 24 ? 10 : 0)
+            scrollView.contentOffset.x = max(0, min(left + delta, scrollView.contentSize.width - bounds.width))
+        case .ended, .failed, .cancelled:
+            scrollView.isScrollEnabled = true
+            view.transform = .identity
+            view.alpha = 1
+            guard gesture.state == .ended else { return }
+            if !dragged { SkygramWidgetsSettings.cycleSize(key); return }
+            var order = SkygramWidgetsSettings.order.filter { $0 != key }
+            let target = stackView.arrangedSubviews.first { $0 !== view && !$0.isHidden && $0.center.x > x }
+            let next = target.flatMap { order.firstIndex(of: SkygramWidgetsSettings.identifiers[$0.tag]) } ?? order.count
+            order.insert(key, at: next)
+            SkygramWidgetsSettings.order = order
+        default: break
+        }
+    }
+
+    private var meterTimer: Foundation.Timer?
+    private var readingLevels = false
+    private func refreshMeter() {
+        guard !readingLevels, window != nil, live.playing, !musicPill.2.isHidden,
+              !UIAccessibility.isReduceMotionEnabled, UIApplication.shared.applicationState == .active,
+              let read = live.readLevels else { return }
+        let expected = account
+        readingLevels = true
+        read { [weak self] levels in
+            guard let self else { return }
+            self.readingLevels = false
+            guard self.account == expected, self.live.playing, self.window != nil else { return }
+            if let levels {
+                self.musicPill.0.layer.removeAnimation(forKey: "levels")
+                self.musicPill.0.text = levels
+            }
+        }
+    }
+
+    @objc private func liveChanged() {
+        meterTimer?.invalidate()
+        meterTimer = nil
+        guard window != nil, !musicPill.2.isHidden else { return }
+        musicPill.1.text = live.title.isEmpty ? (ru ? "Нет трека" : "No track") : live.title
+        musicPill.0.text = live.playing ? "▂▆▃▅" : "▶"
+        let layer = musicPill.0.layer
+        if live.playing && !UIAccessibility.isReduceMotionEnabled {
+            meterTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.refreshMeter() }
+            if layer.animation(forKey: "levels") == nil {
+                let pulse = CAKeyframeAnimation(keyPath: "transform.scale.y")
+                pulse.values = [0.55, 1, 0.7, 1.15, 0.55]
+                pulse.duration = 0.85
+                pulse.repeatCount = .infinity
+                layer.add(pulse, forKey: "levels")
+            }
+        } else { layer.removeAnimation(forKey: "levels") }
+        updateAccessibility()
+        setNeedsLayout()
+    }
+
+    @objc private func openExtra(_ gesture: UITapGestureRecognizer) {
+        guard let host, let index = gesture.view?.tag else { return }
+        let context = host.context
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let account = self.account
+        let ru = self.ru
+        if index == 8 {
+            if !live.title.isEmpty { live.toggle?() }
+            else {
+                host.present(textAlertController(context: context, title: "V.Music", text: ru ? "Запустите трек на вкладке «Музыка»." : "Start a track on the Music tab.", actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]), in: .window(.root))
+            }
+            return
+        }
+        let sheet = ActionSheetController(presentationData: data)
+        func show(_ items: [ActionSheetItem], on target: ChatListControllerImpl) {
+            sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: data.strings.Common_Cancel, action: { [weak sheet] in sheet?.dismissAnimated() })
+            ])])
+            target.present(sheet, in: .window(.root))
+        }
+        if index == 6 {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: ru ? "ru_RU" : "en_US")
+            formatter.setLocalizedDateFormatFromTemplate("EEE d MMM")
+            var items: [ActionSheetItem] = []
+            for day in 0..<7 {
+                guard let date = Calendar.current.date(byAdding: .day, value: day, to: Date()) else { continue }
+                let title = formatter.string(from: date)
+                let value = SkygramWidgetsSettings.event(account, date)
+                items.append(ActionSheetButtonItem(title: title + " · " + (value.isEmpty ? "+" : value), action: { [weak host, weak sheet] in
+                    sheet?.dismissAnimated()
+                    host?.present(promptController(context: context, text: title, subtitle: ru ? "Только на этом устройстве. Очистите поле для удаления." : "On this device only. Clear to delete.", value: value, placeholder: ru ? "Событие" : "Event", characterLimit: 100, apply: { text in
+                        SkygramWidgetsSettings.setEvent(text ?? "", account: account, date: date)
+                    }), in: .window(.root))
+                }))
+            }
+            show(items, on: host)
+        } else if index == 7 {
+            func visible(_ id: EnginePeer.Id) -> Bool {
+                SkygramChatFeature.localPins.enabled && id.namespace == Namespaces.Peer.CloudUser && id != context.account.peerId &&
+                !id.isRepliesOrVerificationCodes && !id.isTelegramNotifications &&
+                !AyuGramHiddenChats.shared.isHidden(id.toInt64()) && !SkygramChatLock.isLocked(peer: id.toInt64(), account: account) &&
+                SkygramLocalPins.contains(account: account, peer: id.toInt64())
+            }
+            let ids = Array(SkygramLocalPins.peers(account: account).lazy.map { EnginePeer.Id($0) }.filter(visible).prefix(12))
+            let empty = ActionSheetTextItem(title: ru ? "Закрепите личный чат локально через меню чата." : "Pin a private chat locally using its chat menu.")
+            guard !ids.isEmpty else { show([empty], on: host); return }
+            let _ = (context.engine.data.get(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
+            |> deliverOnMainQueue).startStandalone(next: { [weak host] peers in
+                guard let host else { return }
+                var items: [ActionSheetItem] = []
+                for id in ids {
+                    guard visible(id), let peer = peers[id] ?? nil, case let .user(user) = peer, user.botInfo == nil else { continue }
+                    items.append(ActionSheetButtonItem(title: peer.debugDisplayTitle, action: { [weak host, weak sheet] in
+                        sheet?.dismissAnimated()
+                        guard visible(id), let navigation = host?.navigationController as? NavigationController else { return }
+                        context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigation, context: context, chatLocation: .peer(peer)))
+                    }))
+                }
+                show(items.isEmpty ? [empty] : items, on: host)
+            })
+        }
     }
 
     private static func makePill() -> (UILabel, UILabel, UIView) {
@@ -126,8 +290,31 @@ final class SkygramSearchWidgetsView: UIView {
         datePill.0.text = russian ? "Сегодня" : "Today"
         windPill.0.text = russian ? "Ветер" : "Wind"
         rainPill.0.text = russian ? "Осадки" : "Rain"
+        eventPill.2.isHidden = !SkygramWidgetsSettings.events
+        contactsPill.2.isHidden = !SkygramWidgetsSettings.contacts
+        musicPill.2.isHidden = !SkygramWidgetsSettings.music
+        contactsPill.0.text = "★"
+        contactsPill.1.text = russian ? "Контакты" : "Contacts"
+        eventPill.0.text = russian ? "Планы" : "Plans"
+        let ids = SkygramWidgetsSettings.identifiers
+        for (position, id) in SkygramWidgetsSettings.order.enumerated() {
+            guard let index = ids.firstIndex(of: id) else { continue }
+            let pill = pills[index]
+            if stackView.arrangedSubviews[position] !== pill.2 {
+                stackView.removeArrangedSubview(pill.2)
+                stackView.insertArrangedSubview(pill.2, at: position)
+            }
+            let size = SkygramWidgetsSettings.size(id)
+            let height = CGFloat(24 + size * 6)
+            pill.2.constraints.first(where: { $0.firstAttribute == .height && $0.secondItem == nil })?.constant = height
+            pill.2.layer.cornerRadius = height * 0.5
+            pill.0.font = .systemFont(ofSize: CGFloat(10 + size * 2), weight: .medium)
+            pill.1.font = .systemFont(ofSize: CGFloat(11 + size * 2), weight: .medium)
+            pill.2.accessibilityHint = russian ? "Удерживайте для смены размера, перетащите для сортировки" : "Hold to resize or drag to reorder"
+        }
+        liveChanged()
         let searchTheme = theme.rootController.navigationSearchBar
-        for pill in [self.currencyPill, self.weatherPill, windPill, rainPill, clockPill, datePill] {
+        for pill in pills {
             pill.2.backgroundColor = searchTheme.inputFillColor
             pill.0.textColor = searchTheme.inputIconColor
             pill.1.textColor = searchTheme.inputTextColor
@@ -144,7 +331,7 @@ final class SkygramSearchWidgetsView: UIView {
     }
 
     private func updateAccessibility() {
-        for pill in [self.currencyPill, self.weatherPill, windPill, rainPill, clockPill, datePill] {
+        for pill in pills {
             pill.2.accessibilityLabel = [pill.0.text, pill.1.text].compactMap { $0 }.joined(separator: ", ")
         }
     }
@@ -197,6 +384,10 @@ final class SkygramSearchWidgetsView: UIView {
             let values = Calendar.current.dateComponents([.hour, .minute], from: now)
             clockPill.1.text = String(format: "%02d:%02d", values.hour ?? 0, values.minute ?? 0)
         }
+        if !eventPill.2.isHidden {
+            let text = SkygramWidgetsSettings.event(account, now)
+            eventPill.1.text = text.isEmpty ? (ru ? "На неделю" : "This week") : text
+        }
         if !datePill.2.isHidden {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: ru ? "ru_RU" : "en_US")
@@ -210,13 +401,14 @@ final class SkygramSearchWidgetsView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        meterTimer?.invalidate()
         timer?.invalidate()
         guard window != nil else { return }
-        if configured { tick() }
+        if configured { tick(); liveChanged() }
         timer = Foundation.Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.tick() }
     }
 
-    deinit { timer?.invalidate(); weatherTask?.cancel() }
+    deinit { meterTimer?.invalidate(); timer?.invalidate(); weatherTask?.cancel() }
 }
 
 /// Keeps widgets and forum topic tags in the header's existing search attachment.
@@ -227,10 +419,18 @@ final class SkygramSearchAccessoryComponent: Component {
     let weather: Bool
     let russian: Bool
     let city = SkygramWidgetsSettings.city
-    let extras = [SkygramWidgetsSettings.clock, SkygramWidgetsSettings.calendar, SkygramWidgetsSettings.wind, SkygramWidgetsSettings.rain]
+    weak var host: ChatListControllerImpl?
+    let account: Int64
+    let order = SkygramWidgetsSettings.order
+    let sizes = SkygramWidgetsSettings.identifiers.map { SkygramWidgetsSettings.size($0) }
+    let today: String
+    let extras = [SkygramWidgetsSettings.music, SkygramWidgetsSettings.contacts, SkygramWidgetsSettings.events, SkygramWidgetsSettings.clock, SkygramWidgetsSettings.calendar, SkygramWidgetsSettings.wind, SkygramWidgetsSettings.rain]
     let showWeather: (SkygramWidgetsSettings.City, SkygramForecast?) -> Void
 
-    init(theme: PresentationTheme, topicTags: AnyComponent<Empty>?, currency: Bool, weather: Bool, russian: Bool, showWeather: @escaping (SkygramWidgetsSettings.City, SkygramForecast?) -> Void) {
+    init(host: ChatListControllerImpl?, account: Int64, theme: PresentationTheme, topicTags: AnyComponent<Empty>?, currency: Bool, weather: Bool, russian: Bool, showWeather: @escaping (SkygramWidgetsSettings.City, SkygramForecast?) -> Void) {
+        self.host = host
+        self.account = account
+        self.today = SkygramWidgetsSettings.event(account, Date())
         self.showWeather = showWeather
         self.theme = theme
         self.topicTags = topicTags
@@ -240,7 +440,7 @@ final class SkygramSearchAccessoryComponent: Component {
     }
 
     static func ==(lhs: SkygramSearchAccessoryComponent, rhs: SkygramSearchAccessoryComponent) -> Bool {
-        return lhs.theme === rhs.theme && lhs.topicTags == rhs.topicTags && lhs.currency == rhs.currency && lhs.weather == rhs.weather && lhs.russian == rhs.russian && lhs.city == rhs.city && lhs.extras == rhs.extras
+        return lhs.theme === rhs.theme && lhs.topicTags == rhs.topicTags && lhs.currency == rhs.currency && lhs.weather == rhs.weather && lhs.russian == rhs.russian && lhs.city == rhs.city && lhs.extras == rhs.extras && lhs.order == rhs.order && lhs.sizes == rhs.sizes && lhs.account == rhs.account && lhs.today == rhs.today && lhs.host === rhs.host
     }
 
     final class View: UIView {
@@ -271,6 +471,8 @@ final class SkygramSearchAccessoryComponent: Component {
             } else {
                 self.tags.view?.isHidden = true
             }
+            self.widgets.host = component.host
+            self.widgets.account = component.account
             self.widgets.showWeather = component.showWeather
             self.widgets.update(theme: component.theme, currency: component.currency, weather: component.weather, russian: component.russian)
             self.widgets.frame = CGRect(x: 16.0, y: y, width: max(0.0, availableSize.width - 32.0), height: SkygramSearchWidgetsView.preferredHeight)

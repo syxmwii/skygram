@@ -9,6 +9,7 @@ import AccountContext
 import TelegramPresentationData
 import PresentationDataUtils
 import ItemListUI
+import SGItemListUI
 import PromptUI
 import UndoUI
 import SGStrings
@@ -93,11 +94,11 @@ private enum AyuGramPluginsEntry: ItemListNodeEntry {
         let args = arguments as! AyuGramPluginsArguments
         switch self {
         case let .market(_, text, label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon("bag.fill", color: AyuGramRowColor.purple), title: text, label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon("bag.fill", color: AyuGramRowColor.purple), title: text, label: label, sectionId: self.section, style: .blocks, action: {
                 args.market()
             })
         case let .translateDescriptions(_, text, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon("character.book.closed.fill", color: AyuGramRowColor.blue), title: text, value: value, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon("character.book.closed.fill", color: AyuGramRowColor.blue), title: text, value: value, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
                 args.toggleTranslate(value)
             })
         case let .marketInfo(_, text):
@@ -106,7 +107,7 @@ private enum AyuGramPluginsEntry: ItemListNodeEntry {
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .plugin(_, info):
             let detail = ([info.version] + (info.author.isEmpty ? [] : [info.author]) + (info.isPython ? ["Python"] : [])).joined(separator: " · ")
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: info.name, text: detail, value: info.enabled, maximumNumberOfLines: 1, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: info.name, text: detail, value: info.enabled, maximumNumberOfLines: 1, sectionId: self.section, style: .blocks, updated: { value in
                 args.toggle(info.id, value)
             }, action: {
                 args.open(info)
@@ -114,11 +115,11 @@ private enum AyuGramPluginsEntry: ItemListNodeEntry {
         case let .empty(_, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .installFile(_, text):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon("doc.badge.plus", color: AyuGramRowColor.blue), title: text, label: "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon("doc.badge.plus", color: AyuGramRowColor.blue), title: text, label: "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: {
                 args.installFile()
             })
         case let .installURL(_, text):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon("link", color: AyuGramRowColor.teal), title: text, label: "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon("link", color: AyuGramRowColor.teal), title: text, label: "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: {
                 args.installURL()
             })
         case let .footer(_, text):

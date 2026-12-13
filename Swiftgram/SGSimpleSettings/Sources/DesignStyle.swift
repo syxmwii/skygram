@@ -143,3 +143,39 @@ public enum SkygramDesignPart: String, CaseIterable {
         NotificationCenter.default.post(name: DesignStyle.didChange, object: nil)
     }
 }
+
+public enum SkygramDetail: String, CaseIterable {
+    case bubbleEditor, bubbleTails, bubbleGradient, scrollGradient, swapComposer, reverseAccessories, islandAlerts, islandActivities, topLeft, topRight, bottomLeft, bottomRight, opacity, gap
+    case centerPortrait, hidePresence, largeTitle, wallpaperAccent, headerSearch, reverseHeaderButtons
+    case panelSpeed, panelBounce, typingSpeed, typingTravel, playerSpeed, playerBounce
+
+    private var key: String { "skygram.detail." + rawValue }
+    public var enabled: Bool {
+        get { UserDefaults.standard.bool(forKey: key) }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: key); notify() }
+    }
+
+    public static let motionChanged = Notification.Name("Skygram.DetailMotionChanged")
+    public var amount: Int32 {
+        get { Int32(max(0, min(100, UserDefaults.standard.object(forKey: key) as? Int ?? (self == .opacity ? 100 : self == .gap ? 0 : 50)))) }
+        nonmutating set { UserDefaults.standard.set(Int(max(0, min(100, newValue))), forKey: key); NotificationCenter.default.post(name: Self.motionChanged, object: nil); if Self.bubbleControls.contains(self) { notify() } }
+    }
+
+    public var durationFactor: Double { 1.5 - Double(amount) / 100 }
+    public var strength: CGFloat { CGFloat(amount) / 50 }
+
+    private func notify() {
+        NotificationCenter.default.post(name: DesignStyle.didChange, object: nil)
+    }
+
+    private static let bubbleControls: [SkygramDetail] = [.topLeft, .topRight, .bottomLeft, .bottomRight, .opacity, .gap]
+    public static var sendStyle: Int { UserDefaults.standard.integer(forKey: "skygram.sendStyle") }
+    public static var iconPack: Int { UserDefaults.standard.integer(forKey: "skygram.iconPack") }
+
+    public static func resetMotion() {
+        for setting in [Self.panelSpeed, .panelBounce, .typingSpeed, .typingTravel, .playerSpeed, .playerBounce] {
+            UserDefaults.standard.removeObject(forKey: setting.key)
+        }
+        NotificationCenter.default.post(name: DesignStyle.didChange, object: nil)
+    }
+}

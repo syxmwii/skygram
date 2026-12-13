@@ -501,6 +501,10 @@ final class TabBarControllerNode: ASDisplayNode {
         if self.tabBarView.view == nil {
             tabBarTransition = .immediate
         }
+        let canCollapse = sidePlacement == nil && !isWide && params.toolbar == nil && params.currentControllerSearchState?.isActive != true && (params.layout.inputHeight ?? 0) == 0
+        let layoutSettings = AyuGramTabBarLayout.settings
+        let availableWidth = params.layout.size.width - tabBarSideInset * 2.0
+        let companion: CGFloat = canCollapse && barEnabled && floatingBarUpdated != nil && layoutSettings.liquidTabBar && layoutSettings.statusMenu && availableWidth >= CGFloat(tabBarItems.count + 1) * 44 + 60 ? 60 : 0
         let tabBarSize = self.tabBarView.update(
             transition: tabBarTransition,
             component: AnyComponent(TabBarComponent(
@@ -563,7 +567,7 @@ final class TabBarControllerNode: ASDisplayNode {
                 usesSystemLayout: !isWide
             )),
             environment: {},
-            containerSize: sidePlacement?.frame.size ?? CGSize(width: params.layout.size.width - tabBarSideInset * 2.0, height: 100.0)
+            containerSize: sidePlacement?.frame.size ?? CGSize(width: availableWidth - companion, height: 100.0)
         )
         let tabBarFrame: CGRect
         if let sidePlacement {
@@ -576,11 +580,10 @@ final class TabBarControllerNode: ASDisplayNode {
             } else {
                 centeredX = floor((params.layout.size.width - tabBarSize.width) * 0.5)
             }
-            tabBarFrame = CGRect(origin: CGPoint(x: centeredX, y: params.layout.size.height - (self.tabBarHidden ? 0.0 : (tabBarSize.height + tabBarBottomInset + (keyboardBottomInset > 0.0 ? 0.0 : CGFloat(AyuGramTabBarLayout.lift))))), size: tabBarSize)
+            tabBarFrame = CGRect(origin: CGPoint(x: centeredX + (layoutSettings.avatarLeading ? companion : -companion) / 2, y: params.layout.size.height - (self.tabBarHidden ? 0.0 : (tabBarSize.height + tabBarBottomInset + (keyboardBottomInset > 0.0 ? 0.0 : CGFloat(AyuGramTabBarLayout.lift))))), size: tabBarSize)
         }
         
-        let canCollapse = sidePlacement == nil && !isWide && params.toolbar == nil && params.currentControllerSearchState?.isActive != true && (params.layout.inputHeight ?? 0) == 0
-        floatingFrame = canCollapse ? tabBarFrame : nil
+        floatingFrame = canCollapse ? CGRect(origin: CGPoint(x: tabBarFrame.minX - (layoutSettings.avatarLeading ? companion : 0), y: tabBarFrame.minY), size: CGSize(width: tabBarFrame.width + companion, height: tabBarFrame.height)) : nil
         if !canCollapse { reportFloatingBar() }
         if let tabBarComponentView = self.tabBarView.view {
             if tabBarComponentView.superview == nil {

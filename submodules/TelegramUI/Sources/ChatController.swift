@@ -335,6 +335,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     var moreBarButton: MoreHeaderButton
     var moreInfoNavigationButton: ChatNavigationButton?
+    lazy var skygramHeaderSearchButton = UIBarButtonItem(barButtonSystemItem: .search, target: self, action: #selector(self.skygramSearchFromHeader))
     
     var sideListPanel: ChatSideListPanelNode?
     /// The layout the chat's container gave it, before a docked side list narrows it (`sideListDockedChatLayout`).
@@ -6513,6 +6514,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.moreBarButton.addTarget(self, action: #selector(self.moreButtonPressed), forControlEvents: .touchUpInside)
         
         self.navigationItem.titleView = self.chatTitleView
+        self.chatTitleView?.portraitAction = { [weak self] in
+            self?.navigationButtonAction(.openChatInfo(expandAvatar: true, section: nil))
+        }
         self.chatTitleView?.tapAction = { [weak self] in
             self?.openChatInfoFromHeader = true
             self?.navigationButtonAction(.openChatInfo(expandAvatar: false, section: nil))

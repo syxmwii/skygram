@@ -252,7 +252,7 @@ public func tagMessageReactions(context: AccountContext, subPeerId: EnginePeer.I
     }
 }
 
-public func topMessageReactions(context: AccountContext, message: EngineRawMessage, subPeerId: EnginePeer.Id?, ignoreDefault: Bool = false) -> Signal<[ReactionItem], NoError> {
+public func topMessageReactions(context: AccountContext, message: EngineRawMessage, subPeerId: EnginePeer.Id?, ignoreDefault: Bool = false, favorites: [String] = []) -> Signal<[ReactionItem], NoError> {
     if message.id.peerId == context.account.peerId {
         var loadTags = false
         if let effectiveReactionsAttribute = message.effectiveReactionsAttribute(isTags: message.areReactionsTags(accountPeerId: context.account.peerId)) {
@@ -402,9 +402,10 @@ public func topMessageReactions(context: AccountContext, message: EngineRawMessa
                     continue
                 }
             case .all:
-                continue
+                guard !reaction.isPremium, case let .builtin(emoji) = reaction.value,
+                      favorites.contains(emoji.replacingOccurrences(of: "\u{FE0F}", with: "")) else { continue }
             }
-            
+
             if existingIds.contains(reaction.value) {
                 continue
             }

@@ -64,6 +64,24 @@ storage.set("materialExpressive", forKey: "skygram.designMix.music")
 storage.set("nothing", forKey: "skygram.designMix.player")
 storage.set(false, forKey: "skygram.features.localPins")
 storage.set("materialExpressive", forKey: "skygram.designMix.messages")
+storage.set(84, forKey: "skygram.detail.topLeft")
+storage.set(2, forKey: "skygram.sendStyle")
+let theme = Profiles.themeData()!
+precondition(Profiles.validTheme(theme))
+let root = try JSONSerialization.jsonObject(with: theme) as! [String: Any]
+let visual = root["values"] as! [String: Any]
+precondition(visual[secret] == nil && visual["skygram.quickLock"] == nil && visual["skygram.features.notes"] == nil)
+precondition(visual["skygram.detail.topLeft"] as? Int == 84)
+for invalid in [[secret: 1], ["skygram.sendStyle": 5], ["skygram.detail.topLeft": 101]] {
+    let bad = try JSONSerialization.data(withJSONObject: ["format": "Skygram/1", "values": invalid])
+    precondition(!Profiles.validTheme(bad))
+}
+precondition(!Profiles.validTheme(Data(count: 32769)))
+storage.set(20, forKey: "skygram.detail.topLeft")
+Profiles.applyTheme(theme)
+precondition(storage.integer(forKey: "skygram.detail.topLeft") == 84)
+Profiles.applyTheme(storage.data(forKey: "skygram.theme.previous")!)
+precondition(storage.integer(forKey: "skygram.detail.topLeft") == 20 && storage.bool(forKey: "skygram.quickLock"))
 Profiles.save(.night)
 Profiles.apply(.work)
 precondition(storage.bool(forKey: secs))

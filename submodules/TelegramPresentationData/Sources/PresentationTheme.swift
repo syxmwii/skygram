@@ -1574,6 +1574,9 @@ public extension PresentationThemeReference {
 }
 
 public final class PresentationTheme: Equatable {
+    // A mixed design may use a different palette, including the original Telegram colours.
+    public internal(set) var skygramMusicTheme: PresentationTheme?
+
     public let name: PresentationThemeName
     public let index: Int64
     public let referenceTheme: PresentationBuiltinThemeReference

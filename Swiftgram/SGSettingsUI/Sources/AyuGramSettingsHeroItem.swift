@@ -24,12 +24,15 @@ func ayuGramRowIcon(_ symbol: String, color: UIColor) -> UIImage {
     let color = AyuGramAdaptiveIcons.resolve(color)
     let size = CGSize(width: 29.0, height: 29.0)
     return UIGraphicsImageRenderer(size: size).image { _ in
-        let style = SkygramVisualStyle.current
+        let pack = SkygramDetail.iconPack
+        let style: SkygramVisualStyle = pack == 1 ? .classic : pack == 2 ? .material : pack == 3 ? .nothing : SkygramVisualStyle.current
         (style == .nothing ? UIColor(white: 0.18, alpha: 1.0) : color).setFill()
         let radius: CGFloat = style == .material ? 14.5 : (style == .nothing ? 3.0 : 7.0)
         UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: radius).fill()
-        let configuration = UIImage.SymbolConfiguration(pointSize: 14.0, weight: style == .nothing ? .regular : .semibold)
-        guard let glyph = UIImage(systemName: symbol, withConfiguration: configuration)?.withTintColor(.white, renderingMode: .alwaysOriginal) else {
+        let configuration = UIImage.SymbolConfiguration(pointSize: 14.0, weight: style == .nothing ? .light : (style == .material ? .bold : .semibold))
+        let outline = symbol.replacingOccurrences(of: ".fill", with: "")
+        let preferred = style == .nothing || pack == 1 ? outline : symbol
+        guard let glyph = (UIImage(systemName: preferred, withConfiguration: configuration) ?? UIImage(systemName: symbol, withConfiguration: configuration))?.withTintColor(.white, renderingMode: .alwaysOriginal) else {
             return
         }
         let fitted = glyph.size.width > 0.0 && glyph.size.height > 0.0 ? min(1.0, min(19.0 / glyph.size.width, 19.0 / glyph.size.height)) : 1.0
@@ -117,6 +120,20 @@ private final class AyuGramSettingsHeroNode: ListViewItemNode {
     func update(_ item: AyuGramSettingsHeroItem, params: ListViewItemLayoutParams) -> ListViewItemNodeLayout {
         let centerX = params.leftInset + (params.width - params.leftInset - params.rightInset) / 2.0
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        switch DesignStyle.current {
+        case .nothing:
+            iconView.layer.cornerRadius = 9
+            titleLabel.font = .monospacedSystemFont(ofSize: 20, weight: .medium)
+            versionLabel.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        case .materialExpressive:
+            iconView.layer.cornerRadius = 30
+            titleLabel.font = .systemFont(ofSize: 22, weight: .bold)
+            versionLabel.font = .systemFont(ofSize: 14, weight: .medium)
+        case .classic, .iMessage:
+            iconView.layer.cornerRadius = 21
+            titleLabel.font = .systemFont(ofSize: 20, weight: .semibold)
+            versionLabel.font = .systemFont(ofSize: 14)
+        }
         titleLabel.text = item.title
         titleLabel.textColor = item.data.theme.list.itemPrimaryTextColor
         versionLabel.text = version

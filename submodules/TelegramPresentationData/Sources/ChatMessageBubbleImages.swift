@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import Display
 import TelegramCore
@@ -140,54 +141,24 @@ public func messageBubbleArguments(maxCornerRadius: CGFloat, minCornerRadius: CG
         bottomLeftRadius = tmp
     }
     
+    if SkygramDetail.bubbleEditor.enabled {
+        topLeftRadius = CGFloat(SkygramDetail.topLeft.amount) * 0.16
+        topRightRadius = CGFloat(SkygramDetail.topRight.amount) * 0.16
+        bottomLeftRadius = CGFloat(SkygramDetail.bottomLeft.amount) * 0.16
+        bottomRightRadius = CGFloat(SkygramDetail.bottomRight.amount) * 0.16
+        drawTail = drawTail && SkygramDetail.bubbleTails.enabled
+    }
     return (topLeftRadius, topRightRadius, bottomLeftRadius, bottomRightRadius, drawTail)
 }
 
 public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloat, incoming: Bool, fillColor: UIColor, strokeColor: UIColor, neighbors: MessageBubbleImageNeighbors, shadow: PresentationThemeBubbleShadow?, wallpaper: TelegramWallpaper, knockout knockoutValue: Bool, mask: Bool = false, extendedEdges: Bool = false, onlyOutline: Bool = false, onlyShadow: Bool = false, alwaysFillColor: Bool = false, tail: Bool = true) -> UIImage {
-    let topLeftRadius: CGFloat
-    let topRightRadius: CGFloat
-    let bottomLeftRadius: CGFloat
-    let bottomRightRadius: CGFloat
-    var drawTail: Bool
-    
-    switch neighbors {
-    case .none:
-        topLeftRadius = maxCornerRadius
-        topRightRadius = maxCornerRadius
-        bottomLeftRadius = maxCornerRadius
-        bottomRightRadius = maxCornerRadius
-        drawTail = true
-    case .both:
-        topLeftRadius = maxCornerRadius
-        topRightRadius = minCornerRadius
-        bottomLeftRadius = maxCornerRadius
-        bottomRightRadius = minCornerRadius
-        drawTail = false
-    case .bottom:
-        topLeftRadius = maxCornerRadius
-        topRightRadius = minCornerRadius
-        bottomLeftRadius = maxCornerRadius
-        bottomRightRadius = maxCornerRadius
-        drawTail = true
-    case .side:
-        topLeftRadius = maxCornerRadius
-        topRightRadius = maxCornerRadius
-        bottomLeftRadius = minCornerRadius
-        bottomRightRadius = minCornerRadius
-        drawTail = false
-    case let .top(side):
-        topLeftRadius = maxCornerRadius
-        topRightRadius = maxCornerRadius
-        bottomLeftRadius = side ? minCornerRadius : maxCornerRadius
-        bottomRightRadius = minCornerRadius
-        drawTail = false
-    case .extracted:
-        topLeftRadius = maxCornerRadius
-        topRightRadius = maxCornerRadius
-        bottomLeftRadius = maxCornerRadius
-        bottomRightRadius = maxCornerRadius
-        drawTail = false
-    }
+    let geometry = messageBubbleArguments(maxCornerRadius: maxCornerRadius, minCornerRadius: minCornerRadius, incoming: incoming, neighbors: neighbors)
+    // The incoming bitmap is mirrored after drawing.
+    let topLeftRadius = incoming ? geometry.topRightRadius : geometry.topLeftRadius
+    let topRightRadius = incoming ? geometry.topLeftRadius : geometry.topRightRadius
+    let bottomLeftRadius = incoming ? geometry.bottomRightRadius : geometry.bottomLeftRadius
+    let bottomRightRadius = incoming ? geometry.bottomLeftRadius : geometry.bottomRightRadius
+    var drawTail = geometry.drawTail
     // `tail: false` (bubble mode off) keeps the neighbor corner shapes and the tail's reserved column, and draws no tail.
     if !tail {
         drawTail = false
