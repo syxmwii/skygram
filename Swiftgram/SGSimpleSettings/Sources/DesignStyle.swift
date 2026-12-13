@@ -71,7 +71,7 @@ public extension SkygramVisualStyle {
 
 /// These overrides never replace the global design. Disabling them is reversible.
 public enum SkygramDesignPart: String, CaseIterable {
-    case tabBar, messages, profile, chatList, music, player
+    case tabBar, messages, profile, chatList, music, player, chatTitle, composer, menu, reactions, navigation
 
     private static let enabledKey = "skygram.designMix.enabled"
     private var key: String { "skygram.designMix." + self.rawValue }
@@ -94,10 +94,47 @@ public enum SkygramDesignPart: String, CaseIterable {
 
     public var style: DesignStyle {
         if Self.enabled, let selection { return selection }
+        if self == .composer { return Self.messages.style }
         return DesignStyle.current
     }
 
+    public static var composerRoundness: Int32? {
+        get {
+            guard enabled, let value = UserDefaults.standard.object(forKey: "skygram.composerRoundness") as? Int else { return nil }
+            return Int32(max(0, min(100, value)))
+        }
+        set {
+            if let value = newValue {
+                UserDefaults.standard.set(Int(max(0, min(100, value))), forKey: "skygram.composerRoundness")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "skygram.composerRoundness")
+            }
+            notify()
+        }
+    }
+
+    public static var chatCardRoundness: Int32? {
+        get {
+            guard enabled, let value = UserDefaults.standard.object(forKey: "skygram.chatCardRoundness") as? Int else { return nil }
+            return Int32(max(0, min(100, value)))
+        }
+        set {
+            if let value = newValue {
+                UserDefaults.standard.set(Int(max(0, min(100, value))), forKey: "skygram.chatCardRoundness")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "skygram.chatCardRoundness")
+            }
+            notify()
+        }
+    }
+
+    public static var usesChatCards: Bool {
+        chatList.style == .materialExpressive || chatCardRoundness != nil
+    }
+
     public static func reset() {
+        UserDefaults.standard.removeObject(forKey: "skygram.chatCardRoundness")
+        UserDefaults.standard.removeObject(forKey: "skygram.composerRoundness")
         for part in allCases { UserDefaults.standard.removeObject(forKey: part.key) }
         notify()
     }

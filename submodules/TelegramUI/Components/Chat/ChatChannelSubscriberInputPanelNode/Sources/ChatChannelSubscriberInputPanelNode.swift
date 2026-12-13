@@ -1,3 +1,4 @@
+import SGSimpleSettings
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -223,6 +224,8 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
     private let suggestedPostButtonIconView: UIImageView*/
     
     private var action: SubscriberAction?
+    private var layoutObserver: NSObjectProtocol?
+    private var offersNewsAlongsideJoin = false
     
     private let actionDisposable = MetaDisposable()
     private let badgeDisposable = MetaDisposable()
@@ -276,9 +279,13 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
         super.init()
         
         self.view.addSubview(self.panelContainer)
+        layoutObserver = NotificationCenter.default.addObserver(forName: AyuGramTabBarLayout.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.relayoutPanel()
+        }
     }
     
     deinit {
+        if let layoutObserver { NotificationCenter.default.removeObserver(layoutObserver) }
         // The chat closed or the bar was replaced during the Undo window: the leave goes now, and its toast with it.
         self.pendingRemoval?.commit()
         self.barToast?.dismiss()
@@ -346,6 +353,15 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
             }
         }
         self.interfaceInteraction?.presentController(textAlertController(context: context, title: nil, text: text, actions: [TextAlertAction(type: .defaultAction, title: presentationInterfaceState.strings.Common_OK, action: {})]), nil)
+    }
+
+    private func addNewsPressed() {
+        guard offersNewsAlongsideJoin, action == .join, pending.acceptsTap,
+              let context, let state = presentationInterfaceState,
+              let peer = state.renderedPeer?.peer,
+              actionForPeer(context: context, peer: EnginePeer(peer), interfaceState: state, isJoining: isJoining, pending: pending, isMuted: state.peerIsMuted) == .addToNews else { return }
+        haptic.impact(.light, intensity: NewsIslandMetrics.changeHapticIntensity)
+        startAddToNews(context: context, peer: EnginePeer(peer))
     }
 
     @objc private func buttonPressed() {
@@ -890,9 +906,14 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
         }
         
         var centerAction: (title: String, isAccent: Bool)?
+        self.action = nil
+        offersNewsAlongsideJoin = false
         if let context = self.context, let peer = interfaceState.renderedPeer?.peer, let action = actionForPeer(context: context, peer: EnginePeer(peer), interfaceState: interfaceState, isJoining: self.isJoining, pending: self.pending, isMuted: interfaceState.peerIsMuted) {
-            self.action = action
-            let (title, _) = titleAndColorForAction(action, theme: interfaceState.theme, strings: interfaceState.strings)
+            // A deferred removal still needs the original island to commit the leave before a new request.
+            offersNewsAlongsideJoin = action == .addToNews && pending.acceptsTap && !pending.isRemovingFromChats && !pending.isRemovingFromNews && AyuGramTabBarLayout.settings.preferChannelJoin
+            let primary: SubscriberAction = offersNewsAlongsideJoin ? .join : action
+            self.action = primary
+            let (title, _) = titleAndColorForAction(primary, theme: interfaceState.theme, strings: interfaceState.strings)
             
             var isAccent = false
             switch self.action {
@@ -984,6 +1005,13 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
         }
         
         var rightPanelItems: [GlassControlGroupComponent.Item] = []
+        if offersNewsAlongsideJoin {
+            rightPanelItems.append(GlassControlGroupComponent.Item(
+                id: "addNews", content: .icon("Chat List/Tabs/IconNews"),
+                action: { [weak self] in self?.addNewsPressed() },
+                accessibilityLabel: interfaceState.strings.Channel_AddToNews
+            ))
+        }
         if !canJoinInaccessibleCommunityChat(interfaceState) {
             rightPanelItems.append(GlassControlGroupComponent.Item(
                 id: "search",
@@ -1016,6 +1044,8 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
                             return
                         }
                         switch id {
+                        case "addNews":
+                            self.addNewsPressed()
                         case "suggestPost":
                             self.suggestedPostPressed()
                         case "gift":
@@ -1039,6 +1069,7 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
                 }
                 
                 var leftIds: [String] = []
+                if offersNewsAlongsideJoin { leftIds.append("addNews") }
                 if displaySuggestPost {
                     leftIds.append("suggestPost")
                 }
@@ -1073,6 +1104,7 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
                     isCenterEnabled: isCenterEnabled,
                     isCenterWide: centerAction?.isAccent ?? false
                 )
+                legacyBar.itemView(id: AnyHashable("addNews"))?.accessibilityLabel = interfaceState.strings.Channel_AddToNews
                 transition.updateFrame(view: legacyBar, frame: CGRect(origin: CGPoint(), size: CGSize(width: width, height: panelHeight)))
                 return panelHeight
             } else {
@@ -1257,6 +1289,8 @@ private final class LegacySubscriberBar: UIView {
     
     private static func imageName(id: String) -> String {
         switch id {
+        case "addNews":
+            return "Chat List/Tabs/IconNews"
         case "suggestPost":
             return "Chat/Input/Accessory Panels/SuggestPost"
         case "gift":

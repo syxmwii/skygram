@@ -57,11 +57,6 @@ struct DesignTonalPalette {
     }
 }
 
-private func designRotatedHue(_ palette: DesignTonalPalette, by degrees: CGFloat) -> DesignTonalPalette {
-    let hue = (palette.hue + degrees / 360.0).truncatingRemainder(dividingBy: 1.0)
-    return DesignTonalPalette(seed: UIColor(hue: hue < 0 ? hue + 1.0 : hue, saturation: palette.saturation, brightness: 0.6, alpha: 1.0))
-}
-
 enum ThemeTokensPresets {
     static func classic(dark: Bool) -> ThemeTokens {
         let background = dark ? UIColor(sgRGB: 0x263442) : UIColor(sgRGB: 0xddeaf5)
@@ -106,29 +101,27 @@ enum ThemeTokensPresets {
         let chroma = 0.3 + CGFloat(max(0, min(100, saturation))) / 100.0 * 1.4
         let lift = (CGFloat(max(0, min(100, brightness))) - 50.0) / 50.0 * (dark ? 6.0 : 3.0)
         let palette = DesignTonalPalette(seed: seed.color, chroma: chroma)
-        let secondary = designRotatedHue(palette, by: -28.0)
-        let tertiary = designRotatedHue(palette, by: 58.0)
+        // A low-chroma surface ramp keeps the seed visible without tinting body text.
+        func surface(_ tone: CGFloat) -> UIColor {
+            let value = min(1.0, max(0.0, tone / 100.0))
+            return UIColor(hue: palette.hue, saturation: palette.saturation * (dark ? 0.18 : 0.065), brightness: value, alpha: 1.0)
+        }
 
-        let primary = dark ? palette.tone(80) : palette.tone(40)
-        let onPrimary = dark ? palette.tone(20) : palette.tone(100)
-        let primaryContainer = dark ? palette.tone(30) : palette.tone(90)
-        let onPrimaryContainer = dark ? palette.tone(90) : palette.tone(10)
+        let primary = dark ? UIColor(hue: palette.hue, saturation: palette.saturation * 0.38, brightness: 0.98, alpha: 1.0) : palette.tone(40)
+        let onPrimary = dark ? palette.tone(15) : UIColor.white
+        let primaryContainer = dark ? palette.tone(31) : UIColor(hue: palette.hue, saturation: palette.saturation * 0.18, brightness: 0.98, alpha: 1.0)
+        let onPrimaryContainer = dark ? surface(98) : palette.tone(12)
 
-        let secondaryColor = dark ? secondary.tone(80) : secondary.tone(40)
-        let secondaryContainer = dark ? secondary.tone(30) : secondary.tone(90)
-        let tertiaryColor = dark ? tertiary.tone(80) : tertiary.tone(40)
-        let tertiaryContainer = dark ? tertiary.tone(30) : tertiary.tone(90)
-
-        let background = dark ? palette.tone(6 + lift) : palette.tone(98 + lift)
-        let surfaceLow = dark ? palette.tone(10 + lift) : palette.tone(96 + lift)
-        let surfaceContainer = dark ? palette.tone(12 + lift) : palette.tone(94 + lift)
-        let surfaceHigh = dark ? palette.tone(17 + lift) : palette.tone(92 + lift)
-        let surfaceHighest = dark ? palette.tone(22 + lift) : palette.tone(90 + lift)
-        let text = dark ? palette.tone(90) : palette.tone(10)
-        let secondaryText = dark ? palette.tone(80) : palette.tone(30)
-        let tertiaryText = dark ? palette.tone(60) : palette.tone(50)
-        let outline = dark ? palette.tone(60) : palette.tone(50)
-        let outlineVariant = dark ? palette.tone(30) : palette.tone(80)
+        let background = dark ? surface(6 + lift) : surface(98 + lift)
+        let surfaceLow = dark ? surface(10 + lift) : surface(96 + lift)
+        let surfaceContainer = dark ? surface(12 + lift) : surface(94 + lift)
+        let surfaceHigh = dark ? surface(17 + lift) : surface(92 + lift)
+        let surfaceHighest = dark ? surface(22 + lift) : surface(90 + lift)
+        let text = dark ? surface(96) : surface(10)
+        let secondaryText = dark ? surface(78) : surface(30)
+        let tertiaryText = dark ? surface(60) : surface(50)
+        let outline = dark ? surface(60) : surface(50)
+        let outlineVariant = dark ? surface(30) : surface(80)
 
         let colors = DesignColors(
             background: background,
@@ -149,7 +142,7 @@ enum ThemeTokensPresets {
             outgoingBubble: dark ? primaryContainer : primary,
             outgoingBubbleContainer: primaryContainer,
             incomingBubbleText: text,
-            outgoingBubbleText: onPrimary,
+            outgoingBubbleText: dark ? onPrimaryContainer : onPrimary,
             unreadBadge: primary,
             unreadBadgeText: onPrimary,
             separator: outlineVariant,
@@ -170,13 +163,13 @@ enum ThemeTokensPresets {
         let white = UIColor(sgRGB: 0xFFFFFF)
         let windowGrey = UIColor(sgRGB: 0xB1B3B3)
         let nGrey = UIColor(sgRGB: 0xDCD7D2)
-        let red = UIColor(sgRGB: 0xC8102E)
+        let red = dark ? UIColor(sgRGB: 0xFF6875) : UIColor(sgRGB: 0xB91029)
 
         let background = dark ? black : white
         let text = dark ? white : black
         let secondary = dark ? windowGrey : UIColor(sgRGB: 0x5A5C5C)
         let separator = dark ? windowGrey.withAlphaComponent(0.28) : nGrey
-        let incomingFill = dark ? black : UIColor(sgRGB: 0xEFEEEB)
+        let incomingFill = dark ? UIColor(sgRGB: 0x19191B) : UIColor(sgRGB: 0xEFEEEB)
         let outgoingFill = dark ? white : black
         let outgoingText = dark ? black : white
 
@@ -193,7 +186,7 @@ enum ThemeTokensPresets {
             tertiaryText: dark ? windowGrey.withAlphaComponent(0.7) : UIColor(sgRGB: 0x8C8E8E),
             accent: red,
             accentContainer: dark ? red.withAlphaComponent(0.18) : red.withAlphaComponent(0.12),
-            onAccent: white,
+            onAccent: dark ? black : white,
             onAccentContainer: red,
             incomingBubble: incomingFill,
             outgoingBubble: outgoingFill,
@@ -201,7 +194,7 @@ enum ThemeTokensPresets {
             incomingBubbleText: text,
             outgoingBubbleText: outgoingText,
             unreadBadge: red,
-            unreadBadgeText: white,
+            unreadBadgeText: dark ? black : white,
             separator: separator,
             outline: dark ? windowGrey : UIColor(sgRGB: 0x5A5C5C),
             overlay: UIColor(sgRGB: 0x000000, alpha: 0.55),
@@ -213,11 +206,12 @@ enum ThemeTokensPresets {
     }
 
     static func iMessage(dark: Bool) -> ThemeTokens {
-        let blue = dark ? UIColor(sgRGB: 0x0A84FF) : UIColor(sgRGB: 0x007AFF)
+        let blue = dark ? UIColor(sgRGB: 0x5EADFF) : UIColor(sgRGB: 0x0064CE)
+        let bubbleBlue = dark ? UIColor(sgRGB: 0x0065D1) : blue
         let incoming = dark ? UIColor(sgRGB: 0x26262A) : UIColor(sgRGB: 0xE9E9EB)
         let background = dark ? UIColor(sgRGB: 0x000000) : UIColor(sgRGB: 0xFFFFFF)
         let text = dark ? UIColor(sgRGB: 0xFFFFFF) : UIColor(sgRGB: 0x000000)
-        let secondary = UIColor(sgRGB: 0x8E8E93)
+        let secondary = dark ? UIColor(sgRGB: 0xAAAAB1) : UIColor(sgRGB: 0x63636B)
         let separator = dark ? UIColor(sgRGB: 0x3A3A3C) : UIColor(sgRGB: 0xC6C6C8)
 
         let colors = DesignColors(
@@ -236,11 +230,11 @@ enum ThemeTokensPresets {
             onAccent: .white,
             onAccentContainer: blue,
             incomingBubble: incoming,
-            outgoingBubble: blue,
-            outgoingBubbleContainer: blue,
+            outgoingBubble: bubbleBlue,
+            outgoingBubbleContainer: bubbleBlue,
             incomingBubbleText: text,
             outgoingBubbleText: .white,
-            unreadBadge: blue,
+            unreadBadge: bubbleBlue,
             unreadBadgeText: .white,
             separator: separator,
             outline: separator,
@@ -254,7 +248,34 @@ enum ThemeTokensPresets {
 }
 
 public enum ThemeTokensProvider {
+    // Row layout also runs on background queues. Only the lookup and insertion take the lock.
+    private struct PaletteKey: Hashable {
+        let style: DesignStyle
+        let dark: Bool
+        let seed: MaterialSeed
+        let brightness: Int32
+        let saturation: Int32
+    }
+    private static let paletteLock = NSLock()
+    private static var palettes: [PaletteKey: ThemeTokens] = [:]
+
     public static func tokens(style: DesignStyle, dark: Bool, seed: MaterialSeed, brightness: Int32 = 50, saturation: Int32 = 50) -> ThemeTokens {
+        let material = style == .materialExpressive
+        let key = PaletteKey(style: style, dark: dark, seed: material ? seed : .purple,
+                             brightness: material ? brightness : 50, saturation: material ? saturation : 50)
+        paletteLock.lock()
+        let cached = palettes[key]
+        paletteLock.unlock()
+        if let cached { return cached }
+        let value = buildTokens(style: style, dark: dark, seed: seed, brightness: brightness, saturation: saturation)
+        paletteLock.lock()
+        if palettes.count >= 32 { palettes.removeAll(keepingCapacity: true) }
+        palettes[key] = value
+        paletteLock.unlock()
+        return value
+    }
+
+    private static func buildTokens(style: DesignStyle, dark: Bool, seed: MaterialSeed, brightness: Int32, saturation: Int32) -> ThemeTokens {
         switch style {
         case .materialExpressive:
             return ThemeTokensPresets.material(dark: dark, seed: seed, brightness: brightness, saturation: saturation)
@@ -379,7 +400,11 @@ extension UIColor {
 public extension ThemeTokensProvider {
     /// Shape-only drawing paths run on background queues and do not need fonts or palettes.
     static var customShapes: DesignShapes? {
-        switch DesignStyle.current {
+        return shapes(for: DesignStyle.current)
+    }
+
+    static func shapes(for style: DesignStyle) -> DesignShapes? {
+        switch style {
         case .classic: return nil
         case .materialExpressive: return Shapes.materialShapes()
         case .nothing: return Shapes.nothingShapes()

@@ -1,4 +1,5 @@
 import SGSimpleSettings
+import ChatMessageSwipeToReplyNode
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -34,8 +35,13 @@ public func chatMessageItemLayoutConstants(_ constants: (ChatMessageItemLayoutCo
     let minInset: CGFloat = result.text.bubbleInsets.left
     let maxInset: CGFloat = 11.0
     let textInset: CGFloat = min(maxInset, ceil(maxInset * radiusTransition + minInset * (1.0 - radiusTransition)))
-    result.text.bubbleInsets.left = textInset
-    result.text.bubbleInsets.right = textInset
+    let corners = presentationData.chatBubbleCorners
+    result.text.bubbleInsets.left = corners.skygramTextPadding ?? textInset
+    result.text.bubbleInsets.right = corners.skygramTextPadding ?? textInset
+    if let vertical = corners.skygramVerticalPadding {
+        result.text.bubbleInsets.top = vertical + UIScreenPixel
+        result.text.bubbleInsets.bottom = vertical - UIScreenPixel
+    }
     result.instantVideo.dimensions = params.width > 320.0 ? constants.1.instantVideo.dimensions : constants.0.instantVideo.dimensions
     return result
 }
@@ -705,6 +711,44 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
     public let layoutConstants = (ChatMessageItemLayoutConstants.compact, ChatMessageItemLayoutConstants.regular)
     
     open var item: ChatMessageItem?
+
+    private var swipeSlots: [SkygramSwipeAction] = []
+    private var swipeSlot = 0
+    public private(set) var skygramAnimateSwipe = true
+
+    public func beginSkygramSwipe() {
+        swipeSlot = 0
+        swipeSlots = SkygramSwipeSettings.enabled ? [SkygramSwipeSettings.up, SkygramSwipeSettings.right, SkygramSwipeSettings.down] : [.reply, .reply, .reply]
+        skygramAnimateSwipe = SkygramStyledSurface.motion.enabled && !UIAccessibility.isReduceMotionEnabled && item?.presentationData.disableAnimations != true
+    }
+
+    public func updateSkygramSwipe(_ indicator: ChatMessageSwipeToReplyNode, vertical: CGFloat, progress: CGFloat, feedback: HapticFeedback?, triggered: inout Bool) {
+        guard swipeSlots.count == 3 else { return }
+        let previous = swipeSlot
+        swipeSlot = SkygramSwipeSettings.slot(verticalOffset: Double(vertical), previous: previous)
+        let action = swipeSlots[swipeSlot + 1]
+        let changed = action != swipeSlots[previous + 1]
+        indicator.setSwipeSymbol(action == .reply ? nil : action.symbol, direction: swipeSlot - previous, animated: changed && skygramAnimateSwipe)
+        indicator.updateProgress(progress, animateSuccess: skygramAnimateSwipe && action != .none)
+        indicator.alpha = action == .none ? 0.45 : 1
+        if progress >= 1 && !triggered && action != .none {
+            triggered = true
+            feedback?.impact(.heavy)
+        } else if triggered && changed {
+            feedback?.impact(.light)
+        }
+    }
+
+    public func finishSkygramSwipe(canReply: Bool) {
+        guard let item = self.item, canReply, swipeSlots.count == 3 else { return }
+        switch swipeSlots[swipeSlot + 1] {
+        case .reply: item.controllerInteraction.setupReply(item.message.id)
+        case .select: item.controllerInteraction.toggleMessagesSelection([item.message.id], true)
+        case .contextMenu: self.openMessageContextMenu()
+        case .quickReaction: item.controllerInteraction.updateMessageReaction(item.message, .reaction(.builtin("❤")), false, nil)
+        case .none: break
+        }
+    }
     open var accessibilityData: ChatMessageAccessibilityData?
     open var safeInsets = UIEdgeInsets()
     open var scrollTiltProvider: ((CFTimeInterval) -> Float)?

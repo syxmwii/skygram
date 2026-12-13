@@ -580,12 +580,12 @@
 "Ayu.NotificationPicture" = "Download picture";
 "Ayu.AISection" = "Search and AI";
 "Ayu.SearchEngine" = "Search engine";
-"Ayu.Assistant" = "AI assistant";
+"Ayu.Assistant" = "Skygram AI";
 "Ayu.AIProvider" = "AI provider";
 "Ayu.AIKey" = "API key";
 "Ayu.AIKeyNone" = "Not set";
 "Ayu.AIModel" = "Model";
-"Ayu.AIFooter" = "The search engine is used for the web search row in chat search. The assistant talks to the selected provider directly from your device. Skygram and Pollinations work without a key; Groq, Gemini and OpenRouter give free keys on their sites.";
+"Ayu.AIFooter" = "Messages and context are sent to the selected provider. You can add multiple HTTPS servers supporting OpenAI Chat Completions. Each address has its own model and key.";
 "Ayu.AIPlaceholder" = "Ask anything";
 "Ayu.AIClear" = "Clear";
 "Ayu.AIError" = "Error";
@@ -1041,8 +1041,8 @@
 "Ayu.DeepLink.GeminiKeyInfo" = "A free key from Google AI Studio gives the assistant its own limits: answers and pictures go through your key, with the same Skygram instructions. Get a key, copy it and tap Paste key.";
 "Ayu.DeepLink.GeminiGet" = "Get a free key";
 "Ayu.DeepLink.GeminiPaste" = "Paste key";
-"Ayu.AIOverloaded" = "API key overloaded. Get your free Gemini API key at https://aistudio.google.com/apikey and paste it here: skygram://geminikey";
-"Ayu.AIModelChanged" = "Model changed to “%@”. Not happy with it? Tap to get your free Gemini API key";
+"Ayu.AIOverloaded" = "Provider busy or quota exceeded. Retry later or choose a provider at skygram://aiprovider";
+"Ayu.AIModelChanged" = "Model changed to “%@”. Tap to choose a provider.";
 "Ayu.ProfileStyle.Section" = "Profile style";
 "Ayu.ProfileStyle.Accent" = "Button & text color";
 "Ayu.ProfileStyle.Plate" = "Plate color";
@@ -1249,8 +1249,8 @@
 "Ayu.RoundStudio.NoAccess" = "Allow Skygram to add photos in iPhone Settings";
 "Ayu.AIServerHelp" = "Skygram server help";
 "Ayu.AIServerHelpInfo" = "With your own key: questions about recent events, drawing after your key fails and voice transcription (except Groq) go through the Skygram server. Turn off to use only your key.";
-"Ayu.AIServerHelpOffImage" = "Your key could not draw the picture and Skygram server help is off.";
-"Ayu.AIServerHelpOffVoice" = "Voice transcription with your own key works only with Groq. Turn on Skygram server help or pick Groq.";
+"Ayu.AIServerHelpOffImage" = "For image generation, select Gemini and check your API key.";
+"Ayu.AIServerHelpOffVoice" = "For voice transcription, select Groq and enter an API key.";
 
 "Skygram.AdditionalSettings" = "More settings";
 
@@ -1751,7 +1751,9 @@
 "Ayu.Panels.Hint" = "Tap a tab to rename, move or hide it";
 "Ayu.Panels.HiddenBar" = "Tab bar is hidden";
 "Ayu.Panels.TabsHeader" = "TABS";
-"Ayu.Panels.TabsFooter" = "Tap a tab to rename it, move it left or right, or hide Contacts, Calls and News. Chats and Settings always stay. Telegram puts News in place of Contacts: hide News to get Contacts back.";
+"Ayu.Panels.TabsFooter" = "Tap a tab to rename or move it. You can hide Contacts, Calls and News independently.";
+"Skygram.Panels.PreferJoin" = "Show Join in channels";
+"Skygram.Panels.PreferJoinInfo" = "When Telegram supports Add to News, it stays beside Join. Turn this off to make Add to News the main button.";
 "Ayu.Panels.Hidden" = "Hidden";
 "Ayu.Panels.Rename" = "Rename";
 "Ayu.Panels.RenamePrompt" = "Tab name";
@@ -1789,3 +1791,7 @@
 "Ayu.ReadAll.Progress" = "Reading all chats…";
 "Ayu.ReadAll.Done" = "Done. Chats read: %@";
 "Ayu.Panels.ReplacedByNews" = "Replaced by News";
+
+"Skygram.Panels.LiquidBar" = "Collapse tab bar on scroll";
+"Skygram.Panels.PreviewHint" = "Tap the list to collapse or expand the bar. Tap a tab to edit it.";
+"Skygram.Panels.LiquidBarInfo" = "Scroll to collapse the bar. Tap your avatar for actions, the magnifier to search, or the tab icon to expand. Music adds a … menu and download status on cover art.";

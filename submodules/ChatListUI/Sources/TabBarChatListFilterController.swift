@@ -7,8 +7,35 @@ import TelegramPresentationData
 import AccountContext
 import TelegramUIPreferences
 import TelegramCore
+import SGSimpleSettings
 
-public func chatListFilterItems(context: AccountContext) -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> {
+func skygramFolderFilters(account: Int64) -> Signal<[ChatListFilter], NoError> {
+    return Signal { subscriber in
+        func publish() {
+            guard SkygramChatFeature.localFolders.enabled else { subscriber.putNext([]); return }
+            let filters: [ChatListFilter] = SkygramLocalFolders.tabFolders(account: account).map { id, folder in
+                var peers = ChatListFilterIncludePeers()
+                for peer in folder.peers.reversed() where !AyuGramHiddenChats.shared.isHidden(peer) {
+                    _ = peers.addPeer(EnginePeer.Id(peer))
+                }
+                let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: peers, excludePeers: [], color: nil)
+                return .filter(id: id, title: ChatFolderTitle(text: folder.name, entities: [], enableAnimations: false), emoticon: nil, data: data)
+            }
+            subscriber.putNext(filters)
+        }
+        let observer = NotificationCenter.default.addObserver(forName: SkygramLocalFolders.didChange, object: nil, queue: .main) { _ in publish() }
+        let visibility = NotificationCenter.default.addObserver(forName: AyuGramHiddenChats.didChangeNotification, object: nil, queue: .main) { _ in publish() }
+        publish()
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+            NotificationCenter.default.removeObserver(visibility)
+        }
+    }
+    |> distinctUntilChanged
+}
+
+
+public func chatListFilterItems(context: AccountContext, includeLocal: Bool = false) -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> {
     // A folder never names a secret chat. ChatListFilterPredicate resolves a secret chat's identity
     // to its associated cloud user, so including or excluding the user silently does the same to the
     // secret chat; and a folder can pin one, which ChatListFilterIncludePeers deliberately keeps out
@@ -17,7 +44,21 @@ public func chatListFilterItems(context: AccountContext) -> Signal<(Int, [(ChatL
     //
     // The folder users' secret chats are observed (`associatedPeerIds`), so one created later is picked up in
     // the transaction that stores it. A secret chat a folder names keeps the user it was created with.
-    return context.engine.peers.updatedChatListFilters()
+    let remote = context.engine.peers.updatedChatListFilters()
+    let source: Signal<[ChatListFilter], NoError>
+    if includeLocal {
+        source = combineLatest(remote, skygramFolderFilters(account: context.account.id.int64))
+        |> map { server, local -> [ChatListFilter] in
+            guard !local.isEmpty else { return server }
+            var result = server
+            if !result.contains(.allChats) { result.insert(.allChats, at: 0) }
+            result.insert(contentsOf: local, at: 1)
+            return result
+        }
+    } else {
+        source = remote
+    }
+    return source
     |> distinctUntilChanged
     |> mapToSignal { filters -> Signal<([ChatListFilter], ChatListFilterBadgeSecretChats), NoError> in
         var folderUserIds = Set<EnginePeer.Id>()

@@ -52,18 +52,24 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
     guard result.bubbleMode else {
         return result
     }
+    if style == .material || style == .nothing || style == .iMessage {
+        let spacing = ThemeTokensProvider.current(dark: false, part: .messages).spacing
+        result.skygramTextPadding = spacing.bubblePaddingHorizontal
+        result.skygramVerticalPadding = spacing.bubblePaddingVertical
+    }
     let shape = SkygramVisualStyle.bubbleShape
     if shape == .style && (style == .material || style == .nothing || style == .iMessage) {
         let spec = SkygramStyleSpecs.current(dark: false, part: .messages)
         result.mainRadius = spec.bubbleCorner
         result.auxiliaryRadius = spec.bubbleAuxiliaryCorner
-        result.mergeBubbleCorners = false
+        result.mergeBubbleCorners = true
         result.hasTails = spec.bubbleTails
     } else if shape == .rounded {
+        result.mergeBubbleCorners = true
         result.mainRadius = 21.0
         result.auxiliaryRadius = 8.0
         result.hasTails = false
-    } else if shape == .square || (shape == .style && style == .nothing) {
+    } else if shape == .square {
         result.mainRadius = 6.0
         result.auxiliaryRadius = 3.0
         result.hasTails = false
@@ -74,7 +80,7 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
 func skygramVisualWallpaper(_ wallpaper: TelegramWallpaper, theme: PresentationTheme) -> TelegramWallpaper {
     let style = SkygramDesignPart.messages.style.legacyStyle
     if style == .material {
-        return .color(theme.overallDarkAppearance ? 0x141218 : 0xFFFBFE)
+        return .color(SkygramStyleSpecs.current(dark: theme.overallDarkAppearance, part: .messages).background.rgb)
     }
     guard style == .iMessage else {
         return wallpaper
@@ -187,15 +193,15 @@ private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: 
 
     func bubble(_ value: PresentationThemePartedColors, isOutgoing: Bool) -> PresentationThemePartedColors {
         let current = value.bubble
-        let fill = isOutgoing ? t.primary : t.surfaceContainerHigh
-        let text = isOutgoing ? t.onPrimary : t.onSurface
+        let fill = isOutgoing ? spec.outgoingFill : spec.incomingFill
+        let text = isOutgoing ? spec.outgoingText : spec.incomingText
         let highlight = skygramStyleHighlight(fill, dark: dark)
         let replacement = current.withUpdated(withWallpaper: current.withWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: .clear), withoutWallpaper: current.withoutWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: .clear))
-        let detail = text.withAlphaComponent(0.75)
-        let link = isOutgoing ? t.onPrimary : t.primary
-        return value.withUpdated(bubble: replacement, primaryTextColor: text, secondaryTextColor: detail, linkTextColor: link, accentTextColor: link, accentControlColor: link, mediaActiveControlColor: text, fileTitleColor: text, fileDescriptionColor: detail, fileDurationColor: detail)
+        let detail = text.withAlphaComponent(0.86)
+        let link = isOutgoing ? text : t.primary
+        return value.withUpdated(bubble: replacement, primaryTextColor: text, secondaryTextColor: detail, linkTextColor: link, linkHighlightColor: link.withAlphaComponent(0.18), accentTextColor: link, accentControlColor: link, accentControlDisabledColor: link.withAlphaComponent(0.45), mediaActiveControlColor: text, mediaInactiveControlColor: text.withAlphaComponent(0.35), mediaControlInnerBackgroundColor: fill, pendingActivityColor: detail, fileTitleColor: text, fileDescriptionColor: detail, fileDurationColor: detail, textSelectionColor: link.withAlphaComponent(0.22), textSelectionKnobColor: link)
     }
-    let message = theme.chat.message.withUpdated(incoming: bubble(theme.chat.message.incoming, isOutgoing: false), outgoing: bubble(theme.chat.message.outgoing, isOutgoing: true), outgoingCheckColor: t.onPrimary.withAlphaComponent(0.75))
+    let message = theme.chat.message.withUpdated(incoming: bubble(theme.chat.message.incoming, isOutgoing: false), outgoing: bubble(theme.chat.message.outgoing, isOutgoing: true), outgoingCheckColor: spec.outgoingText.withAlphaComponent(0.86))
     let input = theme.chat.inputPanel.withUpdated(panelBackgroundColor: t.surface, panelBackgroundColorNoWallpaper: t.surface, panelSeparatorColor: .clear, panelControlAccentColor: t.primary, panelControlColor: t.onSurfaceVariant, inputBackgroundColor: t.surfaceContainerHigh, inputStrokeColor: .clear, inputPlaceholderColor: t.onSurfaceVariant, inputTextColor: t.onSurface, inputControlColor: t.primary, actionControlFillColor: t.primary, actionControlForegroundColor: t.onPrimary, primaryTextColor: t.onSurface, secondaryTextColor: t.onSurfaceVariant)
     let chat = theme.chat.withUpdated(message: message, inputPanel: input)
 
@@ -218,16 +224,20 @@ func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) ->
     // Always resolve each palette from the original Telegram theme, including Classic.
     var palettes = [global: base]
     func resolve(_ part: SkygramDesignPart) -> PresentationTheme {
-        let design = part.selection ?? global
+        let design = part.style
         if let palette = palettes[design] { return palette }
         let palette = skygramPalette(theme, style: design.legacyStyle)
         palettes[design] = palette
         return palette
     }
     let tab = resolve(.tabBar).rootController.tabBar
-    let chat = bubbleless ? theme.chat : resolve(.messages).chat
+    let messages = bubbleless ? theme.chat : resolve(.messages).chat
+    let composer = bubbleless && SkygramDesignPart.composer.selection == nil ? theme.chat : resolve(.composer).chat
+    let chat = messages.withUpdated(inputPanel: composer.inputPanel, inputMediaPanel: composer.inputMediaPanel)
+    let navigation = resolve(.navigation).rootController
+    let menu = resolve(.menu)
     let list = resolve(.chatList).chatList
-    let result = PresentationTheme(name: base.name, index: base.index, referenceTheme: base.referenceTheme, overallDarkAppearance: base.overallDarkAppearance, intro: base.intro, passcode: base.passcode, rootController: base.rootController.withUpdated(tabBar: tab), list: base.list, chatList: list, chat: chat, actionSheet: base.actionSheet, contextMenu: base.contextMenu, inAppNotification: base.inAppNotification, chart: base.chart, preview: base.preview)
+    let result = PresentationTheme(name: base.name, index: base.index, referenceTheme: base.referenceTheme, overallDarkAppearance: base.overallDarkAppearance, intro: base.intro, passcode: base.passcode, rootController: base.rootController.withUpdated(tabBar: tab, navigationBar: navigation.navigationBar, navigationSearchBar: navigation.navigationSearchBar), list: base.list, chatList: list, chat: chat, actionSheet: menu.actionSheet, contextMenu: menu.contextMenu, inAppNotification: base.inAppNotification, chart: base.chart, preview: base.preview)
     result.forceSync = base.forceSync
     result.starGift = base.starGift
     return result
@@ -258,7 +268,7 @@ private func skygramPalette(_ theme: PresentationTheme, style: SkygramVisualStyl
         let replacement = current.withUpdated(withWallpaper: current.withWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: stroke), withoutWallpaper: current.withoutWallpaper.withUpdated(fill: [fill], highlightedFill: highlight, stroke: stroke))
         let detail = text.withAlphaComponent(0.8)
         let link = isOutgoing ? text : spec.accent
-        return value.withUpdated(bubble: replacement, primaryTextColor: text, secondaryTextColor: detail, linkTextColor: link, accentTextColor: link, accentControlColor: link, mediaActiveControlColor: text, fileTitleColor: text, fileDescriptionColor: detail, fileDurationColor: detail)
+        return value.withUpdated(bubble: replacement, primaryTextColor: text, secondaryTextColor: detail, linkTextColor: link, linkHighlightColor: link.withAlphaComponent(0.18), accentTextColor: link, accentControlColor: link, accentControlDisabledColor: link.withAlphaComponent(0.45), mediaActiveControlColor: text, mediaInactiveControlColor: text.withAlphaComponent(0.35), mediaControlInnerBackgroundColor: fill, pendingActivityColor: detail, fileTitleColor: text, fileDescriptionColor: detail, fileDurationColor: detail, textSelectionColor: link.withAlphaComponent(0.22), textSelectionKnobColor: link)
     }
     let message = theme.chat.message.withUpdated(incoming: bubble(theme.chat.message.incoming, isOutgoing: false), outgoing: bubble(theme.chat.message.outgoing, isOutgoing: true), outgoingCheckColor: spec.outgoingText.withAlphaComponent(0.8))
     let input = theme.chat.inputPanel.withUpdated(panelBackgroundColor: spec.surface, panelBackgroundColorNoWallpaper: spec.surface, panelSeparatorColor: spec.border, panelControlAccentColor: spec.accent, panelControlColor: spec.secondary, inputBackgroundColor: spec.surface, inputStrokeColor: spec.border, inputPlaceholderColor: spec.secondary, inputTextColor: spec.foreground, inputControlColor: spec.accent, actionControlFillColor: spec.accent, actionControlForegroundColor: spec.actionControlForeground, primaryTextColor: spec.foreground, secondaryTextColor: spec.secondary)

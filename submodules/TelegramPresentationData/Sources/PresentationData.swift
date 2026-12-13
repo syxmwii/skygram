@@ -71,6 +71,9 @@ public struct PresentationChatBubbleCorners: Equatable, Hashable {
     public var mainRadius: CGFloat
     public var auxiliaryRadius: CGFloat
     public var mergeBubbleCorners: Bool
+    // Resolve once per theme, including on style changes, outside message layout.
+    public var skygramTextPadding: CGFloat? = nil
+    public var skygramVerticalPadding: CGFloat? = nil
     public var hasTails: Bool
     // Mirrors PresentationChatBubbleSettings.bubbleMode. Only the app's presentation data carries false: every other
     // constructor keeps the default, so surfaces outside the chat keep their bubbles.

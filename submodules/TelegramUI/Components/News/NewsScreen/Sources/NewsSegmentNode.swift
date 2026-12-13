@@ -24,6 +24,12 @@ final class NewsSegmentNode: ASDisplayNode {
     private let measuringTabs = ComponentView<Empty>()
     private var fittingWidthCache: (theme: PresentationTheme, strings: PresentationStrings, width: CGFloat)?
 
+    var customTitles: [String]? {
+        didSet {
+            if oldValue != customTitles { fittingWidthCache = nil }
+        }
+    }
+
     override init() {
         super.init()
         // Behind the island's glass: below iOS 26 the drop slides out from under it.
@@ -33,7 +39,7 @@ final class NewsSegmentNode: ASDisplayNode {
     }
 
     private func tabsComponent(context: AccountContext, theme: PresentationTheme, strings: PresentationStrings, selectedIndex: Int, layout: HorizontalTabsComponent.Layout, liftWhileSwitching: Bool, action: @escaping (Int) -> Void) -> HorizontalTabsComponent {
-        let titles = [strings.News_Segment_ForYou, strings.News_Segment_Added]
+        let titles = customTitles ?? [strings.News_Segment_ForYou, strings.News_Segment_Added]
         return HorizontalTabsComponent(
             context: context,
             theme: theme,

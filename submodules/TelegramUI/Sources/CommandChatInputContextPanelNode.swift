@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import TelegramCore
@@ -21,6 +22,7 @@ private enum CommandChatInputContextPanelEntryStableId: Hashable {
     case editShortcuts
     case command(PeerCommand)
     case shortcut(Int32)
+    case snippet(String, Int64)
 }
 
 private struct CommandChatInputContextPanelEntry: Comparable, Identifiable {
@@ -65,6 +67,8 @@ private struct CommandChatInputContextPanelEntry: Comparable, Identifiable {
             switch command.command {
             case let .command(command):
                 return .command(command)
+            case let .skygramSnippet(name, _, peer):
+                return .snippet(name, peer)
             case let .shortcut(shortcut):
                 if let shortcutId = shortcut.id {
                     return .shortcut(shortcutId)
@@ -90,6 +94,10 @@ private struct CommandChatInputContextPanelEntry: Comparable, Identifiable {
             case let .command(command):
                 return CommandChatInputPanelItem(context: context, presentationData: ItemListPresentationData(presentationData), command: command, commandSelected: { value, sendImmediately in
                     commandSelected(.command(value), sendImmediately)
+                })
+            case let .skygramSnippet(name, preview, peer):
+                return VerticalListContextResultsChatInputPanelButtonItem(theme: presentationData.theme, style: .round, title: name + " · " + preview, pressed: {
+                    commandSelected(.skygramSnippet(name: name, preview: preview, peer: peer), false)
                 })
             case let .shortcut(shortcut):
                 let chatListNodeInteraction = ChatListNodeInteraction(
@@ -367,6 +375,15 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
                 return
             }
             switch command {
+            case let .skygramSnippet(name, _, peer):
+                guard SkygramSnippets.suggestionsEnabled,
+                      let replacement = SkygramSnippets.expansion(for: name, account: strongSelf.context.account.id.int64, peer: peer) else { return }
+                interfaceInteraction.updateTextInputStateAndMode { input, mode in
+                    let prefix = input.inputText.string.lowercased()
+                    guard prefix.hasPrefix("/"), name.hasPrefix(prefix) else { return (input, mode) }
+                    let range = NSRange(location: 0, length: input.inputText.length)
+                    return (input.replacingFlatRange(range, with: NSAttributedString(string: replacement)), mode)
+                }
             case let .command(command):
                 if sendImmediately {
                     interfaceInteraction.sendBotCommand(command.peer._asPeer(), "/" + command.command.text)
@@ -473,6 +490,8 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
                     switch command.command {
                     case .command:
                         itemHeight = MentionChatInputPanelItemNode.itemHeight
+                    case .skygramSnippet:
+                        itemHeight = VerticalListContextResultsChatInputPanelButtonItemNode.itemHeight(style: .round)
                     case .shortcut:
                         itemHeight = 58.0
                     }

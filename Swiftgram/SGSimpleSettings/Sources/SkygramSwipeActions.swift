@@ -8,6 +8,16 @@ public enum SkygramSwipeAction: String, CaseIterable {
     case quickReaction
     case none
 
+    public var symbol: String {
+        switch self {
+        case .reply: return "arrowshape.turn.up.left.fill"
+        case .select: return "checkmark.circle.fill"
+        case .contextMenu: return "ellipsis"
+        case .quickReaction: return "heart.fill"
+        case .none: return "minus"
+        }
+    }
+
     public static func title(_ action: SkygramSwipeAction, russian: Bool) -> String {
         switch action {
         case .reply:
@@ -27,13 +37,21 @@ public enum SkygramSwipeAction: String, CaseIterable {
 public enum SkygramSwipeSettings {
     public static var enabled: Bool {
         get { UserDefaults.standard.object(forKey: "skygram.swipes.enabled") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "skygram.swipes.enabled") }
+        set { UserDefaults.standard.set(newValue, forKey: "skygram.swipes.enabled"); post() }
+    }
+
+    // A small dead band prevents flicker as the finger rests on a boundary.
+    public static func slot(verticalOffset: Double, previous: Int) -> Int {
+        if verticalOffset < -36 || (previous == -1 && verticalOffset < -28) { return -1 }
+        if verticalOffset > 36 || (previous == 1 && verticalOffset > 28) { return 1 }
+        return 0
     }
 
     public static func action(verticalOffset: Double) -> SkygramSwipeAction {
         guard enabled else { return .reply }
-        if verticalOffset < -36 { return up }
-        if verticalOffset > 36 { return down }
+        let position = slot(verticalOffset: verticalOffset, previous: 0)
+        if position < 0 { return up }
+        if position > 0 { return down }
         return right
     }
 

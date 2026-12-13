@@ -155,8 +155,9 @@ final class SkygramChatLockScreen: ViewController {
     }
 
     private func showFailure() {
-        let alert = UIAlertController(title: self.russian ? "Недоступно" : "Unavailable", message: self.russian ? "Face ID и код устройства недоступны." : "Face ID and the device passcode are unavailable.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        self.present(alert, animated: true)
+        let data = self.context.sharedContext.currentPresentationData.with { $0 }
+        self.present(textAlertController(context: self.context, title: self.russian ? "Недоступно" : "Unavailable", text: self.russian ? "Face ID и код устройства недоступны." : "Face ID and the device passcode are unavailable.", actions: [
+            TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})
+        ]), in: .window(.root))
     }
 }

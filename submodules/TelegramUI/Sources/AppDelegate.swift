@@ -1668,6 +1668,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     ayuGramMakeSpotifyPlayer = { context, navigationController in
                         return AyuMusicPlayerController.spotify(context: context, parentNavigationController: navigationController)
                     }
+                    SkygramChatExportHooks.report = skygramChatReport
                     SkygramChatExportHooks.imageExport = { context, peerId, present in
                         skygramPresentImageExport(context: context, peerId: peerId, present: present)
                     }

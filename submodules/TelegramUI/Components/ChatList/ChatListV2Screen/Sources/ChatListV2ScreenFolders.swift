@@ -24,7 +24,7 @@ extension ChatListV2Screen {
     /// The folders' subscription: the tabs, the pages' order and definitions, the premium limit.
     func reloadFolders() -> Disposable {
         let accountPeerId = self.context.account.peerId
-        var filterItems = chatListFilterItems(context: self.context)
+        var filterItems = chatListFilterItems(context: self.context, includeLocal: true)
         if ChatListV2DebugSwitches.fakeFolders {
             filterItems = filterItems
             |> map { count, items -> (Int, [(ChatListFilter, Int, Bool)]) in
@@ -83,7 +83,8 @@ extension ChatListV2Screen {
             let wasInitialized = self.shared.folders != nil
             let selected = chatListV2ResolvedFolderSelection(selected: wasInitialized ? self.shared.selectedFolder : nil, previousOrder: previousOrder, order: order, first: first)
             let selectionChanged = selected != self.shared.selectedFolder
-            let filtersLimit = isPremium == false ? limits.maxFoldersCount : nil
+            let localCount = filters.keys.filter { $0 < -1 }.count
+            let filtersLimit = isPremium == false ? limits.maxFoldersCount + Int32(localCount) : nil
             let folders = ChatListV2FolderState(order: order, filters: filters, tabEntries: tabEntries, limit: filtersLimit)
 
             if selectionChanged && wasInitialized {

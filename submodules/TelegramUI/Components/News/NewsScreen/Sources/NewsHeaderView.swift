@@ -358,7 +358,7 @@ final class NewsHeaderView: UIView, NavigationBarComponentTransitionSource {
                             // VoiceOver names the action: a mode's name would be heard as the mode on screen.
                             accessibilityLabel: displayMode == .compact ? params.strings.VoiceOver_Common_Expand : params.strings.VoiceOver_Common_Collapse,
                             // The tab bar item's long-press menu, which VoiceOver cannot reach there.
-                            accessibilityActions: [
+                            accessibilityActions: self.reloadFeed == nil && self.markAllAsRead == nil ? [] : [
                                 NavigationBarComponent.Button.AccessibilityAction(name: params.strings.News_ReloadFeed, perform: { [weak self] in
                                     self?.reloadFeed?()
                                 }),

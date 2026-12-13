@@ -988,9 +988,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     private var replyRecognizer: ChatSwipeToReplyRecognizer?
     private var currentSwipeAction: ChatControllerInteractionSwipeAction?
     // MARK: Swiftgram swipe actions
-    private var skygramSwipeVerticalOffset: CGFloat = 0.0
-    private var skygramSwipeActiveAction: SkygramSwipeAction = .reply
-    private var skygramSwipeActionIcon: ASImageNode?
     
     override public var visibility: ListViewItemNodeVisibility {
         didSet {
@@ -1753,16 +1750,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 
                 let action = item.controllerInteraction.canSetupReply(item.message)
                 strongSelf.currentSwipeAction = action
-                // MARK: Swiftgram — a configured action keeps the swipe usable without a reply target.
-                let configured = SkygramSwipeSettings.up
-                if configured != .none, action != .none {
-                    return true
-                }
-                if case .none = action {
-                    return false
-                } else {
-                    return true
-                }
+                return action != .none
             }
             return false
         }
@@ -8573,6 +8561,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         switch recognizer.state {
             case .began:
+                self.beginSkygramSwipe()
                 self.playedSwipeToReplyHaptic = false
                 self.currentSwipeToReplyTranslation = 0.0
                 if self.swipeToReplyFeedback == nil {
@@ -8587,15 +8576,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 self.mainContainerNode.cancelGesture()
             case .changed:
                 var translation = recognizer.translation(in: self.view)
-                // MARK: Swiftgram — vertical travel selects the configured action.
-                self.skygramSwipeVerticalOffset = translation.y
-                let swipeSelection = SkygramSwipeSettings.action(verticalOffset: Double(translation.y))
-                if swipeSelection != self.skygramSwipeActiveAction {
-                    self.skygramSwipeActiveAction = swipeSelection
-                    if swipeSelection != .none, swipeSelection != .reply {
-                        self.swipeToReplyFeedback?.impact(.light)
-                    }
-                }
                 func rubberBandingOffset(offset: CGFloat, bandingStart: CGFloat) -> CGFloat {
                     let bandedOffset = offset - bandingStart
                     if offset < bandingStart {
@@ -8646,55 +8626,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                         swipeToReplyNode.updateAbsoluteRect(mappedRect, within: containerSize)
                     }
                     
-                    let progress = abs(translation.x) / swipeOffset
-                    swipeToReplyNode.updateProgress(progress)
-                    // MARK: Swiftgram — the reply glyph only matches the reply action.
-                    swipeToReplyNode.alpha = self.skygramSwipeActiveAction == .reply ? 1.0 : 0.0
-                    
-                    if progress > 1.0 - .ulpOfOne && !self.playedSwipeToReplyHaptic {
-                        self.playedSwipeToReplyHaptic = true
-                        self.swipeToReplyFeedback?.impact(.heavy)
-                    }
+                    self.updateSkygramSwipe(swipeToReplyNode, vertical: translation.y, progress: abs(translation.x) / swipeOffset, feedback: self.swipeToReplyFeedback, triggered: &self.playedSwipeToReplyHaptic)
                 }
-
-                // MARK: Swiftgram — icon for the actions that have no glyph of their own.
-                let skygramIconName: String?
-                switch self.skygramSwipeActiveAction {
-                case .select:
-                    skygramIconName = "checkmark.circle.fill"
-                case .contextMenu:
-                    skygramIconName = "ellipsis.circle.fill"
-                case .quickReaction:
-                    skygramIconName = "heart.fill"
-                case .reply, .none:
-                    skygramIconName = nil
-                }
-                if let skygramIconName, let item = self.item {
-                    let iconNode: ASImageNode
-                    if let current = self.skygramSwipeActionIcon {
-                        iconNode = current
-                    } else {
-                        iconNode = ASImageNode()
-                        iconNode.contentMode = .center
-                        self.skygramSwipeActionIcon = iconNode
-                        self.insertSubnode(iconNode, at: 0)
-                    }
-                    let iconColor = bubbleVariableColor(variableColor: item.presentationData.theme.theme.chat.message.shareButtonForegroundColor, wallpaper: item.presentationData.theme.wallpaper)
-                    iconNode.image = generateTintedImage(image: UIImage(systemName: skygramIconName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 25.0, weight: .semibold)), color: iconColor)
-                    iconNode.bounds = CGRect(origin: .zero, size: CGSize(width: 33.0, height: 33.0))
-                    let iconX: CGFloat
-                    if translation.x < 0.0 {
-                        iconX = bounds.size.width + offset + 33.0 * 0.5
-                    } else {
-                        iconX = leftOffset - 33.0 * 0.5
-                    }
-                    iconNode.position = CGPoint(x: iconX, y: self.contentLayoutInsets.top + (self.contentSize.height - self.contentLayoutInsets.top - self.contentLayoutInsets.bottom) / 2.0)
-                    iconNode.alpha = min(1.0, abs(translation.x) / 40.0)
-                } else if let iconNode = self.skygramSwipeActionIcon {
-                    self.skygramSwipeActionIcon = nil
-                    iconNode.removeFromSupernode()
-                }
-            case .cancelled, .ended:
+            case .cancelled, .failed, .ended:
                 self.swipeToReplyFeedback = nil
                 
                 let translation = recognizer.translation(in: self.view)
@@ -8704,22 +8638,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 } else {
                     gestureRecognized = translation.x < -swipeOffset
                 }
-                if case .ended = recognizer.state, gestureRecognized, let item = self.item {
-                    // MARK: Swiftgram
-                    switch self.skygramSwipeActiveAction {
-                    case .reply:
-                        if currentSwipeAction == .reply {
-                            item.controllerInteraction.setupReply(item.message.id)
-                        }
-                    case .select:
-                        item.controllerInteraction.toggleMessagesSelection([item.message.id], true)
-                    case .contextMenu:
-                        item.controllerInteraction.openMessageContextMenu(item.message, false, self, self.bounds, recognizer, nil)
-                    case .quickReaction:
-                        let _ = updateMessageReactionsInteractively(account: item.context.account, messageIds: [item.message.id], reactions: [.builtin("❤")], isLarge: false, storeAsRecentlyUsed: false, add: true).startStandalone()
-                    case .none:
-                        break
-                    }
+                if case .ended = recognizer.state, gestureRecognized {
+                    self.finishSkygramSwipe(canReply: self.currentSwipeAction == .reply)
                 }
                 var bounds = self.bounds
                 let previousBounds = bounds
@@ -8734,13 +8654,13 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 self.updateAttachedAvatarNodeOffset(offset: 0.0, transition: .animated(duration: 0.3, curve: .spring))
 
                 self.shadowNode.layer.animateBounds(from: previousShadowBounds, to: shadowBounds, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring)
-                if let iconNode = self.skygramSwipeActionIcon {
-                    self.skygramSwipeActionIcon = nil
-                    iconNode.removeFromSupernode()
-                }
                 if let swipeToReplyNode = self.swipeToReplyNode {
                     self.swipeToReplyNode = nil
-                    swipeToReplyNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.3, removeOnCompletion: false, completion: { [weak swipeToReplyNode] _ in
+                    if !self.skygramAnimateSwipe {
+                        swipeToReplyNode.removeFromSupernode()
+                        return
+                    }
+                    swipeToReplyNode.layer.animateAlpha(from: swipeToReplyNode.alpha, to: 0.0, duration: 0.3, removeOnCompletion: false, completion: { [weak swipeToReplyNode] _ in
                         swipeToReplyNode?.removeFromSupernode()
                     })
                     swipeToReplyNode.layer.animateScale(from: 1.0, to: 0.2, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false)

@@ -1047,6 +1047,7 @@ public enum ChatControllerPresentationMode: Equatable {
 }
 
 public enum ChatInputTextCommand: Equatable {
+    case skygramSnippet(name: String, preview: String, peer: Int64)
     case command(PeerCommand)
     case shortcut(ShortcutMessageList.Item)
 }

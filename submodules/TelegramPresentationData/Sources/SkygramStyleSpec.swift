@@ -199,7 +199,7 @@ enum SkygramDefaultSpec {
 }
 
 /// Optional component overrides. Falling back leaves the original Telegram geometry intact.
-public enum SkygramStyledSurface: String, Equatable {
+public enum SkygramStyledSurface: String, Equatable, Codable {
     case title, menu, reaction, navigation, motion
 
     private var key: String { "skygram.style.surface." + self.rawValue }
@@ -213,7 +213,16 @@ public enum SkygramStyledSurface: String, Equatable {
     }
 
     public func radius(_ original: CGFloat) -> CGFloat {
-        guard self.enabled, let shapes = ThemeTokensProvider.customShapes else { return original }
+        guard self.enabled else { return original }
+        let part: SkygramDesignPart
+        switch self {
+        case .title: part = .chatTitle
+        case .menu: part = .menu
+        case .reaction: part = .reactions
+        case .navigation: part = .navigation
+        case .motion: return original
+        }
+        guard let shapes = ThemeTokensProvider.shapes(for: part.style) else { return original }
         switch self {
         case .menu: return shapes.menu
         case .reaction: return min(original, shapes.badge)

@@ -872,6 +872,10 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     
     func tabContextGesture(id: Int32?, sourceNode: ContextExtractedContentContainingNode?, sourceView: ContextExtractedContentContainingView?, gesture: ContextGesture?, keepInPlace: Bool, isDisabled: Bool) {
         let context = self.context
+        if let id, id < -1 {
+            skygramBrowseFolders(context: context)
+            return
+        }
         let filterPeersAreMuted: Signal<(areMuted: Bool, peerIds: [EnginePeer.Id])?, NoError> = chatListFolderPeersMuteState(context: context, filterId: id)
         
         let _ = combineLatest(
@@ -4199,7 +4203,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     
     private var initializedFilters = false
     private func reloadFilters(firstUpdate: (() -> Void)? = nil) {
-        let filterItems = chatListFilterItems(context: self.context)
+        let includeLocal: Bool
+        if case .chatList(.root) = self.location { includeLocal = true } else { includeLocal = false }
+        let filterItems = chatListFilterItems(context: self.context, includeLocal: includeLocal)
         var notifiedFirstUpdate = false
         
         // MARK: Swiftgram
@@ -4284,7 +4290,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                     selectedEntryId = .all
                 }
             }
-            let filtersLimit = isPremium == false ? limits.maxFoldersCount : nil
+            let localCount = items.filter { $0.0.id < -1 }.count
+            let filtersLimit = isPremium == false ? limits.maxFoldersCount + Int32(localCount) : nil
             strongSelf.tabContainerData = (resolvedItems, displayTabsAtBottom, filtersLimit)
             var availableFilters: [ChatListContainerNodeFilter] = []
             var hasAllChats = false
@@ -4368,6 +4375,17 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             }
         }
         
+        if case let .filter(localId) = id, localId < -1 {
+            let container = self.chatListDisplayNode.mainContainerNode
+            guard container.availableFilters.contains(where: {
+                if case let .filter(filter) = $0 { return filter.id == localId }
+                return false
+            }) else { return }
+            if container.currentItemFilter == id { self.scrollToTop?(); return }
+            if self.chatListDisplayNode.inlineStackContainerNode != nil { self.setInlineChatList(location: nil) }
+            container.switchToFilter(id: id)
+            return
+        }
         let _ = (self.context.engine.peers.currentChatListFilters()
         |> deliverOnMainQueue).startStandalone(next: { [weak self] filters in
             guard let strongSelf = self else {
@@ -7043,7 +7061,7 @@ public func presentChatListTabBarMenu(
         if SkygramChatFeature.localPins.enabled && !SkygramLocalPins.peers(account: account).isEmpty {
             let title = i18n("Skygram.LocalPins.Title", language)
             shortcut(title, "pin") { host in
-                skygramShowLocalChats(context: context, host: host, peerIds: SkygramLocalPins.peers(account: account), title: title, info: i18n("Skygram.LocalPins.Info", language))
+                skygramShowLocalChats(context: context, host: host, peerIds: SkygramLocalPins.peers(account: account), title: title, pins: true)
             }
         }
         if SkygramChatFeature.localFolders.enabled {

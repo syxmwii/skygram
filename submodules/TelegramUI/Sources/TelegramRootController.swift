@@ -88,7 +88,36 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     public var callListController: CallListController?
     public var chatListController: ChatListController?
     public var accountSettingsController: PeerInfoScreen?
-    public var newsController: NewsScreen?
+    public var newsController: ViewController?
+    private var liquidTabBar: SkygramLiquidTabBar?
+
+    var liquidSearchTarget: ViewController? {
+        guard SGSimpleSettings.shared.tabBarSearchEnabled, let current = rootTabController?.currentController else { return nil }
+        if current is SkygramMusicController || current is NewsScreen || current is SkygramLocalNewsScreen || current.ayuSupportsTabBarSearch || current.tabBarSearchState != nil {
+            return current
+        }
+        return nil
+    }
+
+    func openLiquidSettings() {
+        handleAyuAndroidDrawerAction(.ayuGram)
+    }
+
+    private func configureLiquidBar(_ controller: TabBarControllerImpl) {
+        if AyuGramTabBarLayout.settings.liquidTabBar && !SGSimpleSettings.shared.hideTabBar && !AyuAndroidUI.isEnabled {
+            if liquidTabBar == nil {
+                liquidTabBar = SkygramLiquidTabBar(context: context, root: self)
+            }
+            controller.floatingBarUpdated = { [weak self] bar, frame, item in
+                self?.liquidTabBar?.update(bar: bar, frame: frame, item: item)
+            }
+        } else {
+            controller.floatingBarUpdated = nil
+            liquidTabBar?.detach()
+            liquidTabBar = nil
+        }
+    }
+
     private var skygramMusicController: SkygramMusicController?
     private var scheduleTimer: Foundation.Timer?
     private var scheduleObservers: [NSObjectProtocol] = []
@@ -241,6 +270,11 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
 
     }
 
+    private func makeNewsController(serverFeed: Bool) -> ViewController {
+        if serverFeed { return NewsScreen(context: context) }
+        return SkygramLocalNewsScreen(context: context)
+    }
+
     public func addRootControllers(hidePhoneInSettings: Bool, showContactsTab: Bool, showCallsTab: Bool, showNewsTab: Bool) {
         self.ayuLastTabFlags = (showContactsTab, showCallsTab, showNewsTab)
         let tabBarController = TabBarControllerImpl(theme: self.presentationData.theme, strings: self.presentationData.strings)
@@ -262,7 +296,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         let callListController = CallListController(context: self.context, mode: .tab)
         // Created even when hidden, like the calls tab: `updateRootControllers` shows and hides it.
-        let newsController = NewsScreen(context: self.context)
+        let newsController = makeNewsController(serverFeed: showNewsTab)
         
         var controllers: [ViewController] = []
         
@@ -271,9 +305,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         contactsController.switchToChatsController = {  [weak self] in
             self?.openChatsController(activateSearch: false)
         }
-        AyuGramTabBarLayout.newsAvailable = showNewsTab
-        let ayuShowNews = showNewsTab && !AyuGramTabBarLayout.settings.hideNews
-        if showContactsTab && !ayuShowNews {
+        let ayuShowNews = !AyuGramTabBarLayout.settings.hideNews
+        if showContactsTab {
             controllers.append(contactsController)
         }
         
@@ -333,6 +366,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.chatListController = chatListController
         self.accountSettingsController = accountSettingsController
         self.rootTabController = tabBarController
+        configureLiquidBar(tabBarController)
         self.pushViewController(tabBarController, animated: false)
 
         if AyuAndroidUI.isEnabled {
@@ -500,6 +534,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         guard let rootTabController = self.rootTabController as? TabBarControllerImpl else {
             return
         }
+        configureLiquidBar(rootTabController)
         let callListSettings = self.ayuLastTabFlags
         self.updateRootControllers(showContactsTab: callListSettings.contacts, showCallsTab: callListSettings.calls, showNewsTab: callListSettings.news)
         rootTabController.updateIsTabBarHidden(SGSimpleSettings.shared.hideTabBar, transition: .animated(duration: 0.3, curve: .spring))
@@ -512,13 +547,18 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             return
         }
         var controllers: [ViewController] = []
-        AyuGramTabBarLayout.newsAvailable = showNewsTab
-        let ayuShowNews = showNewsTab && !AyuGramTabBarLayout.settings.hideNews
-        if showContactsTab && !ayuShowNews {
+        let ayuShowNews = !AyuGramTabBarLayout.settings.hideNews
+        if showContactsTab {
             controllers.append(self.contactsController!)
         }
         if showCallsTab {
             controllers.append(self.callListController!)
+        }
+        let wasViewingNews = rootTabController.currentController === self.newsController
+        if self.newsController == nil || (self.newsController is NewsScreen) != showNewsTab {
+            let replacement = makeNewsController(serverFeed: showNewsTab)
+            AyuGramTabBarLayout.tag(replacement.tabBarItem, id: AyuGramTabBarLayout.news)
+            self.newsController = replacement
         }
         if ayuShowNews, let newsController = self.newsController {
             controllers.append(newsController)
@@ -532,7 +572,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
 
         // A removed selected tab would otherwise fall back to index 0 (Contacts): select Chats instead.
         var selectedIndex: Int?
-        if let currentController = rootTabController.currentController, !controllers.contains(where: { $0 === currentController }) {
+        if wasViewingNews && ayuShowNews {
+            selectedIndex = controllers.firstIndex(where: { $0 === self.newsController })
+        } else if let currentController = rootTabController.currentController, !controllers.contains(where: { $0 === currentController }) {
             selectedIndex = controllers.firstIndex(where: { $0 === self.chatListController })
         }
         rootTabController.setControllers(controllers, selectedIndex: selectedIndex)

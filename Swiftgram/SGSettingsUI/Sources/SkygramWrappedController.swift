@@ -18,10 +18,44 @@ struct SkygramActivitySummary {
     private(set) var name = ""
     private let calendar = Calendar.current
 
+    private var phrases: [String: Int] = [:]
+    private(set) var hours = Array(repeating: 0, count: 24)
+    private(set) var phraseLimitReached = false
+
+    static func period(_ index: Int, now: Date) -> (Int32, Int32) {
+        let calendar = Calendar(identifier: .gregorian)
+        if index == 3 {
+            let start = calendar.date(from: DateComponents(year: 2026, month: 1, day: 1))!
+            let end = calendar.date(byAdding: .year, value: 1, to: start)!
+            return (Int32(start.timeIntervalSince1970), Int32(end.timeIntervalSince1970))
+        }
+        let durations = [7, 30, 365]
+        let days = durations.indices.contains(index) ? durations[index] : 7
+        let today = calendar.startOfDay(for: now)
+        return (Int32((calendar.date(byAdding: .day, value: 1 - days, to: today) ?? today).timeIntervalSince1970), Int32.max)
+    }
+
+    var favorite: (key: String, value: Int)? {
+        guard let best = phrases.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }), best.value > 1 else { return nil }
+        return best
+    }
+
+    mutating func record(_ page: [(Int32, Bool, String)]) {
+        add(page.map { ($0.0, $0.1) })
+        for (_, outgoing, text) in page where outgoing && !text.isEmpty {
+            let phrase = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
+            guard !phrase.isEmpty, phrase.count <= 80, !phrase.contains("://"), !phrase.contains(where: { $0.isNumber }) else { continue }
+            guard phrases.count < 25000 || phrases[phrase] != nil else { phraseLimitReached = true; continue }
+            phrases[phrase, default: 0] += 1
+        }
+    }
+
     mutating func add(_ page: [(Int32, Bool)]) {
         for (timestamp, outgoing) in page {
             if outgoing { sent += 1 } else { received += 1 }
-            days.insert(calendar.startOfDay(for: Date(timeIntervalSince1970: Double(timestamp))))
+            let date = Date(timeIntervalSince1970: Double(timestamp))
+            days.insert(calendar.startOfDay(for: date))
+            hours[calendar.component(.hour, from: date)] += 1
         }
     }
 
@@ -38,7 +72,9 @@ struct SkygramActivitySummary {
 final class SkygramWrappedController: ViewController {
     private let context: AccountContext
     private let ru: Bool
-    private let period: UISegmentedControl
+    private let period: SkygramSegments
+    private let chart: SkygramActivityChart
+    private var lastPlot = Date.distantPast
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private let progress = UILabel()
@@ -49,17 +85,26 @@ final class SkygramWrappedController: ViewController {
     private var since: Int32 = 0
     private var partial = false
 
-    init(context: AccountContext) {
+    private let single: (EnginePeer.Id, String)?
+    private var users: [EnginePeer.Id: TelegramUser] = [:]
+    private var until = Int32.max
+    private var remote = false
+    private var loading = false
+    private let meter = UIProgressView(progressViewStyle: .default)
+    private let loadButton = UIButton(type: .system)
+
+    init(context: AccountContext, single: (EnginePeer.Id, String)? = nil) {
+        self.single = single
         self.context = context
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let ru = data.strings.baseLanguageCode.hasPrefix("ru")
         self.ru = ru
-        self.period = UISegmentedControl(items: ru ? ["7 дней", "30 дней", "365 дней"] : ["7 days", "30 days", "365 days"])
+        self.chart = SkygramActivityChart(data: data)
+        self.period = SkygramSegments(theme: data.theme, titles: ru ? ["7 дней", "30 дней", "365 дней", "2026"] : ["7 days", "30 days", "365 days", "2026"], selected: 3)
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: data))
-        self.title = "Skygram Wrapped"
+        self.title = ru ? "Итоги общения" : "Chat highlights"
         self.statusBar.statusBarStyle = data.theme.rootController.statusBarStyle.style
-        self.period.selectedSegmentIndex = 0
-        self.period.addTarget(self, action: #selector(self.refresh), for: .valueChanged)
+        self.period.changed = { [weak self] _ in self?.refresh() }
     }
 
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -90,6 +135,15 @@ final class SkygramWrappedController: ViewController {
         progress.textColor = theme.list.itemSecondaryTextColor
         progress.numberOfLines = 0
         stack.addArrangedSubview(progress)
+        meter.progressTintColor = theme.list.itemAccentColor
+        stack.addArrangedSubview(meter)
+        loadButton.tintColor = theme.list.itemAccentColor
+        loadButton.backgroundColor = theme.list.itemAccentColor.withAlphaComponent(0.10)
+        loadButton.layer.cornerRadius = 20
+        loadButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        loadButton.addTarget(self, action: #selector(toggleLoad), for: .touchUpInside)
+        stack.addArrangedSubview(loadButton)
+        stack.addArrangedSubview(chart)
         self.displayNodeDidLoad()
         for name in [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(self.refresh), name: name, object: nil)
@@ -103,67 +157,187 @@ final class SkygramWrappedController: ViewController {
         scroll.frame = CGRect(x: layout.safeInsets.left, y: top, width: max(0, layout.size.width - layout.safeInsets.left - layout.safeInsets.right), height: max(0, layout.size.height - top - layout.intrinsicInsets.bottom))
     }
 
-    @objc private func refresh() {
+    @objc private func refresh() { start(remote: false) }
+
+    @objc private func toggleLoad() {
+        if loading {
+            generation += 1
+            work.set(nil)
+            peers.removeAll()
+            users.removeAll()
+            summary = SkygramActivitySummary()
+            chart.isHidden = true
+            progress.text = ru ? "Загрузка отменена" : "Loading cancelled"
+            setLoading(false)
+        } else {
+            start(remote: true)
+        }
+    }
+
+    private func setLoading(_ value: Bool) {
+        loading = value
+        let title = value ? (ru ? "Отменить" : "Cancel") : (single == nil ? (ru ? "Загрузить все личные чаты" : "Load all private chats") : (ru ? "Загрузить историю чата" : "Load chat history"))
+        loadButton.setTitle(title, for: .normal)
+        meter.isHidden = !value
+    }
+
+    private func start(remote: Bool) {
+        chart.isHidden = true
+        lastPlot = .distantPast
         generation += 1
         let token = generation
         work.set(nil)
         peers.removeAll()
+        users.removeAll()
+        partial = false
+        self.remote = remote
+        setLoading(true)
+        meter.progress = 0
         summary = SkygramActivitySummary()
-        for view in stack.arrangedSubviews.dropFirst(2) { view.removeFromSuperview() }
-        guard SkygramChatFeature.wrapped.enabled else { progress.text = nil; return }
-        let calendar = Calendar.current
-        let durations = [7, 30, 365]
-        guard durations.indices.contains(period.selectedSegmentIndex) else { return }
-        let days = durations[period.selectedSegmentIndex]
-        let today = calendar.startOfDay(for: Date())
-        since = Int32((calendar.date(byAdding: .day, value: 1 - days, to: today) ?? today).timeIntervalSince1970)
-        progress.text = ru ? "Считаем сообщения на устройстве…" : "Counting messages on this device…"
-        work.set((context.engine.messages.chatList(group: .root, count: 500)
-        |> take(1)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] list in
-            guard let self, self.generation == token else { return }
-            self.partial = list.hasEarlier
-            let locked = SkygramChatLock.lockedPeers(account: self.context.account.id.int64)
-            self.peers = list.items.compactMap { item in
-                guard case let .user(user) = item.renderedPeer.peer, user.botInfo == nil,
-                      user.id != self.context.account.peerId, !user.id.isReplies,
-                      !locked.contains(user.id.toInt64()), !AyuGramHiddenChats.shared.isHidden(user.id.toInt64()),
-                      item.messages.contains(where: { $0.timestamp >= self.since }) else { return nil }
-                return (user.id, EnginePeer(user).compactDisplayTitle)
+        for view in stack.arrangedSubviews.dropFirst(5) { view.removeFromSuperview() }
+        guard SkygramChatFeature.wrapped.enabled else { progress.text = nil; setLoading(false); loadButton.isHidden = true; return }
+        let bounds = SkygramActivitySummary.period(period.selectedSegmentIndex, now: Date())
+        since = bounds.0
+        until = bounds.1
+        if let single {
+            guard allowed(single.0) else {
+                setLoading(false)
+                loadButton.isHidden = true
+                progress.text = ru ? "Чат исключён настройками приватности" : "Excluded by privacy settings"
+                return
             }
-            DispatchQueue.main.async { [weak self] in self?.scan(token, index: 0) }
+            loadButton.isHidden = false
+            peers = [single]
+            scan(token, index: 0)
+        } else if remote {
+            dialogs(token, archive: false, cursor: nil)
+        } else {
+            progress.text = ru ? "Считаем сообщения на устройстве…" : "Counting messages on this device…"
+            work.set((combineLatest(context.engine.messages.chatList(group: .root, count: 500), context.engine.messages.chatList(group: .archive, count: 500))
+            |> take(1) |> deliverOnMainQueue).startStrict(next: { [weak self] main, archive in
+                guard let self, self.generation == token else { return }
+                self.partial = main.hasEarlier || archive.hasEarlier
+                for item in main.items + archive.items {
+                    guard case let .user(user) = item.renderedPeer.peer, item.messages.contains(where: { $0.timestamp >= self.since }) else { continue }
+                    self.include(user)
+                }
+                DispatchQueue.main.async { [weak self] in self?.scan(token, index: 0) }
+            }))
+        }
+    }
+
+    private func allowed(_ id: EnginePeer.Id) -> Bool {
+        !id.isRepliesOrVerificationCodes && !id.isTelegramNotifications && !SkygramChatLock.lockedPeers(account: context.account.id.int64).contains(id.toInt64()) && !AyuGramHiddenChats.shared.isHidden(id.toInt64())
+    }
+
+    private func include(_ user: TelegramUser) {
+        let locked = SkygramChatLock.lockedPeers(account: context.account.id.int64)
+        guard user.botInfo == nil, user.id != context.account.peerId, !user.id.isRepliesOrVerificationCodes, !user.id.isTelegramNotifications, users[user.id] == nil,
+              !locked.contains(user.id.toInt64()), !AyuGramHiddenChats.shared.isHidden(user.id.toInt64()) else { return }
+        users[user.id] = user
+        peers.append((user.id, EnginePeer(user).compactDisplayTitle))
+    }
+
+    private func dialogs(_ token: Int, archive: Bool, cursor: SkygramDialogCursor?) {
+        guard token == generation else { return }
+        progress.text = (archive ? (ru ? "Загружаем архив" : "Loading archive") : (ru ? "Загружаем диалоги" : "Loading chats")) + " · \(peers.count)"
+        work.set((context.engine.messages.skygramPrivateDialogs(archive: archive, cursor: cursor) |> deliverOnMainQueue).startStrict(next: { [weak self] page in
+            guard let self, self.generation == token else { return }
+            if let page { page.users.forEach(self.include) }
+            if page?.incomplete != false { self.partial = true }
+            DispatchQueue.main.async { [weak self] in
+                if let next = page?.next { self?.dialogs(token, archive: archive, cursor: next) }
+                else if !archive { self?.dialogs(token, archive: true, cursor: nil) }
+                else { self?.scan(token, index: 0) }
+            }
         }))
     }
 
-    private func scan(_ token: Int, index: Int, before: EngineMessage.Index? = nil, count: Int = 0) {
-        guard token == generation, SkygramChatFeature.wrapped.enabled else { return }
+    private func scan(_ token: Int, index: Int, before: EngineMessage.Index? = nil, offset: Int32 = 0, count: Int = 0) {
+        guard token == generation else { return }
+        guard SkygramChatFeature.wrapped.enabled else { refresh(); return }
         guard peers.indices.contains(index) else { showResult(); return }
         let (peer, title) = peers[index]
-        progress.text = (ru ? "Обработано чатов " : "Chats processed ") + "\(index) / \(peers.count)"
-        work.set((context.engine.messages.skygramActivity(peerId: peer, since: since, before: before)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] rows, next in
-            guard let self, self.generation == token else { return }
-            self.summary.add(rows)
-            let total = count + rows.count
-            if next == nil { self.summary.finishChat(title, messages: total) }
-            DispatchQueue.main.async { [weak self] in
-                self?.scan(token, index: next == nil ? index + 1 : index, before: next, count: next == nil ? 0 : total)
+        guard allowed(peer) else { refresh(); return }
+        meter.progress = Float(index) / Float(peers.count)
+        progress.text = (remote ? (ru ? "Загрузка" : "Loading") : (ru ? "Подсчёт" : "Counting")) + " · \(index + 1)/\(peers.count) · \(title)\n" + (ru ? "Сообщений " : "Messages ") + String(summary.sent + summary.received)
+        let advance: ([(Int32, Bool, String)], EngineMessage.Index?, Int32) -> Void = { [weak self] rows, next, older in
+            guard let self, token == self.generation else { return }
+            let valid = rows.filter { $0.0 >= self.since && $0.0 < self.until }
+            self.summary.record(valid)
+            if self.remote, Date().timeIntervalSince(self.lastPlot) >= 0.35 {
+                self.hourlyChart()
             }
-        }))
+            let total = count + valid.count
+            let done = next == nil && older == 0
+            if done { self.summary.finishChat(title, messages: total) }
+            DispatchQueue.main.async { [weak self] in
+                self?.scan(token, index: done ? index + 1 : index, before: next, offset: older, count: done ? 0 : total)
+            }
+        }
+        if remote {
+            let own = context.account.peerId
+            let lower = since
+            work.set((context.engine.messages.ayuExportHistoryPage(peerId: peer, offsetId: offset, reportUser: users[peer])
+            |> deliverOnMainQueue).startStrict(next: { [weak self] page in
+                guard let self, self.generation == token else { return }
+                guard let page else { self.partial = true; advance([], nil, 0); return }
+                var older: Int32 = 0
+                if let last = page.messages.last, last.timestamp >= lower, last.id.id > 1 {
+                    if offset == 0 || last.id.id < offset { older = last.id.id } else { self.partial = true }
+                }
+                let rows: [(Int32, Bool, String)] = page.messages.compactMap { message in
+                    guard offset == 0 || message.id.id < offset, let author = message.author?.id, author == own || author == peer,
+                          !message.media.contains(where: { $0 is TelegramMediaAction }) else { return nil }
+                    return (message.timestamp, author == own, author == own && message.text.utf8.count <= 256 ? message.text : "")
+                }
+                advance(rows, nil, older)
+            }))
+        } else {
+            work.set((context.engine.messages.skygramActivity(peerId: peer, since: since, before: before)
+            |> deliverOnMainQueue).startStrict(next: { rows, next in advance(rows, next, 0) }))
+        }
     }
 
     private func showResult() {
-        progress.text = ru ? "По загруженной истории личных чатов. Без архива, ботов, скрытых и заблокированных чатов." : "Based on locally available private chats. Excludes archived, hidden and locked chats and bots."
-        if partial { progress.text = (progress.text ?? "") + (ru ? " Учтены до 500 диалогов основного списка." : " Up to 500 main list conversations included.") }
+        work.set(nil)
+        meter.progress = 1
+        setLoading(false)
+        users.removeAll()
+        let scope = single?.1 ?? (ru ? "Личные чаты и архив без ботов, скрытых и заблокированных диалогов" : "Private chats and archive excluding bots, hidden and locked chats")
+        progress.text = scope + "\n" + (remote ? (ru ? "По истории Telegram" : "Telegram history") : (ru ? "Быстрый подсчёт по локальной истории" : "Quick count from local history"))
+        if partial { progress.text = (progress.text ?? "") + (ru ? " · Данные неполные" : " · Incomplete data") }
         card(String(summary.sent + summary.received), ru ? "Сообщений за период" : "Messages in this period", accent: true)
         card(String(summary.sent), ru ? "Отправлено" : "Sent")
         card(String(summary.received), ru ? "Получено" : "Received")
         card(String(summary.days.count), ru ? "Дней с перепиской" : "Days with messages")
-        card(String(summary.activeChats), ru ? "Активных диалогов" : "Active chats")
-        if summary.busiest > 0 {
+        if let phrase = summary.favorite {
+            card(phrase.key, (ru ? "Частое исходящее сообщение · " : "Frequent outgoing message · ") + String(phrase.value) + "×" + (summary.phraseLimitReached ? " ≈" : ""))
+        }
+        if let peak = summary.hours.indices.max(by: { summary.hours[$0] < summary.hours[$1] }), summary.hours[peak] > 0 {
+            card(String(format: "%02d:00", peak), ru ? "Самый активный час" : "Busiest hour")
+        }
+        hourlyChart()
+        if single == nil { card(String(summary.activeChats), ru ? "Активных диалогов" : "Active chats") }
+        if single == nil && summary.busiest > 0 {
             card(summary.name, (ru ? "Самый активный диалог · " : "Most active chat · ") + String(summary.busiest))
         }
         peers.removeAll()
+    }
+
+    private func hourlyChart() {
+        lastPlot = Date()
+        let counts = summary.hours
+        guard let peak = counts.indices.max(by: { counts[$0] < counts[$1] }), counts[peak] > 0 else {
+            chart.isHidden = true
+            return
+        }
+        let first = chart.isHidden
+        chart.isHidden = false
+        chart.update(samples: counts.map { Double($0) }, times: counts.indices.map { String(format: "%02d:00", $0) },
+                     labels: counts.map { String($0) }, title: ru ? "Сообщений за час" : "Messages by hour",
+                     tint: context.sharedContext.currentPresentationData.with { $0.theme.list.itemAccentColor },
+                     index: first ? peak : nil)
     }
 
     private func card(_ value: String, _ caption: String, accent: Bool = false) {
@@ -196,4 +370,8 @@ final class SkygramWrappedController: ViewController {
         ])
         stack.addArrangedSubview(holder)
     }
+}
+
+public func skygramChatReport(context: AccountContext, peer: EnginePeer.Id, title: String) -> ViewController {
+    SkygramWrappedController(context: context, single: (peer, title))
 }

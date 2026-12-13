@@ -1803,6 +1803,7 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
         
         switch recognizer.state {
             case .began:
+                self.beginSkygramSwipe()
                 self.playedSwipeToReplyHaptic = false
                 self.currentSwipeToReplyTranslation = 0.0
                 if self.swipeToReplyFeedback == nil {
@@ -1860,15 +1861,9 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                         swipeToReplyNode.updateAbsoluteRect(mappedRect, within: containerSize)
                     }
                     
-                    let progress = abs(translation.x) / swipeOffset
-                    swipeToReplyNode.updateProgress(progress)
-                    
-                    if progress > 1.0 - .ulpOfOne && !self.playedSwipeToReplyHaptic {
-                        self.playedSwipeToReplyHaptic = true
-                        self.swipeToReplyFeedback?.impact(.heavy)
-                    }
+                    self.updateSkygramSwipe(swipeToReplyNode, vertical: translation.y, progress: abs(translation.x) / swipeOffset, feedback: self.swipeToReplyFeedback, triggered: &self.playedSwipeToReplyHaptic)
                 }
-            case .cancelled, .ended:
+            case .cancelled, .failed, .ended:
                 self.swipeToReplyFeedback = nil
                 
                 let translation = recognizer.translation(in: self.view)
@@ -1879,16 +1874,7 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                     gestureRecognized = translation.x < -swipeOffset
                 }
                 if case .ended = recognizer.state, gestureRecognized {
-                    if let item = self.item {
-                        if let currentSwipeAction = currentSwipeAction {
-                            switch currentSwipeAction {
-                            case .none:
-                                break
-                            case .reply:
-                                item.controllerInteraction.setupReply(item.message.id)
-                            }
-                        }
-                    }
+                    self.finishSkygramSwipe(canReply: self.currentSwipeAction == .reply)
                 }
                 var bounds = self.bounds
                 let previousBounds = bounds
@@ -1900,7 +1886,11 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
 
                 if let swipeToReplyNode = self.swipeToReplyNode {
                     self.swipeToReplyNode = nil
-                    swipeToReplyNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.3, removeOnCompletion: false, completion: { [weak swipeToReplyNode] _ in
+                    if !self.skygramAnimateSwipe {
+                        swipeToReplyNode.removeFromSupernode()
+                        return
+                    }
+                    swipeToReplyNode.layer.animateAlpha(from: swipeToReplyNode.alpha, to: 0.0, duration: 0.3, removeOnCompletion: false, completion: { [weak swipeToReplyNode] _ in
                         swipeToReplyNode?.removeFromSupernode()
                     })
                     swipeToReplyNode.layer.animateScale(from: 1.0, to: 0.2, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false)

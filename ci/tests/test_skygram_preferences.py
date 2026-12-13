@@ -18,6 +18,89 @@ class SkygramPreferenceTests(unittest.TestCase):
             script.write_text(source + '\n' + checks, encoding='utf-8')
             subprocess.run([SWIFT, str(script)], check=True, capture_output=True, text=True, timeout=30)
 
+    def test_liquid_tab_bar(self):
+        layout = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/AyuGramTabBarLayout.swift').read_text()
+        layout = layout.split('    public static var settings:')[0].replace('import ObjectiveC', '') + '}'
+        liquid = (ROOT / 'submodules/TelegramUI/Sources/SkygramLiquidTabBar.swift').read_text()
+        model = liquid[liquid.index('private struct SkygramPillGeometry'):]
+        self.run_swift(layout + '\n' + model, """
+var setting = try JSONDecoder().decode(AyuGramTabBarLayoutSettings.self, from: Data("{}".utf8))
+precondition(!setting.liquidTabBar && setting.isDefault)
+setting.liquidTabBar = true
+let restored = try JSONDecoder().decode(AyuGramTabBarLayoutSettings.self, from: JSONEncoder().encode(setting))
+precondition(restored.liquidTabBar && !restored.isDefault)
+for width: CGFloat in [150, 179, 180, 240, 390, 1024] {
+    for name: CGFloat in [0, 40, 1000] {
+        for enabled in [true, false] {
+            let pill = SkygramPillGeometry(available: width, nameWidth: name, search: enabled)
+            precondition(pill.width <= width && pill.profileWidth >= 44 && pill.nameWidth >= 0)
+            precondition(pill.searchWidth == (enabled && width >= 180 ? 46 : 0))
+            precondition(pill.nameWidth + 56 <= pill.profileWidth)
+        }
+    }
+}
+private var scroll = SkygramBarScroll()
+precondition(scroll.update(y: -5, collapsed: false) == nil)
+precondition(scroll.update(y: -33, collapsed: false) == true)
+precondition(scroll.update(y: -100, collapsed: true) == nil)
+precondition(scroll.update(y: -95, collapsed: true) == nil)
+precondition(scroll.update(y: -75, collapsed: true) == false)
+precondition(scroll.update(y: -80, collapsed: false) == nil)
+""")
+        self.assertIn("isReduceMotionEnabled", liquid)
+        self.assertIn("removeGestureRecognizer(pan)", liquid)
+        self.assertIn("beginFromCurrentState", liquid)
+
+    def test_panel_reset_and_preview(self):
+        ui = ROOT / 'Swiftgram/SGSettingsUI/Sources'
+        panels = (ui / 'AyuGramPanelsController.swift').read_text()
+        preview = (ui / 'AyuGramPanelsPreviewItem.swift').read_text()
+        reset = panels.split('}, reset: {', 1)[1]
+        for setting in ('tabBarSearchEnabled', 'classicTabHighlight', 'showTabNames'):
+            self.assertIn(setting + ' = true', reset)
+        self.assertIn('AyuGramTabBarLayout.reset()', reset)
+        self.assertIn('CallListSettings.defaultSettings', reset)
+        self.assertIn('layout.liquidTabBar && !simple.hideTabBar', panels)
+        self.assertIn('value: layout.liquidTabBar, enabled: true', panels)
+        self.assertIn('if item.compactHint == nil { collapsed = false }', preview)
+        self.assertIn('UIAccessibility.isReduceMotionEnabled', preview)
+        self.assertNotIn('AyuGramTabBarLayout.update', preview)
+
+    def test_music_download_badge(self):
+        music = (ROOT / 'submodules/TelegramUI/Sources/SkygramMusicController.swift').read_text()
+        model = music[music.index('private enum MusicDownloadBadge'):music.index('private final class SkygramMusicArtworkView')]
+        self.run_swift(model, """
+for cached in [false, true] {
+    for busy in [false, true] {
+        precondition(MusicDownloadBadge(enabled: false, downloading: busy, cached: cached) == .hidden)
+        let expected: MusicDownloadBadge = cached ? .saved : (busy ? .saving : .hidden)
+        precondition(MusicDownloadBadge(enabled: true, downloading: busy, cached: cached) == expected)
+    }
+}
+""")
+
+    def test_favorite_settings(self):
+        source = (ROOT / 'Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift').read_text()
+        model = source[source.index('private enum AyuScreenToggle'):source.index('private enum AyuScreenLink')]
+        self.run_swift("""import Foundation
+enum SkygramStyledSurface: String, Codable { case title }
+enum SkygramChatFeature: String, Codable { case notes }
+""" + model, """
+private var settings = SkygramFavoriteSettings(account: -812735)
+settings.clear()
+settings = SkygramFavoriteSettings(account: -812735)
+settings.set(.streaks, pinned: true)
+settings.set(.styledSurface(.title), pinned: true)
+settings.set(.chatFeature(.notes), pinned: true)
+settings.set(.streaks, pinned: true)
+precondition(SkygramFavoriteSettings(account: -812735).keys == [.streaks, .chatFeature(.notes), .styledSurface(.title)])
+precondition(SkygramFavoriteSettings(account: -812736).keys.isEmpty)
+settings.set(.chatFeature(.notes), pinned: false)
+precondition(SkygramFavoriteSettings(account: -812735).keys == [.streaks, .styledSurface(.title)])
+settings.clear()
+precondition(SkygramFavoriteSettings(account: -812735).keys.isEmpty)
+""")
+
     def test_settings_row_order(self):
         for file, function in [('AyuGramSettingsScreen', 'ayuScreenAllEntries'),
                                ('AyuGramPanelsController', 'ayuPanelsEntries')]:
@@ -110,6 +193,17 @@ precondition(SkygramMusicPreferences.uploadsLikes(account: 121))
             'SkygramSwipeActions.swift', 'SkygramSnippets.swift', 'SkygramWidgetsSettings.swift'))
         self.run_swift(source, """
 SkygramSwipeSettings.up = .select
+SkygramSwipeSettings.right = .reply
+SkygramSwipeSettings.down = .contextMenu
+precondition(SkygramSwipeSettings.action(verticalOffset: 0) == .reply)
+precondition(SkygramSwipeSettings.action(verticalOffset: 36) == .reply)
+precondition(SkygramSwipeSettings.action(verticalOffset: 37) == .contextMenu)
+var slot = 0
+for (y, expected) in [(-37, -1), (-35, -1), (-28, 0), (37, 1), (31, 1), (28, 0), (-45, -1), (50, 1), (0, 0)] {
+    slot = SkygramSwipeSettings.slot(verticalOffset: Double(y), previous: slot)
+    precondition(slot == expected)
+}
+precondition(Set(SkygramSwipeAction.allCases.map { $0.symbol }).count == SkygramSwipeAction.allCases.count)
 SkygramSwipeSettings.enabled = false
 precondition(SkygramSwipeSettings.action(verticalOffset: -80) == .reply)
 SkygramSwipeSettings.enabled = true
@@ -161,6 +255,12 @@ precondition(!SkygramSnippets.set(command: "test", text: " "))
 SkygramSnippets.setQuickReply("Chat only", account: 1, peer: 2)
 precondition(SkygramSnippets.expansion(for: "/quick", account: 1, peer: 2) == "Chat only")
 precondition(SkygramSnippets.expansion(for: "/quick", account: 1, peer: 3) == nil)
+precondition(SkygramSnippets.suggestions(prefix: "", account: 1, peer: 2).first?.0 == "/quick")
+precondition(SkygramSnippets.suggestions(prefix: "HE", account: 1, peer: 2).first?.1 == "Hi there!")
+precondition(SkygramSnippets.suggestions(prefix: "q", account: 1, peer: 3).isEmpty)
+SkygramSnippets.suggestionsEnabled = false
+precondition(SkygramSnippets.suggestions(prefix: "", account: 1, peer: 2).isEmpty)
+precondition(SkygramSnippets.expansion(for: "/hello") == "Hi there!")
 precondition(SkygramSnippets.expansion(for: "/quick", account: 2, peer: 2) == nil)
 SkygramSnippets.setQuickReply("", account: 1, peer: 2)
 precondition(SkygramSnippets.quickReply(account: 1, peer: 2) == nil)
@@ -187,11 +287,18 @@ precondition(SkygramLocalPins.peers(account: 1) == [6])
 precondition(SkygramLocalFolders.create(name: " Work ", account: 1, peer: 5))
 precondition(SkygramLocalFolders.create(name: "Friends", account: 1, peer: 6))
 precondition(!SkygramLocalFolders.create(name: "  ", account: 1, peer: 0))
+precondition(SkygramLocalFolders.tabFolders(account: 1).isEmpty)
+SkygramLocalFolders.showAsTabs = true
+let tabs = SkygramLocalFolders.tabFolders(account: 1)
+precondition(tabs.count == 2 && tabs[0].0 < -1 && tabs[1].0 != tabs[0].0)
+precondition(SkygramLocalFolders.create(name: "Private", account: 3, peer: 5, code: "123"))
+precondition(SkygramLocalFolders.tabFolders(account: 3).isEmpty)
 let folders = SkygramLocalFolders.folders(account: 1)
 precondition(folders.count == 2 && folders[0].name == "Work")
 SkygramLocalFolders.toggle(peer: 6, id: folders[0].id, account: 1)
 SkygramLocalFolders.setColor(9, id: folders[0].id, account: 1)
 SkygramLocalFolders.moveFirst(id: folders[1].id, account: 1)
+precondition(SkygramLocalFolders.tabFolders(account: 1).first?.0 == tabs[1].0)
 let updated = SkygramLocalFolders.folders(account: 1)
 precondition(updated[0].name == "Friends" && updated[1].peers == [6, 5] && updated[1].color == 5)
 precondition(SkygramLocalFolders.folders(account: 2).isEmpty)
@@ -218,6 +325,9 @@ streak.record(date: day(3), outgoing: true, calendar: calendar)
 precondition(streak.count(now: day(3), calendar: calendar) == 1)
 streak.record(date: day(3), outgoing: false, calendar: calendar)
 precondition(streak.count(now: day(3), calendar: calendar) == 2)
+precondition(streak.week(now: day(3), calendar: calendar).map { $0.state } == [0, 0, 0, 3, 3, 3, 3])
+streak.record(date: day(4), outgoing: false, calendar: calendar)
+precondition(streak.week(now: day(4), calendar: calendar).last?.state == 2)
 precondition(streak.count(now: day(5), calendar: calendar) == 0)
 let restored = try JSONDecoder().decode(SkygramStreak.self, from: JSONEncoder().encode(streak))
 precondition(restored == streak)
@@ -230,7 +340,9 @@ for offset in 0 ..< 3 {
     observations.append((date, true))
     observations.append((date, false))
 }
+precondition(SkygramStreakStore.suffix(account: account, peer: peer).isEmpty)
 SkygramStreakStore.record(account: account, peer: peer, messages: observations)
+precondition(SkygramStreakStore.suffix(account: account, peer: peer) == " 🔥1")
 precondition(SkygramStreakStore.count(account: account, peer: peer) == 1)
 precondition(SkygramStreakStore.count(account: account, peer: peer + 1) == 0)
 precondition(SkygramStreakStore.count(account: account + 1, peer: peer) == 0)
@@ -320,17 +432,31 @@ SkygramDesignPart.messages.selection = .iMessage
 SkygramDesignPart.profile.selection = .classic
 SkygramDesignPart.music.selection = .nothing
 SkygramDesignPart.player.selection = .materialExpressive
+precondition(SkygramDesignPart.composer.style == .iMessage)
+SkygramDesignPart.composer.selection = .nothing
+SkygramDesignPart.chatTitle.selection = .iMessage
+SkygramDesignPart.menu.selection = .materialExpressive
+SkygramDesignPart.reactions.selection = .nothing
+SkygramDesignPart.navigation.selection = .classic
+SkygramDesignPart.chatCardRoundness = 150
+precondition(SkygramDesignPart.chatCardRoundness == 100)
+SkygramDesignPart.composerRoundness = 150
+precondition(SkygramDesignPart.composerRoundness == 100)
 SkygramVisualStyle.selectAccent(6, for: .material)
 precondition(SkygramVisualStyle.accent(for: .material) == 6)
 precondition(DesignStyle.current == .classic)
 for base in DesignStyle.allCases {
     DesignStyle.select(base)
+    precondition(SkygramDesignPart.menu.style == .materialExpressive)
+    precondition(SkygramDesignPart.reactions.style == .nothing && SkygramDesignPart.navigation.style == .classic)
     precondition(SkygramDesignPart.tabBar.style == .nothing)
     precondition(SkygramDesignPart.chatList.style == .materialExpressive)
     precondition(SkygramDesignPart.messages.style == .iMessage)
     precondition(SkygramDesignPart.profile.style == .classic)
     precondition(SkygramDesignPart.music.style == .nothing && SkygramDesignPart.player.style == .materialExpressive)
+    precondition(SkygramDesignPart.composer.style == .nothing && SkygramDesignPart.chatTitle.style == .iMessage)
     SkygramDesignPart.enabled = false
+    precondition(SkygramDesignPart.composerRoundness == nil)
     precondition(SkygramDesignPart.allCases.allSatisfy { $0.style == base })
     SkygramDesignPart.enabled = true
 }
@@ -339,6 +465,7 @@ precondition(SkygramDesignPart.tabBar.style == DesignStyle.current)
 defaults.set("invalid", forKey: "skygram.designMix.messages")
 precondition(SkygramDesignPart.messages.style == DesignStyle.current)
 SkygramDesignPart.reset()
+precondition(SkygramDesignPart.composerRoundness == nil)
 precondition(SkygramDesignPart.allCases.allSatisfy { $0.selection == nil && $0.style == DesignStyle.current })
 defaults.removePersistentDomain(forName: suite)
 ''')

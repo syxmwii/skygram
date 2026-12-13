@@ -21,7 +21,7 @@ private enum AyuPanelsSection: Int32 {
 }
 
 private enum AyuPanelsToggle: Equatable {
-    case titles, wide, search, hideBar, classicHighlight
+    case titles, wide, search, hideBar, classicHighlight, preferJoin, liquidGlass
 }
 
 private enum AyuPanelsSlider: Equatable {
@@ -43,7 +43,7 @@ private final class AyuPanelsArguments {
 }
 
 private enum AyuPanelsEntry: ItemListNodeEntry {
-    case preview(id: Int, tabs: [AyuGramPanelsPreviewTab], showTitles: Bool, wide: Bool, search: Bool, hidden: Bool, height: Double, lift: Double, hint: String, hiddenText: String)
+    case preview(id: Int, tabs: [AyuGramPanelsPreviewTab], showTitles: Bool, wide: Bool, search: Bool, hidden: Bool, height: Double, lift: Double, hint: String, hiddenText: String, compactHint: String?)
     case header(id: Int, section: AyuPanelsSection, text: String)
     case tab(id: Int, tabId: String, symbol: String, color: UIColor, title: String, label: String)
     case toggle(id: Int, key: AyuPanelsToggle, symbol: String, color: UIColor, title: String, subtitle: String, value: Bool, enabled: Bool)
@@ -70,7 +70,7 @@ private enum AyuPanelsEntry: ItemListNodeEntry {
 
     var stableId: Int {
         switch self {
-        case let .preview(id, _, _, _, _, _, _, _, _, _):
+        case let .preview(id, _, _, _, _, _, _, _, _, _, _):
             return id
         case let .header(id, _, _), let .footer(id, _, _):
             return id
@@ -87,8 +87,8 @@ private enum AyuPanelsEntry: ItemListNodeEntry {
 
     static func ==(lhs: AyuPanelsEntry, rhs: AyuPanelsEntry) -> Bool {
         switch (lhs, rhs) {
-        case let (.preview(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9), .preview(b0, b1, b2, b3, b4, b5, b6, b7, b8, b9)):
-            return a0 == b0 && a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4 && a5 == b5 && a6 == b6 && a7 == b7 && a8 == b8 && a9 == b9
+        case let (.preview(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10), .preview(b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10)):
+            return a0 == b0 && a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4 && a5 == b5 && a6 == b6 && a7 == b7 && a8 == b8 && a9 == b9 && a10 == b10
         case let (.header(a0, a1, a2), .header(b0, b1, b2)):
             return a0 == b0 && a1 == b1 && a2 == b2
         case let (.footer(a0, a1, a2), .footer(b0, b1, b2)):
@@ -113,8 +113,8 @@ private enum AyuPanelsEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! AyuPanelsArguments
         switch self {
-        case let .preview(_, tabs, showTitles, wide, search, hidden, height, lift, hint, hiddenText):
-            return AyuGramPanelsPreviewItem(data: presentationData, tabs: tabs, showTitles: showTitles, wide: wide, search: search, hidden: hidden, heightOffset: CGFloat(height), lift: CGFloat(lift), hint: hint, hiddenText: hiddenText, tapped: { id in
+        case let .preview(_, tabs, showTitles, wide, search, hidden, height, lift, hint, hiddenText, compactHint):
+            return AyuGramPanelsPreviewItem(data: presentationData, tabs: tabs, showTitles: showTitles, wide: wide, search: search, hidden: hidden, heightOffset: CGFloat(height), lift: CGFloat(lift), hint: hint, hiddenText: hiddenText, compactHint: compactHint, tapped: { id in
                 arguments.tapTab(id)
             }, sectionId: self.section)
         case let .header(_, _, text):
@@ -187,13 +187,13 @@ private func ayuPanelsDefaultTitle(_ id: String, strings: PresentationStrings) -
 }
 
 private func ayuPanelsNewsShown() -> Bool {
-    return AyuGramTabBarLayout.newsAvailable && !AyuGramTabBarLayout.settings.hideNews
+    return !AyuGramTabBarLayout.settings.hideNews
 }
 
 private func ayuPanelsIsVisible(_ id: String, calls: CallListSettings) -> Bool {
     switch id {
     case AyuGramTabBarLayout.contacts:
-        return calls.showContactsTab && !ayuPanelsNewsShown()
+        return calls.showContactsTab
     case AyuGramTabBarLayout.news:
         return ayuPanelsNewsShown()
     case AyuGramTabBarLayout.calls:
@@ -214,17 +214,12 @@ private func ayuPanelsEntries(data: PresentationData, calls: CallListSettings) -
     let visible = layout.order.filter { ayuPanelsIsVisible($0, calls: calls) }
 
     var entries: [AyuPanelsEntry] = []
-    entries.append(.preview(id: 1, tabs: visible.map { AyuGramPanelsPreviewTab(id: $0, title: title($0), symbol: ayuPanelsSymbol($0)) }, showTitles: simple.showTabNames, wide: simple.wideTabBar, search: simple.tabBarSearchEnabled, hidden: simple.hideTabBar, height: layout.heightOffset, lift: layout.lift, hint: s("Ayu.Panels.Hint"), hiddenText: s("Ayu.Panels.HiddenBar")))
+    entries.append(.preview(id: 1, tabs: visible.map { AyuGramPanelsPreviewTab(id: $0, title: title($0), symbol: ayuPanelsSymbol($0)) }, showTitles: simple.showTabNames, wide: simple.wideTabBar, search: simple.tabBarSearchEnabled, hidden: simple.hideTabBar, height: layout.heightOffset, lift: layout.lift, hint: s("Ayu.Panels.Hint"), hiddenText: s("Ayu.Panels.HiddenBar"), compactHint: layout.liquidTabBar && !simple.hideTabBar ? s("Skygram.Panels.PreviewHint") : nil))
 
     entries.append(.header(id: 10, section: .tabs, text: s("Ayu.Panels.TabsHeader")))
     for (index, id) in layout.order.enumerated() {
-        if id == AyuGramTabBarLayout.news && !AyuGramTabBarLayout.newsAvailable {
-            continue
-        }
         var label = ""
-        if id == AyuGramTabBarLayout.contacts && calls.showContactsTab && ayuPanelsNewsShown() {
-            label = s("Ayu.Panels.ReplacedByNews")
-        } else if !ayuPanelsIsVisible(id, calls: calls) {
+        if !ayuPanelsIsVisible(id, calls: calls) {
             label = s("Ayu.Panels.Hidden")
         } else if layout.titles[id] != nil {
             label = ayuPanelsDefaultTitle(id, strings: data.strings)
@@ -238,15 +233,17 @@ private func ayuPanelsEntries(data: PresentationData, calls: CallListSettings) -
     entries.append(.toggle(id: 22, key: .wide, symbol: "arrow.left.and.right", color: AyuGramRowColor.teal, title: s("Ayu.Panels.Wide"), subtitle: s("Ayu.Panels.WideInfo"), value: simple.wideTabBar, enabled: !simple.hideTabBar))
     entries.append(.toggle(id: 23, key: .search, symbol: "magnifyingglass", color: AyuGramRowColor.blue, title: s("Ayu.Panels.Search"), subtitle: s("Ayu.Panels.SearchInfo"), value: simple.tabBarSearchEnabled, enabled: !simple.hideTabBar))
     let russianPanels = locale.lowercased().hasPrefix("ru")
+    entries.append(.toggle(id: 24, key: .preferJoin, symbol: "plus.circle.fill", color: AyuGramRowColor.blue, title: s("Skygram.Panels.PreferJoin"), subtitle: s("Skygram.Panels.PreferJoinInfo"), value: layout.preferChannelJoin, enabled: true))
     entries.append(.toggle(id: 25, key: .classicHighlight, symbol: "rectangle.bottomthird.inset.filled", color: AyuGramRowColor.purple, title: russianPanels ? "Выделять активную вкладку" : "Highlight the active tab", subtitle: russianPanels ? "Подложка под выбранной вкладкой в классическом интерфейсе." : "A backdrop under the selected tab in the classic interface.", value: SkygramInterfacePreferences.classicTabHighlight, enabled: !simple.hideTabBar))
     entries.append(.toggle(id: 26, key: .hideBar, symbol: "eye.slash.fill", color: AyuGramRowColor.red, title: s("Ayu.Panels.HideBar"), subtitle: s("Ayu.Panels.HideBarInfo"), value: simple.hideTabBar, enabled: true))
+    entries.append(.toggle(id: 27, key: .liquidGlass, symbol: "circle.hexagongrid.fill", color: AyuGramRowColor.teal, title: s("Skygram.Panels.LiquidBar"), subtitle: s("Skygram.Panels.LiquidBarInfo"), value: layout.liquidTabBar, enabled: true))
 
     entries.append(.header(id: 30, section: .size, text: s("Ayu.Panels.SizeHeader")))
     entries.append(.slider(id: 31, key: .height, title: s("Ayu.Panels.Height"), value: layout.heightOffset, range: AyuGramTabBarLayout.heightRange, unit: s("Ayu.Panels.Unit")))
     entries.append(.slider(id: 32, key: .lift, title: s("Ayu.Panels.Lift"), value: layout.lift, range: AyuGramTabBarLayout.liftRange, unit: s("Ayu.Panels.Unit")))
     entries.append(.footer(id: 33, section: .size, text: s("Ayu.Panels.SizeFooter")))
 
-    if !layout.isDefault || simple.hideTabBar || simple.wideTabBar || !simple.showTabNames || !calls.showContactsTab || layout.hideNews {
+    if !layout.isDefault || simple.hideTabBar || simple.wideTabBar || !simple.showTabNames || !calls.showContactsTab || !calls.showTab || !simple.tabBarSearchEnabled || !SkygramInterfacePreferences.classicTabHighlight {
         entries.append(.action(id: 40, title: s("Ayu.Panels.Reset")))
     }
     return entries
@@ -378,8 +375,14 @@ public func ayuGramPanelsController(context: AccountContext, searchID: Int? = ni
             SGSimpleSettings.shared.tabBarSearchEnabled = value
         case .hideBar:
             SGSimpleSettings.shared.hideTabBar = value
+        case .preferJoin:
+            AyuGramTabBarLayout.update { $0.preferChannelJoin = value }
+            return
         case .classicHighlight:
             SkygramInterfacePreferences.classicTabHighlight = value
+        case .liquidGlass:
+            AyuGramTabBarLayout.update { $0.liquidTabBar = value }
+            return
         }
         AyuGramTabBarLayout.notifyChanged()
     }, slide: { key, value in
@@ -400,10 +403,13 @@ public func ayuGramPanelsController(context: AccountContext, searchID: Int? = ni
                 SGSimpleSettings.shared.showTabNames = true
                 SGSimpleSettings.shared.wideTabBar = false
                 SGSimpleSettings.shared.hideTabBar = false
+                SGSimpleSettings.shared.tabBarSearchEnabled = true
+                SkygramInterfacePreferences.classicTabHighlight = true
+                let layoutWasDefault = AyuGramTabBarLayout.settings.isDefault
                 AyuGramTabBarLayout.reset()
-                AyuGramTabBarLayout.notifyChanged()
-                let _ = updateCallListSettingsInteractively(accountManager: accountManager, { settings in
-                    return settings.withUpdatedShowContactsTab(true)
+                if layoutWasDefault { AyuGramTabBarLayout.notifyChanged() }
+                let _ = updateCallListSettingsInteractively(accountManager: accountManager, { _ in
+                    return CallListSettings.defaultSettings
                 }).startStandalone()
             })
         ]))

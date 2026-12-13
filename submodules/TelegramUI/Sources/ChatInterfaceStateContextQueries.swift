@@ -266,6 +266,11 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, pee
                         sortedCommands.append(.shortcut(shortcut))
                     }
                 }
+                if chatSubjectOffersQuickReplies(subject), let user = peer as? TelegramUser, user.botInfo == nil, let chatId = chatLocation.peerId {
+                    for (name, preview) in SkygramSnippets.suggestions(prefix: normalizedQuery, account: context.account.id.int64, peer: chatId.toInt64()) {
+                        sortedCommands.append(.skygramSnippet(name: name, preview: preview, peer: chatId.toInt64()))
+                    }
+                }
                 return { _ in return .commands(ChatInputQueryCommandsResult(
                     commands: sortedCommands,
                     accountPeer: accountPeer,

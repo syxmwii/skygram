@@ -187,6 +187,10 @@ public final class NewsScreen: ViewController {
         return self.newsNode.headerView.searchContentNode
     }
 
+    public override func tabBarActivateSearch() {
+        activateSearch()
+    }
+
     private func activateSearch() {
         self.newsNode.activateSearch(placeholderNode: self.searchContentNode()?.placeholderNode)
         (self.parent as? TabBarController)?.updateIsTabBarHidden(true, transition: .animated(duration: 0.5, curve: .spring))
@@ -474,7 +478,7 @@ public final class NewsScreen: ViewController {
 }
 
 /// The tab bar item's menu stays by the item.
-private final class NewsTabBarContextReferenceContentSource: ContextReferenceContentSource {
+final class NewsTabBarContextReferenceContentSource: ContextReferenceContentSource {
     let keepInPlace: Bool = true
 
     private let controller: ViewController

@@ -146,8 +146,9 @@ class ChatListRecentPeersListItemNode: ListViewItemNode {
                                 return false
                             },
                             peerFilter: { [account = item.context.account.id.int64] peer in
-                                !SkygramChatLock.isLocked(peer: peer.id.toInt64(), account: account) && !AyuGramHiddenChats.shared.isHidden(peer.id.toInt64())
-                            }
+                                !skygramSearchExcludedPeers(account: account).contains(peer.id.toInt64())
+                            },
+                            peerFilterChanges: skygramSearchPrivacyChanges()
                         )
                         strongSelf.ready.set(peersNode.isReady)
                         strongSelf.peersNode = peersNode

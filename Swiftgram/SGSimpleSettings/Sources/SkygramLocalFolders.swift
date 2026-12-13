@@ -14,6 +14,26 @@ public struct SkygramLocalFolder: Codable, Equatable {
 }
 
 public enum SkygramLocalFolders {
+    public static var showAsTabs: Bool {
+        get { UserDefaults.standard.bool(forKey: "skygram.folderTabs") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "skygram.folderTabs")
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
+
+    // Negative ids belong to the presentation layer only. -1 is Telegram's All Chats sentinel.
+    public static func tabFolders(account: Int64) -> [(Int32, SkygramLocalFolder)] {
+        guard showAsTabs else { return [] }
+        var used = Set<Int32>()
+        return folders(account: account).filter { !$0.isProtected }.map { folder in
+            let hash = folder.id.utf8.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 }
+            var id = -2 - Int32(hash & 0x3fffffff)
+            while !used.insert(id).inserted { id -= 1 }
+            return (id, folder)
+        }
+    }
+
     public static var showInChatList: Bool {
         get { UserDefaults.standard.object(forKey: "skygram.folderShortcut") as? Bool ?? true }
         set {

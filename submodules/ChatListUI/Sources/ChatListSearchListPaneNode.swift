@@ -59,6 +59,27 @@ private enum ChatListRecentEntryStableId: Hashable {
     case footer
 }
 
+func skygramSearchPrivacyChanges() -> Signal<Void, NoError> {
+    return Signal { subscriber in
+        let tokens = [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification, SkygramLocalFolders.didChange].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                subscriber.putNext(())
+            }
+        }
+        subscriber.putNext(())
+        return ActionDisposable { tokens.forEach { NotificationCenter.default.removeObserver($0) } }
+    }
+}
+
+func skygramSearchExcludedPeers(account: Int64) -> Set<Int64> {
+    var ids = SkygramChatLock.lockedPeers(account: account)
+    ids.formUnion(AyuGramHiddenChats.shared.hiddenPeerIds)
+    for folder in SkygramLocalFolders.folders(account: account) where folder.isProtected {
+        ids.formUnion(folder.peers)
+    }
+    return ids
+}
+
 private func ayuSearchEntryIsHidden(_ entry: ChatListSearchEntry, locked: Set<Int64>) -> Bool {
     let hidden = AyuGramHiddenChats.shared
     func excluded(_ peer: Int64) -> Bool { locked.contains(peer) || hidden.isHidden(peer) }
@@ -4037,15 +4058,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
         })
 
 
-        let privacyChanges = Signal<Void, NoError> { subscriber in
-            let tokens = [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification].map { name in
-                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                    subscriber.putNext(())
-                }
-            }
-            subscriber.putNext(())
-            return ActionDisposable { tokens.forEach { NotificationCenter.default.removeObserver($0) } }
-        }
+        let privacyChanges = skygramSearchPrivacyChanges()
         self.searchDisposable.set((combineLatest(foundItems, privacyChanges) |> mapToSignal { items, _ -> Signal<([ChatListSearchEntry], Bool, String?)?, NoError> in
             guard let (items, isSearching, query) = items else {
                 return .single(nil)
@@ -4149,8 +4162,8 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                 let previousAdsHidden = previousAdsHidden.swap(strongSelf.adsHidden)
 
                 var entriesAndFlags = foundItems?.0
-                let locked = SkygramChatLock.lockedPeers(account: strongSelf.context.account.id.int64)
-                if let entries = entriesAndFlags, !locked.isEmpty || !AyuGramHiddenChats.shared.hiddenPeerIds.isEmpty {
+                let locked = skygramSearchExcludedPeers(account: strongSelf.context.account.id.int64)
+                if let entries = entriesAndFlags, !locked.isEmpty {
                     entriesAndFlags = entries.filter { !ayuSearchEntryIsHidden($0, locked: locked) }
                 }
 
@@ -4403,9 +4416,10 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                 }
             },
             presentationDataPromise.get(),
-            context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global())
+            context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()),
+            privacyChanges
         )
-        |> mapToSignal { hasRecentPeers, peersAndStories, presentationData, globalNotificationSettings -> Signal<RecentItems, NoError> in
+        |> mapToSignal { hasRecentPeers, peersAndStories, presentationData, globalNotificationSettings, _ -> Signal<RecentItems, NoError> in
             let (peers, peerStoryStats, requiresPremiumForMessaging, refreshIsPremiumRequiredForMessaging) = peersAndStories
 
             if !refreshIsPremiumRequiredForMessaging.isEmpty {
@@ -4420,6 +4434,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             }
             var peerIds = Set<EnginePeer.Id>()
             var index = 0
+            let excluded = skygramSearchExcludedPeers(account: context.account.id.int64)
             loop: for searchedPeer in peers {
                 if let peer = searchedPeer.peer.peers[searchedPeer.peer.peerId] {
                     if peerIds.contains(peer.id) {
@@ -4428,7 +4443,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     if !doesPeerMatchFilter(peer: EnginePeer(peer), filter: peersFilter) {
                         continue
                     }
-                    if AyuGramHiddenChats.shared.isHidden(peer.id.toInt64()) || SkygramChatLock.isLocked(peer: peer.id.toInt64(), account: context.account.id.int64) {
+                    if excluded.contains(peer.id.toInt64()) {
                         continue
                     }
                     peerIds.insert(peer.id)
@@ -4467,11 +4482,11 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             recentItems = combineLatest(
                 localChannels,
                 remoteChannels,
-                presentationDataPromise.get()
+                presentationDataPromise.get(),
+                privacyChanges
             )
-            |> mapToSignal { localChannels, remoteChannels, presentationData -> Signal<RecentItems, NoError> in
-                let locked = SkygramChatLock.lockedPeers(account: context.account.id.int64)
-                let excluded = locked.union(AyuGramHiddenChats.shared.hiddenPeerIds)
+            |> mapToSignal { localChannels, remoteChannels, presentationData, _ -> Signal<RecentItems, NoError> in
+                let excluded = skygramSearchExcludedPeers(account: context.account.id.int64)
                 var allChannelIds = localChannels.peerIds.filter { !excluded.contains($0.toInt64()) }
                 let isChannelsTabExpanded = localChannels.isExpanded
 
@@ -4654,10 +4669,13 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             recentItems = combineLatest(
                 localApps,
                 remoteApps,
-                presentationDataPromise.get()
+                presentationDataPromise.get(),
+                privacyChanges
             )
-            |> mapToSignal { localApps, remoteApps, presentationData -> Signal<RecentItems, NoError> in
-                var allAppIds = localApps.peerIds
+            |> mapToSignal { localApps, remoteApps, presentationData, _ -> Signal<RecentItems, NoError> in
+                let excluded = skygramSearchExcludedPeers(account: context.account.id.int64)
+                let remoteApps = remoteApps?.filter { !excluded.contains($0.toInt64()) }
+                var allAppIds = localApps.peerIds.filter { !excluded.contains($0.toInt64()) }
 
                 var recommendedAppOrder: [EnginePeer.Id] = []
                 if let remoteApps {

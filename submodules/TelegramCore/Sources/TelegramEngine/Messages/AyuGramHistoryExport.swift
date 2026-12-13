@@ -9,9 +9,10 @@ import MtProtoKit
 /// older than `offsetId` (0 starts from the newest). `totalCount` is the server's count for the
 /// whole chat. Nil when the request fails; an empty page means the start of the chat was reached.
 /// Nothing is stored in the local history.
-func _internal_ayuExportHistoryPage(account: Account, peerId: PeerId, offsetId: Int32, limit: Int32) -> Signal<(messages: [Message], totalCount: Int)?, NoError> {
+func _internal_ayuExportHistoryPage(account: Account, peerId: PeerId, offsetId: Int32, limit: Int32, reportUser: TelegramUser? = nil) -> Signal<(messages: [Message], totalCount: Int)?, NoError> {
     let accountPeerId = account.peerId
     return account.postbox.transaction { transaction -> Peer? in
+        if let reportUser, reportUser.id == peerId { return reportUser }
         return transaction.getPeer(peerId)
     }
     |> mapToSignal { peer -> Signal<(messages: [Message], totalCount: Int)?, NoError> in

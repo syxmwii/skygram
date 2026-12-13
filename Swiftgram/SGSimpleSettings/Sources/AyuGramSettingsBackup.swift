@@ -132,7 +132,7 @@ public enum AyuGramSettingsBackup {
         var standard = storedValues(.standard, domain: Bundle.main.bundleIdentifier, group: false)
         // Explicit inheritance clears stale per-surface choices on the target device.
         standard["skygram.designMix.enabled"] = standard["skygram.designMix.enabled"] ?? false
-        for part in ["tabBar", "messages", "chatList", "profile", "music", "player"] {
+        for part in ["tabBar", "messages", "chatList", "profile", "music", "player", "chatTitle", "composer", "menu", "reactions", "navigation"] {
             let key = "skygram.designMix." + part
             if standard[key] == nil { standard[key] = "inherit" }
         }

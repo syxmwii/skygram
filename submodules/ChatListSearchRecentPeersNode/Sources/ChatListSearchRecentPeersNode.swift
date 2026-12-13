@@ -209,6 +209,7 @@ public final class ChatListSearchRecentPeersNode: ASDisplayNode {
         strings: PresentationStrings,
         peerSelected: @escaping (EnginePeer) -> Void, peerContextAction: @escaping (EnginePeer, ASDisplayNode, ContextGesture?, CGPoint?) -> Void, isPeerSelected: @escaping (EnginePeer.Id) -> Bool, share: Bool = false,
         peerFilter: ((EnginePeer) -> Bool)? = nil,
+        peerFilterChanges: Signal<Void, NoError> = .single(()),
         displayUnreadBadges: Bool = true)
     {
         self.theme = theme
@@ -233,7 +234,8 @@ public final class ChatListSearchRecentPeersNode: ASDisplayNode {
         
         let peersDisposable = DisposableSet()
         
-        let recent: Signal<([EnginePeer], [EnginePeer.Id: (Int32, Bool)], [EnginePeer.Id : EnginePeer.Presence]), NoError> = _internal_recentPeers(accountPeerId: accountPeerId, postbox: stateManager.postbox)
+        let recent: Signal<([EnginePeer], [EnginePeer.Id: (Int32, Bool)], [EnginePeer.Id : EnginePeer.Presence]), NoError> = combineLatest(_internal_recentPeers(accountPeerId: accountPeerId, postbox: stateManager.postbox), peerFilterChanges)
+        |> map { recent, _ in recent }
         |> filter { value -> Bool in
             switch value {
                 case .disabled:
@@ -247,10 +249,10 @@ public final class ChatListSearchRecentPeersNode: ASDisplayNode {
             case .disabled:
                 return .single(([], [:], [:]))
             case let .peers(peers):
+                let visiblePeers = peers.filter { !$0.isDeleted && (peerFilter?(EnginePeer($0)) ?? true) }
+                guard !visiblePeers.isEmpty else { return .single(([], [:], [:])) }
                 return combineLatest(queue: .mainQueue(),
-                    peers.filter {
-                        !$0.isDeleted && (peerFilter?(EnginePeer($0)) ?? true)
-                    }.map {
+                    visiblePeers.map {
                         stateManager.postbox.peerView(id: $0.id)
                     }
                 )

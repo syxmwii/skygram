@@ -6507,7 +6507,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             } else if let user = self.presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser, let botInfo = user.botInfo, botInfo.flags.contains(.hasForum) {
                 self.openBotForumMoreMenu(sourceView: self.navigationBar?.navigationButtonContextContainer(sourceView: sourceNode.view) ?? sourceNode.view, gesture: gesture)
             } else {
-                self.presentSkygramMoreMenu()
+                self.presentSkygramMoreMenu(sourceView: self.navigationBar?.navigationButtonContextContainer(sourceView: sourceNode.view) ?? sourceNode.view, gesture: gesture)
             }
         }
         self.moreBarButton.addTarget(self, action: #selector(self.moreButtonPressed), forControlEvents: .touchUpInside)

@@ -1619,7 +1619,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             // Material cards keep the chosen row opacity over the custom backdrop.
             if item.selected {
                 backgroundNode.backgroundColor = theme.itemSelectedBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity))
-            } else if SkygramDesignPart.chatList.style.legacyStyle == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
+            } else if SkygramDesignPart.usesChatCards && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
                 backgroundNode.backgroundColor = theme.itemBackgroundColor.withAlphaComponent(CGFloat(AyuGramAppearance.shared.settings.rowOpacity))
             } else {
                 backgroundNode.backgroundColor = .clear
@@ -1630,7 +1630,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             if case let .groupReference(data) = item.content, data.hiddenByDefault {
                 backgroundNode.backgroundColor = data.appearsPinned ? theme.pinnedItemBackgroundColor : theme.itemBackgroundColor
             } else { backgroundNode.backgroundColor = theme.pinnedItemBackgroundColor }
-        } else if SkygramDesignPart.chatList.style.legacyStyle == .material && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
+        } else if SkygramDesignPart.usesChatCards && !item.interaction.isSideListMode && !item.interaction.isSearchMode {
             backgroundNode.backgroundColor = theme.itemBackgroundColor
         } else { backgroundNode.backgroundColor = .clear }
     }
@@ -2980,9 +2980,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             
-            let sgBadgeTokens = ThemeTokensProvider.current(dark: item.presentationData.theme.overallDarkAppearance, part: .chatList)
             // iMessage marks an unread conversation with a dot instead of a number; Nothing keeps a mono count.
-            let sgDotOnlyBadge = sgBadgeTokens.style == .iMessage
+            let sgDotOnlyBadge = sgTokens.style == .iMessage
             let badgeDiameter = sgDotOnlyBadge ? 10.0 : floor(item.presentationData.fontSize.baseDisplaySize * 20.0 / 17.0)
             let avatarBadgeDiameter: CGFloat = floor(floor(item.presentationData.fontSize.itemListBaseFontSize * 22.0 / 17.0))
             let avatarTimerBadgeDiameter: CGFloat = floor(floor(item.presentationData.fontSize.itemListBaseFontSize * 24.0 / 17.0))
@@ -3799,7 +3798,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         if case let .channel(channel) = itemPeer.peer, channel.flags.contains(.isMonoforum) {
                             titleBadgeText = item.presentationData.strings.ChatList_MonoforumLabel
                         }
-                        titleAttributedString = NSAttributedString(string: displayTitle, font: titleFont, textColor: textColor)
+                        var rowTitle = displayTitle
+                        if !item.interaction.isSearchMode, !item.interaction.isSideListMode, !displayAsMessage,
+                           case let .user(user) = itemPeer.peer, user.botInfo == nil, user.id != item.context.account.peerId {
+                            rowTitle += SkygramStreakStore.suffix(account: item.context.account.id.int64, peer: user.id.toInt64())
+                        }
+                        titleAttributedString = NSAttributedString(string: rowTitle, font: titleFont, textColor: textColor)
                     }
                 case .group:
                     titleAttributedString = NSAttributedString(string: item.presentationData.strings.ChatList_ArchivedChatsTitle, font: titleFont, textColor: theme.titleColor)
@@ -6119,7 +6123,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     let skygramCard: Bool
                     if case let .peer(peerData) = item.content {
-                        skygramCard = SkygramDesignPart.chatList.style.legacyStyle == .material && peerData.customMessageListData == nil && !item.interaction.isSideListMode && !item.interaction.isSearchMode
+                        skygramCard = SkygramDesignPart.usesChatCards && peerData.customMessageListData == nil && !item.interaction.isSideListMode && !item.interaction.isSearchMode
                     } else {
                         skygramCard = false
                     }
@@ -6129,7 +6133,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     
                     let backgroundFrame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight))
                     transition.updateFrame(node: strongSelf.backgroundNode, frame: skygramCard ? backgroundFrame.insetBy(dx: 8.0, dy: 2.0) : backgroundFrame)
-                    strongSelf.backgroundNode.cornerRadius = skygramCard ? 20.0 : 0.0
+                    let cardRadius: CGFloat = skygramCard ? min(max(0.0, itemHeight / 2.0 - 2.0), SkygramDesignPart.chatCardRoundness.map { CGFloat($0) * 0.32 } ?? 20.0) : 0.0
+                    strongSelf.backgroundNode.cornerRadius = cardRadius
                     var backgroundColor: UIColor
                     let highlightedBackgroundColor: UIColor
                     if item.selected {
@@ -6180,7 +6185,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     var highlightedBackgroundFrame = CGRect(origin: CGPoint(x: params.leftInset, y: layoutOffset - separatorHeight - topNegativeInset), size: CGSize(width: layout.contentSize.width - params.leftInset - params.rightInset, height: layout.contentSize.height + separatorHeight + topNegativeInset))
                     if skygramCard {
                         highlightedBackgroundFrame = highlightedBackgroundFrame.insetBy(dx: 8.0, dy: 2.0)
-                        strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = 20.0
+                        strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = cardRadius
                     } else if item.interaction.isSideListMode {
                         // The side list highlights a row as an inset rounded plate. Its search's list is inset itself.
                         if !item.interaction.isSearchMode {

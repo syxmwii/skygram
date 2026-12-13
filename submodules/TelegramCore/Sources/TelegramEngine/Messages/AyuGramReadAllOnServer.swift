@@ -17,12 +17,14 @@ private struct AyuGramUnreadDialog {
 }
 
 private struct AyuGramDialogsPage {
+    var users: [TelegramUser] = []
+    var incomplete = false
     var unread: [AyuGramUnreadDialog] = []
     var nextOffset: (date: Int32, id: Int32, peer: Api.InputPeer)?
 }
 
-private func ayuGramFetchDialogsPage(postbox: Postbox, network: Network, accountPeerId: PeerId, folderId: Int32, offsetDate: Int32, offsetId: Int32, offsetPeer: Api.InputPeer) -> Signal<AyuGramDialogsPage?, NoError> {
-    return network.request(Api.functions.messages.getDialogs(flags: 1 << 1, folderId: folderId, offsetDate: offsetDate, offsetId: offsetId, offsetPeer: offsetPeer, limit: 100, hash: 0))
+private func ayuGramFetchDialogsPage(postbox: Postbox, network: Network, accountPeerId: PeerId, folderId: Int32, offsetDate: Int32, offsetId: Int32, offsetPeer: Api.InputPeer, forReport: Bool = false) -> Signal<AyuGramDialogsPage?, NoError> {
+    return network.request(Api.functions.messages.getDialogs(flags: forReport && offsetId != 0 ? 3 : 2, folderId: folderId, offsetDate: offsetDate, offsetId: offsetId, offsetPeer: offsetPeer, limit: 100, hash: 0))
     |> map(Optional.init)
     |> `catch` { _ -> Signal<Api.messages.Dialogs?, NoError> in
         return .single(nil)
@@ -79,6 +81,12 @@ private func ayuGramFetchDialogsPage(postbox: Postbox, network: Network, account
                 guard let peer = peers[peerId] ?? transaction.getPeer(peerId), let inputPeer = apiInputPeer(peer) else {
                     continue
                 }
+                if forReport {
+                    if let user = peer as? TelegramUser, user.botInfo == nil, peerId != accountPeerId, !peerId.isReplies {
+                        page.users.append(user)
+                    }
+                    continue
+                }
                 let unreadMark = (data.flags & (1 << 3)) != 0
                 if data.unreadCount > 0 || unreadMark || data.unreadMentionsCount > 0 || data.unreadReactionsCount > 0 {
                     var isForum = false
@@ -95,6 +103,7 @@ private func ayuGramFetchDialogsPage(postbox: Postbox, network: Network, account
                     page.nextOffset = (date, lastDialog.topMessage, inputPeer)
                 }
             }
+            page.incomplete = !isLast && page.nextOffset == nil
             return page
         }
     }
@@ -264,5 +273,24 @@ func _internal_ayuGramReadAllMessagesOnServer(postbox: Postbox, network: Network
             return 0
         }
         |> then(applyLocally)
+    }
+}
+
+// The cursor keeps Telegram API types inside TelegramCore. Reading dialogs never marks them read.
+public struct SkygramDialogCursor {
+    fileprivate let date: Int32
+    fileprivate let id: Int32
+    fileprivate let peer: Api.InputPeer
+}
+
+public extension TelegramEngine.Messages {
+    func skygramPrivateDialogs(archive: Bool, cursor: SkygramDialogCursor?) -> Signal<(users: [TelegramUser], next: SkygramDialogCursor?, incomplete: Bool)?, NoError> {
+        return ayuGramFetchDialogsPage(postbox: account.postbox, network: account.network, accountPeerId: account.peerId,
+            folderId: archive ? 1 : 0, offsetDate: cursor?.date ?? 0, offsetId: cursor?.id ?? 0, offsetPeer: cursor?.peer ?? .inputPeerEmpty, forReport: true)
+        |> map { page -> (users: [TelegramUser], next: SkygramDialogCursor?, incomplete: Bool)? in
+            guard let page else { return nil }
+            let next = page.nextOffset.map { SkygramDialogCursor(date: $0.date, id: $0.id, peer: $0.peer) }
+            return (page.users, next, page.incomplete)
+        }
     }
 }

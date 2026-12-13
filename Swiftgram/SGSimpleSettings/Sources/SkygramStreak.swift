@@ -26,6 +26,15 @@ public struct SkygramStreak: Codable, Equatable {
         days[key, default: 0] |= outgoing ? 1 : 2
     }
 
+    /// Oldest first. The low bit means outgoing, the second bit means incoming.
+    public func week(now: Date = Date(), calendar: Calendar = .current) -> [(date: Date, state: UInt8)] {
+        let today = calendar.startOfDay(for: now)
+        return (-6...0).compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: today) else { return nil }
+            return (date, days[Self.dayKey(date, calendar: calendar)] ?? 0)
+        }
+    }
+
     /// The first flame is earned after three consecutive days with both participants.
     /// A partially completed current day does not break yesterday's streak.
     public func count(now: Date = Date(), calendar: Calendar = .current) -> Int {
@@ -46,6 +55,19 @@ public struct SkygramStreak: Codable, Equatable {
 
 public enum SkygramStreakStore {
     private static let lock = NSLock()
+    private static var counts: [String: (day: Date, count: Int)] = [:]
+
+    public static func snapshot(account: Int64, peer: Int64) -> SkygramStreak {
+        guard SkygramStreakSettings.enabled else { return SkygramStreak() }
+        return UserDefaults.standard.data(forKey: key(account: account, peer: peer)).flatMap {
+            try? JSONDecoder().decode(SkygramStreak.self, from: $0)
+        } ?? SkygramStreak()
+    }
+
+    public static func suffix(account: Int64, peer: Int64) -> String {
+        let value = count(account: account, peer: peer)
+        return value > 0 ? " 🔥" + String(value) : ""
+    }
 
     private static func key(account: Int64, peer: Int64) -> String {
         return "skygram.streak.v1.\(account).\(peer)"
@@ -62,6 +84,7 @@ public enum SkygramStreakStore {
         for message in messages { current.record(date: message.date, outgoing: message.outgoing) }
         if current != previous, let data = try? JSONEncoder().encode(current) {
             defaults.set(data, forKey: key)
+            counts.removeValue(forKey: key)
         }
     }
 
@@ -69,8 +92,15 @@ public enum SkygramStreakStore {
         guard SkygramStreakSettings.enabled else { return 0 }
         lock.lock()
         defer { lock.unlock() }
-        guard let data = UserDefaults.standard.data(forKey: key(account: account, peer: peer)),
-              let value = try? JSONDecoder().decode(SkygramStreak.self, from: data) else { return 0 }
-        return value.count()
+        let id = key(account: account, peer: peer)
+        let now = Date()
+        let today = Calendar.current.startOfDay(for: now)
+        if let cached = counts[id], cached.day == today { return cached.count }
+        let count = UserDefaults.standard.data(forKey: id).flatMap {
+            try? JSONDecoder().decode(SkygramStreak.self, from: $0)
+        }?.count(now: now) ?? 0
+        if counts.count >= 1000 { counts.removeAll(keepingCapacity: true) }
+        counts[id] = (today, count)
+        return count
     }
 }

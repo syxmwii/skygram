@@ -1,3 +1,5 @@
+import ContextUI
+import PeerInfoCommon
 import Foundation
 import UIKit
 import Display
@@ -106,71 +108,84 @@ extension ChatControllerImpl {
     }
 
     /// The chat header "…": the same actions the chat list offers, reachable without leaving the chat.
-    func presentSkygramMoreMenu() {
+    func presentSkygramMoreMenu(sourceView: UIView, gesture: ContextGesture?) {
         guard let peerId = self.chatLocation.peerId else {
             return
         }
         let presentationData = self.presentationData
         let russian = presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
-        let sheet = ActionSheetController(presentationData: presentationData)
-        var items: [ActionSheetItem] = []
+        var items: [ContextMenuItem] = []
+        func add(_ title: String, _ symbol: String, destructive: Bool = false, action: @escaping () -> Void) {
+            items.append(.action(ContextMenuActionItem(text: title, textColor: destructive ? .destructive : .primary, icon: { theme in
+                generateTintedImage(image: UIImage(systemName: symbol), color: destructive ? theme.contextMenu.destructiveColor : theme.contextMenu.primaryColor)
+            }, action: { _, finish in
+                finish(.default)
+                action()
+            })))
+        }
 
         if self.skygramQuickReply != nil {
-            items.append(ActionSheetButtonItem(title: russian ? "Вставить быстрый ответ" : "Insert quick reply", color: .accent, action: { [weak sheet, weak self] in
-                sheet?.dismissAnimated()
+            add(russian ? "Вставить быстрый ответ" : "Insert quick reply", "text.bubble") { [weak self] in
                 self?.insertSkygramReply()
-            }))
+            }
         }
-        items.append(ActionSheetButtonItem(title: russian ? "Настроить этот чат" : "Customize this chat", color: .accent, action: { [weak self, weak sheet] in
-            sheet?.dismissAnimated()
+        add(russian ? "Настроить этот чат" : "Customize this chat", "slider.horizontal.3") { [weak self] in
             self?.showSkygramDialogOptions()
-        }))
-        items.append(ActionSheetButtonItem(title: russian ? "Информация о чате" : "Chat info", color: .accent, action: { [weak self] in
+        }
+        add(russian ? "Информация о чате" : "Chat info", "info.circle") { [weak self] in
             guard let self else { return }
             self.navigationButtonAction(.openChatInfo(expandAvatar: false, section: nil))
-        }))
-        items.append(ActionSheetButtonItem(title: russian ? "Поиск" : "Search", color: .accent, action: { [weak self] in
+        }
+        add(russian ? "Поиск" : "Search", "magnifyingglass") { [weak self] in
             self?.beginMessageSearch("")
-        }))
-        items.append(ActionSheetButtonItem(title: russian ? "Экспорт в изображение" : "Export to image", color: .accent, action: { [weak self] in
+        }
+        if SkygramChatFeature.wrapped.enabled, peerId.namespace == Namespaces.Peer.CloudUser,
+           peerId != context.account.peerId, !peerId.isRepliesOrVerificationCodes, !peerId.isTelegramNotifications,
+           let user = presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser, user.botInfo == nil,
+           let report = SkygramChatExportHooks.report {
+            add(russian ? "Итоги общения" : "Chat highlights", "chart.bar.fill") { [weak self] in
+                guard let self else { return }
+                self.push(report(self.context, peerId, EnginePeer(user).compactDisplayTitle))
+            }
+        }
+        items.append(.separator)
+        add(russian ? "Экспорт в изображение" : "Export to image", "photo") { [weak self] in
             guard let self else { return }
             SkygramChatExportHooks.imageExport?(self.context, peerId, { [weak self] controller in
                 self?.present(controller, in: .window(.root))
             })
-        }))
-        items.append(ActionSheetButtonItem(title: russian ? "Экспорт истории" : "Export history", color: .accent, action: { [weak self] in
+        }
+        add(russian ? "Экспорт истории" : "Export history", "square.and.arrow.up") { [weak self] in
             guard let self else { return }
             SkygramChatExportHooks.historyExport?(self.context, peerId, nil, { [weak self] controller in
                 self?.present(controller, in: .window(.root))
             })
-        }))
-        items.append(ActionSheetButtonItem(title: russian ? "Удалить свои сообщения за период…" : "Delete my messages for a period…", color: .destructive, action: { [weak self] in
+        }
+        add(russian ? "Удалить свои сообщения за период…" : "Delete my messages for a period…", "trash", destructive: true) { [weak self] in
             guard let self else { return }
             skygramDeleteOwnMessagesAlert(context: self.context, peerId: peerId, present: { [weak self] controller in
                 self?.present(controller, in: .window(.root))
             })
-        }))
+        }
         // Always reachable, including when streaks are disabled or no streak is earned yet.
         let streakEnabled = SkygramStreakSettings.enabled
         let streakToggleTitle = russian
             ? "Серии общений: \(streakEnabled ? "вкл." : "выкл.")"
             : "Message streaks: \(streakEnabled ? "On" : "Off")"
-        items.append(ActionSheetButtonItem(title: streakToggleTitle, color: .accent, action: { [weak sheet] in
-            sheet?.dismissAnimated()
+        add(streakToggleTitle, "flame") {
             SkygramStreakSettings.enabled = !SkygramStreakSettings.enabled
-        }))
-        let streak = SkygramStreakStore.count(account: self.context.account.id.int64, peer: peerId.toInt64())
-        if streakEnabled && streak > 0 {
-            items.append(ActionSheetButtonItem(title: russian ? "🔥 Серия общений: \(streak) дн." : "🔥 Message streak: \(streak) d", color: .accent, action: { [weak self] in
-                guard let self else { return }
-                let data = self.context.sharedContext.currentPresentationData.with { $0 }
-                self.present(UndoOverlayController(presentationData: data, content: .info(title: nil, text: russian ? "Дни считаются локально: оба участника писали в чате." : "Days are counted locally: both participants wrote in the chat.", timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return true }), in: .window(.root))
-            }))
         }
-        items.append(ActionSheetButtonItem(title: presentationData.strings.Common_Cancel, color: .accent, action: { [weak sheet] in
-            sheet?.dismissAnimated()
-        }))
-        sheet.setItemGroups([ActionSheetItemGroup(items: items)])
-        self.present(sheet, in: .window(.root))
+        let streak = SkygramStreakStore.count(account: self.context.account.id.int64, peer: peerId.toInt64())
+        if streakEnabled, let user = presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser,
+           user.botInfo == nil, peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.account.peerId,
+           !peerId.isRepliesOrVerificationCodes, !peerId.isTelegramNotifications {
+            add(russian ? "Огоньки за неделю · \(streak)" : "Weekly streak · \(streak)", "flame.fill") { [weak self] in
+                guard let self, let screen = skygramStreakScreen(context: self.context, peerId: peerId) else { return }
+                self.push(screen)
+            }
+        }
+        let source = HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)
+        let menu = makeContextController(presentationData: presentationData, source: .reference(source), items: .single(ContextController.Items(content: .list(items), usesClearGlass: true)), gesture: gesture)
+        presentInGlobalOverlay(menu)
     }
 }

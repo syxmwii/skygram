@@ -59,6 +59,16 @@ final class TabBarControllerNode: ASDisplayNode {
     private let itemSelected: (Int, Bool, [ASDisplayNode]) -> Void
     private var quickLockObserver: NSObjectProtocol?
     private var quickLockEnabled = UserDefaults.standard.bool(forKey: "skygram.quickLock")
+    var floatingBarUpdated: ((UIView?, CGRect, UITabBarItem?) -> Void)?
+    private var barEnabled = true
+    private var floatingFrame: CGRect?
+    func reportFloatingBar() {
+        guard barEnabled, let frame = floatingFrame, !tabBarHidden, tabBarItems.indices.contains(selectedIndex) else {
+            floatingBarUpdated?(nil, .zero, nil)
+            return
+        }
+        floatingBarUpdated?(tabBarView.view, frame, tabBarItems[selectedIndex].item)
+    }
     private let itemHasDoubleTapAction: (Int) -> Bool
     private let itemDoubleTapped: (Int) -> Void
     private let contextAction: (Int, ContextExtractedContentContainingView, ContextGesture) -> Void
@@ -96,6 +106,7 @@ final class TabBarControllerNode: ASDisplayNode {
         }
         
         let previousNode = self.currentController?.displayNode
+        floatingBarUpdated?(nil, .zero, nil)
         self.currentController = controller
         if let currentControllerNode = self.currentController?.displayNode {
             if !(isInPlace && currentControllerNode.supernode === self) {
@@ -110,6 +121,7 @@ final class TabBarControllerNode: ASDisplayNode {
             }
         }
         
+        reportFloatingBar()
         return { [weak self, weak previousNode] in
             if previousNode !== self?.currentController?.displayNode {
                 previousNode?.removeFromSupernode()
@@ -211,7 +223,7 @@ final class TabBarControllerNode: ASDisplayNode {
         
         self.disabledOverlayNode.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.disabledTapGesture(_:))))
     }
-    
+
     @objc private func disabledTapGesture(_ recognizer: UITapGestureRecognizer) {
         if case .ended = recognizer.state {
             self.disabledPressed()
@@ -222,6 +234,8 @@ final class TabBarControllerNode: ASDisplayNode {
     private func refreshBarStyle(theme: PresentationTheme) {
         let style = SkygramDesignPart.tabBar.style.legacyStyle
         guard style != self.barStyle, !AyuAndroidUI.isEnabled else { return }
+        floatingFrame = nil
+        reportFloatingBar()
         self.barStyle = style
         self.layoutResult = nil
         self.appliedPlacement = nil
@@ -258,12 +272,15 @@ final class TabBarControllerNode: ASDisplayNode {
     }
     
     func updateIsTabBarEnabled(_ value: Bool, transition: ContainedViewLayoutTransition) {
+        barEnabled = value
+        reportFloatingBar()
         transition.updateAlpha(node: self.disabledOverlayNode, alpha: value ? 0.0 : 1.0)
     }
     
     var tabBarHidden = SGSimpleSettings.shared.hideTabBar {
         didSet {
             if self.tabBarHidden != oldValue {
+                reportFloatingBar()
                 self.requestUpdate()
             }
         }
@@ -406,6 +423,8 @@ final class TabBarControllerNode: ASDisplayNode {
     
     private func updateImpl(params: Params, transition: ContainedViewLayoutTransition) -> CGFloat? {
         if AyuAndroidUI.isEnabled {
+            floatingFrame = nil
+            reportFloatingBar()
             return self.updateAndroidImpl(params: params, transition: transition)
         }
         if let legacyTabBarNode = self.legacyTabBarNode {
@@ -560,6 +579,9 @@ final class TabBarControllerNode: ASDisplayNode {
             tabBarFrame = CGRect(origin: CGPoint(x: centeredX, y: params.layout.size.height - (self.tabBarHidden ? 0.0 : (tabBarSize.height + tabBarBottomInset + (keyboardBottomInset > 0.0 ? 0.0 : CGFloat(AyuGramTabBarLayout.lift))))), size: tabBarSize)
         }
         
+        let canCollapse = sidePlacement == nil && !isWide && params.toolbar == nil && params.currentControllerSearchState?.isActive != true && (params.layout.inputHeight ?? 0) == 0
+        floatingFrame = canCollapse ? tabBarFrame : nil
+        if !canCollapse { reportFloatingBar() }
         if let tabBarComponentView = self.tabBarView.view {
             if tabBarComponentView.superview == nil {
                 self.view.addSubview(tabBarComponentView)
@@ -583,6 +605,7 @@ final class TabBarControllerNode: ASDisplayNode {
             tabBarComponentView.accessibilityElementsHidden = self.tabBarHidden
         }
         
+        reportFloatingBar()
         tabBarFrameTransition.updateFrame(node: self.disabledOverlayNode, frame: tabBarFrame)
         
         let toolbarHeight = 44.0

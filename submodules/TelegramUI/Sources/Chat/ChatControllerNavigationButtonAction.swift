@@ -278,7 +278,10 @@ extension ChatControllerImpl {
                     let skygramRussian = strongSelf.presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
                     let skygramStreak = SkygramStreakStore.count(account: strongSelf.context.account.id.int64, peer: chatPeer.id.toInt64())
                     if SkygramStreakSettings.enabled && skygramStreak > 0 {
-                        actions.append(AlertScreen.Action(title: skygramRussian ? "🔥 Серия общений: \(skygramStreak) дн." : "🔥 Message streak: \(skygramStreak) d", type: .generic, action: {}))
+                        actions.append(AlertScreen.Action(title: skygramRussian ? "🔥 Серия общений: \(skygramStreak) дн." : "🔥 Message streak: \(skygramStreak) d", type: .generic, action: { [weak strongSelf] in
+                            guard let strongSelf, let screen = skygramStreakScreen(context: strongSelf.context, peerId: chatPeer.id) else { return }
+                            strongSelf.push(screen)
+                        }))
                     }
                     actions.append(AlertScreen.Action(title: skygramRussian ? "Экспорт в изображение" : "Export to image", type: .generic, action: {
                         guard let strongSelf = self else { return }

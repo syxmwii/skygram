@@ -59,7 +59,10 @@ extension ProfileSnapshot {
             isSecretChat = true
         }
 
-        let title = peer.displayTitle(strings: strings, displayOrder: presentationData.nameDisplayOrder)
+        var title = peer.displayTitle(strings: strings, displayOrder: presentationData.nameDisplayOrder)
+        if !isSecretChat, user.botInfo == nil, user.id != context.account.peerId {
+            title += SkygramStreakStore.suffix(account: context.account.id.int64, peer: user.id.toInt64())
+        }
         var statusText = data.status?.text ?? ""
         // A member hidden in their community: today computes the prefix and drops it (`PeerInfoData`, the user
         // branch passes `status`), a bug not ported (spec §6.2).

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum SkygramChatFeature: String, CaseIterable {
+public enum SkygramChatFeature: String, CaseIterable, Codable {
     case notes, smartFolders, wrapped, unifiedChats, localPins, localFolders, titlePortrait
 
     private var key: String { "skygram.features." + rawValue }

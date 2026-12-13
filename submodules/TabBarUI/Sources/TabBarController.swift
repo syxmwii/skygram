@@ -137,6 +137,15 @@ private func tabSwipeIsRefused(by view: UIView, at point: CGPoint) -> Bool {
 open class TabBarControllerImpl: ViewController, TabBarController {
     private var validLayout: ContainerViewLayout?
     
+    public var floatingBarUpdated: ((UIView?, CGRect, UITabBarItem?) -> Void)? {
+        didSet {
+            if isNodeLoaded {
+                tabBarControllerNode.floatingBarUpdated = floatingBarUpdated
+                tabBarControllerNode.reportFloatingBar()
+            }
+        }
+    }
+
     private var tabBarControllerNode: TabBarControllerNode {
         get {
             return super.displayNode as! TabBarControllerNode
@@ -426,6 +435,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         self.tabSwipeRecognizer = tabSwipeRecognizer
         self.displayNode.view.addGestureRecognizer(tabSwipeRecognizer)
         
+        self.tabBarControllerNode.floatingBarUpdated = self.floatingBarUpdated
         self.updateSelectedIndex()
         self.displayNodeDidLoad()
     }

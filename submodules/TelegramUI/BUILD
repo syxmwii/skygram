@@ -516,6 +516,8 @@ swift_library(
         "//submodules/TelegramUI/Components/Settings/WallpaperGridScreen",
         "//submodules/TelegramUI/Components/Chat/ChatMessageNotificationItem",
         "//submodules/Components/MultilineTextComponent",
+        "//submodules/TelegramUI/Components/EmptyStateIndicatorComponent",
+        "//submodules/TelegramUI/Components/ListActionItemComponent",
         "//submodules/TelegramUI/Components/PlainButtonComponent",
         "//submodules/Components/BalancedTextComponent",
         "//submodules/TelegramUI/Components/VideoMessageCameraScreen",

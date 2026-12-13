@@ -1951,7 +1951,11 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 topicTags: searchAccessory,
                 currency: SkygramWidgetsSettings.currency,
                 weather: SkygramWidgetsSettings.weather,
-                russian: self.presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+                russian: self.presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru"),
+                showWeather: { [weak self] city, forecast in
+                    guard let self else { return }
+                    self.controller?.push(SkygramForecastController(context: self.context, city: city, forecast: forecast))
+                }
             ))
             // The accessory reaches 8pt into the search field's bottom padding.
             searchAccessoryHeight = SkygramSearchWidgetsView.preferredHeight - 8.0 + (hasTopicTags ? ChatListTopicIconTagsComponent.height : 0.0)

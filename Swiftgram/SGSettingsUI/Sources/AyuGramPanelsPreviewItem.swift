@@ -21,12 +21,13 @@ final class AyuGramPanelsPreviewItem: ListViewItem, ItemListItem {
     let heightOffset: CGFloat
     let lift: CGFloat
     let hint: String
+    let compactHint: String?
     let hiddenText: String
     let tapped: (String) -> Void
     let sectionId: ItemListSectionId
     var isAlwaysPlain: Bool { true }
 
-    init(data: ItemListPresentationData, tabs: [AyuGramPanelsPreviewTab], showTitles: Bool, wide: Bool, search: Bool, hidden: Bool, heightOffset: CGFloat, lift: CGFloat, hint: String, hiddenText: String, tapped: @escaping (String) -> Void, sectionId: ItemListSectionId) {
+    init(data: ItemListPresentationData, tabs: [AyuGramPanelsPreviewTab], showTitles: Bool, wide: Bool, search: Bool, hidden: Bool, heightOffset: CGFloat, lift: CGFloat, hint: String, hiddenText: String, compactHint: String?, tapped: @escaping (String) -> Void, sectionId: ItemListSectionId) {
         self.data = data
         self.tabs = tabs
         self.showTitles = showTitles
@@ -37,6 +38,7 @@ final class AyuGramPanelsPreviewItem: ListViewItem, ItemListItem {
         self.lift = lift
         self.hint = hint
         self.hiddenText = hiddenText
+        self.compactHint = compactHint
         self.tapped = tapped
         self.sectionId = sectionId
     }
@@ -98,6 +100,13 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
     private let card = UIView()
     private let screen = UIView()
     private var rows: [UIView] = []
+    private let previewToggle = UIControl()
+    private let compact = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    private let compactTab = UIImageView()
+    private let compactAvatar = UIImageView(image: UIImage(systemName: "person.crop.circle.fill"))
+    private let compactTitle = UILabel()
+    private let compactSearch = UIImageView(image: UIImage(systemName: "magnifyingglass"))
+    private var collapsed = false
     private let bar = UIView()
     private let barBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     private let selection = UIView()
@@ -124,6 +133,21 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
             self.screen.addSubview(row)
             self.rows.append(row)
         }
+        previewToggle.addTarget(self, action: #selector(togglePreview), for: .touchUpInside)
+        previewToggle.accessibilityTraits = .button
+        screen.addSubview(previewToggle)
+        compact.clipsToBounds = true
+        compact.isUserInteractionEnabled = false
+        compact.layer.cornerRadius = 22
+        compact.layer.borderWidth = 0.5
+        compactTitle.font = ayuUIFont(14, .semibold)
+        compactTitle.text = "Skygram"
+        for icon in [compactTab, compactAvatar, compactSearch] {
+            icon.contentMode = .scaleAspectFit
+            compact.contentView.addSubview(icon)
+        }
+        compact.contentView.addSubview(compactTitle)
+        screen.addSubview(compact)
         self.bar.clipsToBounds = true
         self.barBlur.isUserInteractionEnabled = false
         self.bar.addSubview(self.barBlur)
@@ -145,11 +169,32 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
         self.card.addSubview(self.hintLabel)
     }
 
+    @objc private func togglePreview() {
+        guard let item, item.compactHint != nil else { return }
+        collapsed.toggle()
+        let changes = { self.applyVisibility(item) }
+        if UIAccessibility.isReduceMotionEnabled {
+            changes()
+        } else {
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: changes)
+        }
+    }
+
+    private func applyVisibility(_ item: AyuGramPanelsPreviewItem) {
+        bar.alpha = item.hidden || collapsed ? 0 : 1
+        searchButton.alpha = bar.alpha
+        compact.alpha = collapsed ? 1 : 0
+        compact.transform = collapsed || UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 1.18, y: 1)
+        bar.isUserInteractionEnabled = !collapsed
+        bar.accessibilityElementsHidden = collapsed || item.hidden
+    }
+
     @objc private func buttonPressed(_ sender: AyuGramPanelsTabButton) {
         self.item?.tapped(sender.id)
     }
 
     func update(_ item: AyuGramPanelsPreviewItem, params: ListViewItemLayoutParams, animated: Bool) -> ListViewItemNodeLayout {
+        if item.compactHint == nil { collapsed = false }
         self.item = item
         let theme = item.data.theme
         let width = max(200, params.width - params.leftInset - params.rightInset - 32)
@@ -201,7 +246,23 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
             self.barBlur.frame = self.bar.bounds
             self.bar.layer.borderWidth = 0.5
             self.bar.layer.borderColor = UIColor(white: dark ? 1 : 0, alpha: 0.12).cgColor
-            self.bar.alpha = item.hidden ? 0 : 1
+            self.previewToggle.frame = self.screen.bounds
+            self.previewToggle.isHidden = item.compactHint == nil
+            self.previewToggle.isAccessibilityElement = item.compactHint != nil
+            self.previewToggle.accessibilityLabel = item.compactHint
+            let showSearch = item.search && screenWidth >= 200
+            let pillWidth = min(screenWidth - 16, showSearch ? 192 : 158)
+            self.compact.transform = .identity
+            self.compact.frame = CGRect(x: (screenWidth - pillWidth) / 2, y: screenHeight - bottom - 44, width: pillWidth, height: 44)
+            self.compact.layer.borderColor = self.bar.layer.borderColor
+            self.compact.tintColor = accent
+            self.compactTab.image = UIImage(systemName: tabs.first(where: { $0.id == AyuGramTabBarLayout.chats })?.symbol ?? "bubble.left.fill")
+            self.compactTab.frame = CGRect(x: 12, y: 12, width: 20, height: 20)
+            self.compactAvatar.frame = CGRect(x: 41, y: 7, width: 30, height: 30)
+            self.compactTitle.textColor = theme.list.itemPrimaryTextColor
+            self.compactTitle.frame = CGRect(x: 77, y: 0, width: pillWidth - (showSearch ? 115 : 86), height: 44)
+            self.compactSearch.isHidden = !showSearch
+            self.compactSearch.frame = CGRect(x: pillWidth - 31, y: 13, width: 18, height: 18)
 
             let validIds = Set(tabs.map { $0.id })
             for (id, button) in self.buttons where !validIds.contains(id) {
@@ -247,7 +308,7 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
             self.searchButton.layer.cornerRadius = searchSide / 2
             self.searchButton.layer.borderWidth = 0.5
             self.searchButton.layer.borderColor = self.bar.layer.borderColor
-            self.searchButton.alpha = item.hidden ? 0 : 1
+            self.applyVisibility(item)
             self.searchBlur.frame = self.searchButton.bounds
             self.searchIcon.frame = self.searchButton.bounds
             self.searchIcon.image = UIImage(systemName: "magnifyingglass", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))?.withTintColor(theme.list.itemPrimaryTextColor.withAlphaComponent(0.75), renderingMode: .alwaysOriginal)
@@ -257,11 +318,11 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
             self.hiddenLabel.alpha = item.hidden ? 1 : 0
             self.hiddenLabel.frame = CGRect(x: 0, y: screenHeight - 34, width: screenWidth, height: 20)
 
-            self.hintLabel.text = item.hint
+            self.hintLabel.text = item.compactHint ?? item.hint
             self.hintLabel.textColor = theme.list.itemSecondaryTextColor
             self.hintLabel.frame = CGRect(x: 12, y: 14 + screenHeight + 6, width: width - 24, height: 32)
         }
-        if animated {
+        if animated && !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: apply)
         } else {
             apply()

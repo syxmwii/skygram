@@ -854,7 +854,7 @@ final class AuthorizedApplicationContext {
             }
         })
 
-        // `news_feed = premium` follows the account's Premium status too: the tab comes and goes with a subscription.
+        // `news_feed = premium` follows the account's Premium status too: the tab switches between the server feed and local subscriptions.
         let isPremiumSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
         |> map { peer -> Bool in
             return peer?.isPremium ?? false

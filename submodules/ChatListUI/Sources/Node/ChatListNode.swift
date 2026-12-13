@@ -3652,7 +3652,8 @@ public final class ChatListNode: ListViewImpl {
     
     private func resetFilter() {
         if let chatListFilter = self.chatListFilter, chatListFilter.id != Int32.max {
-            self.updatedFilterDisposable.set((self.context.engine.peers.updatedChatListFilters()
+            let source = chatListFilter.id < -1 ? skygramFolderFilters(account: self.context.account.id.int64) : self.context.engine.peers.updatedChatListFilters()
+            self.updatedFilterDisposable.set((source
             |> map { filters -> ChatListFilter? in
                 for filter in filters {
                     if filter.id == chatListFilter.id {

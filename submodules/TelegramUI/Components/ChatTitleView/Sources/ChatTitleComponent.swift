@@ -981,8 +981,8 @@ public final class ChatTitleComponent: Component {
                 inputActivitiesAllowed = false
             }
             
-            let headerStyle: DesignStyle = SkygramStyledSurface.title.enabled ? DesignStyle.current : .classic
-            let styledTypography = headerStyle == .classic ? nil : ThemeTokensProvider.current(dark: component.theme.overallDarkAppearance).typography
+            let headerStyle: DesignStyle = SkygramStyledSurface.title.enabled ? SkygramDesignPart.chatTitle.style : .classic
+            let styledTypography = headerStyle == .classic ? nil : ThemeTokensProvider.current(dark: component.theme.overallDarkAppearance, part: .chatTitle).typography
             let subtitleFont = styledTypography?.metadata.font ?? Font.regular(12.0)
             var state: ChatTitleActivityNodeState = .none
             switch component.networkState {

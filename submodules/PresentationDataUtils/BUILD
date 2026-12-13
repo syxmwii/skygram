@@ -10,6 +10,12 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
+        "//submodules/AnimatedCountLabelNode:AnimatedCountLabelNode",
+        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
+        "//submodules/AsyncDisplayKit:AsyncDisplayKit",
+        "//submodules/ComponentFlow:ComponentFlow",
+        "//submodules/SegmentedControlNode:SegmentedControlNode",
+        "//submodules/TelegramUI/Components/GlassBackgroundComponent",
         "//submodules/Display:Display",
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
         "//submodules/TelegramCore:TelegramCore",

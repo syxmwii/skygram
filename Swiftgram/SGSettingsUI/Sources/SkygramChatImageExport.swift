@@ -6,6 +6,7 @@ import SwiftSignalKit
 import AccountContext
 import TelegramCore
 import TelegramPresentationData
+import PresentationDataUtils
 
 private struct SkygramImageExportMessage {
     let id: Int32
@@ -301,9 +302,9 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
 
     private func showError(_ text: String) {
         let data = self.context.sharedContext.currentPresentationData.with { $0 }
-        let alert = UIAlertController(title: nil, message: text, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: data.strings.Common_OK, style: .default, handler: nil))
-        self.context.sharedContext.mainWindow?.presentNative(alert)
+        self.present(textAlertController(context: self.context, title: nil, text: text, actions: [
+            TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})
+        ]), in: .window(.root))
     }
 }
 

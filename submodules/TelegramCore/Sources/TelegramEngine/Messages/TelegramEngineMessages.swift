@@ -254,8 +254,8 @@ public extension TelegramEngine {
 
         /// AyuGram chat export: one page of the peer's server history, newest first, older than
         /// `offsetId` (0 = newest). Nil on failure, empty at the start of the chat.
-        public func ayuExportHistoryPage(peerId: EnginePeer.Id, offsetId: Int32, limit: Int32 = 100) -> Signal<(messages: [EngineMessage], totalCount: Int)?, NoError> {
-            return _internal_ayuExportHistoryPage(account: self.account, peerId: peerId, offsetId: offsetId, limit: limit)
+        public func ayuExportHistoryPage(peerId: EnginePeer.Id, offsetId: Int32, limit: Int32 = 100, reportUser: TelegramUser? = nil) -> Signal<(messages: [EngineMessage], totalCount: Int)?, NoError> {
+            return _internal_ayuExportHistoryPage(account: self.account, peerId: peerId, offsetId: offsetId, limit: limit, reportUser: reportUser)
             |> map { result -> (messages: [EngineMessage], totalCount: Int)? in
                 guard let result = result else {
                     return nil
@@ -742,21 +742,21 @@ public extension TelegramEngine {
             }
         }
 
-        /// One bounded, local-only page. Text and attachments never leave the transaction.
-        public func skygramActivity(peerId: EnginePeer.Id, since: Int32, before: EngineMessage.Index?) -> Signal<([(Int32, Bool)], EngineMessage.Index?), NoError> {
+        /// One bounded, local-only page. Only short outgoing phrases are included for the on-device report.
+        public func skygramActivity(peerId: EnginePeer.Id, since: Int32, before: EngineMessage.Index?) -> Signal<([(Int32, Bool, String)], EngineMessage.Index?), NoError> {
             let ownId = self.account.peerId
-            return self.account.postbox.transaction { transaction -> ([(Int32, Bool)], EngineMessage.Index?) in
+            return self.account.postbox.transaction { transaction -> ([(Int32, Bool, String)], EngineMessage.Index?) in
                 guard peerId.namespace == Namespaces.Peer.CloudUser, peerId != ownId,
                       let peer = transaction.getPeer(peerId) as? TelegramUser, peer.botInfo == nil else { return ([], nil) }
                 let namespace = Namespaces.Message.Cloud
                 let upper = before ?? MessageIndex.upperBound(peerId: peerId, namespace: namespace)
                 let lower = MessageIndex.lowerBound(peerId: peerId, namespace: namespace)
                 let messages = transaction.getMessages(peerId: peerId, namespace: namespace, from: upper, includeFrom: false, to: lower, limit: 200)
-                let rows: [(Int32, Bool)] = messages.compactMap { message in
+                let rows: [(Int32, Bool, String)] = messages.compactMap { message in
                     guard message.timestamp >= since, let author = message.author?.id,
                           author == ownId || author == peerId,
                           !message.media.contains(where: { $0 is TelegramMediaAction }) else { return nil }
-                    return (message.timestamp, author == ownId)
+                    return (message.timestamp, author == ownId, author == ownId && message.text.utf8.count <= 256 ? message.text : "")
                 }
                 guard messages.count == 200, let oldest = messages.min(by: { $0.index < $1.index }),
                       oldest.timestamp >= since, oldest.index < upper else { return (rows, nil) }

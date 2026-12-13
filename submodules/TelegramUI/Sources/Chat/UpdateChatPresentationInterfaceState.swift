@@ -1,3 +1,4 @@
+import SGSimpleSettings
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -53,11 +54,19 @@ extension ChatControllerImpl {
         }
 
         // The sidebar button stays outermost, with Saved Messages' search before it.
-        let rightBarButtons: [UIBarButtonItem]
+        let orderedButtons: [UIBarButtonItem]
         if self.rightNavigationButton?.action == .toggleSideList {
-            rightBarButtons = [self.secondaryRightNavigationButton, self.rightNavigationButton].compactMap { $0?.buttonItem }
+            orderedButtons = [self.secondaryRightNavigationButton, self.rightNavigationButton].compactMap { $0?.buttonItem }
         } else {
-            rightBarButtons = [self.rightNavigationButton, self.secondaryRightNavigationButton].compactMap { $0?.buttonItem }
+            orderedButtons = [self.rightNavigationButton, self.secondaryRightNavigationButton].compactMap { $0?.buttonItem }
+        }
+        var rightBarButtons = orderedButtons
+        if let avatar = chatInfoNavigationButton?.buttonItem, secondaryRightNavigationButton?.buttonItem === moreInfoNavigationButton?.buttonItem,
+           moreInfoNavigationButton != nil,
+           case let .peer(peerId) = presentationInterfaceState.chatLocation,
+           peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.account.peerId, !peerId.isReplies,
+           SkygramStyledSurface.title.enabled, SkygramDesignPart.chatTitle.style == .iMessage, SkygramChatFeature.titlePortrait.enabled {
+            rightBarButtons.removeAll { $0 === avatar }
         }
         var rightBarButtonsUpdated = false
         let currentRightBarButtons = self.navigationItem.rightBarButtonItems ?? []

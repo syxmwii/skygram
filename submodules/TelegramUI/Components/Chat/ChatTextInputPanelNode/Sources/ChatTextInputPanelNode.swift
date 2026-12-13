@@ -3846,8 +3846,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if isAgentLayout && !isAgentCollapsed {
             inputCornerRadius = 20.0
         } else {
-            let inputTokens = ThemeTokensProvider.current(dark: interfaceState.theme.overallDarkAppearance, part: .messages)
-            inputCornerRadius = min(inputTokens.shapes.input, floor(minimalInputHeight * 0.5))
+            let inputTokens = ThemeTokensProvider.current(dark: interfaceState.theme.overallDarkAppearance, part: .composer)
+            let maximum = floor(minimalInputHeight * 0.5)
+            inputCornerRadius = SkygramDesignPart.composerRoundness.map { maximum * CGFloat($0) / 100.0 } ?? min(inputTokens.shapes.input, maximum)
         }
         self.textInputContainerBackgroundView.update(size: textInputContainerBackgroundFrame.size, cornerRadius: inputCornerRadius, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: isTextInputGlassInteractive, isVisible: !(self.legacyChrome && !isAgentLayout), transition: textInputContainerBackgroundTransition)
         if isTextInputGlassInteractive != self.isTextInputGlassInteractive {
@@ -6512,7 +6513,13 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             label.textColor = attributes[.foregroundColor] as? UIColor ?? textView.textColor
             label.text = text
             label.alpha = 0.0
-            label.transform = CGAffineTransform(translationX: 0.0, y: 2.0)
+            switch SkygramTypingAnimation.style {
+            case .rise: label.transform = CGAffineTransform(translationX: 0, y: 2)
+            case .fade: label.transform = .identity
+            case .pop: label.transform = CGAffineTransform(scaleX: 0.78, y: 0.78)
+            case .slide: label.transform = CGAffineTransform(translationX: -3, y: 0)
+            case .tilt: label.transform = CGAffineTransform(rotationAngle: -0.18)
+            }
             let characterRange = NSRange(location: range.location, length: 1)
             textView.textStorage.addAttribute(.foregroundColor, value: UIColor.clear, range: characterRange)
             textView.addSubview(label)

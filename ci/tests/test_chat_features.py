@@ -22,6 +22,103 @@ class ChatFeatures(unittest.TestCase):
             path.write_text(text)
             subprocess.run([swift, str(path)], check=True, timeout=30)
 
+    def test_ai_custom_providers(self):
+        folder = "Swiftgram/SGSettingsUI/Sources/"
+        assistant = source(folder + "AyuGramAssistant.swift")
+        providers = assistant[assistant.index("struct AyuGramAssistantProvider {"):assistant.index("private struct AyuGramAssistantMessage {")]
+        self.run_swift(source(folder + "SkygramAIEndpoint.swift") + """
+        enum AyuGramSettings { static let didChange = Notification.Name("test") }
+        var keys: [String: String] = [:]
+        func ayuGramAssistantStoreKey(_ value: String, provider: String) -> Bool {
+            keys[provider] = value
+            return true
+        }
+        func ayuGramAssistantStoredKey(_ provider: String) -> String { keys[provider] ?? "" }
+        func ayuGramAssistantClean(_ text: String) -> String { text }
+        func i18n(_ key: String, _ locale: String) -> String { key }
+        let isolatedSettings = UserDefaults(suiteName: UUID().uuidString)!
+        """ + providers.replace("UserDefaults.standard", "isolatedSettings") + """
+        typealias Config = AyuGramAssistantConfig
+        typealias Provider = AyuGramAssistantProvider
+        let full = "https://example.org/v1/chat/completions"
+        precondition(SkygramAIEndpoint.normalize(" HTTPS://Example.org:443/ ") == full)
+        precondition(SkygramAIEndpoint.normalize(full + "/") == full)
+        for bad in ["http://example.org", "https://", "https://me:pass@example.org", "https://example.org?key=x", "https://example.org/#x", "https://example.org:65536", "https://example.org/a/../b", "https://a b"] {
+            precondition(!Provider.add(bad), bad)
+        }
+        let original = Provider.all.count
+        precondition(Provider.add("https://example.org/v1"))
+        let a = Config.current
+        precondition(a.configurationError("ru") != nil)
+        a.setModel("alpha")
+        precondition(a.setKey("one"))
+        precondition(Provider.add("https://example.org:8443/api/v1/"))
+        let b = Config.current
+        precondition(b.key.isEmpty && b.model.isEmpty)
+        b.setModel("beta")
+        precondition(Config.current.configurationError("en") == nil)
+        precondition(b.setKey("two"))
+        precondition(Provider.add(full))
+        precondition(Provider.all.count == original + 2)
+        precondition(Config.current.key == "one" && Config.current.model == "alpha")
+        precondition(!b.provider.remove())
+        precondition(a.provider.remove())
+        precondition(Config.current.provider.id == "pollinations")
+        precondition(Provider.add("https://example.org:8443/api/v1"))
+        precondition(Config.current.key == "two" && Config.current.model == "beta")
+        precondition(Provider.add(full))
+        precondition(Config.current.key.isEmpty && Config.current.model.isEmpty)
+        """)
+
+    def test_ai_model_catalog(self):
+        self.run_swift(source("Swiftgram/SGSettingsUI/Sources/SkygramAIEndpoint.swift") + """
+        let endpoint = "https://example.org:8080/api/v1/chat/completions"
+        precondition(SkygramAIModel.catalogURL(for: endpoint)?.absoluteString == "https://example.org:8080/api/v1/models")
+        precondition(SkygramAIModel.catalogURL(for: "https://example.org/openai") == nil)
+        precondition(SkygramAIModel.catalogURL(for: "http://example.org/v1/chat/completions") == nil)
+        let input = #"{"data":[{"id":"a"},{"id":"z","name":"Zulu"},{"id":"a"},{"id":" "},false,{"id":7},{"id":"b","name":"Beta"}]}"#
+        let models = SkygramAIModel.decode(Data(input.utf8), selected: "z")
+        precondition(models.map { $0.id } == ["z", "a", "b"])
+        precondition(models.map { $0.name } == ["Zulu", "a", "Beta"])
+        precondition(SkygramAIModel.decode(Data("{}".utf8), selected: "").isEmpty)
+        """)
+
+    def test_ai_settings_navigation(self):
+        folder = "Swiftgram/SGSettingsUI/Sources/"
+        screen = source(folder + "AyuGramSettingsScreen.swift")
+        assistant = source(folder + "AyuGramAssistant.swift")
+        self.assertNotIn("page == .ai", screen)
+        self.assertIn('word: "Skygram AI"', assistant)
+        self.assertNotIn("inside AyuGram", assistant)
+        self.assertIn("securePromptController", screen.split("case .aiKey:")[1].split("case .aiRemove")[0])
+        self.assertNotIn("value: config.key", screen)
+
+    def test_chat_lock_intervals(self):
+        model = source("Swiftgram/SGSimpleSettings/Sources/SkygramChatLock.swift").replace("UserDefaults.standard", "storage")
+        self.run_swift("""
+import Foundation
+let APP_GROUP_IDENTIFIER = UUID().uuidString
+let storage = UserDefaults(suiteName: APP_GROUP_IDENTIFIER)!
+defer { storage.removePersistentDomain(forName: APP_GROUP_IDENTIFIER) }
+""" + model + """
+typealias Lock = SkygramChatLock
+Lock.graceMinutes = 5
+Lock.setLocked(true, peer: 5, account: 1)
+Lock.setInterval(0, peer: 5, account: 1)
+Lock.markUnlocked(peer: 5, account: 1)
+precondition(Lock.needsUnlock(peer: 5, account: 1))
+precondition(Lock.interval(peer: 5, account: 2) == nil)
+Lock.setInterval(15, peer: 5, account: 1)
+precondition(Lock.needsUnlock(peer: 5, account: 1))
+Lock.markUnlocked(peer: 5, account: 1)
+precondition(!Lock.needsUnlock(peer: 5, account: 1))
+Lock.graceMinutes = 0
+Lock.markUnlocked(peer: 5, account: 1)
+precondition(Lock.needsUnlock(peer: 5, account: 1))
+Lock.setLocked(false, peer: 5, account: 1)
+precondition(Lock.interval(peer: 5, account: 1) == nil)
+""")
+
     def test_existing_locks_migrate_to_shared_defaults_without_cross_account_unlock(self):
         self.run_swift('import Foundation\nlet APP_GROUP_IDENTIFIER = UUID().uuidString\n' +
             source("Swiftgram/SGSimpleSettings/Sources/SkygramChatLock.swift") + r"""
@@ -143,6 +240,82 @@ for bits in 0..<16 {
     precondition(matches.contains(.mentions) == (bits & 4 != 0))
     precondition(matches.contains(.unanswered) == (bits & 9 == 9))
 }
+""")
+
+    def test_calendar_report_and_frequent_phrases(self):
+        report = source("Swiftgram/SGSettingsUI/Sources/SkygramWrappedController.swift")
+        model = report[report.index("struct SkygramActivitySummary"):report.index("final class SkygramWrappedController")]
+        self.run_swift("import Foundation\n" + model + """
+let calendar = Calendar(identifier: .gregorian)
+let bounds = SkygramActivitySummary.period(3, now: Date(timeIntervalSince1970: 0))
+let start = Date(timeIntervalSince1970: Double(bounds.0))
+let end = Date(timeIntervalSince1970: Double(bounds.1))
+precondition(calendar.component(.year, from: start) == 2026)
+precondition(calendar.component(.year, from: end) == 2027)
+precondition(calendar.dateComponents([.day], from: start, to: end).day == 365)
+var summary = SkygramActivitySummary()
+summary.record([(bounds.0, true, "  Доброе  утро "), (bounds.0, false, "тест"), (bounds.0, false, "тест")])
+precondition(summary.favorite == nil)
+summary.record([(bounds.0, true, "доброе утро"), (bounds.0, true, "код 123"), (bounds.0, true, "код 123")])
+precondition(summary.favorite?.key == "доброе утро" && summary.favorite?.value == 2)
+precondition(summary.hours.reduce(0, +) == 6 && summary.days.count == 1)
+""")
+
+    def test_weather_and_typing_preferences(self):
+        settings = source("Swiftgram/SGSimpleSettings/Sources/SkygramWidgetsSettings.swift")
+        typing = source("Swiftgram/SGSimpleSettings/Sources/SkygramTypingAnimation.swift")
+        self.run_swift("""
+import Foundation
+let store = UserDefaults(suiteName: UUID().uuidString)!
+""" + (settings + typing).replace("UserDefaults.standard", "store") + """
+let city = try JSONDecoder().decode(SkygramWidgetsSettings.City.self, from: Data(#"{"name":"Калининград","latitude":54.7,"longitude":20.5}"#.utf8))
+SkygramWidgetsSettings.city = city
+precondition(SkygramWidgetsSettings.city == city)
+let bad = try JSONDecoder().decode(SkygramWidgetsSettings.City.self, from: Data(#"{"name":"Invalid","latitude":100,"longitude":20}"#.utf8))
+SkygramWidgetsSettings.city = bad
+precondition(SkygramWidgetsSettings.city == city)
+SkygramWidgetsSettings.currency = false
+SkygramWidgetsSettings.weather = false
+precondition(!SkygramWidgetsSettings.isVisible(searching: false))
+SkygramWidgetsSettings.wind = true
+precondition(SkygramWidgetsSettings.isVisible(searching: false))
+SkygramWidgetsSettings.enabled = false
+precondition(!SkygramWidgetsSettings.isVisible(searching: false))
+for style in SkygramTypingAnimation.Style.allCases {
+    SkygramTypingAnimation.style = style
+    precondition(SkygramTypingAnimation.style == style)
+}
+""")
+
+    def test_interactive_chart_positions(self):
+        model = source("Swiftgram/SGSimpleSettings/Sources/SkygramChartSettings.swift")
+        self.run_swift(model + """
+for count in [1, 7, 24] {
+    for index in 0..<count {
+        let center = (Double(index) + 0.5) * 255 / Double(count)
+        precondition(SkygramChartSettings.index(x: center, width: 255, count: count) == index)
+    }
+    precondition(SkygramChartSettings.index(x: -1, width: 255, count: count) == 0)
+    precondition(SkygramChartSettings.index(x: 260, width: 255, count: count) == count - 1)
+}
+precondition(SkygramChartSettings.index(x: 0, width: 0, count: 24) == nil)
+precondition(SkygramChartSettings.index(x: .infinity, width: 300, count: 24) == nil)
+precondition(SkygramChartSettings.index(x: 10, width: 300, count: 0) == nil)
+""")
+
+    def test_forecast_missing_hours(self):
+        widgets = source("submodules/ChatListUI/Sources/SkygramSearchWidgets.swift")
+        model = widgets[widgets.index("struct SkygramForecast:"):widgets.index("    static func request(_ city:")]
+        self.run_swift("import Foundation\n" + model + """
+}
+let raw = #"{"timezone":"Europe/Kaliningrad","current":{"temperature_2m":2.4,"weather_code":3,"wind_speed_10m":16.6,"relative_humidity_2m":69},"hourly":{"time":[1797116400,1797120000,1797123600],"temperature_2m":[2.1,2.4,2.4],"weather_code":[3,3,3],"precipitation_probability":[null,10],"wind_speed_10m":[36],"uv_index":[null,4.5]}}"#
+let value = try JSONDecoder().decode(SkygramForecast.self, from: Data(raw.utf8))
+precondition(value.count == 2 && value.hourly.precipitation_probability[0] == nil)
+precondition(value.temperature.contains("2°"))
+precondition(value.values(metric: 1) == [nil, nil])
+precondition(value.values(metric: 2) == [nil, 10])
+precondition(value.values(metric: 3) == [10, nil])
+precondition(value.values(metric: 4) == [nil, 4.5])
 """)
 
     def test_wrapped_counts_pages_distinct_days_and_chats(self):

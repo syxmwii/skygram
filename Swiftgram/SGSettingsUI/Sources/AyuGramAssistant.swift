@@ -16,6 +16,15 @@ import ComponentFlow
 import GlassBackgroundComponent
 import Security
 
+private final class SkygramAIRequestDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        // A redirect must never forward a prompt or provider credentials to another endpoint.
+        completionHandler(nil)
+    }
+}
+
+private let skygramDirectAI = URLSession(configuration: .ephemeral, delegate: SkygramAIRequestDelegate(), delegateQueue: nil)
+
 let ayuGramAISession: URLSession = {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.urlCache = nil
@@ -38,17 +47,27 @@ private func ayuGramAssistantKeyQuery(_ provider: String) -> [String: Any] {
     ]
 }
 
-private func ayuGramAssistantStoreKey(_ value: String, provider: String) {
+@discardableResult
+private func ayuGramAssistantStoreKey(_ value: String, provider: String) -> Bool {
     let query = ayuGramAssistantKeyQuery(provider)
-    SecItemDelete(query as CFDictionary)
-    UserDefaults.standard.removeObject(forKey: ayuGramAssistantKeyService + "." + provider)
-    guard !value.isEmpty else {
-        return
+    if value.isEmpty {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { return false }
+    } else {
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            let item = query.merging(attributes) { _, value in value }
+            guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { return false }
+        } else if status != errSecSuccess {
+            return false
+        }
     }
-    var add = query
-    add[kSecValueData as String] = Data(value.utf8)
-    add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-    SecItemAdd(add as CFDictionary, nil)
+    UserDefaults.standard.removeObject(forKey: ayuGramAssistantKeyService + "." + provider)
+    return true
 }
 
 private func ayuGramAssistantStoredKey(_ provider: String) -> String {
@@ -75,7 +94,41 @@ struct AyuGramAssistantProvider {
     let keyHint: String
     let needsKey: Bool
 
-    static let all: [AyuGramAssistantProvider] = [
+    var isCustom: Bool { id.hasPrefix("custom:") }
+    private static let serversKey = "skygram.assistant.servers"
+    private static var servers: [String] {
+        (UserDefaults.standard.stringArray(forKey: serversKey) ?? []).filter { SkygramAIEndpoint.normalize($0) == $0 }
+    }
+
+    static var all: [AyuGramAssistantProvider] {
+        builtins + servers.map { endpoint in
+            let title = String(endpoint.dropFirst("https://".count).dropLast("/chat/completions".count))
+            return AyuGramAssistantProvider(id: "custom:" + endpoint, title: title, endpoint: endpoint, model: "", keyHint: "API key", needsKey: false)
+        }
+    }
+
+    static func add(_ input: String) -> Bool {
+        guard let endpoint = SkygramAIEndpoint.normalize(input) else { return false }
+        var saved = servers
+        if !saved.contains(endpoint) {
+            saved.append(endpoint)
+            UserDefaults.standard.set(saved, forKey: serversKey)
+        }
+        guard let index = saved.firstIndex(of: endpoint) else { return false }
+        AyuGramAssistantConfig.providerIndex = builtins.count + index
+        return true
+    }
+
+    func remove() -> Bool {
+        guard isCustom, AyuGramAssistantConfig.current.provider.id == id,
+              ayuGramAssistantStoreKey("", provider: id) else { return false }
+        UserDefaults.standard.removeObject(forKey: "ayugram.assistant.model." + id)
+        AyuGramAssistantConfig.providerIndex = 0
+        UserDefaults.standard.set(Self.servers.filter { $0 != endpoint }, forKey: Self.serversKey)
+        return true
+    }
+
+    private static let builtins: [AyuGramAssistantProvider] = [
         AyuGramAssistantProvider(id: "pollinations", title: "Pollinations", endpoint: "https://text.pollinations.ai/openai", model: "openai", keyHint: "", needsKey: false),
         AyuGramAssistantProvider(id: "groq", title: "Groq", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", keyHint: "gsk_...", needsKey: true),
         AyuGramAssistantProvider(id: "gemini", title: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-flash-latest", keyHint: "AIza...", needsKey: true),
@@ -101,28 +154,38 @@ struct AyuGramAssistantConfig {
             return value >= 0 && value < AyuGramAssistantProvider.all.count ? value : 0
         }
         set {
+            UserDefaults.standard.set(true, forKey: "skygram.assistant.providerMigration.v1")
             UserDefaults.standard.set(newValue, forKey: providerKey)
             NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
         }
     }
 
     static var current: AyuGramAssistantConfig {
-        let provider = AyuGramAssistantProvider.all[providerIndex]
+        let providers = AyuGramAssistantProvider.all
+        let index = providerIndex
+        let provider = providers[providers.indices.contains(index) ? index : 0]
         let key = ayuGramAssistantClean(ayuGramAssistantStoredKey(provider.id))
         let model = UserDefaults.standard.string(forKey: "ayugram.assistant.model." + provider.id) ?? ""
         return AyuGramAssistantConfig(provider: provider, key: key, model: model.isEmpty ? provider.model : model)
     }
 
-    static func setKey(_ value: String) {
-        let provider = AyuGramAssistantProvider.all[providerIndex]
-        ayuGramAssistantStoreKey(ayuGramAssistantClean(value), provider: provider.id)
+    func setKey(_ value: String) -> Bool {
+        guard ayuGramAssistantClean(value) == value, ayuGramAssistantStoreKey(value, provider: provider.id) else { return false }
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+        return true
     }
 
-    static func setModel(_ value: String) {
-        let provider = AyuGramAssistantProvider.all[providerIndex]
+    func configurationError(_ locale: String) -> String? {
+        if provider.needsKey && key.isEmpty { return i18n("Ayu.AINeedKey", locale) }
+        if model.isEmpty { return locale.hasPrefix("ru") ? "Укажите ID модели в разделе «Поиск и ИИ»." : "Enter a model ID in Search and AI." }
+        return nil
+    }
+
+    func setModel(_ value: String) {
         UserDefaults.standard.set(value.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "ayugram.assistant.model." + provider.id)
-        UserDefaults.standard.removeObject(forKey: "ayugram.assistant.gemini.working")
+        if provider.id == "gemini" {
+            UserDefaults.standard.removeObject(forKey: "ayugram.assistant.gemini.working")
+        }
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     }
 }
@@ -306,6 +369,9 @@ private func ayuGramAssistantOverloaded(status: Int, message: String) -> Bool {
 
 private func ayuGramAssistantFailure(data: Data?, response: URLResponse?, error: Error?, locale: String) -> String {
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    if status == 401 || status == 403 {
+        return locale.hasPrefix("ru") ? "Проверьте API-ключ и доступ к модели (HTTP \(status))." : "Check the API key and model access (HTTP \(status))."
+    }
     let detail = ayuGramAssistantFailureDetail(data: data, response: response, error: error, locale: locale)
     if error == nil && status != 0 && ayuGramAssistantOverloaded(status: status, message: detail) {
         return i18n("Ayu.AIOverloaded", locale)
@@ -348,7 +414,7 @@ final class AyuGramAssistantGuide {
 
     func refresh() {
         let last = UserDefaults.standard.double(forKey: self.timeKey)
-        guard !self.loading, Date().timeIntervalSince1970 - last > 3.0 * 3600.0 || self.text.isEmpty || !self.text.contains("Deep links:"), let url = URL(string: AyuGramPushRelay.baseURL + "/ai/guide") else {
+        guard !AyuGramPushRelay.baseURL.hasSuffix(".invalid"), !self.loading, Date().timeIntervalSince1970 - last > 3.0 * 3600.0 || self.text.isEmpty || !self.text.contains("Deep links:"), let url = URL(string: AyuGramPushRelay.baseURL + "/ai/guide") else {
             return
         }
         self.loading = true
@@ -402,13 +468,46 @@ private func ayuGramAssistantModels(_ config: AyuGramAssistantConfig) -> [String
     return result
 }
 
+func skygramAIModelsTask(config: AyuGramAssistantConfig, url: URL, locale: String, completion: @escaping ([SkygramAIModel], String?) -> Void) -> URLSessionDataTask {
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    if !config.key.isEmpty {
+        request.setValue("Bearer " + config.key, forHTTPHeaderField: "Authorization")
+        if config.provider.id == "gemini" {
+            request.setValue(config.key, forHTTPHeaderField: "x-goog-api-key")
+        }
+    }
+    return skygramDirectAI.dataTask(with: request) { data, response, error in
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let models = (200..<300).contains(status) && error == nil ? data.map { SkygramAIModel.decode($0, selected: config.model) } ?? [] : []
+        let failure: String?
+        if status == 401 || status == 403 {
+            failure = ayuGramAssistantFailure(data: nil, response: response, error: error, locale: locale)
+        } else if models.isEmpty {
+            failure = locale.hasPrefix("ru") ? "Список моделей недоступен. Введите ID модели вручную." : "Model list unavailable. Enter the model ID manually."
+        } else {
+            failure = nil
+        }
+        DispatchQueue.main.async { completion(models, failure) }
+    }
+}
+
+func skygramTestAI(_ config: AyuGramAssistantConfig, locale: String, completion: @escaping (String?) -> Void) {
+    if let failure = config.configurationError(locale) { completion(failure); return }
+    guard let url = URL(string: config.provider.endpoint) else { completion(i18n("Ayu.AIError", locale)); return }
+    let body: [String: Any] = ["messages": [["role": "user", "content": "Reply OK"]], "max_tokens": 16]
+    ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: 20, locale: locale, models: [config.model], recordModel: false) { _, failure, _ in
+        completion(failure)
+    }
+}
+
 private func ayuGramAssistantPost(config: AyuGramAssistantConfig, url: URL, body: [String: Any], timeout: Double, locale: String, models: [String], completion: @escaping (String?, String?) -> Void) {
     ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: timeout, locale: locale, models: models, completion: { text, failure, _ in
         completion(text, failure)
     })
 }
 
-private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: URL, body: [String: Any], timeout: Double, locale: String, models: [String], completion: @escaping (String?, String?, Int?) -> Void) {
+private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: URL, body: [String: Any], timeout: Double, locale: String, models: [String], recordModel: Bool = true, completion: @escaping (String?, String?, Int?) -> Void) {
     guard let model = models.first else {
         DispatchQueue.main.async {
             completion(nil, i18n("Ayu.AIError", locale), nil)
@@ -428,7 +527,8 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
         }
     }
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-    ayuGramAISession.dataTask(with: request, completionHandler: { data, response, error in
+    let session = config.provider.isCustom ? skygramDirectAI : ayuGramAISession
+    session.dataTask(with: request, completionHandler: { data, response, error in
         var text: String?
         var tokens: Int?
         if let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -443,25 +543,26 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
             if let choices = object["choices"] as? [[String: Any]], let message = choices.first?["message"] as? [String: Any], let content = message["content"] as? String {
                 text = content.trimmingCharacters(in: .whitespacesAndNewlines)
             }
-        } else if let data, let raw = String(data: data, encoding: .utf8), (response as? HTTPURLResponse)?.statusCode == 200 {
+        } else if config.provider.id == "pollinations", let data, let raw = String(data: data, encoding: .utf8), (response as? HTTPURLResponse)?.statusCode == 200 {
             text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         if text?.isEmpty == true {
             text = nil
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200..<300).contains(status) { text = nil }
         if text == nil && models.count > 1 && (error != nil || [404, 408, 429, 500, 502, 503, 504].contains(status)) {
-            ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: timeout, locale: locale, models: Array(models.dropFirst()), completion: completion)
+            ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: timeout, locale: locale, models: Array(models.dropFirst()), recordModel: recordModel, completion: completion)
             return
         }
-        if text != nil && config.provider.id == "gemini" {
+        if recordModel && text != nil && config.provider.id == "gemini" {
             UserDefaults.standard.set(model, forKey: ayuGramGeminiWorkingKey)
         }
-        if text != nil {
+        if recordModel && text != nil {
             let served = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["model"] as? String) ?? model
             ayuGramLastServedModel = served.isEmpty ? model : served
         }
-        let failure = text == nil ? ayuGramAssistantFailure(data: data, response: response, error: error, locale: locale) : nil
+        let failure = text == nil ? ayuGramAssistantFailure(data: config.provider.isCustom ? nil : data, response: response, error: error, locale: locale) : nil
         DispatchQueue.main.async {
             completion(text, failure, text == nil ? nil : tokens)
         }
@@ -477,9 +578,9 @@ func ayuGramAssistantStreamCompletion(
     onComplete: @escaping (String?, String?) -> Void
 ) -> () -> Void {
     let config = AyuGramAssistantConfig.current
-    if config.provider.needsKey && config.key.isEmpty {
+    if let failure = config.configurationError(locale) {
         DispatchQueue.main.async {
-            onComplete(nil, i18n("Ayu.AINeedKey", locale))
+            onComplete(nil, failure)
         }
         return {}
     }
@@ -489,14 +590,14 @@ func ayuGramAssistantStreamCompletion(
         }
         return {}
     }
-    let defaultSystem = "You are a helpful AI assistant inside AyuGram. Answer directly in the language of the user's message. Use clean Markdown formatting (**bold**, *italic*, `code`, links) when helpful. No filler." + AyuGramAssistantPreferences.promptSuffix
+    let defaultSystem = "You are a helpful AI assistant inside Skygram. Answer directly in the language of the user's message. Use clean Markdown formatting (**bold**, *italic*, `code`, links) when helpful. No filler." + AyuGramAssistantPreferences.promptSuffix
     let finalSystem = system ?? defaultSystem
     let payload: [[String: Any]] = [
         ["role": "system", "content": finalSystem],
         ["role": "user", "content": prompt]
     ]
     let models = ayuGramAssistantModels(config)
-    let supportsSSE = config.provider.needsKey && !config.key.isEmpty
+    let supportsSSE = config.provider.isCustom || (config.provider.needsKey && !config.key.isEmpty)
     if !supportsSSE {
         var cancelled = false
         let body: [String: Any] = ["messages": payload]
@@ -546,16 +647,25 @@ func ayuGramAssistantStreamCompletion(
         request.timeoutInterval = 90.0
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.setValue("Bearer " + config.key, forHTTPHeaderField: "Authorization")
-        if config.provider.id == "gemini" {
-            request.setValue(config.key, forHTTPHeaderField: "x-goog-api-key")
+        if !config.key.isEmpty {
+            request.setValue("Bearer " + config.key, forHTTPHeaderField: "Authorization")
+            if config.provider.id == "gemini" {
+                request.setValue(config.key, forHTTPHeaderField: "x-goog-api-key")
+            }
         }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         var collected = ""
         do {
-            let (bytes, response) = try await ayuGramAISession.bytes(for: request)
+            let session = config.provider.isCustom ? skygramDirectAI : ayuGramAISession
+            let (bytes, response) = try await session.bytes(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if config.provider.isCustom && !(200..<300).contains(status) && ![400, 422].contains(status) {
+                let failure = ayuGramAssistantFailure(data: nil, response: response, error: nil, locale: locale)
+                DispatchQueue.main.async { onComplete(nil, failure) }
+                return
+            }
             if status >= 200 && status < 300 {
+                var json = ""
                 for try await line in bytes.lines {
                     if Task.isCancelled {
                         return
@@ -566,6 +676,10 @@ func ayuGramAssistantStreamCompletion(
                     }
                     if trimmed == "data: [DONE]" || trimmed == "[DONE]" {
                         break
+                    }
+                    if config.provider.isCustom && (response.mimeType == "application/json" || trimmed.hasPrefix("{") || !json.isEmpty) && !trimmed.hasPrefix("data:") {
+                        json.append(line)
+                        continue
                     }
                     if trimmed.hasPrefix("data:") {
                         let jsonPart = trimmed.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -585,6 +699,18 @@ func ayuGramAssistantStreamCompletion(
                         }
                     }
                 }
+                if collected.isEmpty, !json.isEmpty,
+                   let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+                   let choices = object["choices"] as? [[String: Any]],
+                   let message = choices.first?["message"] as? [String: Any],
+                   let content = message["content"] as? String, !content.isEmpty {
+                    collected = content
+                    DispatchQueue.main.async { onDelta(content) }
+                }
+                if config.provider.isCustom && collected.isEmpty {
+                    DispatchQueue.main.async { onComplete(nil, i18n("Ayu.AIError", locale)) }
+                    return
+                }
                 if !collected.isEmpty {
                     let finalValue = collected
                     DispatchQueue.main.async {
@@ -594,7 +720,10 @@ func ayuGramAssistantStreamCompletion(
                 }
             }
         } catch {
-            if Task.isCancelled {
+            if Task.isCancelled { return }
+            if config.provider.isCustom || !collected.isEmpty {
+                let failure = error.localizedDescription
+                DispatchQueue.main.async { onComplete(nil, failure) }
                 return
             }
         }
@@ -631,8 +760,8 @@ func ayuGramAssistantMeta(started: Date, tokens: Int?, locale: String) -> String
 
 func ayuGramAssistantComplete(system: String, prompt: String, maxTokens: Int, locale: String, images: [String] = [], completion: @escaping (String?, String?) -> Void) {
     let config = AyuGramAssistantConfig.current
-    if config.provider.needsKey && config.key.isEmpty {
-        completion(nil, i18n("Ayu.AINeedKey", locale))
+    if let failure = config.configurationError(locale) {
+        completion(nil, failure)
         return
     }
     guard let url = URL(string: config.provider.endpoint) else {
@@ -640,17 +769,14 @@ func ayuGramAssistantComplete(system: String, prompt: String, maxTokens: Int, lo
         return
     }
     var userContent: Any = prompt
-    if !images.isEmpty && (config.provider.id == "ayugram" || config.provider.id == "gemini") {
+    if !images.isEmpty && (config.provider.isCustom || config.provider.id == "gemini") {
         var parts: [[String: Any]] = [["type": "text", "text": prompt]]
         for image in images.prefix(4) {
             parts.append(["type": "image_url", "image_url": ["url": image]])
         }
         userContent = parts
     }
-    var body: [String: Any] = ["messages": [["role": "system", "content": system], ["role": "user", "content": userContent]], "max_tokens": maxTokens, "temperature": 0.8]
-    if config.provider.id == "ayugram" {
-        body["ayugram_mode"] = "copilot"
-    }
+    let body: [String: Any] = ["messages": [["role": "system", "content": system], ["role": "user", "content": userContent]], "max_tokens": maxTokens, "temperature": 0.8]
     ayuGramAssistantPost(config: config, url: url, body: body, timeout: 60.0, locale: locale, models: ayuGramAssistantModels(config), completion: completion)
 }
 
@@ -720,8 +846,8 @@ private func ayuGramNeedsWeb(_ question: String) -> Bool {
 
 private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale: String, completion: @escaping (String?, String?, Int?) -> Void) {
     let config = AyuGramAssistantConfig.current
-    if config.provider.needsKey && config.key.isEmpty {
-        completion(nil, i18n("Ayu.AINeedKey", locale), nil)
+    if let failure = config.configurationError(locale) {
+        completion(nil, failure, nil)
         return
     }
     guard let url = URL(string: config.provider.endpoint) else {
@@ -848,8 +974,9 @@ func ayuGramAssistantGenerateImage(prompt: String, imagePayload: String?, locale
 }
 
 private func ayuGramAssistantGenerateImageRelay(prompt: String, imagePayload: String?, locale: String, completion: @escaping (UIImage?, String?, String?, Int?) -> Void) {
-    guard let url = URL(string: AyuGramPushRelay.baseURL + "/ai/image") else {
-        completion(nil, nil, i18n("Ayu.AIError", locale), nil)
+    guard AyuGramAssistantPreferences.serverHelp, !AyuGramPushRelay.baseURL.hasSuffix(".invalid"),
+          let url = URL(string: AyuGramPushRelay.baseURL + "/ai/image") else {
+        completion(nil, nil, i18n("Ayu.AIServerHelpOffImage", locale), nil)
         return
     }
     var body: [String: Any] = ["prompt": prompt]
@@ -904,7 +1031,7 @@ private func ayuGramAssistantTranscribe(file: URL, locale: String, completion: @
         request.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer " + config.key, forHTTPHeaderField: "Authorization")
         request.httpBody = form
-    } else if !AyuGramAssistantPreferences.serverHelp && config.provider.needsKey && !config.key.isEmpty {
+    } else if !AyuGramAssistantPreferences.serverHelp || AyuGramPushRelay.baseURL.hasSuffix(".invalid") {
         completion(nil, i18n("Ayu.AIServerHelpOffVoice", locale))
         return
     } else if let url = URL(string: AyuGramPushRelay.baseURL + "/ai/transcribe") {
@@ -925,7 +1052,7 @@ private func ayuGramAssistantTranscribe(file: URL, locale: String, completion: @
         if text?.isEmpty == true {
             text = nil
         }
-        let failure = text == nil ? ayuGramAssistantFailure(data: data, response: response, error: error, locale: locale) : nil
+        let failure = text == nil ? ayuGramAssistantFailure(data: config.provider.isCustom ? nil : data, response: response, error: error, locale: locale) : nil
         DispatchQueue.main.async {
             completion(text, failure)
         }
@@ -2533,7 +2660,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     @objc private func modelPillPressed() {
         self.hideModelPill()
-        if let url = URL(string: "skygram://geminikey") {
+        if let url = URL(string: "skygram://aiprovider") {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
     }
@@ -2755,7 +2882,7 @@ private final class AyuGramAssistantController: ViewController {
         self.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
         self.title = i18n("Ayu.Assistant", locale)
         self.navigationItem.backBarButtonItem = UIBarButtonItem(title: presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
-        self.navigationItem.rightBarButtonItem = UIBarButtonItem(image: ayuGramAssistantIcon("sidebar.left", color: presentationData.theme.rootController.navigationBar.accentTextColor), style: .plain, target: self, action: #selector(self.chatsPressed))
+        self.updateAssistantButtons()
 
         self.presentationDataDisposable = (context.sharedContext.presentationData
         |> deliverOnMainQueue).start(next: { [weak self] presentationData in
@@ -2767,7 +2894,7 @@ private final class AyuGramAssistantController: ViewController {
             if previousTheme !== presentationData.theme {
                 self.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
                 self.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentationData), transition: .immediate)
-                self.navigationItem.rightBarButtonItem = UIBarButtonItem(image: ayuGramAssistantIcon("sidebar.left", color: presentationData.theme.rootController.navigationBar.accentTextColor), style: .plain, target: self, action: #selector(self.chatsPressed))
+                self.updateAssistantButtons()
                 if self.isNodeLoaded {
                     self.node.updatePresentationData(presentationData)
                 }
@@ -2781,6 +2908,20 @@ private final class AyuGramAssistantController: ViewController {
 
     deinit {
         self.presentationDataDisposable?.dispose()
+    }
+
+    private func updateAssistantButtons() {
+        let color = self.presentationData.theme.rootController.navigationBar.accentTextColor
+        let locale = self.presentationData.strings.baseLanguageCode
+        let history = UIBarButtonItem(image: ayuGramAssistantIcon("sidebar.left", color: color), style: .plain, target: self, action: #selector(self.chatsPressed))
+        history.accessibilityLabel = locale.hasPrefix("ru") ? "История диалогов" : "Chat history"
+        let settings = UIBarButtonItem(image: ayuGramAssistantIcon("gear", color: color), style: .plain, target: self, action: #selector(self.aiSettingsPressed))
+        settings.accessibilityLabel = i18n("Ayu.AISection", locale)
+        self.navigationItem.rightBarButtonItems = [history, settings]
+    }
+
+    @objc private func aiSettingsPressed() {
+        (self.navigationController as? NavigationController)?.pushViewController(skygramAISettingsController(context: self.context))
     }
 
     @objc private func chatsPressed() {
@@ -2823,7 +2964,7 @@ private final class AyuGramAssistantController: ViewController {
         }
         ayuGramAssistantIntroShown = true
         let locale = self.presentationData.strings.baseLanguageCode
-        let intro = AyuGramGhostIntroView(accent: self.presentationData.theme.list.itemAccentColor, word: "ayugram ai", tagline: i18n("Ayu.AIIntroTagline", locale), steps: [i18n("Ayu.AIIntro1", locale), i18n("Ayu.AIIntro2", locale), i18n("Ayu.AIIntro3", locale), i18n("Ayu.AIIntro4", locale)], completion: { [weak self] in
+        let intro = AyuGramGhostIntroView(accent: self.presentationData.theme.list.itemAccentColor, word: "Skygram AI", tagline: i18n("Ayu.AIIntroTagline", locale), steps: [i18n("Ayu.AIIntro1", locale), i18n("Ayu.AIIntro2", locale), i18n("Ayu.AIIntro3", locale), i18n("Ayu.AIIntro4", locale)], completion: { [weak self] in
             self?.intro = nil
         })
         intro.frame = self.view.bounds

@@ -6,6 +6,28 @@ public enum SkygramSnippets {
         set { UserDefaults.standard.set(newValue, forKey: "skygram.snippets.enabled") }
     }
 
+    public static var suggestionsEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "skygram.snippets.suggestions") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "skygram.snippets.suggestions") }
+    }
+
+    public static func suggestions(prefix: String, account: Int64, peer: Int64) -> [(String, String)] {
+        guard enabled, suggestionsEnabled, prefix.count <= 32 else { return [] }
+        let query = "/" + prefix.lowercased()
+        var values = all
+        if let quick = quickReply(account: account, peer: peer) { values["/quick"] = quick }
+        return values.keys.filter { $0.hasPrefix(query) }.sorted { lhs, rhs in
+            if lhs == rhs { return false }
+            if lhs == query || rhs == query { return lhs == query }
+            if lhs == "/quick" || rhs == "/quick" { return lhs == "/quick" }
+            return lhs < rhs
+        }.prefix(12).compactMap { name in
+            guard let text = values[name] else { return nil }
+            let preview = text.prefix(60).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            return (name, preview)
+        }
+    }
+
     private static let key = "skygram.snippets.v1"
 
     public static var all: [String: String] {

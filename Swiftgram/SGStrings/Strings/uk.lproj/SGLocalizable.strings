@@ -510,12 +510,12 @@
 "Ayu.NotificationPicture" = "Завантажити фото";
 "Ayu.AISection" = "Пошук та ШІ";
 "Ayu.SearchEngine" = "Пошуковик";
-"Ayu.Assistant" = "ШІ-асистент";
+"Ayu.Assistant" = "Skygram AI";
 "Ayu.AIProvider" = "Провайдер ШІ";
 "Ayu.AIKey" = "API-ключ";
 "Ayu.AIKeyNone" = "Не задано";
 "Ayu.AIModel" = "Модель";
-"Ayu.AIFooter" = "Пошуковик використовується для рядка вебпошуку в пошуку по чатах. Асистент звертається до вибраного провайдера напряму з пристрою. Skygram і Pollinations працюють без ключа; Groq, Gemini та OpenRouter дають безкоштовні ключі на своїх сайтах.";
+"Ayu.AIFooter" = "Повідомлення та контекст надсилаються вибраному провайдеру. Можна додати кілька HTTPS-серверів із підтримкою OpenAI Chat Completions. Модель і ключ зберігаються окремо для кожної адреси.";
 "Ayu.AIPlaceholder" = "Запитайте що завгодно";
 "Ayu.AIClear" = "Очистити";
 "Ayu.AIError" = "Помилка";
@@ -947,8 +947,8 @@
 "Ayu.DeepLink.GeminiKeyInfo" = "Безкоштовний ключ із Google AI Studio дає асистенту власні ліміти: відповіді й картинки йтимуть через ваш ключ, з тими самими інструкціями Skygram. Отримайте ключ, скопіюйте його й натисніть «Вставити ключ».";
 "Ayu.DeepLink.GeminiGet" = "Отримати безкоштовний ключ";
 "Ayu.DeepLink.GeminiPaste" = "Вставити ключ";
-"Ayu.AIOverloaded" = "API-ключ перевантажено. Отримайте безкоштовний ключ Gemini на https://aistudio.google.com/apikey і вставте його сюди: skygram://geminikey";
-"Ayu.AIModelChanged" = "Модель змінилася на «%@». Не влаштовує? Натисніть, щоб отримати безкоштовний ключ Gemini";
+"Ayu.AIOverloaded" = "Провайдер перевантажений або ліміт вичерпано. Спробуйте пізніше або виберіть іншого провайдера в skygram://aiprovider";
+"Ayu.AIModelChanged" = "Модель змінилася на «%@». Натисніть, щоб вибрати провайдера.";
 "Ayu.ProfileStyle.Section" = "Стиль профілю";
 "Ayu.ProfileStyle.Accent" = "Колір кнопок і тексту";
 "Ayu.ProfileStyle.Plate" = "Колір плашок";

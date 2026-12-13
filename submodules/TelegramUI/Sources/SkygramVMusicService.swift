@@ -64,6 +64,39 @@ struct SkygramVMusicTrack: Codable, Equatable {
 }
 
 extension SkygramVMusicTrack {
+    static func collection(_ tracks: [Self], artist: String, album: String?) -> [Self] {
+        func normalized(_ text: String) -> String {
+            text.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        }
+        let name = normalized(artist)
+        let release = album.map(normalized)
+        guard !name.isEmpty, release != "" else { return [] }
+        var seen = Set<String>()
+        return tracks.filter { track in
+            normalized(track.artist) == name && (release == nil || normalized(track.album ?? "") == release)
+                && seen.insert(track.key).inserted
+        }
+    }
+
+    enum DownloadOrder: String, CaseIterable {
+        case newest, largest, artist, title
+
+        func sortedTracks(_ tracks: [SkygramVMusicTrack], sizes: [String: Int64]) -> [SkygramVMusicTrack] {
+            switch self {
+            case .newest: return tracks
+            case .largest:
+                return tracks.sorted { (sizes[$0.key] ?? 0) > (sizes[$1.key] ?? 0) }
+            case .artist:
+                return tracks.sorted {
+                    let order = $0.artist.localizedCaseInsensitiveCompare($1.artist)
+                    return order == .orderedSame ? $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending : order == .orderedAscending
+                }
+            case .title:
+                return tracks.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            }
+        }
+    }
+
     static func filtered(_ tracks: [Self], by query: String) -> [Self] {
         let words = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !words.isEmpty else { return tracks }
@@ -347,6 +380,48 @@ enum SkygramMusicCachePolicy {
     }
 }
 
+struct SkygramSavedQueue: Codable {
+    let tracks: [SkygramVMusicTrack]
+    let index: Int
+    let shuffle: Bool
+    let repeatMode: Int
+
+    init?(_ queue: [SkygramVMusicTrack], index: Int, shuffle: Bool, repeatMode: Int) {
+        guard queue.indices.contains(index), queue[index].streamId != nil else { return nil }
+        let start = min(max(0, index - 25), max(0, queue.count - 200))
+        tracks = Array(queue.dropFirst(start).prefix(200))
+        self.index = index - start
+        self.shuffle = shuffle
+        self.repeatMode = repeatMode
+    }
+
+    var valid: Bool {
+        tracks.count <= 200 && tracks.indices.contains(index) && tracks[index].streamId != nil && (0...2).contains(repeatMode)
+    }
+
+    func resumeTime(_ seconds: Double) -> Double {
+        guard valid, seconds.isFinite, seconds > 0 else { return 0 }
+        let track = tracks[index]
+        guard track.live != true, seconds + 3 < track.length else { return 0 }
+        return seconds
+    }
+}
+
+struct SkygramWaveFeedback: Codable {
+    private(set) var scores: [String: Int] = [:]
+    mutating func record(_ track: SkygramVMusicTrack, completed: Bool) {
+        guard track.live != true, track.length >= 30 else { return }
+        if scores.count >= 300 && scores[track.key] == nil, let key = scores.keys.first {
+            scores.removeValue(forKey: key)
+        }
+        scores[track.key] = min(3, max(-3, (scores[track.key] ?? 0) + (completed ? 1 : -1)))
+    }
+
+    func ranked(_ seeds: [SkygramVMusicTrack]) -> [SkygramVMusicTrack] {
+        seeds.sorted { (scores[$0.key] ?? 0) > (scores[$1.key] ?? 0) }
+    }
+}
+
 /// One V.Music player per Telegram account. Its URLs are always resolved through the configured service.
 final class SkygramVMusicService: NSObject {
     static let didChange = Notification.Name("Skygram.VMusic.didChange")
@@ -391,6 +466,124 @@ final class SkygramVMusicService: NSObject {
     private var listeningClock = SkygramListeningClock()
     private var unflushedSeconds = 0.0
     private var seeking = false
+    private var continuationKey: String { "skygram.vmusic.continue.v1." + keychainAccount }
+    private var continuationTask: URLSessionDataTask?
+    private var continuationRevision = 0
+
+    var continueQueue: Bool {
+        get { UserDefaults.standard.bool(forKey: continuationKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: continuationKey)
+            cancelContinuation()
+            if newValue { extendQueueIfNeeded() }
+            changed()
+        }
+    }
+
+    private func cancelContinuation() {
+        continuationRevision += 1
+        continuationTask?.cancel()
+        continuationTask = nil
+    }
+
+    private func extendQueueIfNeeded() {
+        guard continueQueue, continuationTask == nil, repeatMode == 0, !shuffle, sleepMode != .endOfTrack,
+              let index, let track = current, track.live != true, queue.count - index <= 3,
+              !track.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let request = continuationRevision
+        continuationTask = search(track.artist, source: track.provider == "sc" ? .soundCloud : .youtube) { [weak self] result in
+            guard let self, self.continuationRevision == request else { return }
+            self.continuationTask = nil
+            guard self.continueQueue, self.repeatMode == 0, !self.shuffle, self.sleepMode != .endOfTrack,
+                  let index = self.index, self.queue.count - index <= 3, case let .success(items) = result else { return }
+            var excluded = Set(self.queue.map { $0.key })
+            excluded.formUnion(self.history.prefix(30).map { $0.key })
+            let fresh = items.shuffled().filter { candidate in
+                candidate.live != true && candidate.streamId != nil && excluded.insert(candidate.key).inserted
+            }
+            guard !fresh.isEmpty else { return }
+            let ranked = self.statisticsEnabled && !self.historyPaused ? self.waveFeedback.ranked(fresh) : fresh
+            self.queue.append(contentsOf: ranked.prefix(10))
+            self.changed()
+        }
+    }
+
+    private var feedbackKey: String { "skygram.vmusic.waveFeedback.v1." + keychainAccount }
+    private(set) var waveFeedback = SkygramWaveFeedback()
+    private var feedbackRecorded = false
+    private var listenedThisTrack = 0.0
+    private var savedQueueKey: String { "skygram.vmusic.queue.v1." + keychainAccount }
+    private var queueObserver: Any?
+    private var queueDirty = false
+    private var resumeOffset = 0.0
+
+    var rememberQueue: Bool {
+        get { queueObserver != nil }
+        set {
+            guard newValue != rememberQueue else { return }
+            UserDefaults.standard.set(newValue, forKey: savedQueueKey + ".enabled")
+            if newValue {
+                queueObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 10, preferredTimescale: 600), queue: .main) { [weak self] _ in
+                    self?.saveQueuePosition()
+                }
+                queueDirty = true
+            } else if let observer = queueObserver {
+                player.removeTimeObserver(observer)
+                queueObserver = nil
+                clearSavedQueue()
+            }
+            changed()
+        }
+    }
+
+    private func clearSavedQueue() {
+        UserDefaults.standard.removeObject(forKey: savedQueueKey)
+        UserDefaults.standard.removeObject(forKey: savedQueueKey + ".time")
+    }
+
+    private func saveQueuePosition() {
+        guard rememberQueue, resumeOffset == 0, !isLoading, !seeking, current != nil, player.currentItem != nil else { return }
+        let seconds = player.currentTime().seconds
+        if seconds.isFinite && seconds >= 0 { UserDefaults.standard.set(seconds, forKey: savedQueueKey + ".time") }
+    }
+
+    private func persistQueue() {
+        guard rememberQueue, queueDirty, let index else { return }
+        queueDirty = false
+        guard let snapshot = SkygramSavedQueue(queue, index: index, shuffle: shuffle, repeatMode: repeatMode),
+              let data = try? JSONEncoder().encode(snapshot), data.count <= 512 * 1024 else {
+            clearSavedQueue()
+            return
+        }
+        UserDefaults.standard.set(data, forKey: savedQueueKey)
+    }
+
+    var savedQueue: SkygramSavedQueue? {
+        guard rememberQueue, current == nil, let data = UserDefaults.standard.data(forKey: savedQueueKey),
+              let snapshot = try? JSONDecoder().decode(SkygramSavedQueue.self, from: data), snapshot.valid else { return nil }
+        return snapshot
+    }
+
+    func restoreQueue() {
+        guard let snapshot = savedQueue else { return }
+        shuffle = snapshot.shuffle
+        repeatMode = snapshot.repeatMode
+        let seconds = snapshot.resumeTime(UserDefaults.standard.double(forKey: savedQueueKey + ".time"))
+        play(snapshot.tracks, at: snapshot.index, offset: seconds)
+    }
+
+    private func recordFeedback(completed: Bool) {
+        guard statisticsEnabled, !historyPaused, !feedbackRecorded, let track = current else { return }
+        if completed {
+            guard listenedThisTrack >= track.length * 0.75 else { return }
+        } else {
+            guard isPlaying, listenedThisTrack < 15, player.currentTime().seconds < 15 else { return }
+        }
+        feedbackRecorded = true
+        waveFeedback.record(track, completed: completed)
+        if let data = try? JSONEncoder().encode(waveFeedback) { UserDefaults.standard.set(data, forKey: feedbackKey) }
+    }
+
     private var statsKey: String { "skygram.vmusic.stats.v1." + keychainAccount }
     private var statsEnabledKey: String { "skygram.vmusic.statsEnabled.v1." + keychainAccount }
     private var lyricsEnabledKey: String { "skygram.vmusic.lyricsEnabled.v1." + keychainAccount }
@@ -425,6 +618,9 @@ final class SkygramVMusicService: NSObject {
         listeningClock = SkygramListeningClock()
         unflushedSeconds = 0
         listeningStats = SkygramListeningStats()
+        waveFeedback = SkygramWaveFeedback()
+        listenedThisTrack = 0
+        UserDefaults.standard.removeObject(forKey: feedbackKey)
         UserDefaults.standard.removeObject(forKey: statsKey)
         sampleListening()
         changed()
@@ -436,6 +632,7 @@ final class SkygramVMusicService: NSObject {
         let delta = listeningClock.sample(key: track.key, position: player.currentTime().seconds,
                                           time: ProcessInfo.processInfo.systemUptime, playing: playing)
         if delta > 0 {
+            listenedThisTrack += delta
             listeningStats.record(delta, track: track)
             unflushedSeconds += delta
         }
@@ -460,7 +657,7 @@ final class SkygramVMusicService: NSObject {
     private var cacheRequests: [String: [(URL?) -> Void]] = [:]
     private var uploadingTracks: Set<String> = []
     private(set) var downloadError = false
-    private(set) var queue: [SkygramVMusicTrack] = []
+    private(set) var queue: [SkygramVMusicTrack] = [] { didSet { queueDirty = true } }
     private(set) var index: Int?
     private(set) var favorites: [SkygramVMusicTrack]
     private(set) var history: [SkygramVMusicTrack] = []
@@ -468,6 +665,21 @@ final class SkygramVMusicService: NSObject {
     private(set) var downloads: [SkygramVMusicTrack] = []
     private var measuredSizes: [String: Int64] = [:]
     private var measurementRevision = 0
+    private var downloadOrderKey: String { "skygram.vmusic.downloadOrder.v1." + keychainAccount }
+    var downloadOrder: SkygramVMusicTrack.DownloadOrder {
+        get { UserDefaults.standard.string(forKey: downloadOrderKey).flatMap(SkygramVMusicTrack.DownloadOrder.init(rawValue:)) ?? .newest }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: downloadOrderKey)
+            changed()
+        }
+    }
+
+    func orderedDownloads(_ tracks: [SkygramVMusicTrack]) -> [SkygramVMusicTrack] {
+        downloadOrder.sortedTracks(tracks, sizes: measuredSizes)
+    }
+
+    func downloadedBytes(_ track: SkygramVMusicTrack) -> Int64? { measuredSizes[track.key] }
+    var downloadRevision: Int { measurementRevision }
     private var cacheLimitKey: String { "skygram.vmusic.cacheMB.v1." + keychainAccount }
     var cacheLimitMB: Int {
         get {
@@ -500,9 +712,9 @@ final class SkygramVMusicService: NSObject {
     }
     private(set) var error: String?
     private(set) var isLoading = false
-    var shuffle = false
+    var shuffle = false { didSet { queueDirty = true } }
     /// 0: off, 1: queue, 2: current track.
-    var repeatMode = 0
+    var repeatMode = 0 { didSet { queueDirty = true } }
 
     var current: SkygramVMusicTrack? {
         guard let index, queue.indices.contains(index) else { return nil }
@@ -535,7 +747,11 @@ final class SkygramVMusicService: NSObject {
         |> deliverOnMainQueue).start(next: { [weak service] _ in
             guard let service, sharedServices[id] === service else { return }
             sharedServices.removeValue(forKey: id)
+            service.historyEdit += 1
             service.closePanel()
+            service.continueQueue = false
+            service.rememberQueue = false
+            service.clearSavedQueue()
             service.statisticsEnabled = false
             service.clearStatistics()
             UserDefaults.standard.removeObject(forKey: service.statsEnabledKey)
@@ -569,6 +785,7 @@ final class SkygramVMusicService: NSObject {
             return files.contains(id + ".m4a") || files.contains(id + ".mp3") || hlsCache.existing(id) != nil
         }
         saveDownloads()
+        restoreDownloadBatch()
         scheduleCacheTrim()
         // Yield the common header and audio session to Telegram music and voice messages.
         self.telegramPlayback.set((context.sharedContext.mediaManager.globalMediaPlayerState
@@ -582,6 +799,9 @@ final class SkygramVMusicService: NSObject {
            let saved = try? JSONDecoder().decode(SkygramListeningStats.self, from: data) {
             listeningStats = saved
         }
+        if let data = UserDefaults.standard.data(forKey: feedbackKey),
+           let saved = try? JSONDecoder().decode(SkygramWaveFeedback.self, from: data) { waveFeedback = saved }
+        self.rememberQueue = UserDefaults.standard.bool(forKey: savedQueueKey + ".enabled")
         self.statisticsEnabled = UserDefaults.standard.bool(forKey: statsEnabledKey)
         self.playbackObserver = self.player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async {
@@ -589,6 +809,7 @@ final class SkygramVMusicService: NSObject {
                 if self.isPlaying, self.recordedGeneration != self.generation, let track = self.current {
                     self.recordedGeneration = self.generation
                     self.recordInHistory(track)
+                    self.extendQueueIfNeeded()
                 }
                 self.sampleListening()
                 self.changed()
@@ -604,12 +825,13 @@ final class SkygramVMusicService: NSObject {
         self.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main, using: { [weak self] notification in
             guard let self, notification.object as? AVPlayerItem === self.player.currentItem else { return }
             guard self.wantsPlayback else { return }
+            self.recordFeedback(completed: true)
             if self.sleepTimer.consumeTrackEnd() {
                 self.pause()
                 self.seek(0)
                 return
             }
-            if self.repeatMode == 2 { self.seek(0); self.resume() } else { self.next() }
+            if self.repeatMode == 2 { self.seek(0); self.resume() } else { self.next(automatic: true) }
         })
         if self.authToken != nil { self.refreshAccount() }
     }
@@ -619,6 +841,7 @@ final class SkygramVMusicService: NSObject {
         self.statusObserver?.invalidate()
         self.playbackObserver?.invalidate()
         if let observer = listeningObserver { player.removeTimeObserver(observer) }
+        if let observer = queueObserver { player.removeTimeObserver(observer) }
         self.player.pause()
         self.audioSession?.dispose()
         self.telegramPlayback.dispose()
@@ -630,11 +853,14 @@ final class SkygramVMusicService: NSObject {
     }
 
     private func changed() {
+        persistQueue()
         panelSource.update(context: context, visible: panelVisible)
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
     func closePanel() {
+        cancelContinuation()
+        saveQueuePosition()
         sleepTimer.cancel()
         sampleListening(stop: true)
         seeking = false
@@ -736,7 +962,11 @@ final class SkygramVMusicService: NSObject {
     }
 
     func logout() {
+        historyEdit += 1
+        stopDownloadBatch()
         guard let token = authToken else { return }
+        closePanel()
+        clearSavedQueue()
         authToken = nil
         accountName = nil
         serverPlaylists = []
@@ -772,8 +1002,9 @@ final class SkygramVMusicService: NSObject {
         return task
     }
 
-    func play(_ tracks: [SkygramVMusicTrack], at index: Int) {
+    func play(_ tracks: [SkygramVMusicTrack], at index: Int, offset: Double = 0) {
         guard tracks.indices.contains(index), let streamId = tracks[index].streamId else { return }
+        cancelContinuation()
         if sleepMode == .endOfTrack && current?.key != tracks[index].key { sleepTimer.cancel() }
         generation += 1
         let token = generation
@@ -783,23 +1014,19 @@ final class SkygramVMusicService: NSObject {
         seeking = false
         player.replaceCurrentItem(with: nil)
         statusObserver?.invalidate()
+        feedbackRecorded = false
+        listenedThisTrack = 0
+        resumeOffset = offset
+        if rememberQueue { UserDefaults.standard.set(offset, forKey: savedQueueKey + ".time") }
         panelVisible = true
         queue = tracks
         self.index = index
         scheduleCacheTrim()
         isLoading = true
+        wantsPlayback = true
         changed()
         if let localURL = cachedURL(for: tracks[index]) {
-            let item = AVPlayerItem(url: localURL)
-            player.replaceCurrentItem(with: item)
-            statusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-                DispatchQueue.main.async {
-                    guard let self, token == self.generation else { return }
-                    if item.status == .failed { self.isLoading = false; self.error = "playback"; self.changed() }
-                    else if item.status == .readyToPlay { self.isLoading = false; self.changed() }
-                }
-            }
-            resume()
+            preparePlayback(url: localURL, token: token)
             return
         }
         let live = tracks[index].live == true
@@ -817,23 +1044,41 @@ final class SkygramVMusicService: NSObject {
                 guard result.path == expected, let stream = URL(string: "https://vmusic.space" + expected) else {
                     self.isLoading = false; self.error = "resolve"; self.changed(); return
                 }
-                let item = AVPlayerItem(url: stream)
-                self.player.replaceCurrentItem(with: item)
-                self.statusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-                    DispatchQueue.main.async {
-                        guard let self, token == self.generation else { return }
-                        if item.status == .failed { self.isLoading = false; self.error = "playback"; self.changed() }
-                        else if item.status == .readyToPlay { self.isLoading = false; self.changed() }
-                    }
-                }
-                self.resume()
+                self.preparePlayback(url: stream, token: token)
             }
         }
         resolveTask?.resume()
     }
 
+    private func preparePlayback(url: URL, token: Int) {
+        let item = AVPlayerItem(url: url)
+        player.replaceCurrentItem(with: item)
+        statusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            DispatchQueue.main.async {
+                guard let self, token == self.generation, item === self.player.currentItem else { return }
+                if item.status == .failed {
+                    self.isLoading = false
+                    self.error = "playback"
+                    self.pause()
+                } else if item.status == .readyToPlay && self.isLoading {
+                    self.isLoading = false
+                    if self.wantsPlayback { self.resume() } else { self.changed() }
+                }
+            }
+        }
+    }
+
     func resume() {
-        guard player.currentItem != nil else { return }
+        guard let item = player.currentItem else { return }
+        if item.status == .unknown {
+            if let index { play(queue, at: index, offset: resumeOffset) }
+            return
+        }
+        guard item.status == .readyToPlay else { return }
+        if resumeOffset > 0 {
+            seek(resumeOffset)
+            resumeOffset = 0
+        }
         wantsPlayback = true
         context.sharedContext.mediaManager.playlistControl(.playback(.pause), type: nil)
         if audioSession == nil {
@@ -856,6 +1101,7 @@ final class SkygramVMusicService: NSObject {
         changed()
     }
     func pause() {
+        saveQueuePosition()
         sampleListening(stop: true)
         wantsPlayback = false
         sessionGeneration += 1
@@ -870,10 +1116,10 @@ final class SkygramVMusicService: NSObject {
             resolveTask?.cancel()
             isLoading = false
             pause()
-        } else if player.rate != 0 {
+        } else if player.rate != 0 || (wantsPlayback && player.currentItem?.status == .readyToPlay) {
             pause()
         } else if player.currentItem == nil || player.currentItem?.status == .failed {
-            if let index { play(queue, at: index) }
+            if let index { play(queue, at: index, offset: resumeOffset) }
         } else {
             resume()
         }
@@ -895,8 +1141,9 @@ final class SkygramVMusicService: NSObject {
         }
         changed()
     }
-    func next() {
+    func next(automatic: Bool = false) {
         guard let index, !queue.isEmpty else { return }
+        if !automatic { recordFeedback(completed: false) }
         if shuffle {
             let candidates = queue.indices.filter { $0 != index && queue[$0].streamId != nil }
             if let next = candidates.randomElement() { play(queue, at: next); return }
@@ -961,6 +1208,7 @@ final class SkygramVMusicService: NSObject {
 
     func keepCurrentTrackOnly() {
         guard let current else { return }
+        cancelContinuation()
         queue = [current]
         index = 0
         changed()
@@ -1038,20 +1286,143 @@ final class SkygramVMusicService: NSObject {
         }
     }
 
-    func downloadAll(_ tracks: [SkygramVMusicTrack], completion: @escaping (Int) -> Void) {
-        var pending = tracks[...]
-        var downloaded = 0
-        let generation = self.cacheGeneration
-        guard !pending.isEmpty else { completion(0); return }
-        func next() {
-            guard generation == self.cacheGeneration, let track = pending.first else { completion(downloaded); return }
-            pending = pending.dropFirst()
-            self.download(track) { url in
-                if url != nil { downloaded += 1 }
-                DispatchQueue.main.async { next() }
-            }
+    private var batchRevision = 0
+    private var batchTracks: [SkygramVMusicTrack] = []
+    private var batchCompletion: ((Int) -> Void)?
+    private var batchInFlight = false
+    private(set) var batchPaused = false
+    private(set) var failedDownloads: [SkygramVMusicTrack] = []
+    private(set) var downloadBatch: (done: Int, total: Int, saved: Int)?
+
+    private var batchKey: String { "skygram.vmusic.downloadBatch.v1." + keychainAccount }
+    private var failedIndices: [Int] = []
+    private(set) var batchRestored = false
+
+    var rememberDownloads: Bool {
+        get { UserDefaults.standard.object(forKey: batchKey + ".enabled") as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: batchKey + ".enabled")
+            writeBatchManifest()
+            changed()
         }
-        next()
+    }
+
+    private func forgetBatchManifest() {
+        UserDefaults.standard.removeObject(forKey: batchKey)
+        UserDefaults.standard.removeObject(forKey: batchKey + ".progress")
+    }
+
+    // Write track metadata only when the queue changes. Per-track updates store just the cursor and failures.
+    private func writeBatchManifest() {
+        forgetBatchManifest()
+        guard rememberDownloads else { return }
+        let tracks = downloadBatch == nil ? failedDownloads : batchTracks
+        guard !tracks.isEmpty, let data = try? JSONEncoder().encode(tracks) else { return }
+        UserDefaults.standard.set(data, forKey: batchKey)
+        if downloadBatch == nil {
+            UserDefaults.standard.set([-1], forKey: batchKey + ".progress")
+        } else {
+            writeBatchProgress()
+        }
+    }
+
+    private func writeBatchProgress() {
+        guard rememberDownloads, let state = downloadBatch else { return }
+        UserDefaults.standard.set([state.done] + failedIndices, forKey: batchKey + ".progress")
+    }
+
+    private func restoreDownloadBatch() {
+        guard rememberDownloads, let data = UserDefaults.standard.data(forKey: batchKey),
+              let tracks = try? JSONDecoder().decode([SkygramVMusicTrack].self, from: data), !tracks.isEmpty,
+              let progress = UserDefaults.standard.array(forKey: batchKey + ".progress") as? [Int],
+              let done = progress.first else { forgetBatchManifest(); return }
+        if progress == [-1] {
+            failedDownloads = tracks
+            return
+        }
+        let errors = Array(progress.dropFirst())
+        guard (0...tracks.count).contains(done), errors.allSatisfy({ $0 >= 0 && $0 < done }),
+              Set(errors).count == errors.count else { forgetBatchManifest(); return }
+        failedDownloads = errors.map { tracks[$0] }
+        if done == tracks.count {
+            writeBatchManifest()
+            return
+        }
+        failedIndices = errors
+        batchTracks = tracks
+        downloadBatch = (done, tracks.count, done - errors.count)
+        batchPaused = true
+        batchRestored = true
+    }
+
+    var batchTrack: SkygramVMusicTrack? {
+        guard let state = downloadBatch, batchTracks.indices.contains(state.done) else { return nil }
+        return batchTracks[state.done]
+    }
+
+    func setBatchPaused(_ paused: Bool) {
+        guard downloadBatch != nil, paused != batchPaused else { return }
+        batchPaused = paused
+        if !paused { batchRestored = false }
+        changed()
+        if !paused { advanceBatch(revision: batchRevision) }
+    }
+
+    func stopDownloadBatch() {
+        batchRevision += 1
+        forgetBatchManifest()
+        batchRestored = false
+        failedIndices = []
+        batchTracks = []
+        batchCompletion = nil
+        batchInFlight = false
+        batchPaused = false
+        downloadBatch = nil
+        failedDownloads = []
+        changed()
+    }
+
+    func downloadAll(_ tracks: [SkygramVMusicTrack], completion: @escaping (Int) -> Void) {
+        guard downloadBatch == nil, !tracks.isEmpty else { return }
+        batchRevision += 1
+        batchTracks = tracks
+        batchCompletion = completion
+        failedDownloads = []
+        failedIndices = []
+        downloadBatch = (0, tracks.count, 0)
+        writeBatchManifest()
+        changed()
+        advanceBatch(revision: batchRevision)
+    }
+
+    private func advanceBatch(revision: Int) {
+        guard revision == batchRevision, !batchInFlight, let state = downloadBatch else { return }
+        guard let track = batchTrack else {
+            let completion = batchCompletion
+            batchCompletion = nil
+            batchTracks = []
+            batchPaused = false
+            downloadBatch = nil
+            failedIndices = []
+            writeBatchManifest()
+            changed()
+            completion?(state.saved)
+            return
+        }
+        guard !batchPaused else { return }
+        batchInFlight = true
+        download(track) { [weak self] url in
+            guard let self, revision == self.batchRevision else { return }
+            self.batchInFlight = false
+            if url == nil {
+                self.failedDownloads.append(track)
+                self.failedIndices.append(state.done)
+            }
+            self.downloadBatch = (state.done + 1, state.total, state.saved + (url == nil ? 0 : 1))
+            self.writeBatchProgress()
+            self.changed()
+            DispatchQueue.main.async { [weak self] in self?.advanceBatch(revision: revision) }
+        }
     }
 
     var historyPaused: Bool {
@@ -1062,13 +1433,33 @@ final class SkygramVMusicService: NSObject {
         }
     }
 
+    private var historyEdit = 0
+
+    // A newer manual edit supersedes an older undo. Playback can still append new history.
+    func clearHistoryWithUndo() -> () -> Void {
+        let previous = history
+        clearHistory()
+        let edit = historyEdit
+        return { [weak self] in
+            guard let self, self.historyEdit == edit else { return }
+            self.historyEdit += 1
+            var seen = Set(self.history.map { $0.key })
+            let restored = previous.filter { seen.insert($0.key).inserted }
+            self.history = Array((self.history + restored).prefix(100))
+            self.saveHistory()
+            self.changed()
+        }
+    }
+
     func removeFromHistory(_ track: SkygramVMusicTrack) {
+        historyEdit += 1
         history.removeAll { $0.key == track.key }
         saveHistory()
         changed()
     }
 
     func clearHistory() {
+        historyEdit += 1
         history = []
         UserDefaults.standard.removeObject(forKey: historyKey)
         changed()
@@ -1178,6 +1569,7 @@ final class SkygramVMusicService: NSObject {
     }
 
     func clearCache() {
+        stopDownloadBatch()
         trimRequest += 1
         measuredSizes.removeAll()
         hlsCache.clear()
@@ -1195,6 +1587,11 @@ final class SkygramVMusicService: NSObject {
         changed()
     }
 
+    func isDownloading(_ track: SkygramVMusicTrack) -> Bool {
+        guard let id = track.streamId else { return false }
+        return cacheRequests[id] != nil
+    }
+
     func download(_ track: SkygramVMusicTrack, completion: @escaping (URL?) -> Void) {
         if let cached = cachedURL(for: track) { completion(cached); return }
         guard let id = track.streamId, track.live != true else { completion(nil); return }
@@ -1210,6 +1607,7 @@ final class SkygramVMusicService: NSObject {
             completion(url)
         }]
         let generation = self.cacheGeneration
+        NotificationCenter.default.post(name: Self.didChange, object: self)
         let resolveURL = URL(string: "https://vmusic.space/v1/audio/resolve/\(id)?live=0&retry=0")!
         session.dataTask(with: resolveURL) { [weak self] data, response, _ in
             guard let self else { return }

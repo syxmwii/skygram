@@ -22,6 +22,7 @@ import ChatListV2Model
 extension ChatListV2Screen {
     func tabContextGesture(id: Int32?, sourceView: ContextExtractedContentContainingView?, gesture: ContextGesture?, keepInPlace: Bool, isDisabled: Bool) {
         let context = self.context
+        if let id, id < -1 { skygramBrowseFolders(context: context); return }
         let filterPeersAreMuted: Signal<(areMuted: Bool, peerIds: [EnginePeer.Id])?, NoError> = chatListFolderPeersMuteState(context: context, filterId: id)
         let _ = combineLatest(
             queue: Queue.mainQueue(),

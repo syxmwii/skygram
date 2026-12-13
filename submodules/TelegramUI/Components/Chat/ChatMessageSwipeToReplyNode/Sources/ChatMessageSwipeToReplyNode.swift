@@ -19,6 +19,10 @@ public final class ChatMessageSwipeToReplyNode: ASDisplayNode {
     
     private let backgroundNode: NavigationBackgroundNode
     private let foregroundNode: ASImageNode
+    private let foregroundColor: UIColor
+    private var originalGlyph: UIImage?
+    private var currentSymbol: String?
+    private var glyphs: [String: UIImage] = [:]
     
     private let maskNode: ASDisplayNode
     private let progressLayer: SimpleShapeLayer
@@ -28,6 +32,7 @@ public final class ChatMessageSwipeToReplyNode: ASDisplayNode {
     private var absolutePosition: (CGRect, CGSize)?
     
     public init(fillColor: UIColor, enableBlur: Bool, foregroundColor: UIColor, backgroundNode: WallpaperBackgroundNode?, action: ChatMessageSwipeToReplyNode.Action) {
+        self.foregroundColor = foregroundColor
         self.backgroundNode = NavigationBackgroundNode(color: fillColor, enableBlur: enableBlur)
         self.backgroundNode.isUserInteractionEnabled = false
 
@@ -68,6 +73,7 @@ public final class ChatMessageSwipeToReplyNode: ASDisplayNode {
             }
         })
         
+        self.originalGlyph = self.foregroundNode.image
         self.maskNode = ASDisplayNode()
         self.progressLayer = SimpleShapeLayer()
         self.fillLayer = SimpleShapeLayer()
@@ -142,8 +148,38 @@ public final class ChatMessageSwipeToReplyNode: ASDisplayNode {
         }
     }
     
+    /// Only the glyph changes. Keep Telegram's wallpaper mask and progress ring alive.
+    public func setSwipeSymbol(_ symbol: String?, direction: Int, animated: Bool) {
+        guard symbol != self.currentSymbol else { return }
+        self.currentSymbol = symbol
+        if let symbol {
+            if self.glyphs[symbol] == nil {
+                let configuration = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+                if let icon = UIImage(systemName: symbol, withConfiguration: configuration) {
+                    self.glyphs[symbol] = UIGraphicsImageRenderer(size: size).image { _ in
+                        let origin = CGPoint(x: floor((size.width - icon.size.width) / 2), y: floor((size.height - icon.size.height) / 2))
+                        icon.withTintColor(self.foregroundColor, renderingMode: .alwaysOriginal).draw(at: origin)
+                    }
+                }
+            }
+            self.foregroundNode.image = self.glyphs[symbol]
+        } else {
+            self.foregroundNode.image = self.originalGlyph
+        }
+        let layer = self.foregroundNode.layer
+        layer.removeAnimation(forKey: "skygram.glyph")
+        if animated && !UIAccessibility.isReduceMotionEnabled {
+            let swap = CATransition()
+            swap.type = .push
+            swap.subtype = direction < 0 ? .fromBottom : .fromTop
+            swap.duration = 0.16
+            swap.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(swap, forKey: "skygram.glyph")
+        }
+    }
+
     private var animatedWave = false
-    public func updateProgress(_ progress: CGFloat) {
+    public func updateProgress(_ progress: CGFloat, animateSuccess: Bool = true) {
         let progress = max(0.0, min(1.0, progress))
         var foregroundProgress = min(1.0, progress * 1.2)
         var scaleProgress = 0.65 + foregroundProgress * 0.35
@@ -164,7 +200,7 @@ public final class ChatMessageSwipeToReplyNode: ASDisplayNode {
         self.foregroundNode.alpha = foregroundProgress
         self.foregroundNode.transform = CATransform3DMakeScale(foregroundProgress, foregroundProgress, 1.0)
         
-        if progress == 1.0 {
+        if progress == 1.0 && animateSuccess && !UIAccessibility.isReduceMotionEnabled {
             self.playSuccessAnimation()
         }
     }

@@ -37,13 +37,14 @@ public enum SkygramSettingsProfiles {
     }
 
     private static let flags: Set<String> = [
+        "skygram.charts.light",
         "skygram.designMix.enabled", "skygram.typingAnimation.enabled", "skygram.interface.classicTabHighlight",
-        "skygram.cancelSendingButton", "skygram.folderShortcut", "skygram.messageTime.showSeconds",
+        "skygram.cancelSendingButton", "skygram.folderShortcut", "skygram.folderTabs", "skygram.messageTime.showSeconds",
         "skygram.glass.giftProgress", "skygram.glass.inlineButtons", "skygram.glass.inlineButtonsTint",
         "skygram.glass.profilePills", "skygram.glass.systemInlineButtons", "skygram.style.surface.motion",
         "skygram.style.surface.title", "skygram.style.surface.menu", "skygram.style.surface.reaction",
-        "skygram.style.surface.navigation", "skygram.snippets.enabled", "skygram.swipes.enabled",
-        "skygram.widgets.enabled", "skygram.widgets.currency", "skygram.widgets.weather", "skygram.widgets.hideInSearch"
+        "skygram.style.surface.navigation", "skygram.snippets.enabled", "skygram.snippets.suggestions", "skygram.swipes.enabled",
+        "skygram.widgets.enabled", "skygram.widgets.clock", "skygram.widgets.calendar", "skygram.widgets.wind", "skygram.widgets.rain", "skygram.widgets.currency", "skygram.widgets.weather", "skygram.widgets.hideInSearch"
     ]
     private static let transferOnly: Set<String> = [
         "skygram.quickLock", "skygram.alwaysHD", "skygram.streak.enabled", "skygram.forward.remember", "skygram.forward.hideNames",
@@ -53,14 +54,19 @@ public enum SkygramSettingsProfiles {
     private static let styles: Set<String> = ["classic", "materialExpressive", "nothing", "iMessage"]
     private static let actions: Set<String> = ["reply", "select", "contextMenu", "quickReaction", "none"]
     private static let options: [String: Set<String>] = [
+        "skygram.typingAnimation.style": ["rise", "fade", "pop", "slide", "tilt"],
         "skygram.designStyle.v1": styles, "skygram.visualStyle.v1": ["skygram", "material", "nothing", "classic", "iMessage"],
         "skygram.designMix.tabBar": styles.union(["inherit"]), "skygram.designMix.messages": styles.union(["inherit"]),
+        "skygram.designMix.menu": styles.union(["inherit"]), "skygram.designMix.reactions": styles.union(["inherit"]),
+        "skygram.designMix.navigation": styles.union(["inherit"]),
+        "skygram.designMix.chatTitle": styles.union(["inherit"]), "skygram.designMix.composer": styles.union(["inherit"]),
         "skygram.designMix.music": styles.union(["inherit"]), "skygram.designMix.player": styles.union(["inherit"]),
         "skygram.designMix.chatList": styles.union(["inherit"]), "skygram.designMix.profile": styles.union(["inherit"]),
         "skygram.visualStyle.bubbleShape.v1": ["style", "rounded", "square"],
         "skygram.swipe.up": actions, "skygram.swipe.down": actions, "skygram.swipe.right": actions
     ]
     private static let ranges: [String: ClosedRange<Int>] = [
+        "skygram.composerRoundness": 0...100, "skygram.chatCardRoundness": 0...100,
         "skygram.tapSound.preset": 0...4, "skygram.glass.replacement": 0...2,
         "skygram.visualStyle.materialBrightness.v1": 0...100, "skygram.visualStyle.materialSaturation.v1": 0...100,
         "skygram.visualStyle.accent.v1": 0...7, "skygram.visualStyle.accent.v1.material": 0...7,

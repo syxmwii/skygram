@@ -51,6 +51,7 @@ public enum SkygramChatLock {
             values.insert(peer)
         } else {
             values.remove(peer)
+            UserDefaults.standard.removeObject(forKey: overrideKey(peer: peer, account: account))
             unlockedAt[graceKey(peer: peer, account: account)] = nil
         }
         cache[account] = values
@@ -77,6 +78,30 @@ public enum SkygramChatLock {
         }
     }
 
+    private static func overrideKey(peer: Int64, account: Int64) -> String {
+        "skygram.chatLock.interval.v1." + graceKey(peer: peer, account: account)
+    }
+
+    public static let intervals = [0, 1, 5, 15, 30, 60]
+
+    public static func interval(peer: Int64, account: Int64) -> Int? {
+        guard let value = UserDefaults.standard.object(forKey: overrideKey(peer: peer, account: account)) as? Int,
+              intervals.contains(value) else { return nil }
+        return value
+    }
+
+    public static func setInterval(_ minutes: Int?, peer: Int64, account: Int64) {
+        if let minutes, !intervals.contains(minutes) { return }
+        lock.lock()
+        guard read(account).contains(peer) else { lock.unlock(); return }
+        let key = overrideKey(peer: peer, account: account)
+        if let minutes { UserDefaults.standard.set(minutes, forKey: key) }
+        else { UserDefaults.standard.removeObject(forKey: key) }
+        unlockedAt.removeValue(forKey: graceKey(peer: peer, account: account))
+        lock.unlock()
+        NotificationCenter.default.post(name: didChange, object: nil)
+    }
+
     public static func markUnlocked(peer: Int64, account: Int64) {
         lock.lock()
         unlockedAt[graceKey(peer: peer, account: account)] = Date()
@@ -87,7 +112,8 @@ public enum SkygramChatLock {
         guard isLocked(peer: peer, account: account) else {
             return false
         }
-        let grace = Double(graceMinutes) * 60.0
+        let global = graceMinutes
+        let grace = global > 0 ? Double(interval(peer: peer, account: account) ?? global) * 60.0 : 0
         guard grace > 0 else {
             return true
         }
@@ -97,6 +123,7 @@ public enum SkygramChatLock {
         guard let date else {
             return true
         }
-        return Date().timeIntervalSince(date) > grace
+        let elapsed = Date().timeIntervalSince(date)
+        return elapsed < 0 || elapsed >= grace
     }
 }
