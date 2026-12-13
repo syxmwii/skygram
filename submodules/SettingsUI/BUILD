@@ -2,7 +2,18 @@ load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 load("@build_bazel_rules_apple//apple:ios.bzl", "ios_unit_test")
 load("@build_bazel_rules_apple//apple/testing/default_runner:ios_test_runner.bzl", "ios_test_runner")
 
+load("@build_bazel_rules_apple//apple:apple.bzl", "apple_static_xcframework_import")
+
+apple_static_xcframework_import(
+    name = "LibXray",
+    xcframework_imports = ["@skygram_libxray//:apple"],
+    sdk_frameworks = ["Security", "SystemConfiguration", "CoreFoundation", "Foundation", "Network"],
+    sdk_dylibs = ["resolv"],
+)
+
 sgdeps = [
+    ":LibXray",
+    "//submodules/PromptUI:PromptUI",
     "//Swiftgram/SGSettingsUI:SGSettingsUI",
     "//submodules/BuildConfig:BuildConfig",
     "//Swiftgram/SGSimpleSettings:SGSimpleSettings",

@@ -1,3 +1,4 @@
+import ActionSheetPeerItem
 import ContextUI
 import PeerInfoCommon
 import Foundation
@@ -112,19 +113,60 @@ extension ChatControllerImpl {
         let data = self.presentationData
         let ru = data.strings.baseLanguageCode.hasPrefix("ru")
         let sheet = ActionSheetController(presentationData: data)
-        var items: [ActionSheetItem] = [ActionSheetTextItem(title: ru ? "До 6 реакций в начале списка, если они доступны в чате" : "Pin up to 6 reactions when available in this chat")]
-        for emoji in ["👍", "❤", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😢", "🎉", "🤩", "🙏", "👌", "😍", "🤣", "💯", "👎"] {
-            let selected = prefs.favorites.contains(emoji)
-            items.append(ActionSheetButtonItem(title: (selected ? "✓ " : "") + emoji, color: .accent, action: { [weak sheet] in
-                sheet?.dismissAnimated()
-                prefs.favorites = selected ? prefs.favorites.filter { $0 != emoji } : [emoji] + prefs.favorites
+        let choices = SkygramSettingsProfiles.reactionChoices
+        var selected = prefs.favorites.filter { choices.contains($0) }
+        func summary() -> ActionSheetTextItem {
+            let help = selected.count == 6
+                ? (ru ? "Чтобы выбрать другую реакцию, снимите одну отметку." : "Deselect a reaction to choose another.")
+                : (ru ? "Отметьте до шести реакций в нужном порядке. Доступность зависит от чата." : "Select up to six in order. Availability depends on this chat.")
+            return ActionSheetTextItem(title: selected.isEmpty ? help : selected.joined(separator: " ") + "\n" + help)
+        }
+        var items: [ActionSheetItem] = [summary()]
+        for (index, emoji) in choices.enumerated() {
+            items.append(ActionSheetCheckboxItem(title: emoji, label: "", value: selected.contains(emoji), style: .alignRight, action: { [weak sheet] enabled in
+                guard let sheet else { return }
+                if enabled {
+                    guard selected.count < 6, !selected.contains(emoji) else { return }
+                    selected.append(emoji)
+                } else {
+                    selected.removeAll { $0 == emoji }
+                }
+                sheet.updateItem(groupIndex: 0, itemIndex: 0) { _ in summary() }
+                sheet.updateItem(groupIndex: 0, itemIndex: index + 1) { previous in
+                    guard let checkbox = previous as? ActionSheetCheckboxItem else { return previous }
+                    return ActionSheetCheckboxItem(title: emoji, label: "", value: enabled, style: .alignRight, action: checkbox.action)
+                }
             }))
         }
-        items.append(ActionSheetButtonItem(title: ru ? "Сбросить" : "Reset", color: .destructive, action: { [weak sheet] in
-            sheet?.dismissAnimated()
-            prefs.favorites = []
+        func replaceSelection(_ values: [String], in sheet: ActionSheetController?) {
+            selected = values
+            sheet?.updateItem(groupIndex: 0, itemIndex: 0) { _ in summary() }
+            for i in choices.indices {
+                sheet?.updateItem(groupIndex: 0, itemIndex: i + 1) { previous in
+                    guard let checkbox = previous as? ActionSheetCheckboxItem else { return previous }
+                    return ActionSheetCheckboxItem(title: checkbox.title, label: "", value: values.contains(choices[i]), style: .alignRight, action: checkbox.action)
+                }
+            }
+        }
+        let template = SkygramSettingsProfiles.reactionTemplate
+        if !template.isEmpty {
+            items.append(ActionSheetButtonItem(title: (ru ? "Мой набор · " : "My set · ") + template.joined(), action: { [weak sheet] in
+                replaceSelection(template, in: sheet)
+            }))
+        }
+        items.append(ActionSheetButtonItem(title: ru ? "Снять все отметки" : "Clear selection", color: .destructive, action: { [weak sheet] in
+            replaceSelection([], in: sheet)
         }))
         sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [
+            ActionSheetButtonItem(title: ru ? "Сохранить для чата и как набор" : "Save for chat and as my set", action: { [weak sheet] in
+                SkygramSettingsProfiles.reactionTemplate = selected
+                prefs.favorites = selected
+                sheet?.dismissAnimated()
+            }),
+            ActionSheetButtonItem(title: ru ? "Сохранить" : "Save", action: { [weak sheet] in
+                prefs.favorites = selected
+                sheet?.dismissAnimated()
+            }),
             ActionSheetButtonItem(title: data.strings.Common_Cancel, action: { [weak sheet] in sheet?.dismissAnimated() })
         ])])
         self.present(sheet, in: .window(.root))
@@ -186,6 +228,9 @@ extension ChatControllerImpl {
             })))
         }
 
+        if let title = self.skygramGroupPickerTitle {
+            add(title, "person.2") { [weak self] in self?.chooseSkygramGroupAccount() }
+        }
         if self.skygramQuickReply != nil {
             add(russian ? "Вставить быстрый ответ" : "Insert quick reply", "text.bubble") { [weak self] in
                 self?.insertSkygramReply()
@@ -249,5 +294,136 @@ extension ChatControllerImpl {
         let source = HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)
         let menu = makeContextController(presentationData: presentationData, source: .reference(source), items: .single(ContextController.Items(content: .list(items), usesClearGlass: true)), gesture: gesture)
         presentInGlobalOverlay(menu)
+    }
+}
+
+// Telegram's sendAs list belongs to one account. A different login needs its
+// own engine, message history, drafts and composer, including its own sendAs.
+extension ChatControllerImpl {
+    private static func groupIsAccessible(_ id: EnginePeer.Id, in context: AccountContext) -> Bool {
+        let account = context.account.id.int64
+        let peer = id.toInt64()
+        return !SkygramChatLock.isLocked(peer: peer, account: account)
+            && AyuGramHiddenChats.shared.phraseId(for: peer) == nil
+            && !SkygramLocalFolders.protectedPeers(account: account).contains(peer)
+    }
+
+    private static func writableGroup(_ peer: EnginePeer) -> Bool {
+        guard canSendMessagesToPeer(peer) else { return false }
+        switch peer {
+        case let .legacyGroup(group):
+            return group.membership == .Member && group.migrationReference == nil && !group.hasBannedPermission(.banSendText)
+        case let .channel(channel):
+            guard case .group = channel.info else { return false }
+            return !channel.isForumOrMonoForum && channel.participationStatus == .member && channel.hasBannedPermission(.banSendText) == nil
+        default:
+            return false
+        }
+    }
+
+    func observeSkygramGroupAccounts() {
+        guard case let .peer(id) = self.chatLocation,
+              self.skygramGroupAccountLabel != nil || (SkygramChatFeature.groupAccounts.enabled &&
+                  (id.namespace == Namespaces.Peer.CloudGroup || id.namespace == Namespaces.Peer.CloudChannel)) else { return }
+        self.skygramGroupAccountsObserver.set((self.context.sharedContext.activeAccountContexts
+        |> deliverOnMainQueue).start(next: { [weak self] _, accounts, _ in
+            guard let self else { return }
+            self.skygramHasOtherAccounts = accounts.contains {
+                $0.1.account.testingEnvironment == self.context.account.testingEnvironment && $0.1.account.id != self.context.account.id
+            }
+            if self.skygramGroupAccountLabel != nil && !accounts.contains(where: { $0.1 === self.context }) {
+                self.dismiss()
+            }
+        }))
+    }
+
+    var skygramGroupPickerTitle: String? {
+        switch self.subject {
+        case nil, .message?: break
+        default: return nil
+        }
+        guard self.skygramHasOtherAccounts, SkygramChatFeature.groupAccounts.enabled, self.skygramCanChooseAccount,
+              case let .peer(id) = self.chatLocation,
+              self.presentationInterfaceState.inputTextPanelState.mediaRecordingState == nil,
+              let peer = self.presentationInterfaceState.renderedPeer?.chatMainPeer,
+              peer.id == id, Self.writableGroup(EnginePeer(peer)), Self.groupIsAccessible(id, in: self.context) else { return nil }
+        return self.presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Выбрать аккаунт для группы" : "Choose account for group"
+    }
+
+    private typealias GroupLogin = (context: AccountContext, user: EnginePeer)
+
+    private func groupLogins(_ id: EnginePeer.Id) -> Signal<[GroupLogin], NoError> {
+        let source = self.context
+        return source.sharedContext.activeAccountContexts
+        |> take(1)
+        |> mapToSignal { _, accounts, _ -> Signal<[GroupLogin], NoError> in
+            let candidates = accounts.filter { $0.1.account.testingEnvironment == source.account.testingEnvironment }
+            guard candidates.contains(where: { $0.1 === source }) else { return .single([]) }
+            return combineLatest(candidates.map { _, context, _ -> Signal<GroupLogin?, NoError> in
+                return context.engine.data.get(
+                    TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId),
+                    TelegramEngine.EngineData.Item.Peer.Peer(id: id)
+                ) |> map { user, group -> GroupLogin? in
+                    guard let user, !user.isDeleted, let group, ChatControllerImpl.writableGroup(group) else { return nil }
+                    return (context, user)
+                }
+            }) |> map { $0.compactMap { $0 } }
+        }
+        |> deliverOnMainQueue
+        |> map { logins in logins.filter { ChatControllerImpl.groupIsAccessible(id, in: $0.context) } }
+    }
+
+    func chooseSkygramGroupAccount() {
+        guard let id = self.chatLocation.peerId, self.skygramGroupPickerTitle != nil else { return }
+        self.chatDisplayNode.dismissTextInput()
+        self.skygramGroupAccountsRequest.set(self.groupLogins(id).start(next: { [weak self] logins in
+            guard let self, self.chatLocation.peerId == id, self.skygramGroupPickerTitle != nil, logins.contains(where: { $0.context === self.context }) else { return }
+            let data = self.presentationData
+            let ru = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+            let sheet = ActionSheetController(presentationData: data)
+            let help = logins.count > 1
+                ? (ru ? "Открыть группу с другого аккаунта. У каждого аккаунта свой черновик." : "Open this group with another account. Each account keeps its own draft.")
+                : (ru ? "Нет других аккаунтов с доступом к отправке сообщений в этой группе." : "No other accounts can send messages in this group.")
+            var items: [ActionSheetItem] = [ActionSheetTextItem(title: help)]
+            for login in logins {
+                let current = login.context === self.context
+                let name = login.user.compactDisplayTitle
+                let suffix = login.user.addressName.map { " · @" + $0 } ?? " · " + String(login.user.id.toInt64())
+                let label = name + suffix
+                items.append(ActionSheetPeerItem(context: login.context, peer: login.user, title: label, isSelected: current, strings: data.strings, theme: data.theme, action: { [weak sheet, weak self] in
+                    sheet?.dismissAnimated()
+                    guard let self, !current, self.skygramGroupPickerTitle != nil else { return }
+                    self.openSkygramGroup(id, as: login.context, label: label)
+                }))
+            }
+            sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })
+            ])])
+            self.present(sheet, in: .window(.root))
+        }))
+    }
+
+    private func openSkygramGroup(_ id: EnginePeer.Id, as target: AccountContext, label: String) {
+        self.skygramGroupAccountsRequest.set(self.groupLogins(id).start(next: { [weak self] logins in
+            guard let self, self.skygramGroupPickerTitle != nil, self.chatLocation.peerId == id,
+                  let navigation = self.navigationController as? NavigationController, navigation.viewControllers.last === self else { return }
+            let ru = self.presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+            guard logins.contains(where: { $0.context === self.context }), logins.contains(where: { $0.context === target }) else {
+                self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: ru ? "Аккаунт или группа больше недоступны" : "Account or group no longer available", timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in true }), in: .current)
+                return
+            }
+            if self.skygramGroupAccountLabel != nil, let previous = navigation.viewControllers.dropLast().last as? ChatControllerImpl,
+               previous.context === target, previous.chatLocation.peerId == id {
+                let _ = navigation.popToViewController(previous, animated: true)
+                return
+            }
+            let chat = ChatControllerImpl(context: target, chatLocation: .peer(id: id))
+            chat.skygramGroupAccountLabel = (ru ? "Аккаунт · " : "Account · ") + label
+            if self.skygramGroupAccountLabel == nil {
+                self.push(chat)
+            } else {
+                navigation.replaceController(self, with: chat, animated: true)
+            }
+        }))
     }
 }

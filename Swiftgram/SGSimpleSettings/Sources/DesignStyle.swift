@@ -6,6 +6,7 @@ public enum DesignStyle: String, CaseIterable {
     case nothing
     case iMessage
     case classic
+    case telegramX
 
     private static let key = "skygram.designStyle.v1"
     public static let didChange = Notification.Name("Skygram.DesignStyle.didChange")
@@ -30,7 +31,7 @@ public enum DesignStyle: String, CaseIterable {
     public static func select(_ style: DesignStyle) {
         UserDefaults.standard.set(style.rawValue, forKey: key)
         // Keep the launch-time style in sync for the parts of the fork that still read it.
-        SkygramVisualStyle.select(style.legacyStyle)
+        SkygramVisualStyle.select(style.legacyStyle, preserving: style)
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 
@@ -43,7 +44,7 @@ public enum DesignStyle: String, CaseIterable {
             return .nothing
         case .iMessage:
             return .iMessage
-        case .classic:
+        case .classic, .telegramX:
             return .skygram
         }
     }
@@ -56,6 +57,8 @@ public enum DesignStyle: String, CaseIterable {
             return "Nothing OS"
         case .iMessage:
             return "iMessage"
+        case .telegramX:
+            return "Telegram X"
         case .classic:
             return "Classic Telegram"
         }
@@ -145,6 +148,8 @@ public enum SkygramDesignPart: String, CaseIterable {
 }
 
 public enum SkygramDetail: String, CaseIterable {
+    public static let previewIsland = Notification.Name("Skygram.Island.Preview")
+    case islandPrivate
     case bubbleEditor, bubbleTails, bubbleGradient, scrollGradient, swapComposer, reverseAccessories, islandAlerts, islandActivities, topLeft, topRight, bottomLeft, bottomRight, opacity, gap
     case centerPortrait, hidePresence, largeTitle, wallpaperAccent, headerSearch, reverseHeaderButtons
     case panelSpeed, panelBounce, typingSpeed, typingTravel, playerSpeed, playerBounce
@@ -158,7 +163,20 @@ public enum SkygramDetail: String, CaseIterable {
     public static let motionChanged = Notification.Name("Skygram.DetailMotionChanged")
     public var amount: Int32 {
         get { Int32(max(0, min(100, UserDefaults.standard.object(forKey: key) as? Int ?? (self == .opacity ? 100 : self == .gap ? 0 : 50)))) }
-        nonmutating set { UserDefaults.standard.set(Int(max(0, min(100, newValue))), forKey: key); NotificationCenter.default.post(name: Self.motionChanged, object: nil); if Self.bubbleControls.contains(self) { notify() } }
+        nonmutating set {
+            let clamped = max(0, min(100, newValue))
+            guard clamped != amount else { return }
+            UserDefaults.standard.set(Int(clamped), forKey: key)
+            NotificationCenter.default.post(name: Self.motionChanged, object: nil)
+            guard Self.bubbleControls.contains(self) else { return }
+            // Redraw the local preview immediately. Rebuild the app theme once the slider settles.
+            DispatchQueue.main.async {
+                Self.pendingBubbleUpdate?.cancel()
+                let work = DispatchWorkItem { self.notify() }
+                Self.pendingBubbleUpdate = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16, execute: work)
+            }
+        }
     }
 
     public var durationFactor: Double { 1.5 - Double(amount) / 100 }
@@ -168,6 +186,7 @@ public enum SkygramDetail: String, CaseIterable {
         NotificationCenter.default.post(name: DesignStyle.didChange, object: nil)
     }
 
+    private static var pendingBubbleUpdate: DispatchWorkItem?
     private static let bubbleControls: [SkygramDetail] = [.topLeft, .topRight, .bottomLeft, .bottomRight, .opacity, .gap]
     public static var sendStyle: Int { UserDefaults.standard.integer(forKey: "skygram.sendStyle") }
     public static var iconPack: Int { UserDefaults.standard.integer(forKey: "skygram.iconPack") }

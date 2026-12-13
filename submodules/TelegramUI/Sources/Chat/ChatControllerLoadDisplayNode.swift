@@ -4330,6 +4330,15 @@ extension ChatControllerImpl {
                 
             }), false))
             
+            if let title = strongSelf.skygramGroupPickerTitle {
+                items.append(.separator)
+                items.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                    generateTintedImage(image: skygramMenuSymbol("person.2"), color: theme.contextMenu.primaryColor)
+                }, action: { [weak self] _, finish in
+                    finish(.default)
+                    self?.chooseSkygramGroupAccount()
+                })))
+            }
             strongSelf.chatDisplayNode.messageTransitionNode.dismissMessageReactionContexts()
             
             let contextController = makeContextController(presentationData: strongSelf.presentationData, source: .reference(ChatControllerContextReferenceContentSource(controller: strongSelf, sourceView: node.view, insets: UIEdgeInsets(top: 0.0, left: 0.0, bottom: bottomInset, right: 0.0), contentInsets: UIEdgeInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0))), items: .single(ContextController.Items(content: .list(items))), gesture: gesture, workaroundUseLegacyImplementation: true)

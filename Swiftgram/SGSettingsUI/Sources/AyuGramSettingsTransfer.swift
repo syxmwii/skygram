@@ -1,6 +1,8 @@
 import Foundation
 import UIKit
 import UniformTypeIdentifiers
+import ZipArchive
+import Svg
 import Display
 import AccountContext
 import TelegramPresentationData
@@ -237,6 +239,51 @@ func skygramThemeFiles(context: AccountContext, present: @escaping (ViewControll
         add(ru ? "Вернуть прошлое оформление" : "Restore previous appearance") { confirm(previous) }
     }
     if SkygramSettingsProfiles.transferEnabled {
+        add(ru ? "Импорт значков .icons" : "Import .icons") {
+            let picker = AyuSettingsDocumentPicker(forOpeningContentTypes: [.data], asCopy: true)
+            picker.delegate = picker
+            picker.picked = { url in
+                guard url.pathExtension.lowercased() == "icons", let file = try? FileHandle(forReadingFrom: url) else { showFileError(); return }
+                defer { file.closeFile() }
+                if let (name, images) = skygramReadAndroidIcons(url) {
+                    let description = ru ? "Поддерживаемых значков: " : "Supported icons: "
+                    present(textAlertController(context: context, title: name, text: description + String(images.count), actions: [
+                        TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                        TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {
+                            SkygramIconPack.importImages(name: name, images: images)
+                            applied()
+                        })
+                    ]))
+                    return
+                }
+                guard let bytes = try? file.read(upToCount: 32769), let pack = SkygramIconPack.read(bytes),
+                      pack.symbols.values.allSatisfy({ UIImage(systemName: $0) != nil }) else {
+                    ayuSettingsAlert(context: context, title: nil, text: ru ? "Нужен набор Skygram или exteraGram .icons с поддерживаемыми значками." : "Choose a compatible Skygram or exteraGram .icons file.", present: present)
+                    return
+                }
+                present(textAlertController(context: context, title: pack.name, text: ru ? "Заменить пользовательский набор для меню и музыки?" : "Replace the custom set for menus and music?", actions: [
+                    TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                    TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: { pack.install(); applied() })
+                ]))
+            }
+            context.sharedContext.mainWindow?.presentNative(picker)
+        }
+        add(ru ? "Экспорт значков .icons" : "Export .icons") {
+            guard let bytes = try? JSONEncoder().encode(SkygramIconPack.installed ?? .example), let window = context.sharedContext.mainWindow else { showFileError(); return }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Skygram-\(UUID().uuidString).icons")
+            if let pack = SkygramIconPack.installed, pack.symbols.keys.contains(where: { SkygramIconPack.bitmap($0) != nil }) {
+                guard skygramWriteAndroidIcons(pack, to: url) else { showFileError(); return }
+            } else {
+                do { try bytes.write(to: url, options: .atomic) } catch { showFileError(); return }
+            }
+            let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            if let view = window.viewController?.view {
+                activity.popoverPresentationController?.sourceView = view
+                activity.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            }
+            activity.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: url) }
+            window.presentNative(activity)
+        }
         add(ru ? "Экспорт .skytheme" : "Export .skytheme") {
             guard let bytes = SkygramSettingsProfiles.themeData(), let window = context.sharedContext.mainWindow else { showFileError(); return }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("Skygram-\(UUID().uuidString).skytheme")
@@ -266,4 +313,68 @@ func skygramThemeFiles(context: AccountContext, present: @escaping (ViewControll
         ActionSheetButtonItem(title: data.strings.Common_Cancel, action: { [weak sheet] in sheet?.dismissAnimated() })
     ])])
     present(sheet)
+}
+
+// Read only explicitly mapped assets from exteraGram metadata. Never unpack arbitrary paths.
+private func skygramReadAndroidIcons(_ url: URL) -> (String, [String: Data])? {
+    guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 16777216,
+          let entries = SSZipArchive.getEntriesForFile(atPath: url.path), entries.count <= 6000 else { return nil }
+    var sizes: [String: UInt] = [:]
+    for entry in entries {
+        guard sizes[entry.path] == nil else { return nil }
+        sizes[entry.path] = UInt(entry.uncompressedSize)
+    }
+    func bytes(_ path: String, limit: Int) -> Data? {
+        guard let size = sizes[path], size > 0, size <= UInt(limit) else { return nil }
+        let target = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: target) }
+        guard SSZipArchive.extractFileFromArchive(atPath: url.path, filePath: path, toPath: target.path),
+              let data = try? Data(contentsOf: target), data.count == Int(size) else { return nil }
+        return data
+    }
+    guard let json = bytes("metadata.json", limit: 524288), let (name, map) = SkygramIconPack.metadata(json) else { return nil }
+    var images: [String: Data] = [:]
+    let side = CGSize(width: 24, height: 24)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 3
+    for (symbol, path) in map {
+        guard let data = bytes(path, limit: 131072) else { continue }
+        let image: UIImage?
+        if path.lowercased().hasSuffix(".svg") {
+            guard let xml = String(data: data, encoding: .utf8)?.lowercased(), xml.contains("<svg"),
+                  !xml.contains("<!"), !xml.contains("href"), !xml.contains("<image") else { continue }
+            image = drawSvgImage(data: data, size: side, backgroundColor: nil, foregroundColor: .black, scale: 3, opaque: false)
+        } else {
+            guard data.count >= 24, data.prefix(8).elementsEqual([137,80,78,71,13,10,26,10]),
+                  data[16..<20].reduce(0, { $0 * 256 + Int($1) }) <= 1024,
+                  data[20..<24].reduce(0, { $0 * 256 + Int($1) }) <= 1024 else { continue }
+            image = UIImage(data: data)
+        }
+        guard let image else { continue }
+        images[symbol] = UIGraphicsImageRenderer(size: side, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: side))
+        }.pngData()
+    }
+    return images.isEmpty ? nil : (name, images)
+}
+
+private func skygramWriteAndroidIcons(_ pack: SkygramIconPack, to url: URL) -> Bool {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    do {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        var assets: [String: String] = [:]
+        var paths: [String] = []
+        for (key, symbol) in SkygramIconPack.androidSymbols {
+            guard let data = SkygramIconPack.bitmap(symbol) else { continue }
+            let file = dir.appendingPathComponent(key + ".png")
+            try data.write(to: file)
+            assets[key] = file.lastPathComponent
+            paths.append(file.path)
+        }
+        let metadata: [String: Any] = ["packName": pack.name, "packId": UUID().uuidString, "icons": assets]
+        let json = dir.appendingPathComponent("metadata.json")
+        try JSONSerialization.data(withJSONObject: metadata).write(to: json)
+        return SSZipArchive.createZipFile(atPath: url.path, withFilesAtPaths: paths + [json.path])
+    } catch { return false }
 }

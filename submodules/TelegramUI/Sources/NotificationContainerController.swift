@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -14,6 +15,10 @@ public final class NotificationContainerController: ViewController {
     }
     
     private var presentationData: PresentationData
+    private var previewObserver: NSObjectProtocol?
+    private var privacyObservers: [NSObjectProtocol] = []
+    private let lockState = MetaDisposable()
+    private var blocked = true
     private var presentationDataDisposable: Disposable?
     
     private var validLayout: ContainerViewLayout?
@@ -24,6 +29,23 @@ public final class NotificationContainerController: ViewController {
         super.init(navigationBarPresentationData: nil)
         
         self.statusBar.statusBarStyle = .Ignore
+        let account = context.account.id.int64
+        lockState.set((context.sharedContext.appLockContext.isPasscodeLocked
+        |> deliverOnMainQueue).start(next: { [weak self] locked in
+            guard let self else { return }
+            self.blocked = locked
+            if locked && self.isNodeLoaded { self.controllerNode.clearPrivateBanner() }
+        }))
+        for name in [SkygramChatLock.didChange, SkygramLocalFolders.didChange, AyuGramHiddenChats.didChangeNotification, UIApplication.willResignActiveNotification] {
+            privacyObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.isNodeLoaded else { return }
+                self.controllerNode.clearPrivateBanner()
+            })
+        }
+        previewObserver = NotificationCenter.default.addObserver(forName: SkygramDetail.previewIsland, object: nil, queue: .main) { [weak self] event in
+            guard let self, !self.blocked, event.object as? Int64 == account, self.isNodeLoaded, self.view.window != nil else { return }
+            self.controllerNode.previewIsland()
+        }
         
         self.presentationDataDisposable = (context.sharedContext.presentationData
             |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData in
@@ -41,6 +63,9 @@ public final class NotificationContainerController: ViewController {
     }
     
     deinit {
+        lockState.dispose()
+        privacyObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        if let previewObserver { NotificationCenter.default.removeObserver(previewObserver) }
         self.presentationDataDisposable?.dispose()
     }
     
@@ -95,6 +120,7 @@ public final class NotificationContainerController: ViewController {
     }
     
     public func enqueue(_ item: NotificationItem) {
+        guard !blocked else { return }
         self.controllerNode.enqueue(item)
     }
     

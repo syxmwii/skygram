@@ -1,12 +1,19 @@
 import Foundation
 
 public enum SkygramChatFeature: String, CaseIterable, Codable {
+    case groupAccounts, voiceSequence, pollPreview, miniAuthors, chatSnow, roundSlider, roundFlip, timedSpeech
     case notes, smartFolders, wrapped, unifiedChats, localPins, localFolders, titlePortrait, businessPanel, businessAttribution
 
     private var key: String { "skygram.features." + rawValue }
 
     public var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+        get {
+            if let value = UserDefaults.standard.object(forKey: key) as? Bool { return value }
+            switch self {
+            case .pollPreview, .miniAuthors, .chatSnow, .roundSlider, .roundFlip, .timedSpeech: return false
+            default: return true
+            }
+        }
         nonmutating set { UserDefaults.standard.set(newValue, forKey: key) }
     }
 }
@@ -42,5 +49,31 @@ public enum SkygramSmartFolder: Int, CaseIterable {
         case .mentions: return mention
         case .unanswered: return person && lastFromPeer
         }
+    }
+}
+
+/// Telegram supplies plain transcription text. Estimate offsets by the length of spoken words.
+public enum SkygramSpeechPhrases {
+    public static func split(_ text: String, seconds: Double) -> [(String, Double)] {
+        guard seconds.isFinite, seconds > 0, text.utf8.count <= 65536 else { return [] }
+        let words = text.split(whereSeparator: { $0.isWhitespace })
+        let total = words.reduce(0) { $0 + $1.count }
+        guard total > 0 else { return [] }
+        var result: [(String, Double)] = []
+        var start = 0
+        var position = 0
+        var phrase = ""
+        for word in words {
+            if !phrase.isEmpty { phrase += " " }
+            phrase += word
+            position += word.count
+            if position == total || phrase.count >= 42 || word.last.map({ ".!?…。！？".contains($0) }) == true {
+                result.append((phrase, seconds * Double(start) / Double(total)))
+                guard result.count <= 100 else { return [] }
+                start = position
+                phrase = ""
+            }
+        }
+        return result
     }
 }

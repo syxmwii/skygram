@@ -144,6 +144,7 @@ private enum SGDisclosureLink: String {
     case informationSettings
     case cameraSettings
     case interfaceSettings
+    case accountArchive
 }
 
 private struct PeerNameColorScreenState: Equatable {
@@ -307,6 +308,7 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     
     id.increment(10000)
     entries.append(.header(id: id.count, section: .other, text: strings.Appearance_Other.uppercased(), badge: nil))
+    entries.append(.disclosure(id: id.count, section: .other, link: .accountArchive, text: lang.hasPrefix("ru") ? "Экспорт данных аккаунта" : "Export account data"))
     entries.append(.toggle(id: id.count, section: .other, settingName: .combinedMediaViewer, value: SGSimpleSettings.shared.combinedMediaViewer, text: i18n("Settings.CombinedMediaViewer", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.CombinedMediaViewer.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .other, settingName: .videoControlsInFooter, value: SGSimpleSettings.shared.videoControlsInFooter, text: i18n("Settings.videoControlsInFooter", lang), enabled: true))
@@ -543,7 +545,7 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
         case .hideChannelBottomButton:
             SGSimpleSettings.shared.hideChannelBottomButton = !value
         case .secondsInMessages:
-            SGSimpleSettings.shared.secondsInMessages = value
+            SkygramMessageTime.showSeconds = value
         case .confirmCalls:
             SGSimpleSettings.shared.confirmCalls = value
         case .swipeForVideoPIP:
@@ -740,6 +742,8 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
                 pushControllerImpl?(sgInformationSettingsController(context: context))
             case .cameraSettings:
                 pushControllerImpl?(ayuGramVideoSettingsController(context: context))
+            case .accountArchive:
+                skygramAccountArchive(context: context) { controller in presentControllerImpl?(controller, nil) }
             case .interfaceSettings:
                 pushControllerImpl?(sgInterfaceSettingsController(context: context))
             case .contentSettings:
@@ -859,7 +863,7 @@ private func skygramInformationEntries(lang: String) -> [SGControllerEntry] {
     entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showCreationDate, value: SGSimpleSettings.shared.showCreationDate, text: i18n("Settings.ShowCreationDate", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .infoProfile, text: i18n("Settings.ShowCreationDate.Notice", lang)))
     entries.append(.header(id: id.count, section: .infoMessages, text: russian ? "СООБЩЕНИЯ" : "MESSAGES", badge: nil))
-    entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .secondsInMessages, value: SGSimpleSettings.shared.secondsInMessages, text: i18n("Settings.secondsInMessages", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .secondsInMessages, value: SkygramMessageTime.showSeconds, text: i18n("Settings.secondsInMessages", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .exactPostViews, value: SGSimpleSettings.shared.exactPostViews, text: i18n("Settings.Info.ExactViews", lang), enabled: true))
     entries.append(.header(id: id.count, section: .infoAccount, text: russian ? "МОЙ АККАУНТ" : "MY ACCOUNT", badge: nil))
     entries.append(.toggle(id: id.count, section: .infoAccount, settingName: .hidePhoneInSettings, value: SGSimpleSettings.shared.hidePhoneInSettings, text: i18n("Settings.HidePhoneInSettingsUI", lang), enabled: true))

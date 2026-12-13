@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import Crc32
@@ -2617,7 +2618,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
             }
         }
         
-        let canAlwaysViewResults = poll.isCreator
+        let canAlwaysViewResults = poll.isCreator || skygramPreviewAvailable(poll)
         if !hasSelection || (canAlwaysViewResults && selectedOpaqueIdentifiers.isEmpty) {
             if !Namespaces.Message.allNonRegular.contains(item.message.id.namespace) {
                 switch poll.publicity {
@@ -3577,7 +3578,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
 
         let isClosed = isPollEffectivelyClosed(message: EngineMessage(item.message), poll: poll)
         
-        let canAlwaysViewResults = !poll.hideResultsUntilClose && poll.isCreator
+        let canAlwaysViewResults = !poll.hideResultsUntilClose && (poll.isCreator || skygramPreviewAvailable(poll))
         var hasAnyVotes = false
         var hasResults = false
         if isClosed {
@@ -4032,4 +4033,11 @@ private func resolvedOptionOrder(for item: ChatMessageBubbleContentItem) -> [(In
             }
         })
         .map { ($0.0, $0.1) }
+}
+
+private func skygramPreviewAvailable(_ poll: TelegramMediaPoll) -> Bool {
+    guard SkygramChatFeature.pollPreview.enabled, !poll.hideResultsUntilClose,
+          case .poll = poll.kind, let voters = poll.results.voters, !voters.isEmpty,
+          let total = poll.results.totalVoters, total > 0 else { return false }
+    return voters.allSatisfy { $0.count != nil }
 }

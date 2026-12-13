@@ -254,8 +254,8 @@ public extension TelegramEngine {
 
         /// AyuGram chat export: one page of the peer's server history, newest first, older than
         /// `offsetId` (0 = newest). Nil on failure, empty at the start of the chat.
-        public func ayuExportHistoryPage(peerId: EnginePeer.Id, offsetId: Int32, limit: Int32 = 100, reportUser: TelegramUser? = nil) -> Signal<(messages: [EngineMessage], totalCount: Int)?, NoError> {
-            return _internal_ayuExportHistoryPage(account: self.account, peerId: peerId, offsetId: offsetId, limit: limit, reportUser: reportUser)
+        public func ayuExportHistoryPage(peerId: EnginePeer.Id, offsetId: Int32, limit: Int32 = 100, reportUser: TelegramUser? = nil, exportPeer: EnginePeer? = nil) -> Signal<(messages: [EngineMessage], totalCount: Int)?, NoError> {
+            return _internal_ayuExportHistoryPage(account: self.account, peerId: peerId, offsetId: offsetId, limit: limit, reportUser: exportPeer?._asPeer() ?? reportUser)
             |> map { result -> (messages: [EngineMessage], totalCount: Int)? in
                 guard let result = result else {
                     return nil
@@ -764,9 +764,9 @@ public extension TelegramEngine {
             }
         }
 
-        public func chatList(group: EngineChatList.Group, count: Int) -> Signal<EngineChatList, NoError> {
+        public func chatList(group: EngineChatList.Group, count: Int, includeCounters: Bool = false) -> Signal<EngineChatList, NoError> {
             let accountPeerId = self.account.peerId
-            return self.account.postbox.tailChatListView(groupId: group._asGroup(), count: count, summaryComponents: ChatListEntrySummaryComponents())
+            return self.account.postbox.tailChatListView(groupId: group._asGroup(), count: count, summaryComponents: includeCounters ? chatListMessageCounterSummaryComponents : ChatListEntrySummaryComponents())
             |> map { view -> EngineChatList in
                 return EngineChatList(view.0, accountPeerId: accountPeerId)
             }

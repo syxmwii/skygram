@@ -48,6 +48,7 @@ swift_library(
         "//submodules/PromptUI:PromptUI",
         "//submodules/ChatImportUI:ChatImportUI",
         "//third-party/ZipArchive:ZipArchive",
+        "//submodules/Svg:Svg",
         "//submodules/ManagedFile:ManagedFile",
         "//submodules/TelegramUI/Components/SaveProgressScreen:SaveProgressScreen",
         "//submodules/TelegramUI/Components/Gifts/GiftViewScreen:GiftViewScreen",

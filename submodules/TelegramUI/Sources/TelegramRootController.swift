@@ -1310,6 +1310,8 @@ extension MediaEditorScreenImpl.Result: @retroactive MediaEditorScreenResult {
 private final class SkygramActivityCapsule: UIButton {
     private let live: SkygramLiveStatus
     private weak var context: AccountContext?
+    private let lockState = MetaDisposable()
+    private var unlocked = false
     private let fetch = MetaDisposable()
     private var fetching = false
     private var activeDownloads = 0
@@ -1337,6 +1339,11 @@ private final class SkygramActivityCapsule: UIButton {
         swipe.direction = .up
         addGestureRecognizer(swipe)
         addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(toggleTrack(_:))))
+        lockState.set((context.sharedContext.appLockContext.isPasscodeLocked
+        |> deliverOnMainQueue).start(next: { [weak self] locked in
+            self?.unlocked = !locked
+            self?.render()
+        }))
         let center = NotificationCenter.default
         for name in [SkygramLiveStatus.changed, DesignStyle.didChange, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification] {
             center.addObserver(self, selector: #selector(changed(_:)), name: name, object: nil)
@@ -1344,7 +1351,7 @@ private final class SkygramActivityCapsule: UIButton {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    deinit { fetch.dispose(); clock?.invalidate() }
+    deinit { lockState.dispose(); fetch.dispose(); clock?.invalidate() }
 
     func attach(to parent: UIView, layout: ContainerViewLayout) {
         availableWidth = layout.size.width
@@ -1375,7 +1382,7 @@ private final class SkygramActivityCapsule: UIButton {
     }
 
     private func render() {
-        let enabled = foreground && SkygramDetail.islandActivities.enabled && availableWidth > 100
+        let enabled = foreground && unlocked && SkygramDetail.islandActivities.enabled && availableWidth > 100
         if enabled != fetching {
             fetching = enabled
             if enabled, let manager = context?.fetchManager as? FetchManagerImpl {
@@ -1406,7 +1413,7 @@ private final class SkygramActivityCapsule: UIButton {
             rows.append(("timer", "◷ ♫", ru ? "До конца трека" : "End of track"))
         }
         if !live.title.isEmpty {
-            rows.append(("music", live.playing ? "♫  ▂▅▃▆" : "♫  Ⅱ", live.title))
+            rows.append(("music", live.playing ? "♫  ▂▅▃▆" : "♫  Ⅱ", SkygramDetail.islandPrivate.enabled ? (ru ? "Музыка" : "Music") : live.title))
         }
         let kind = rows.first?.0 ?? ""
         if kind != lastKind || !enabled {
@@ -1423,7 +1430,13 @@ private final class SkygramActivityCapsule: UIButton {
             clock?.invalidate()
             clock = nil
         }
-        guard visible, let first = rows.first else { isHidden = true; return }
+        guard visible, let first = rows.first else {
+            isHidden = true
+            previousText = ""
+            setTitle(nil, for: .normal)
+            accessibilityLabel = nil
+            return
+        }
         let full = rows.map { $0.1 + "  " + $0.2 }.joined(separator: "\n")
         let title = expanded ? full : first.1 + (rows.count > 1 ? "  +\(rows.count - 1)" : "")
         accessibilityLabel = full
@@ -1434,7 +1447,7 @@ private final class SkygramActivityCapsule: UIButton {
         let entering = isHidden
         if entering || frame != target { superview?.bringSubviewToFront(self) }
         isHidden = false
-        let animate = !UIAccessibility.isReduceMotionEnabled
+        let animate = !UIAccessibility.isReduceMotionEnabled && SkygramStyledSurface.motion.enabled && context?.sharedContext.currentPresentationData.with({ $0.reduceMotion }) != true
         if entering {
             frame = animate ? CGRect(x: target.midX - 40, y: top - 40, width: 80, height: 24) : target
             alpha = animate ? 0 : 1

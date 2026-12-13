@@ -18,6 +18,7 @@ private struct AyuGramUnreadDialog {
 
 private struct AyuGramDialogsPage {
     var users: [TelegramUser] = []
+    var exportPeers: [EnginePeer] = []
     var incomplete = false
     var unread: [AyuGramUnreadDialog] = []
     var nextOffset: (date: Int32, id: Int32, peer: Api.InputPeer)?
@@ -82,6 +83,10 @@ private func ayuGramFetchDialogsPage(postbox: Postbox, network: Network, account
                     continue
                 }
                 if forReport {
+                    let protected = (peer as? TelegramGroup)?.flags.contains(.copyProtectionEnabled) == true ||
+                        (peer as? TelegramChannel)?.flags.contains(.copyProtectionEnabled) == true ||
+                        (transaction.getPeerCachedData(peerId: peerId) as? CachedUserData)?.flags.contains(.copyProtectionEnabled) == true
+                    if !protected { page.exportPeers.append(EnginePeer(peer)) }
                     if let user = peer as? TelegramUser, user.botInfo == nil, peerId != accountPeerId, !peerId.isReplies {
                         page.users.append(user)
                     }
@@ -291,6 +296,45 @@ public extension TelegramEngine.Messages {
             guard let page else { return nil }
             let next = page.nextOffset.map { SkygramDialogCursor(date: $0.date, id: $0.id, peer: $0.peer) }
             return (page.users, next, page.incomplete)
+        }
+    }
+}
+
+public extension TelegramEngine.Messages {
+    func skygramExportDialogs(archive: Bool, cursor: SkygramDialogCursor?) -> Signal<([EnginePeer], SkygramDialogCursor?, Bool)?, NoError> {
+        return ayuGramFetchDialogsPage(postbox: account.postbox, network: account.network, accountPeerId: account.peerId,
+            folderId: archive ? 1 : 0, offsetDate: cursor?.date ?? 0, offsetId: cursor?.id ?? 0, offsetPeer: cursor?.peer ?? .inputPeerEmpty, forReport: true)
+        |> map { page -> ([EnginePeer], SkygramDialogCursor?, Bool)? in
+            guard let page else { return nil }
+            let next = page.nextOffset.map { SkygramDialogCursor(date: $0.date, id: $0.id, peer: $0.peer) }
+            return (page.exportPeers, next, page.incomplete)
+        }
+    }
+
+    func skygramExportContacts() -> Signal<[TelegramUser], NoError> {
+        let own = account.peerId
+        return account.postbox.transaction { transaction in
+            transaction.getContactPeerIds().union([own]).compactMap { transaction.getPeer($0) as? TelegramUser }
+        }
+    }
+
+    func skygramExportStories(offset: Int32) -> Signal<([(Int32, Int32, String, Media?)], Int32?)?, NoError> {
+        let account = self.account
+        return account.network.request(Api.functions.stories.getStoriesArchive(peer: .inputPeerSelf, offsetId: offset, limit: 50))
+        |> map(Optional.init)
+        |> `catch` { _ -> Signal<Api.stories.Stories?, NoError> in .single(nil) }
+        |> mapToSignal { result -> Signal<([(Int32, Int32, String, Media?)], Int32?)?, NoError> in
+            guard let result, case let .stories(data) = result else { return .single(nil) }
+            return account.postbox.transaction { transaction -> ([(Int32, Int32, String, Media?)], Int32?)? in
+                var rows: [(Int32, Int32, String, Media?)] = []
+                for story in data.stories {
+                    if let stored = Stories.StoredItem(apiStoryItem: story, peerId: account.peerId, transaction: transaction), case let .item(item) = stored {
+                        rows.append((item.id, item.timestamp, item.text, item.media))
+                    }
+                }
+                let next = data.stories.count >= 50 ? data.stories.last?.id : nil
+                return (rows, next)
+            }
         }
     }
 }

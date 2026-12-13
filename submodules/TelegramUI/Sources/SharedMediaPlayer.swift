@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import SwiftSignalKit
 import TelegramCore
@@ -261,14 +262,22 @@ final class SharedMediaPlayer {
                     }
                     if let playbackItem = strongSelf.playbackItem {
                         playbackItem.setForceAudioToSpeaker(strongSelf.forceAudioToSpeaker)
+                        let isSpeech = state.item?.playbackData?.type != .music
                         playbackItem.setActionAtEnd({
                             Queue.mainQueue().async {
                                 if let strongSelf = self {
+                                    guard strongSelf.stateValue?.item?.playbackData == state.item?.playbackData else { return }
                                     switch strongSelf.playlist.looping {
                                         case .item:
                                             strongSelf.playbackItem?.seek(0.0)
                                             strongSelf.playbackItem?.play()
                                         default:
+                                            if isSpeech && !SkygramChatFeature.voiceSequence.enabled {
+                                                strongSelf.scheduledPlaybackAction = nil
+                                                strongSelf.playbackItem?.pause()
+                                                strongSelf.playedToEnd?()
+                                                return
+                                            }
                                             strongSelf.scheduledPlaybackAction = .play
                                             strongSelf.control(.next)
                                     }

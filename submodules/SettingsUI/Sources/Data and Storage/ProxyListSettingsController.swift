@@ -17,6 +17,7 @@ import UrlEscaping
 
 private final class ProxySettingsControllerArguments {
     let toggleLocalDNS: (Bool) -> Void
+    let openXray: () -> Void
     let toggleAutoProxy: (Bool) -> Void
     let toggleEnabled: (Bool) -> Void
     let addNewServer: () -> Void
@@ -28,7 +29,8 @@ private final class ProxySettingsControllerArguments {
     let shareProxyList: () -> Void
     let serverMenu: (ProxyServerSettings) -> Void
     
-    init(toggleLocalDNS: @escaping (Bool) -> Void, toggleAutoProxy: @escaping (Bool) -> Void, toggleEnabled: @escaping (Bool) -> Void, addNewServer: @escaping () -> Void, activateServer: @escaping (ProxyServerSettings) -> Void, editServer: @escaping (ProxyServerSettings) -> Void, removeServer: @escaping (ProxyServerSettings) -> Void, setServerWithRevealedOptions: @escaping (ProxyServerSettings?, ProxyServerSettings?) -> Void, toggleUseForCalls: @escaping (Bool) -> Void, shareProxyList: @escaping () -> Void, serverMenu: @escaping (ProxyServerSettings) -> Void) {
+    init(openXray: @escaping () -> Void, toggleLocalDNS: @escaping (Bool) -> Void, toggleAutoProxy: @escaping (Bool) -> Void, toggleEnabled: @escaping (Bool) -> Void, addNewServer: @escaping () -> Void, activateServer: @escaping (ProxyServerSettings) -> Void, editServer: @escaping (ProxyServerSettings) -> Void, removeServer: @escaping (ProxyServerSettings) -> Void, setServerWithRevealedOptions: @escaping (ProxyServerSettings?, ProxyServerSettings?) -> Void, toggleUseForCalls: @escaping (Bool) -> Void, shareProxyList: @escaping () -> Void, serverMenu: @escaping (ProxyServerSettings) -> Void) {
+        self.openXray = openXray
         self.toggleLocalDNS = toggleLocalDNS
         self.toggleAutoProxy = toggleAutoProxy
         self.toggleEnabled = toggleEnabled
@@ -89,6 +91,7 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
     case serversHeader(PresentationTheme, String)
     case addServer(PresentationTheme, String, Bool)
     case server(Int, PresentationTheme, PresentationStrings, ProxyServerSettings, Bool, DisplayProxyServerStatus, ProxySettingsServerItemEditing, Bool)
+    case xray(String)
     case autoProxy(PresentationTheme, String, Bool)
     case shareProxyList(PresentationTheme, String)
     case useForCalls(PresentationTheme, String, Bool)
@@ -96,7 +99,7 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
     
     var section: ItemListSectionId {
         switch self {
-            case .localDNSToggle, .localDNSNotice, .autoProxy:
+            case .localDNSToggle, .localDNSNotice, .autoProxy, .xray:
                 return ProxySettingsControllerSection.enabled.rawValue
             case .enabled:
                 return ProxySettingsControllerSection.enabled.rawValue
@@ -123,6 +126,7 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
                 return .index(2)
             case let .server(_, _, _, settings, _, _, _, _):
                 return .server(settings.host, settings.port, settings.connection)
+            case .xray: return .index(7)
             case .autoProxy:
                 return .index(6)
             case .shareProxyList:
@@ -172,6 +176,9 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
                 } else {
                     return false
                 }
+            case let .xray(title):
+                if case .xray(title) = rhs { return true }
+                return false
             case let .autoProxy(lhsTheme, lhsText, lhsValue):
                 if case let .autoProxy(rhsTheme, rhsText, rhsValue) = rhs, lhsTheme === rhsTheme, lhsText == rhsText, lhsValue == rhsValue {
                     return true
@@ -200,7 +207,24 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
     }
     
     static func <(lhs: ProxySettingsControllerEntry, rhs: ProxySettingsControllerEntry) -> Bool {
+        if case .autoProxy = rhs {
+            switch lhs {
+            case .enabled, .localDNSToggle, .localDNSNotice: return true
+            default: return false
+            }
+        }
+        if case .xray = rhs {
+            switch lhs {
+            case .enabled, .localDNSToggle, .localDNSNotice, .autoProxy: return true
+            default: return false
+            }
+        }
         switch lhs {
+            case .xray:
+                switch rhs {
+                case .enabled, .localDNSToggle, .localDNSNotice, .autoProxy, .xray: return false
+                default: return true
+                }
             case .enabled:
                 switch rhs {
                     case .enabled:
@@ -262,7 +286,10 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
             case .useForCallsInfo:
                 return false
             case .autoProxy:
-                return false
+                switch rhs {
+                case .enabled, .localDNSToggle, .localDNSNotice, .autoProxy: return false
+                default: return true
+                }
         }
     }
     
@@ -283,6 +310,8 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
                 })
             case let .localDNSNotice(_, text):
                 return ItemListTextItem(presentationData: presentationData, text: .markdown(text), sectionId: self.section)
+            case let .xray(title):
+                return ItemListDisclosureItem(presentationData: presentationData, title: title, label: "", sectionId: self.section, style: .blocks, action: arguments.openXray)
             case let .autoProxy(_, text, value):
                 return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: text, value: value, enabled: true, sectionId: self.section, style: .blocks, updated: { value in
                     arguments.toggleAutoProxy(value)
@@ -319,14 +348,18 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
     }
 }
 
-private func proxySettingsControllerEntries(theme: PresentationTheme, strings: PresentationStrings, state: ProxySettingsControllerState, proxySettings: ProxySettings, statuses: [ProxyServerSettings: ProxyServerStatus], connectionStatus: ConnectionStatus) -> [ProxySettingsControllerEntry] {
+private func proxySettingsControllerEntries(showXray: Bool, theme: PresentationTheme, strings: PresentationStrings, state: ProxySettingsControllerState, proxySettings: ProxySettings, statuses: [ProxyServerSettings: ProxyServerStatus], connectionStatus: ConnectionStatus) -> [ProxySettingsControllerEntry] {
     var entries: [ProxySettingsControllerEntry] = []
 
-    entries.append(.enabled(theme, strings.ChatSettings_ConnectionType_UseProxy, proxySettings.enabled, proxySettings.servers.isEmpty))
+    entries.append(.enabled(theme, strings.ChatSettings_ConnectionType_UseProxy, proxySettings.enabled, proxySettings.servers.isEmpty && !SkygramXray.owns(proxySettings.activeServer)))
     // MARK: Swiftgram
     entries.append(.localDNSToggle(theme, i18n("ProxySettings.UseSystemDNS", strings.baseLanguageCode), SGSimpleSettings.shared.localDNSForProxyHost))
     entries.append(.localDNSNotice(theme, i18n("ProxySettings.UseSystemDNS.Notice", strings.baseLanguageCode)))
     entries.append(.autoProxy(theme, strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Автопрокси · @proxynet" : "Auto proxy · @proxynet", SkygramAutoProxySettings.enabled))
+    if showXray {
+        let active = SkygramXray.owns(proxySettings.effectiveActiveServer)
+        entries.append(.xray((strings.baseLanguageCode.hasPrefix("ru") ? "Xray · подписка и серверы" : "Xray · subscription and servers") + (active ? " ✓" : "")))
+    }
     entries.append(.serversHeader(theme, strings.SocksProxySetup_SavedProxies))
     entries.append(.addServer(theme, strings.SocksProxySetup_AddProxy, state.editing))
     var index = 0
@@ -451,7 +484,10 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
     
     var shareProxyListImpl: (() -> Void)?
     
-    let arguments = ProxySettingsControllerArguments(toggleLocalDNS: { value in
+    let arguments = ProxySettingsControllerArguments(openXray: {
+        guard let context else { return }
+        SkygramXray.show(context: context) { controller in presentControllerImpl?(controller, nil) }
+    }, toggleLocalDNS: { value in
         SGSimpleSettings.shared.localDNSForProxyHost = value
         guard let context = context else {
             return
@@ -616,7 +652,7 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
         }
         
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(presentationData.strings.SocksProxySetup_Title), leftNavigationButton: leftNavigationButton, rightNavigationButton: rightNavigationButton, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: proxySettingsControllerEntries(theme: presentationData.theme, strings: presentationData.strings, state: state, proxySettings: proxySettings, statuses: statuses, connectionStatus: connectionStatus), style: .blocks, ensureVisibleItemTag: focusOnItemTag)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: proxySettingsControllerEntries(showXray: context != nil, theme: presentationData.theme, strings: presentationData.strings, state: state, proxySettings: proxySettings, statuses: statuses, connectionStatus: connectionStatus), style: .blocks, ensureVisibleItemTag: focusOnItemTag)
         
         return (controllerState, (listState, arguments))
     }

@@ -4,6 +4,21 @@ new_git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl"
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
+# Pinned upstream static library, including the iOS device and simulator slices.
+http_archive(
+    name = "skygram_libxray",
+    urls = ["https://github.com/XTLS/libXray/releases/download/v26.11.9/libxray-apple-cgo.zip"],
+    sha256 = "7c58346709f1856782a48d8f9926fb815c8ad1bbaf9e5d9dec4ee0cd1f41ed6f",
+    strip_prefix = "libxray-apple-cgo",
+    build_file_content = """
+filegroup(
+    name = "apple",
+    srcs = glob(["LibXray.xcframework/**"]),
+    visibility = ["//visibility:public"],
+)
+""",
+)
+
 _WASI_SDK_BUILD = """
 exports_files(["bin/clang++"])
 filegroup(

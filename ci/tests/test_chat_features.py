@@ -22,6 +22,79 @@ class ChatFeatures(unittest.TestCase):
             path.write_text(text)
             subprocess.run([swift, str(path)], check=True, timeout=30)
 
+    def test_group_account_picker(self):
+        chat = "submodules/TelegramUI/Sources/Chat/"
+        menu = source(chat + "ChatControllerSkygramMenu.swift")
+        picker = menu.split("// Telegram's sendAs list", 1)[1]
+        for guard in ("SkygramChatLock.isLocked", "AyuGramHiddenChats.shared.phraseId",
+                      "SkygramLocalFolders.protectedPeers", "testingEnvironment ==",
+                      "self.skygramCanChooseAccount", "login.context === self.context"):
+            self.assertIn(guard, picker)
+        self.assertEqual(picker.count("self.groupLogins(id)"), 2)
+        self.assertIn("ChatControllerImpl(context: target, chatLocation: .peer(id: id))", picker)
+        self.assertIn("navigation.popToViewController(previous", picker)
+        self.assertIn("navigation.replaceController(self, with: chat", picker)
+        self.assertNotIn("switchToAccount", picker)
+        self.assertNotIn("updatePeerSendAsPeer", picker)
+        self.assertIn("chooseSkygramGroupAccount()", source(chat + "ChatControllerLoadDisplayNode.swift"))
+        self.assertIn("customSubtitle: label", source(chat + "UpdateChatPresentationInterfaceState.swift"))
+        policy = picker.split("private static func writableGroup", 1)[1].split("func observeSkygramGroupAccounts", 1)[0]
+        self.run_swift("""
+enum Rights { case banSendText }
+enum Membership { case Member, Left }
+enum Participation { case member, kicked }
+enum Info { case group, broadcast }
+struct Group {
+    var membership = Membership.Member
+    var migrationReference: Int? = nil
+    var banned = false
+    func hasBannedPermission(_ right: Rights) -> Bool { banned }
+}
+struct Channel {
+    var info = Info.group
+    var isForumOrMonoForum = false
+    var participationStatus = Participation.member
+    var banned = false
+    func hasBannedPermission(_ right: Rights) -> Int? { banned ? 1 : nil }
+}
+enum EnginePeer { case legacyGroup(Group), channel(Channel), user, restricted }
+func canSendMessagesToPeer(_ peer: EnginePeer) -> Bool {
+    if case .restricted = peer { return false }
+    return true
+}
+func writableGroup""" + policy + """
+precondition(writableGroup(.legacyGroup(Group())))
+precondition(writableGroup(.channel(Channel())))
+precondition(!writableGroup(.user))
+precondition(!writableGroup(.restricted))
+precondition(!writableGroup(.legacyGroup(Group(membership: .Left))))
+precondition(!writableGroup(.legacyGroup(Group(migrationReference: 42))))
+precondition(!writableGroup(.legacyGroup(Group(banned: true))))
+precondition(!writableGroup(.channel(Channel(banned: true))))
+precondition(!writableGroup(.channel(Channel(info: .broadcast))))
+precondition(!writableGroup(.channel(Channel(isForumOrMonoForum: true))))
+precondition(!writableGroup(.channel(Channel(participationStatus: .kicked))))
+""")
+
+    def test_island_preview_and_privacy_routing(self):
+        ui = "submodules/TelegramUI/Sources/"
+        settings = source("Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift")
+        self.assertIn('(.island, "capsule.fill"', settings)
+        self.assertIn('section: .appearance, link: .page(.island)', settings)
+        self.assertIn('case .islandPreview:', settings)
+        self.assertIn('SkygramDetail.previewIsland', settings)
+        controller = source(ui + 'NotificationContainerController.swift')
+        self.assertIn("event.object as? Int64 == account", controller)
+        self.assertIn("self.controllerNode.clearPrivateBanner()", controller)
+        node = source(ui + 'NotificationContainerControllerNode.swift')
+        self.assertIn("item is SkygramPreviewNotification || (item is ChatMessageNotificationItem", node)
+        self.assertIn("topItemNode === expected", node)
+        self.assertIn("topItemAndNode?.1 === containerNode", node)
+        self.assertNotIn("island: island", node.split("func setBlocking(")[1])
+        for path in [ui + "ApplicationContext.swift", ui + "SkygramLiquidTabBar.swift",
+                     "Swiftgram/SGSettingsUI/Sources/SkygramWrappedController.swift"]:
+            self.assertIn("SkygramLocalFolders.protectedPeers", source(path))
+
     def test_widget_order_sizes_events_and_live_status(self):
         model = source("Swiftgram/SGSimpleSettings/Sources/SkygramWidgetsSettings.swift")
         self.run_swift("import Foundation\nlet storage = UserDefaults(suiteName: UUID().uuidString)!\n" +
@@ -214,7 +287,16 @@ precondition(rows.compactMap { $0.localSortIndex } == [4,3,2,1])
         push = source("Telegram/NotificationService/Sources/NotificationService.swift")
         self.assertLess(push.index("skygram.lockedChats.v1."), push.index("let names = NotificationNames(title: self.title"))
         controller = source("submodules/ChatListUI/Sources/ChatListController.swift")
-        self.assertIn("navigateToChat(accountId: row.account, peerId: row.peer", controller)
+        unified = controller.split("private final class SkygramUnifiedCell", 1)[1].split("public func skygramQuickLockEnabled", 1)[0]
+        self.assertIn("makeChatController(context: row.context, chatLocation: .peer(id: row.peer)", unified)
+        self.assertNotIn("navigateToChat(accountId:", unified)
+        self.assertIn("owner.setPeer(context: context, theme: theme, peer: login", unified)
+        self.assertIn("chat.skygramGroupAccountLabel", unified)
+        self.assertIn("includeCounters: true", unified)
+        self.assertIn("SkygramLocalFolders.didChange", unified)
+        self.assertIn("SkygramLocalFolders.protectedPeers(account: row.account.int64)", unified)
+        self.assertIn("SkygramChatLock.isLocked(peer: row.peer.toInt64()", unified)
+        self.assertIn("if mentionsOnly && !item.hasUnseenMentions", unified)
 
     def test_chat_preferences_are_local_and_reversible(self):
         menu = source("submodules/TelegramUI/Sources/Chat/ChatControllerSkygramMenu.swift")
@@ -263,6 +345,37 @@ precondition(first.font == nil && first.media(original).wifi.enabled)
         self.assertIn("skygramAddFolderShortcut(context: context, state: state, entries: &entries)", source(new + "ChatListV2PageData.swift"))
         self.assertIn("category.activate()", source(new + "ChatListV2PageView.swift"))
         self.assertIn("SkygramLocalFolders.showInChatList", classic)
+
+    def test_speech_and_chat_options(self):
+        model = source("Swiftgram/SGSimpleSettings/Sources/SkygramChatFeatures.swift")
+        self.run_swift("import Foundation\nlet storage = UserDefaults(suiteName: UUID().uuidString)!\n" +
+                       model.replace("UserDefaults.standard", "storage") + """
+precondition(SkygramChatFeature.voiceSequence.enabled)
+SkygramChatFeature.voiceSequence.enabled = false
+precondition(!SkygramChatFeature.voiceSequence.enabled)
+for key in [SkygramChatFeature.roundSlider, .roundFlip, .chatSnow, .timedSpeech, .pollPreview, .miniAuthors] {
+    precondition(!key.enabled)
+    key.enabled = true
+    precondition(key.enabled)
+}
+let phrases = SkygramSpeechPhrases.split("Один. Два! Три?", seconds: 13)
+precondition(phrases.map { $0.1 } == [0, 5, 9])
+precondition(phrases.map { $0.0 } == ["Один.", "Два!", "Три?"])
+precondition(SkygramSpeechPhrases.split("   ", seconds: 3).isEmpty)
+precondition(SkygramSpeechPhrases.split("text", seconds: .nan).isEmpty)
+precondition(SkygramSpeechPhrases.split(String(repeating: "A. ", count: 101), seconds: 30).isEmpty)
+""")
+
+    def test_icon_pack_formats(self):
+        model = source("Swiftgram/SGSimpleSettings/Sources/SkygramIconPack.swift")
+        self.run_swift("import Foundation\nenum DesignStyle { static let didChange = Notification.Name(\"test\") }\n" + model + r"""
+let json = try JSONEncoder().encode(SkygramIconPack.example)
+precondition(SkygramIconPack.read(json)?.name == "Orbit")
+precondition(SkygramIconPack.read(Data(count: 32769)) == nil)
+let android = try JSONSerialization.data(withJSONObject: ["packName": "Test", "icons": ["msg_search": "icons/search.svg", "msg_delete": "../bad.png", "msg_share": "run.js", "unknown": "extra.svg"]] as [String: Any])
+precondition(SkygramIconPack.metadata(android)?.1 == ["magnifyingglass": "icons/search.svg"])
+precondition(SkygramIconPack.metadata(Data(count: 524289)) == nil)
+""")
 
     def test_smart_folders_and_private_note_scope(self):
         features = source("Swiftgram/SGSimpleSettings/Sources/SkygramChatFeatures.swift")
@@ -354,12 +467,22 @@ precondition(SkygramChartSettings.index(x: 10, width: 300, count: 0) == nil)
     def test_forecast_missing_hours(self):
         widgets = source("submodules/ChatListUI/Sources/SkygramSearchWidgets.swift")
         model = widgets[widgets.index("struct SkygramForecast:"):widgets.index("    static func request(_ city:")]
-        self.run_swift("import Foundation\n" + model + """
+        settings = source("Swiftgram/SGSimpleSettings/Sources/SkygramWidgetsSettings.swift")
+        self.run_swift(settings + "\n" + model + """
+    static func seed(_ city: SkygramWidgetsSettings.City, _ value: SkygramForecast, _ age: Double) {
+        last = (city, Date().addingTimeInterval(-age), value)
+    }
 }
 let raw = #"{"timezone":"Europe/Kaliningrad","current":{"temperature_2m":2.4,"weather_code":3,"wind_speed_10m":16.6,"relative_humidity_2m":69},"hourly":{"time":[1797116400,1797120000,1797123600],"temperature_2m":[2.1,2.4,2.4],"weather_code":[3,3,3],"precipitation_probability":[null,10],"wind_speed_10m":[36],"uv_index":[null,4.5]}}"#
 let value = try JSONDecoder().decode(SkygramForecast.self, from: Data(raw.utf8))
 precondition(value.count == 2 && value.hourly.precipitation_probability[0] == nil)
 precondition(value.temperature.contains("2°"))
+let city = SkygramWidgetsSettings.city
+let other = SkygramWidgetsSettings.City(name: "Other", latitude: 0, longitude: 0, country: nil, admin1: nil)
+SkygramForecast.seed(city, value, 30)
+precondition(SkygramForecast.cached(city) != nil && SkygramForecast.cached(other) == nil)
+SkygramForecast.seed(city, value, 901)
+precondition(SkygramForecast.cached(city) == nil)
 precondition(value.values(metric: 1) == [nil, nil])
 precondition(value.values(metric: 2) == [nil, 10])
 precondition(value.values(metric: 3) == [10, nil])

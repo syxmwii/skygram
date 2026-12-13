@@ -5,7 +5,7 @@ import MultilineTextComponent
 import PlainButtonComponent
 import ItemListUI
 import SearchBarNode
-import SegmentedControlNode
+import ChatListUI
 import PresentationDataUtils
 import ContextUI
 import UndoUI
@@ -71,6 +71,14 @@ private func skygramChosenMusicIcons(_ fallback: SkygramMusicIcons) -> SkygramMu
     case 1: return skygramMusicMaterialIcons
     case 2: return skygramMusicRoundedIcons
     case 3: return skygramMusicNothingIcons
+    case 4:
+        guard let pack = SkygramIconPack.installed else { return fallback }
+        func map(_ name: String) -> String {
+            guard let replacement = pack.symbols[name], UIImage(systemName: replacement) != nil else { return name }
+            return replacement
+        }
+        let base = skygramMusicMaterialIcons
+        return SkygramMusicIcons(artwork: map(base.artwork), favorite: map(base.favorite), favoriteFilled: map(base.favoriteFilled), wave: map(base.wave), account: map(base.account), download: map(base.download), playlist: map(base.playlist), allPlaylists: map(base.allPlaylists))
     default: return fallback
     }
 }
@@ -84,7 +92,7 @@ private enum SkygramMusicChrome: Equatable {
 var skygramMusicGlass: Bool {
     guard !AyuLegacyUILaunch.isEnabled else { return false }
     switch SkygramDesignPart.music.style {
-    case .classic, .iMessage: return true
+    case .classic, .iMessage, .telegramX: return true
     case .materialExpressive, .nothing: return false
     }
 }
@@ -304,7 +312,7 @@ private final class SkygramMusicArtworkView: UIView {
         task = nil
         artworkKey = candidate
         self.imageView.contentMode = .center
-        self.imageView.image = UIImage(systemName: placeholder)
+        self.imageView.image = skygramMenuSymbol(placeholder)
         guard let candidate, let url = URL(string: candidate) else { return }
         if let image = Self.cache.object(forKey: candidate as NSString) {
             self.imageView.contentMode = .scaleAspectFill
@@ -434,7 +442,7 @@ private final class SkygramMusicTrackView: UIView {
         let enabled = canLike && !busy
         let label = liked ? (russian ? "Убрать из избранного" : "Remove from favorites") : (russian ? "В избранное" : "Add to favorites")
         let heartColor = (liked ? design.primary : design.onSurfaceVariant).withAlphaComponent(enabled ? 1 : 0.4)
-        let heart = Image(image: UIImage(systemName: liked ? design.icons.favoriteFilled : design.icons.favorite), tintColor: heartColor, size: CGSize(width: 22, height: 22), contentMode: .scaleAspectFit)
+        let heart = Image(image: skygramMenuSymbol(liked ? design.icons.favoriteFilled : design.icons.favorite), tintColor: heartColor, size: CGSize(width: 22, height: 22), contentMode: .scaleAspectFit)
         // The list can reuse this view for a different track even when the icon is identical.
         let favorite = PlainButtonComponent(
             content: AnyComponent(heart), minSize: CGSize(width: 44, height: 44),
@@ -594,6 +602,7 @@ final class SkygramMusicController: ViewController {
     private let russian: Bool
     private let searchBar: SearchBarNode
     private var settingQuery = false
+    private var lastOnlineQuery = ""
 
     private func setQuery(_ value: String) {
         settingQuery = true
@@ -602,8 +611,8 @@ final class SkygramMusicController: ViewController {
     }
     private let musicTitleView: CounterControllerTitleView?
     private weak var musicSettingsScreen: ViewController?
-    private let sections: SegmentedControlNode
-    private let searchSources: SegmentedControlNode
+    private let sections: SkygramSectionTabs
+    private let searchSources: SkygramSectionTabs
     private let list = ListViewImpl()
     private var listTypes: [ObjectIdentifier] = []
     private var listLocation: String?
@@ -635,25 +644,24 @@ final class SkygramMusicController: ViewController {
         let data = context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         self.russian = russian
-        let theme = SegmentedControlTheme(theme: data.theme)
         let titles = [russian ? "Главная" : "Home", russian ? "Поиск" : "Search", russian ? "Избранное" : "Favorites", russian ? "История" : "History"]
-        self.sections = SegmentedControlNode(theme: theme, items: titles.map { SegmentedControlItem(title: $0) }, selectedIndex: 0)
-        self.searchSources = SegmentedControlNode(theme: theme, items: ["YouTube", "SoundCloud"].map { SegmentedControlItem(title: $0) }, selectedIndex: 0)
-        self.searchBar = SearchBarNode(theme: SearchBarNodeTheme(theme: data.theme, hasBackground: false, hasSeparator: false), presentationTheme: data.theme, strings: data.strings, fieldStyle: .modern)
+        self.sections = SkygramSectionTabs(titles: titles, theme: data.theme, glass: skygramMusicGlass)
+        self.searchSources = SkygramSectionTabs(titles: ["YouTube", "SoundCloud"], theme: data.theme, glass: skygramMusicGlass)
+        self.searchBar = SearchBarNode(theme: SearchBarNodeTheme(theme: data.theme, hasBackground: false, hasSeparator: false), presentationTheme: data.theme, strings: data.strings, fieldStyle: skygramMusicGlass ? .glass : .modern)
         self.musicTitleView = detailTitle == nil ? CounterControllerTitleView(theme: data.theme) : nil
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: data))
         self.title = detailTitle ?? (russian ? "Музыка" : "Music")
         if let musicTitleView {
             navigationItem.titleView = musicTitleView
-            let settings = UIBarButtonItem(image: UIImage(systemName: "gearshape"), style: .plain, target: self, action: #selector(openSettings))
+            let settings = UIBarButtonItem(image: skygramMenuSymbol("gearshape"), style: .plain, target: self, action: #selector(openSettings))
             settings.accessibilityLabel = russian ? "Настройки музыки" : "Music settings"
             navigationItem.rightBarButtonItem = settings
             updateMusicTitle(theme: data.theme)
         }
         self.tabBarItem.title = self.title
         let tabSymbol = SkygramDesignPart.tabBar.style == .nothing ? "waveform.path" : "music.note"
-        self.tabBarItem.image = UIImage(systemName: tabSymbol)?.withRenderingMode(.alwaysTemplate)
-        self.tabBarItem.selectedImage = UIImage(systemName: tabSymbol)?.withRenderingMode(.alwaysTemplate)
+        self.tabBarItem.image = skygramMenuSymbol(tabSymbol)?.withRenderingMode(.alwaysTemplate)
+        self.tabBarItem.selectedImage = skygramMenuSymbol(tabSymbol)?.withRenderingMode(.alwaysTemplate)
         self.statusBar.statusBarStyle = data.theme.rootController.statusBarStyle.style
     }
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -690,15 +698,16 @@ final class SkygramMusicController: ViewController {
             if self.searchesLibrary {
                 self.refresh()
             } else {
+                self.lastOnlineQuery = ""
                 self.sections.selectedIndex = 0
                 self.changeSection()
             }
         }
         displayNode.addSubnode(searchBar)
         sections.selectedIndexChanged = { [weak self] _ in self?.changeSection() }
-        displayNode.addSubnode(sections)
+        displayNode.view.addSubview(sections)
         searchSources.selectedIndexChanged = { [weak self] _ in self?.changeSearchSource() }
-        displayNode.addSubnode(searchSources)
+        displayNode.view.addSubview(searchSources)
         sections.isHidden = detail
         searchBar.isHidden = showingAllPlaylists
         list.beganInteractiveDragging = { [weak self] _ in self?.searchBar.deactivate(clear: false) }
@@ -725,12 +734,10 @@ final class SkygramMusicController: ViewController {
         let controlWidth = max(1.0, width - left - right - 32.0)
         searchBar.frame = CGRect(x: 0.0, y: top, width: width, height: 52.0)
         searchBar.updateLayout(boundingSize: searchBar.frame.size, leftInset: left, rightInset: right, transition: transition)
-        let sectionSize = sections.updateLayout(.stretchToFill(width: controlWidth), transition: transition)
-        sections.frame = CGRect(origin: CGPoint(x: left + 16.0, y: searchBar.frame.maxY + 4.0), size: sectionSize)
-        let showSources = sections.selectedIndex == 1 && selectedPlaylist == nil
+        sections.frame = CGRect(x: left + 16, y: searchBar.frame.maxY + 4, width: controlWidth, height: 44)
+        let showSources = sections.selectedIndex == 1 && !detail
         searchSources.isHidden = !showSources
-        let sourceSize = searchSources.updateLayout(.stretchToFill(width: controlWidth), transition: transition)
-        searchSources.frame = CGRect(origin: CGPoint(x: left + 16.0, y: sections.frame.maxY + 6.0), size: sourceSize)
+        searchSources.frame = CGRect(x: left + 16, y: sections.frame.maxY + 6, width: controlWidth, height: 40)
         var contentTop = (showSources ? searchSources.frame.maxY : sections.frame.maxY) + 8.0
         if detail { contentTop = showingAllPlaylists ? searchBar.frame.minY : searchBar.frame.maxY }
         if let playback = self.service.panelSource.playback {
@@ -829,7 +836,7 @@ final class SkygramMusicController: ViewController {
             hint = russian ? "История" : "History"
         } else {
             library = tracks
-            hint = "V.Music"
+            hint = sections.selectedIndex == 1 ? (searchSources.selectedIndex == 0 ? "YouTube" : "SoundCloud") : "V.Music"
         }
         let placeholder = (russian ? "Поиск · " : "Search · ") + hint
         searchBar.placeholderString = NSAttributedString(string: placeholder, font: Font.regular(17.0), textColor: design.onSurfaceVariant)
@@ -884,9 +891,9 @@ final class SkygramMusicController: ViewController {
         let presentation = context.sharedContext.currentPresentationData.with { $0.skygramMusicPresentation }
         navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentation), transition: .immediate)
         searchBar.updateThemeAndStrings(theme: SearchBarNodeTheme(theme: presentation.theme, hasBackground: false, hasSeparator: false), presentationTheme: presentation.theme, strings: presentation.strings)
-        let theme = SegmentedControlTheme(theme: presentation.theme)
-        sections.updateTheme(theme)
-        searchSources.updateTheme(theme)
+        for tabs in [sections, searchSources] {
+            tabs.update(theme: presentation.theme, glass: skygramMusicGlass, font: design.font(size: 14, weight: .semibold), accent: design.primary, surface: design.surfaceHigh)
+        }
         searchBar.activity = (isSearching && !searchesLibrary) || (sections.selectedIndex == 2 && service.accountLoading)
         refreshSearchResults(design: design)
         if let selectedPlaylist, title != selectedPlaylist.name { title = selectedPlaylist.name }
@@ -992,6 +999,10 @@ final class SkygramMusicController: ViewController {
         setQuery("")
         tracks = []
         if self.sections.selectedIndex == 1 {
+            if !lastOnlineQuery.isEmpty {
+                setQuery(lastOnlineQuery)
+                updateQuery(lastOnlineQuery)
+            }
             self.searchBar.activate()
         } else {
             self.searchBar.deactivate(clear: false)
@@ -1257,6 +1268,7 @@ final class SkygramMusicController: ViewController {
             refresh()
             return
         }
+        lastOnlineQuery = searchText
         let generation = self.searchGeneration
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         self.tracks = []
@@ -1300,7 +1312,7 @@ final class SkygramMusicController: ViewController {
             items.append(ItemListSectionHeaderItem(presentationData: presentation, text: title, sectionId: section))
         }
         func link(_ title: String, _ symbol: String, _ label: String = "", section: Int32 = 0, accent: Bool = false, enabled: Bool = true, action: @escaping () -> Void) {
-            let icon = generateTintedImage(image: UIImage(systemName: symbol), color: design.primary)
+            let icon = generateTintedImage(image: skygramMenuSymbol(symbol), color: design.primary)
             items.append(ItemListDisclosureItem(presentationData: presentation, systemStyle: skygramMusicGlass ? .glass : .legacy, icon: icon, title: title, enabled: enabled, titleColor: accent ? .accent : .primary, label: label, sectionId: section, style: .blocks, disclosureStyle: accent ? .none : .arrow, action: enabled ? action : nil))
         }
         if isHome {
@@ -1520,7 +1532,7 @@ final class SkygramMusicController: ViewController {
             }
             return .action(ContextMenuActionItem(text: choice.title, textColor: destructive ? .destructive : .primary, icon: { theme in
                 guard let name = choice.symbol else { return nil }
-                return generateTintedImage(image: UIImage(systemName: name), color: destructive ? theme.contextMenu.destructiveColor : theme.contextMenu.primaryColor)
+                return generateTintedImage(image: skygramMenuSymbol(name), color: destructive ? theme.contextMenu.destructiveColor : theme.contextMenu.primaryColor)
             }, action: { _, finish in
                 finish(.default)
                 choice.action()

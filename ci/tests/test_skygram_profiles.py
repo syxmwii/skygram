@@ -39,10 +39,11 @@ extension URL {
 }
 #endif
 """
-        for name in ["SkygramWidgetsSettings", "SkygramSwipeSettings", "SkygramGlassSettings",
+        for name in ["SkygramSwipeSettings", "SkygramGlassSettings",
                      "SkygramLocalFolders", "SkygramVisualStyle", "AyuGramSettings",
                      "AyuGramSending", "AyuGramTabBarLayout"]:
             stubs += "typealias " + name + " = Notifications\n"
+        profile += "\n" + (SOURCES / "SkygramWidgetsSettings.swift").read_text()
         profile += "\n" + (SOURCES / "SkygramSchedule.swift").read_text()
         script = (profile + "\n" + backup).replace("UserDefaults.standard", "storage")
         script = script.replace("storedValues(.standard, domain: Bundle.main.bundleIdentifier", "storedValues(storage, domain: nil")
@@ -66,12 +67,34 @@ storage.set(false, forKey: "skygram.features.localPins")
 storage.set("materialExpressive", forKey: "skygram.designMix.messages")
 storage.set(84, forKey: "skygram.detail.topLeft")
 storage.set(2, forKey: "skygram.sendStyle")
+SkygramWidgetsSettings.order = Array(SkygramWidgetsSettings.identifiers.reversed())
+SkygramWidgetsSettings.cycleSize("music")
+SkygramWidgetsSettings.setEvent("Local only", account: 1, date: Date())
+Profiles.reactionTemplate = ["🔥", "👍"]
+for invalid in [["🔥", "🔥"], ["peer:123"], Array(Profiles.reactionChoices.prefix(7))] {
+    precondition(!Profiles.canTransfer("skygram.reactions.template", value: invalid))
+    Profiles.reactionTemplate = invalid
+    precondition(Profiles.reactionTemplate == ["🔥", "👍"])
+}
 let theme = Profiles.themeData()!
+Profiles.reactionTemplate = ["❤"]
+let oldTheme = try JSONSerialization.data(withJSONObject: ["format": "Skygram/1", "values": ["skygram.sendStyle": 1]])
+let beforeLegacyImport = Profiles.themeData()!
+Profiles.applyTheme(oldTheme)
+precondition(Profiles.reactionTemplate == ["❤"])
+precondition(SkygramWidgetsSettings.order.first == "music" && SkygramWidgetsSettings.size("music") == 2)
+Profiles.applyTheme(beforeLegacyImport)
 precondition(Profiles.validTheme(theme))
 let root = try JSONSerialization.jsonObject(with: theme) as! [String: Any]
 let visual = root["values"] as! [String: Any]
 precondition(visual[secret] == nil && visual["skygram.quickLock"] == nil && visual["skygram.features.notes"] == nil)
 precondition(visual["skygram.detail.topLeft"] as? Int == 84)
+precondition(!String(decoding: theme, as: UTF8.self).contains("Local only"))
+precondition(visual["skygram.widgets.size.music"] as? Int == 2)
+precondition(!Profiles.canTransfer("skygram.widgets.order", value: ["music", "music"]))
+precondition(!Profiles.canTransfer("skygram.widgets.size.music", value: 3))
+SkygramWidgetsSettings.cycleSize("music")
+SkygramWidgetsSettings.order = SkygramWidgetsSettings.identifiers
 for invalid in [[secret: 1], ["skygram.sendStyle": 5], ["skygram.detail.topLeft": 101]] {
     let bad = try JSONSerialization.data(withJSONObject: ["format": "Skygram/1", "values": invalid])
     precondition(!Profiles.validTheme(bad))
@@ -79,9 +102,13 @@ for invalid in [[secret: 1], ["skygram.sendStyle": 5], ["skygram.detail.topLeft"
 precondition(!Profiles.validTheme(Data(count: 32769)))
 storage.set(20, forKey: "skygram.detail.topLeft")
 Profiles.applyTheme(theme)
+precondition(Profiles.reactionTemplate == ["🔥", "👍"])
 precondition(storage.integer(forKey: "skygram.detail.topLeft") == 84)
+precondition(SkygramWidgetsSettings.order.first == "music" && SkygramWidgetsSettings.size("music") == 2)
 Profiles.applyTheme(storage.data(forKey: "skygram.theme.previous")!)
+precondition(Profiles.reactionTemplate == ["❤"])
 precondition(storage.integer(forKey: "skygram.detail.topLeft") == 20 && storage.bool(forKey: "skygram.quickLock"))
+precondition(SkygramWidgetsSettings.order.first == "currency" && SkygramWidgetsSettings.size("music") == 0)
 Profiles.save(.night)
 Profiles.apply(.work)
 precondition(storage.bool(forKey: secs))
@@ -97,6 +124,7 @@ precondition(values["skygram.designMix.music"] as? String == "materialExpressive
 precondition(values["skygram.designMix.player"] as? String == "nothing")
 precondition(values[secret] == nil && values[key] as? String == "iMessage")
 precondition(values["skygram.profile.v1.night"] != nil)
+precondition(values["skygram.reactions.template"] as? [String] == ["❤"])
 SkygramSchedule.current.enabled = false
 storage.set(false, forKey: "skygram.quickLock")
 Profiles.reset(.night)

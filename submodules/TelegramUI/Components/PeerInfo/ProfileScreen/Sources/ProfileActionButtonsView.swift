@@ -155,7 +155,7 @@ final class ProfileActionButtonsView: UIView {
                 labelFont = UIFont.monospacedSystemFont(ofSize: 11, weight: .medium)
             case .materialExpressive:
                 labelFont = Font.medium(12.0)
-            case .iMessage, .classic:
+            case .iMessage, .classic, .telegramX:
                 labelFont = Font.regular(11.0)
             }
             let rawLabelTitle = ProfileActionButtonsView.title(kind: kind, strings: strings)

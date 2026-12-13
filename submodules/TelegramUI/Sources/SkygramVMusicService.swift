@@ -856,13 +856,21 @@ final class SkygramVMusicService: NSObject {
     }
 
     private let meter = SkygramFileMeter()
+    private var meterTrack: String?
+    private var meterURL: URL?
+    private var meterRevision = -1
     private func updateLiveStatus() {
         var deadline: Date?
         if case let .deadline(date) = sleepMode { deadline = date }
         let live = SkygramLiveStatus.status(context.account.id.int64)
         live.readLevels = { [weak self] completion in
-            guard let self, self.isPlaying, let current = self.current, let url = self.cachedURL(for: current),
-                  ["mp3", "m4a"].contains(url.pathExtension.lowercased()) else { completion(nil); return }
+            guard let self, self.isPlaying, let current = self.current else { completion(nil); return }
+            if self.meterTrack != current.key || self.meterRevision != self.downloadRevision {
+                self.meterTrack = current.key
+                self.meterRevision = self.downloadRevision
+                self.meterURL = self.cachedURL(for: current)
+            }
+            guard let url = self.meterURL, ["mp3", "m4a"].contains(url.pathExtension.lowercased()) else { completion(nil); return }
             let generation = self.generation
             self.meter.read(url: url, seconds: self.player.currentTime().seconds) { [weak self] result in
                 completion(self?.generation == generation ? result : nil)
@@ -881,6 +889,9 @@ final class SkygramVMusicService: NSObject {
     }
 
     func closePanel() {
+        meterTrack = nil
+        meterURL = nil
+        meter.reset()
         cancelContinuation()
         saveQueuePosition()
         sleepTimer.cancel()
@@ -1591,6 +1602,9 @@ final class SkygramVMusicService: NSObject {
     }
 
     func clearCache() {
+        meter.reset()
+        meterURL = nil
+        meterTrack = nil
         stopDownloadBatch()
         trimRequest += 1
         measuredSizes.removeAll()
@@ -1742,6 +1756,13 @@ private final class SkygramFileMeter {
     private let queue = DispatchQueue(label: "skygram.widget.levels", qos: .utility)
     private var file: AVAudioFile?
     private var lastURL: URL?
+
+    func reset() {
+        queue.async {
+            self.lastURL = nil
+            self.file = nil
+        }
+    }
 
     func read(url: URL, seconds: Double, completion: @escaping (String?) -> Void) {
         queue.async {

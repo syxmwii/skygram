@@ -35,10 +35,10 @@ class NativeMusicPanelTests(unittest.TestCase):
     def test_music_uses_telegram_controls(self):
         music = self.read(SOURCES / 'SkygramMusicController.swift')
         settings = self.read(SOURCES / 'SkygramMusicSettings.swift')
-        for component in ('SearchBarNode(', 'SegmentedControlNode(', 'makeContextController(',
+        for component in ('SearchBarNode(', 'SkygramSectionTabs(', 'fieldStyle: skygramMusicGlass ? .glass : .modern', 'makeContextController(',
                           'ActionSheetController(', 'UndoOverlayController(', 'promptController('):
             self.assertIn(component, music)
-        for legacy in ('UIAlertController(', 'UISearchBar(', 'UISegmentedControl(', 'presentNative('):
+        for legacy in ('SegmentedControlNode(', 'UIAlertController(', 'UISearchBar(', 'UISegmentedControl(', 'presentNative('):
             self.assertNotIn(legacy, music + settings)
         self.assertIn('ItemListSwitchItem(', settings)
         self.assertIn('password ? .password', settings)

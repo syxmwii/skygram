@@ -6,7 +6,7 @@ public enum SkygramMessageTime {
 
     public static var showSeconds: Bool {
         get {
-            return UserDefaults.standard.bool(forKey: "skygram.messageTime.showSeconds")
+            return UserDefaults.standard.object(forKey: "skygram.messageTime.showSeconds") as? Bool ?? SGSimpleSettings.shared.secondsInMessages
         }
         set {
             UserDefaults.standard.set(newValue, forKey: "skygram.messageTime.showSeconds")

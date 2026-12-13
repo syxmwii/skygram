@@ -126,7 +126,9 @@ final class NotificationItemContainerNode: ASDisplayNode {
     
     var cancelledTimeout = false
     
-    init(theme: PresentationTheme, contentNode: NotificationItemNode?) {
+    init(theme: PresentationTheme, contentNode: NotificationItemNode?, island: Bool = false, reduceMotion: Bool = false) {
+        self.reduceIslandMotion = island && reduceMotion
+        self.island = island
         self.contentNode = contentNode
         self.theme = theme
         if AyuLegacyUI.isEnabled {
@@ -173,7 +175,9 @@ final class NotificationItemContainerNode: ASDisplayNode {
         view.alpha = 0
         return view
     }()
-    private let island = SkygramDetail.islandAlerts.enabled
+    let island: Bool
+    private let reduceIslandMotion: Bool
+    private var reduced: Bool { UIAccessibility.isReduceMotionEnabled || reduceIslandMotion || (island && !SkygramStyledSurface.motion.enabled) }
     private var collapsedIsland: [Double] {
         let y = max(15, (validLayout?.statusBarHeight ?? 0) * 0.5)
         return [Double(min(1, 120 / max(1, bannerFrame.width))), Double(min(1, 32 / max(1, bannerFrame.height))), Double(y)]
@@ -188,7 +192,7 @@ final class NotificationItemContainerNode: ASDisplayNode {
             velocities: [0.0, 0.0, 0.0],
             blurRadius: Self.blurRadius
         )
-        if island && !UIAccessibility.isReduceMotionEnabled && motion == nil {
+        if island && !reduced && motion == nil {
             islandShade.layer.animateAlpha(from: 1, to: 0, duration: 0.19)
             contentNode?.layer.animateAlpha(from: 0, to: 1, duration: 0.18, delay: 0.09)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -206,7 +210,7 @@ final class NotificationItemContainerNode: ASDisplayNode {
             return
         }
         self.isDismissing = true
-        if island && !UIAccessibility.isReduceMotionEnabled, let content = contentNode {
+        if island && !reduced, let content = contentNode {
             islandShade.alpha = 1
             islandShade.layer.animateAlpha(from: 0, to: 1, duration: 0.16)
             let start = content.layer.presentation()?.opacity ?? 1
@@ -273,7 +277,7 @@ final class NotificationItemContainerNode: ASDisplayNode {
         let toBlurRadius: CGFloat = presenting ? 0.0 : Self.blurRadius
         self.motion = Motion(springs: springs, startTime: startTime, duration: duration, durationFactor: durationFactor, fromBlurRadius: snapshot.blurRadius, toBlurRadius: toBlurRadius)
 
-        if UIAccessibility.isReduceMotionEnabled || self.validLayout == nil || self.bannerFrame.isEmpty {
+        if reduced || self.validLayout == nil || self.bannerFrame.isEmpty {
             self.finishMotion(presenting: presenting, generation: generation)
             return
         }

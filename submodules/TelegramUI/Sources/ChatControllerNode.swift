@@ -243,8 +243,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     let contentDimNode: ASDisplayNode
     private var skyGradient: CAGradientLayer?
     private var skyPhase: CGFloat = 0
+    private var skyGradientMotion = false
     func scrollSkyGradient(_ offset: CGFloat) {
-        guard let gradient = skyGradient, !UIAccessibility.isReduceMotionEnabled, offset.isFinite else { return }
+        guard let gradient = skyGradient, !UIAccessibility.isReduceMotionEnabled, skyGradientMotion, offset.isFinite else { return }
         skyPhase = (skyPhase + offset * 0.003).truncatingRemainder(dividingBy: 2 * .pi)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -1507,9 +1508,50 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
     
+    private var snowLayer: CAEmitterLayer?
+    private func updateSnow() {
+        guard isInFocus, SkygramChatFeature.chatSnow.enabled, SkygramStyledSurface.motion.enabled,
+              !UIAccessibility.isReduceMotionEnabled, !ProcessInfo.processInfo.isLowPowerModeEnabled,
+              !self.context.sharedContext.currentPresentationData.with({ $0.reduceMotion }) else {
+            snowLayer?.removeFromSuperlayer()
+            snowLayer = nil
+            return
+        }
+        let bounds = backgroundNode.bounds
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let layer: CAEmitterLayer
+        if let current = snowLayer {
+            layer = current
+        } else {
+            layer = CAEmitterLayer()
+            layer.emitterShape = .line
+            layer.masksToBounds = true
+            let cell = CAEmitterCell()
+            cell.contents = UIGraphicsImageRenderer(size: CGSize(width: 6, height: 6)).image { _ in
+                UIColor.white.withAlphaComponent(0.72).setFill()
+                UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 6, height: 6)).fill()
+            }.cgImage
+            cell.birthRate = 6
+            cell.velocity = 82
+            cell.velocityRange = 24
+            cell.lifetime = 18
+            cell.emissionLongitude = .pi / 2
+            cell.emissionRange = 0.35
+            cell.scale = 0.45
+            cell.scaleRange = 0.22
+            layer.emitterCells = [cell]
+            backgroundNode.layer.addSublayer(layer)
+            snowLayer = layer
+        }
+        layer.frame = bounds
+        layer.emitterPosition = CGPoint(x: bounds.midX, y: -4)
+        layer.emitterSize = CGSize(width: bounds.width, height: 1)
+    }
+
     private var isInFocus: Bool = false
     func inFocusUpdated(isInFocus: Bool) {
         self.isInFocus = isInFocus
+        self.updateSnow()
         self.ayuGramBackgroundEffects?.updateIsVisible(isInFocus)
         self.historyNode.isCoveredByAnotherScreen = !isInFocus
         
@@ -2592,6 +2634,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         if self.ownsBackgroundNode {
             transition.updateFrame(node: self.backgroundNode, frame: wallpaperBounds)
             if SkygramDetail.scrollGradient.enabled {
+                skyGradientMotion = SkygramStyledSurface.motion.enabled && !self.context.sharedContext.currentPresentationData.with({ $0.reduceMotion })
                 let gradient = skyGradient ?? CAGradientLayer()
                 if skyGradient == nil {
                     skyGradient = gradient
@@ -2623,6 +2666,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.backgroundNode.updateLayout(size: wallpaperBounds.size, displayMode: displayMode, transition: transition)
         }
         self.ayuGramBackgroundEffects?.updateLayout(size: wallpaperBounds.size)
+        self.updateSnow()
 
         transition.updateBounds(node: self.historyNodeContainer, bounds: contentBounds)
         transition.updatePosition(node: self.historyNodeContainer, position: contentBounds.center)

@@ -256,6 +256,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var validLayout: ContainerViewLayout?
     private var skygramChatLockCover: UIView?
     private var skygramDeviceLockPresented = false
+    private var skygramDeviceAuthorized = false
     private var skygramChatLockPromptVisible = false
     var skygramRecentMediaPopup: SkygramRecentPhotoPopup?
     
@@ -385,6 +386,11 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var clearCacheDisposable: MetaDisposable?
     var bankCardDisposable: MetaDisposable?
     var hasActiveGroupCallDisposable: Disposable?
+    public var skygramGroupAccountLabel: String?
+    var skygramHasOtherAccounts = false
+    let skygramGroupAccountsObserver = MetaDisposable()
+    let skygramGroupAccountsRequest = MetaDisposable()
+    var skygramCanChooseAccount: Bool { self.isAppeared && self.skygramChatLockCover == nil }
     var sendAsPeersDisposable: Disposable?
     var preloadAttachBotIconsDisposables: DisposableSet?
     var keepMessageCountersSyncrhonizedDisposable: Disposable?
@@ -7140,6 +7146,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.selectAddMemberDisposable.dispose()
         self.addMemberDisposable.dispose()
         self.joinChannelDisposable.dispose()
+        self.skygramGroupAccountsObserver.dispose()
+        self.skygramGroupAccountsRequest.dispose()
         self.sendAsPeersDisposable?.dispose()
         self.preloadAttachBotIconsDisposables?.dispose()
         self.keepMessageCountersSyncrhonizedDisposable?.dispose()
@@ -7692,6 +7700,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     override public func loadDisplayNode() {
         self.loadDisplayNodeImpl()
         NotificationCenter.default.addObserver(self, selector: #selector(self.skygramChatLockChanged), name: AyuGramHiddenChats.didChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.skygramDeviceLockChanged), name: SkygramChatLock.didChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.skygramChatWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.skygramChatLockChanged), name: UIApplication.didBecomeActiveNotification, object: nil)
         self.skygramChatLockChanged()
@@ -7711,7 +7720,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
         let cover = UIView(frame: self.view.bounds)
         cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        cover.backgroundColor = self.presentationData.theme.list.plainBackgroundColor
+        cover.backgroundColor = self.presentationData.theme.list.plainBackgroundColor.withAlphaComponent(1)
+        cover.isOpaque = true
+        cover.accessibilityViewIsModal = true
         let button = UIButton(type: .system)
         button.frame = cover.bounds
         button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -7729,11 +7740,15 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         guard SkygramChatLock.needsUnlock(peer: peerId.toInt64(), account: account), !self.skygramDeviceLockPresented else {
             return
         }
+        self.skygramShowChatLockCover()
+        self.chatDisplayNode.historyNode.canReadHistory.set(.single(false))
         self.skygramDeviceLockPresented = true
         let locale = self.presentationData.strings.baseLanguageCode
         let title = self.title ?? ""
         let screen = SkygramChatLockScreen(context: self.context, peerId: peerId.toInt64(), title: title, russian: locale.lowercased().hasPrefix("ru"), onUnlocked: { [weak self] in
             self?.skygramDeviceLockPresented = false
+            self?.skygramDeviceAuthorized = true
+            self?.skygramChatLockChanged()
         })
         screen.onCancelled = { [weak self] in
             self?.skygramDeviceLockPresented = false
@@ -7742,13 +7757,30 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.present(screen, in: .window(.root))
     }
 
+    @objc private func skygramDeviceLockChanged() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.skygramDeviceLockChanged() }
+            return
+        }
+        self.skygramDeviceAuthorized = false
+        self.skygramChatLockChanged()
+    }
+
     @objc private func skygramChatWillResignActive() {
-        guard let peerId = self.chatLocation.peerId, AyuGramHiddenChats.shared.phraseId(for: peerId.toInt64()) != nil else { return }
+        guard let peerId = self.chatLocation.peerId else { return }
+        self.skygramDeviceAuthorized = false
+        guard AyuGramHiddenChats.shared.phraseId(for: peerId.toInt64()) != nil || SkygramChatLock.isLocked(peer: peerId.toInt64(), account: self.context.account.id.int64) else { return }
         self.skygramShowChatLockCover()
         self.chatDisplayNode.historyNode.canReadHistory.set(.single(false))
     }
 
     @objc private func skygramChatLockChanged() {
+        if let peerId = self.chatLocation.peerId, !skygramDeviceAuthorized, SkygramChatLock.needsUnlock(peer: peerId.toInt64(), account: self.context.account.id.int64) {
+            self.skygramShowChatLockCover()
+            self.chatDisplayNode.historyNode.canReadHistory.set(.single(false))
+            if self.isAppeared && UIApplication.shared.applicationState == .active { self.skygramPresentDeviceLockIfNeeded() }
+            return
+        }
         guard let peerId = self.chatLocation.peerId, AyuGramHiddenChats.shared.isHidden(peerId.toInt64()) else {
             self.skygramChatLockCover?.removeFromSuperview()
             self.skygramChatLockCover = nil
@@ -7760,6 +7792,11 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
 
     @objc private func skygramRequestChatUnlock() {
+        if self.skygramDeviceLockPresented { return }
+        if !self.skygramDeviceAuthorized, let peer = self.chatLocation.peerId, SkygramChatLock.needsUnlock(peer: peer.toInt64(), account: self.context.account.id.int64) {
+            self.skygramPresentDeviceLockIfNeeded()
+            return
+        }
         guard !self.skygramChatLockPromptVisible, let peerId = self.chatLocation.peerId,
               AyuGramHiddenChats.shared.isHidden(peerId.toInt64()),
               let phraseId = AyuGramHiddenChats.shared.phraseId(for: peerId.toInt64()) else { return }
@@ -7779,6 +7816,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        if !self.skygramDeviceLockPresented { self.skygramDeviceAuthorized = false }
         self.skygramChatLockChanged()
         self.forwardSideListAppearance(.willAppear, animated: animated)
         if let peerId = self.chatLocation.peerId {
@@ -7963,7 +8001,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         if self.skygramChatLockCover != nil {
             DispatchQueue.main.async { [weak self] in self?.skygramRequestChatUnlock() }
         }
-        self.skygramPresentDeviceLockIfNeeded()
+        if !self.skygramDeviceAuthorized { self.skygramPresentDeviceLockIfNeeded() }
         self.forwardSideListAppearance(.didAppear, animated: animated)
         self.prewarmSideListPanel()
         // The chat's unread counters are on screen again: asked again if it was away.
@@ -7982,6 +8020,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.chatDisplayNode.historyNode.experimentalSnapScrollToItem = false
         self.chatDisplayNode.historyNode.canReadHistory.set(self.skygramChatLockCover == nil ? self.computedCanReadHistoryPromise.get() : .single(false))
         self.isAppeared = true
+        self.observeSkygramGroupAccounts()
         self.historyReadsSuspendedWhileCovered = false
         self.updateIsOnScreen()
         self.chatDisplayNode.historyNode.areContentAnimationsEnabled = true
@@ -8448,6 +8487,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         
         self.chatDisplayNode.historyNode.canReadHistory.set(.single(false))
         self.isAppeared = false
+        self.skygramGroupAccountsObserver.set(nil)
+        self.skygramGroupAccountsRequest.set(nil)
         self.historyReadsSuspendedWhileCovered = false
         self.updateIsOnScreen()
         self.saveInterfaceState()

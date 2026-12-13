@@ -53,10 +53,11 @@ public enum SkygramSettingsProfiles {
     private static let transferOnly: Set<String> = [
         "skygram.quickLock", "skygram.alwaysHD", "skygram.streak.enabled", "skygram.forward.remember", "skygram.forward.hideNames",
         "skygram.forward.hideCaptions", "skygram.features.unifiedChats", "skygram.features.localPins", "skygram.features.localFolders",
+        "skygram.features.voiceSequence", "skygram.features.pollPreview", "skygram.features.miniAuthors", "skygram.features.chatSnow", "skygram.features.roundSlider", "skygram.features.roundFlip", "skygram.features.timedSpeech",
         "skygram.features.businessPanel", "skygram.features.businessAttribution",
-        "skygram.features.titlePortrait", "skygram.features.smartFolders", "skygram.features.notes", "skygram.features.wrapped"
+        "skygram.features.groupAccounts", "skygram.features.titlePortrait", "skygram.features.smartFolders", "skygram.features.notes", "skygram.features.wrapped"
     ]
-    private static let styles: Set<String> = ["classic", "materialExpressive", "nothing", "iMessage"]
+    private static let styles: Set<String> = ["classic", "materialExpressive", "nothing", "iMessage", "telegramX"]
     private static let actions: Set<String> = ["reply", "select", "contextMenu", "quickReaction", "none"]
     private static let options: [String: Set<String>] = [
         "skygram.typingAnimation.style": ["rise", "fade", "pop", "slide", "tilt"],
@@ -83,15 +84,37 @@ public enum SkygramSettingsProfiles {
         "skygram.visualStyle.accent.v1.nothing": 0...2, "skygram.visualStyle.accent.v1.iMessage": 0...2,
         "skygram.visualStyle.accent.v1.skygram": 0...2, "skygram.visualStyle.accent.v1.classic": 0...2
     ]
-    private static let keys = flags.union(options.keys).union(ranges.keys).union(["skygram.swipe.order"])
+    public static let reactionChoices = ["👍", "❤", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😢", "🎉", "🤩", "🙏", "👌", "😍", "🤣", "💯", "👎"]
+    private static let reactionKey = "skygram.reactions.template"
+    public static var reactionTemplate: [String] {
+        get {
+            let value = UserDefaults.standard.stringArray(forKey: reactionKey) ?? []
+            return valid(value, key: reactionKey) ? value : []
+        }
+        set {
+            guard valid(newValue, key: reactionKey) else { return }
+            UserDefaults.standard.set(newValue, forKey: reactionKey)
+        }
+    }
+
+    private static let widgetSizes = Set(SkygramWidgetsSettings.identifiers.map { "skygram.widgets.size." + $0 })
+    private static let layoutKeys = widgetSizes.union(["skygram.widgets.order", reactionKey])
+    private static let keys = flags.union(options.keys).union(ranges.keys).union(["skygram.swipe.order"]).union(layoutKeys)
 
     private static func valid(_ value: Any, key: String) -> Bool {
+        if key == reactionKey, let emojis = value as? [String] {
+            return emojis.count <= 6 && Set(emojis).count == emojis.count && emojis.allSatisfy(reactionChoices.contains)
+        }
         if let options = options[key], let string = value as? String { return options.contains(string) }
+        if key == "skygram.widgets.order", let order = value as? [String] {
+            return order.count == SkygramWidgetsSettings.identifiers.count && Set(order) == Set(SkygramWidgetsSettings.identifiers)
+        }
         if key == "skygram.swipe.order", let order = value as? [String] {
             return order.count == Set(order).count && Set(order).isSubset(of: actions)
         }
         guard let number = value as? NSNumber else { return false }
         if CFGetTypeID(number) == CFBooleanGetTypeID() { return flags.contains(key) || transferOnly.contains(key) }
+        if widgetSizes.contains(key), let size = value as? Int { return (0...2).contains(size) }
         guard let range = ranges[key], let integer = value as? Int else { return false }
         return range.contains(integer)
     }
@@ -99,11 +122,15 @@ public enum SkygramSettingsProfiles {
     private static var themeKeys: Set<String> {
         let prefixes = ["skygram.design", "skygram.visualStyle.", "skygram.style.", "skygram.detail.", "skygram.glass.", "skygram.typingAnimation."]
         return Set(keys.filter { key in prefixes.contains(where: { key.hasPrefix($0) }) })
+            .union(layoutKeys)
             .union(["skygram.sendStyle", "skygram.iconPack", "skygram.composerRoundness", "skygram.chatCardRoundness"])
     }
 
     public static func themeData() -> Data? {
-        let values = snapshot().filter { themeKeys.contains($0.key) }
+        var values = snapshot().filter { themeKeys.contains($0.key) }
+        values[reactionKey] = reactionTemplate
+        values["skygram.widgets.order"] = SkygramWidgetsSettings.order
+        for id in SkygramWidgetsSettings.identifiers { values["skygram.widgets.size." + id] = SkygramWidgetsSettings.size(id) }
         return try? JSONSerialization.data(withJSONObject: ["format": "Skygram/1", "values": values], options: [.sortedKeys])
     }
 
@@ -119,7 +146,10 @@ public enum SkygramSettingsProfiles {
     public static func applyTheme(_ data: Data) {
         guard let values = decodeTheme(data), let previous = themeData() else { return }
         UserDefaults.standard.set(previous, forKey: "skygram.theme.previous")
-        for key in themeKeys { UserDefaults.standard.set(values[key], forKey: key) }
+        // Preserve the layout and reaction template when importing older themes.
+        for key in themeKeys where !layoutKeys.contains(key) || values[key] != nil {
+            UserDefaults.standard.set(values[key], forKey: key)
+        }
         notify()
     }
 
@@ -140,7 +170,7 @@ public enum SkygramSettingsProfiles {
     }
 
     private static func snapshot() -> [String: Any] {
-        var result: [String: Any] = [:]
+        var result: [String: Any] = [reactionKey: reactionTemplate]
         for key in keys {
             if let value = UserDefaults.standard.object(forKey: key), valid(value, key: key) { result[key] = value }
         }
@@ -156,7 +186,7 @@ public enum SkygramSettingsProfiles {
                 } else {
                     defaults.set(value, forKey: key)
                 }
-            } else {
+            } else if !layoutKeys.contains(key) {
                 defaults.removeObject(forKey: key)
             }
         }

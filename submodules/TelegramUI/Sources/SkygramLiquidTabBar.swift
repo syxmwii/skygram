@@ -19,6 +19,13 @@ import PresentationDataUtils
 @available(iOS 13.0, *)
 func skygramMenuSymbol(_ symbol: String) -> UIImage? {
     let pack = SkygramDetail.iconPack
+    if pack == 4 {
+        if let bytes = SkygramIconPack.bitmap(symbol), let image = UIImage(data: bytes, scale: 3) {
+            return image.withRenderingMode(.alwaysTemplate)
+        }
+        if let name = SkygramIconPack.installed?.symbols[symbol], let image = UIImage(systemName: name) { return image }
+        return UIImage(systemName: symbol)
+    }
     guard pack != 0 else { return UIImage(systemName: symbol) }
     let base = symbol.replacingOccurrences(of: ".fill", with: "")
     let name = pack == 2 ? base + ".fill" : base
@@ -80,7 +87,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(restoreBar), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(resumeBar), name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(restoreBar), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
-        for name in [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification, SkygramLocalPins.didChange] {
+        for name in [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification, SkygramLocalPins.didChange, SkygramLocalFolders.didChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(dismissImmediately), name: name, object: nil)
         }
         pan.maximumNumberOfTouches = 1
@@ -491,7 +498,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         guard SkygramChatFeature.localPins.enabled, id.namespace == Namespaces.Peer.CloudUser,
               id != context.account.peerId, !id.isRepliesOrVerificationCodes, !id.isTelegramNotifications else { return false }
         let account = context.account.id.int64
-        return !SkygramChatLock.isLocked(peer: id.toInt64(), account: account) && !AyuGramHiddenChats.shared.isHidden(id.toInt64())
+        return !SkygramLocalFolders.protectedPeers(account: account).contains(id.toInt64()) && !SkygramChatLock.isLocked(peer: id.toInt64(), account: account) && !AyuGramHiddenChats.shared.isHidden(id.toInt64())
     }
 
     private func revealPins(token: Int) {

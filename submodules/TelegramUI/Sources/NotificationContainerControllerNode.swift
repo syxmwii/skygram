@@ -85,6 +85,24 @@ final class NotificationContainerControllerNode: ASDisplayNode {
         }
     }
     
+    func clearPrivateBanner() {
+        // An outgoing notification may still be animating behind its replacement.
+        for case let node as NotificationItemContainerNode in self.subnodes ?? [] where node !== blockingItemAndNode?.1 {
+            node.removeFromSupernode()
+        }
+        guard topItemAndNode != nil else { return }
+        timeoutTimer?.invalidate()
+        timeoutTimer = nil
+        topItemAndNode = nil
+        if blockingItemAndNode == nil { displayingItemsUpdated?(false) }
+    }
+
+    func previewIsland() {
+        guard blockingItemAndNode == nil, topItemAndNode == nil || topItemAndNode?.0 is SkygramPreviewNotification else { return }
+        let ru = presentationData.strings.baseLanguageCode.hasPrefix("ru")
+        enqueue(SkygramPreviewNotification(title: "Skygram", subtitle: ru ? "Так выглядит уведомление из острова" : "This is a Dynamic Island notification", color: presentationData.theme.list.itemPrimaryTextColor))
+    }
+
     func enqueue(_ item: NotificationItem) {
         if self.blockingItemAndNode != nil {
             return
@@ -99,34 +117,25 @@ final class NotificationContainerControllerNode: ASDisplayNode {
         let useCompactLayout = "".isEmpty
         
         let itemNode = item.node(compact: useCompactLayout)
-        let containerNode = NotificationItemContainerNode(theme: self.presentationData.theme, contentNode: itemNode)
+        let island = item is SkygramPreviewNotification || (item is ChatMessageNotificationItem && SkygramDetail.islandAlerts.enabled)
+        let containerNode = NotificationItemContainerNode(theme: self.presentationData.theme, contentNode: itemNode, island: island, reduceMotion: presentationData.reduceMotion)
         containerNode.item = item
-        containerNode.dismissed = { [weak self] item in
-            if let strongSelf = self {
-                if let (topItem, topItemNode) = strongSelf.topItemAndNode, topItem.groupingKey != nil && topItem.groupingKey == item.groupingKey {
-                    topItemNode.removeFromSupernode()
-                    strongSelf.topItemAndNode = nil
-                    
-                    if let strongSelf = self, strongSelf.topItemAndNode == nil {
-                        strongSelf.displayingItemsUpdated?(false)
-                    }
-                }
-            }
+        containerNode.dismissed = { [weak self, weak containerNode] _ in
+            guard let self, let containerNode, self.topItemAndNode?.1 === containerNode else { return }
+            self.timeoutTimer?.invalidate()
+            self.timeoutTimer = nil
+            containerNode.removeFromSupernode()
+            self.topItemAndNode = nil
+            self.displayingItemsUpdated?(false)
         }
-        containerNode.cancelTimeout = { [weak self] item in
-            if let strongSelf = self {
-                if let (topItem, _) = strongSelf.topItemAndNode, topItem.groupingKey != nil && topItem.groupingKey == item.groupingKey {
-                    strongSelf.timeoutTimer?.invalidate()
-                    strongSelf.timeoutTimer = nil
-                }
-            }
+        containerNode.cancelTimeout = { [weak self, weak containerNode] _ in
+            guard let self, let containerNode, self.topItemAndNode?.1 === containerNode else { return }
+            self.timeoutTimer?.invalidate()
+            self.timeoutTimer = nil
         }
-        containerNode.resumeTimeout = { [weak self] item in
-            if let strongSelf = self {
-                if let (topItem, _) = strongSelf.topItemAndNode, topItem.groupingKey != nil && topItem.groupingKey == item.groupingKey {
-                    strongSelf.resetTimeoutTimer()
-                }
-            }
+        containerNode.resumeTimeout = { [weak self, weak containerNode] _ in
+            guard let self, let containerNode, self.topItemAndNode?.1 === containerNode else { return }
+            self.resetTimeoutTimer()
         }
         self.topItemAndNode = (item, containerNode)
         
@@ -231,9 +240,11 @@ final class NotificationContainerControllerNode: ASDisplayNode {
         #else
             timeout = 5.0
         #endif
-        let timeoutTimer = SwiftSignalKit.Timer(timeout: SkygramDetail.islandAlerts.enabled && !UIAccessibility.isVoiceOverRunning ? 2.5 : timeout, repeat: false, completion: { [weak self] in
+        guard let (_, expected) = topItemAndNode else { return }
+        let delay = UIAccessibility.isVoiceOverRunning ? max(8, timeout) : (expected.island ? 3.5 : timeout)
+        let timeoutTimer = SwiftSignalKit.Timer(timeout: delay, repeat: false, completion: { [weak self, weak expected] in
             if let strongSelf = self {
-                if let (_, topItemNode) = strongSelf.topItemAndNode {
+                if let (_, topItemNode) = strongSelf.topItemAndNode, topItemNode === expected {
                     strongSelf.topItemAndNode = nil
                     strongSelf.displayingItemsUpdated?(false)
                     topItemNode.animateOut(completion: { [weak topItemNode] in

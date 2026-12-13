@@ -17,11 +17,11 @@ import SGStrings
 import AyuSpotify
 
 private enum AyuScreenSection: Int32 {
-    case hero, ghost, hide, behavior, content, chats, sending, history, transfer, video, readAll, client, appearance, music, power, powerRules, update, security, support, assistant, donate, pages, other, favorites
+    case hero, ghost, hide, behavior, content, chats, sending, history, transfer, video, readAll, client, appearance, music, power, powerRules, update, security, support, assistant, donate, pages, other, favorites, island
 }
 
 private enum AyuScreenPage: Equatable {
-    case main, privacy, chats, ai, client, appearance, security, support, power
+    case main, privacy, chats, ai, client, appearance, security, support, power, island
 
     var sections: [AyuScreenSection] {
         switch self {
@@ -30,6 +30,8 @@ private enum AyuScreenPage: Equatable {
                 return [.hero, .update, .pages] + AyuScreenPage.subpages.flatMap { $0.sections } + [.other]
             }
             return [.hero, .update, .pages, .other]
+        case .island:
+            return [.island]
         case .privacy:
             return [.ghost, .hide, .behavior, .content]
         case .chats:
@@ -53,6 +55,8 @@ private enum AyuScreenPage: Equatable {
         switch self {
         case .main:
             return "Skygram"
+        case .island:
+            return "Skygram.Island.Title"
         case .privacy:
             return "Ayu.Page.Privacy"
         case .chats:
@@ -72,7 +76,7 @@ private enum AyuScreenPage: Equatable {
         }
     }
 
-    static let subpages: [AyuScreenPage] = [.privacy, .chats, .ai, .client, .appearance, .security, .support]
+    static let subpages: [AyuScreenPage] = [.privacy, .chats, .ai, .client, .appearance, .security, .support, .island]
 }
 
 private enum AyuScreenToggle: Equatable, Codable {
@@ -85,6 +89,7 @@ private enum AyuScreenToggle: Equatable, Codable {
     case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
     case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
     case styledSurface(SkygramStyledSurface)
+    case islandAlerts, islandActivities, islandPrivate
     case cancelSendButton
     case folderTabs, folderShortcut, quickLock, styleSchedule, snippetSuggestions
     case chatFeature(SkygramChatFeature), profileSwitch, transferSwitch
@@ -126,6 +131,7 @@ private enum AyuScreenLink: Equatable {
     case cacheCleanup
     case spamFilter
     case update, checkUpdates, exportSettings, importSettings, ghostExceptions, sendingSettings, panels, readAllMessages
+    case islandPreview
     case page(AyuScreenPage)
     case profileDesigner
     case spotify
@@ -332,7 +338,8 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
         (.client, "paintbrush.fill", .orange, ""),
         (.appearance, "paintpalette.fill", .purple, ""),
         (.security, "lock.shield.fill", .green, ""),
-        (.support, "questionmark.circle.fill", .gray, "")
+        (.support, "questionmark.circle.fill", .gray, ""),
+        (.island, "capsule.fill", .purple, "")
     ]
     for (index, item) in pageItems.enumerated() {
         entries.append(.link(id: 60 + index, section: .pages, link: .page(item.0), symbol: item.1, tint: item.2, title: s(item.0.titleKey), label: item.3))
@@ -432,6 +439,14 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.link(id: 470, section: .assistant, link: .aiTypingSpeed, symbol: "gauge.medium", tint: .blue, title: s("Ayu.AITypingSpeed"), label: speedLabel))
     entries.append(.footer(id: 471, section: .assistant, text: s("Ayu.AIFooter")))
 
+    entries.append(.toggle(id: 472, section: .sending, key: .chatFeature(.voiceSequence), symbol: "play.circle", tint: .blue, title: swipeRussian ? "Следующее голосовое автоматически" : "Autoplay next voice message", subtitle: swipeRussian ? "Включая видеосообщения" : "Includes video messages", value: SkygramChatFeature.voiceSequence.enabled, enabled: true))
+    entries.append(.toggle(id: 473, section: .sending, key: .chatFeature(.pollPreview), symbol: "chart.bar", tint: .blue, title: swipeRussian ? "Итоги опросов до голосования" : "Preview available poll results", subtitle: swipeRussian ? "Если Telegram уже передал результаты. Скрытые итоги не раскрываются." : "Only when Telegram supplies the counts. Hidden results stay hidden.", value: SkygramChatFeature.pollPreview.enabled, enabled: true))
+    entries.append(.toggle(id: 474, section: .sending, key: .chatFeature(.miniAuthors), symbol: "person.circle", tint: .blue, title: swipeRussian ? "Мини-аватарки рядом с именем" : "Mini avatars beside sender names", subtitle: nil, value: SkygramChatFeature.miniAuthors.enabled, enabled: true))
+    entries.append(.toggle(id: 475, section: .sending, key: .chatFeature(.chatSnow), symbol: "snowflake", tint: .blue, title: swipeRussian ? "Снег в чатах" : "Snow in chats", subtitle: nil, value: SkygramChatFeature.chatSnow.enabled, enabled: true))
+    entries.append(.toggle(id: 476, section: .sending, key: .chatFeature(.roundSlider), symbol: "plus.magnifyingglass", tint: .blue, title: swipeRussian ? "Зум в видеосообщениях" : "Video message zoom slider", subtitle: nil, value: SkygramChatFeature.roundSlider.enabled, enabled: true))
+    entries.append(.toggle(id: 477, section: .sending, key: .chatFeature(.roundFlip), symbol: "camera.rotate", tint: .blue, title: swipeRussian ? "Поворот при смене камеры" : "Flip camera animation", subtitle: nil, value: SkygramChatFeature.roundFlip.enabled, enabled: true))
+    entries.append(.toggle(id: 478, section: .sending, key: .chatFeature(.timedSpeech), symbol: "waveform", tint: .blue, title: swipeRussian ? "Расшифровка по фразам" : "Transcript by phrase", subtitle: swipeRussian ? "Нажмите на фразу для перехода к примерному времени." : "Tap a phrase to seek to its estimated time.", value: SkygramChatFeature.timedSpeech.enabled, enabled: true))
+    entries.append(.toggle(id: 479, section: .sending, key: .chatFeature(.groupAccounts), symbol: "person.2", tint: .blue, title: swipeRussian ? "Выбор аккаунта в группах" : "Account picker in groups", subtitle: swipeRussian ? "Открывать группу с другого аккаунта через меню «…». Черновики хранятся отдельно." : "Open a group with another account from the … menu. Drafts stay separate.", value: SkygramChatFeature.groupAccounts.enabled, enabled: true))
     entries.append(.link(id: 490, section: .sending, link: .sendingSettings, symbol: "paperplane.fill", tint: .blue, title: s("Ayu.Sending.Title"), label: ""))
     entries.append(.footer(id: 491, section: .sending, text: s("Ayu.Sending.LinkInfo")))
     entries.append(.header(id: 500, section: .history, text: s("Ayu.History")))
@@ -457,7 +472,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.link(id: 640, section: .client, link: .quickSwipes, symbol: "hand.draw.fill", tint: .indigo, title: swipeRussian ? "Быстрые свайпы" : "Quick swipes", label: ""))
     entries.append(.link(id: 650, section: .client, link: .spamFilter, symbol: "hand.raised.fill", tint: .red, title: swipeRussian ? "Анти-спам" : "Anti-spam", label: SkygramSpamFilter.enabled ? "\(SkygramSpamFilter.words.count)" : (swipeRussian ? "выкл" : "off")))
     entries.append(.header(id: 660, section: .client, text: locale.lowercased().hasPrefix("ru") ? "Интерфейс" : "Interface"))
-    entries.append(.toggle(id: 670, section: .client, key: .showSeconds, symbol: "clock.fill", tint: .teal, title: swipeRussian ? "Секунды во времени сообщений" : "Seconds in message time", subtitle: nil, value: SkygramMessageTime.showSeconds, enabled: true))
+    entries.append(.toggle(id: 670, section: .client, key: .showSeconds, symbol: "clock.fill", tint: .teal, title: swipeRussian ? "Точное время сообщений с секундами" : "Seconds in message time", subtitle: nil, value: SkygramMessageTime.showSeconds, enabled: true))
     entries.append(.toggle(id: 680, section: .client, key: .typingAnimation, symbol: "text.cursor", tint: .purple, title: swipeRussian ? "Плавное появление букв" : "Animate typed characters", subtitle: swipeRussian ? "Локальная анимация обычного ввода." : "Local animation for regular text input.", value: SkygramTypingAnimation.enabled, enabled: true))
     if SkygramTypingAnimation.enabled {
         entries.append(.link(id: 685, section: .client, link: .typingStyle, symbol: "textformat", tint: .purple, title: swipeRussian ? "Стиль печати" : "Typing style", label: SkygramTypingAnimation.style.title(swipeRussian)))
@@ -494,7 +509,15 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.toggle(id: 870, section: .client, key: .premium, symbol: "star.fill", tint: .purple, title: s("Ayu.LocalPremium"), subtitle: s("Ayu.LocalPremiumInfo"), value: client.localPremium, enabled: true))
     entries.append(.link(id: 880, section: .client, link: .larpStars, symbol: "star.circle.fill", tint: .orange, title: s("Ayu.LarpStars"), label: AyuGramLarpBalance.stars.map { "\($0)" } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 890, section: .client, link: .larpTon, symbol: "diamond.fill", tint: .blue, title: s("Ayu.LarpTon"), label: AyuGramLarpBalance.tonNano.map { AyuGramLarpBalance.formatTon($0) } ?? s("Ayu.LarpOff")))
+    entries.append(.header(id: 891, section: .island, text: swipeRussian ? "Уведомления" : "Notifications"))
+    entries.append(.toggle(id: 892, section: .island, key: .islandAlerts, symbol: "bell.fill", tint: .blue, title: swipeRussian ? "Уведомления из острова" : "Dynamic Island notifications", subtitle: swipeRussian ? "Баннеры внутри Skygram. Системные уведомления iOS останутся прежними." : "Banners inside Skygram. System notifications stay unchanged.", value: SkygramDetail.islandAlerts.enabled, enabled: true))
+    entries.append(.link(id: 893, section: .island, link: .islandPreview, symbol: "play.circle.fill", tint: .blue, title: swipeRussian ? "Показать пример уведомления" : "Preview notification", label: ""))
+    entries.append(.header(id: 894, section: .island, text: swipeRussian ? "Активные действия" : "Activities"))
+    entries.append(.toggle(id: 895, section: .island, key: .islandActivities, symbol: "waveform", tint: .purple, title: swipeRussian ? "Остров активности" : "Activity island", subtitle: swipeRussian ? "Музыка, загрузки, запись голоса и таймер сна. Коснитесь для раскрытия, смахните вверх, чтобы скрыть." : "Music, downloads, voice recording and sleep timer. Tap to expand or swipe up to hide.", value: SkygramDetail.islandActivities.enabled, enabled: true))
+    entries.append(.toggle(id: 896, section: .island, key: .islandPrivate, symbol: "eye.slash.fill", tint: .gray, title: swipeRussian ? "Скрывать название трека" : "Hide track title", subtitle: swipeRussian ? "В острове и виджете музыки" : "In the island and music widget", value: SkygramDetail.islandPrivate.enabled, enabled: true))
+    entries.append(.footer(id: 897, section: .island, text: swipeRussian ? "Остров работает внутри приложения, в том числе на iPhone без Dynamic Island." : "Works inside the app, including on iPhones without Dynamic Island."))
     entries.append(.header(id: 900, section: .appearance, text: s("Skygram.Appearance.Title")))
+    entries.append(.link(id: 905, section: .appearance, link: .page(.island), symbol: "capsule.fill", tint: .purple, title: s("Skygram.Island.Title"), label: ""))
     entries.append(.link(id: 910, section: .appearance, link: .visualStyle, symbol: "paintpalette.fill", tint: .purple, title: locale.lowercased().hasPrefix("ru") ? "Стиль интерфейса" : "Interface style", label: ""))
     let schedule = SkygramSchedule.current
     entries.append(.toggle(id: 920, section: .appearance, key: .chatFeature(.titlePortrait), symbol: "person.crop.circle", tint: .indigo, title: swipeRussian ? "Аватар по центру в iMessage" : "Centered avatar in iMessage", subtitle: swipeRussian ? "Нажмите на фото, чтобы открыть его крупно, или на имя для профиля. Откройте чат заново." : "Tap the photo to enlarge it or the name for the profile. Reopen the chat to apply.", value: SkygramChatFeature.titlePortrait.enabled, enabled: true))
@@ -662,6 +685,11 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .uploadLikes:
         SkygramMusicPreferences.setUploadsLikes(value, account: context.account.id.int64)
+    case .islandAlerts: SkygramDetail.islandAlerts.enabled = value
+    case .islandActivities: SkygramDetail.islandActivities.enabled = value
+    case .islandPrivate:
+        SkygramDetail.islandPrivate.enabled = value
+        NotificationCenter.default.post(name: SkygramWidgetsSettings.didChange, object: nil)
     case let .styledSurface(surface):
         surface.enabled = value
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
@@ -931,6 +959,8 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         push(skygramGlassSettingsController(context: context))
     case .interfaceSettings:
         push(sgInterfaceSettingsController(context: context))
+    case .islandPreview:
+        NotificationCenter.default.post(name: SkygramDetail.previewIsland, object: context.account.id.int64)
     case .visualStyle:
         push(skygramVisualStyleController(context: context))
     case .tapSounds:
@@ -1400,6 +1430,10 @@ public func ayuGramSettingsScreen(context: AccountContext) -> ViewController {
     return ayuGramSettingsScreen(context: context, page: .main)
 }
 
+func skygramIslandSettingsController(context: AccountContext) -> ViewController {
+    return ayuGramSettingsScreen(context: context, page: .island)
+}
+
 func skygramAISettingsController(context: AccountContext) -> ViewController {
     return ayuGramSettingsScreen(context: context, page: .ai, searchID: 455)
 }
@@ -1424,9 +1458,10 @@ private func skygramSearchSettings(context: AccountContext, push: @escaping (Vie
             title = name
             searchText = name + " " + subtitle
             destination = .page(AyuGramLegacySettingsLayout.isEnabled ? .main : .power)
-        case let .link(_, _, link, _, _, name, _):
+        case let .link(id, _, link, _, _, name, _):
+            if id == 905 { continue }
             title = name
-            searchText = name
+            searchText = name + (link == .page(.island) ? " остров уведомления динамик айленд dynamic island notifications" : "")
             destination = link
         default:
             continue
@@ -1490,6 +1525,7 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage,
         let spamFilterObserver = NotificationCenter.default.addObserver(forName: SkygramSpamFilter.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
+        let designObserver = NotificationCenter.default.addObserver(forName: DesignStyle.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
         let widgetsObserver = NotificationCenter.default.addObserver(forName: SkygramWidgetsSettings.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
@@ -1501,6 +1537,7 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage,
             NotificationCenter.default.removeObserver(swipeObserver)
             NotificationCenter.default.removeObserver(cacheCleanupObserver)
             NotificationCenter.default.removeObserver(spamFilterObserver)
+            NotificationCenter.default.removeObserver(designObserver)
             NotificationCenter.default.removeObserver(widgetsObserver)
         }
     }

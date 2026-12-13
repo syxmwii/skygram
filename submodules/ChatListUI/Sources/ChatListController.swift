@@ -8641,10 +8641,87 @@ private func ayuAndroidMoreVerticalIcon() -> UIImage {
     })?.withRenderingMode(.alwaysTemplate) ?? UIImage()
 }
 
-/// Cross-account rows are read-only. Navigation is delegated to the account switcher.
+/// Overlay the owning account on the chat avatar, including in smart folders.
+private final class SkygramUnifiedCell: UITableViewCell {
+    private let chat = AvatarNode(font: avatarPlaceholderFont(size: 20))
+    private let owner = AvatarNode(font: avatarPlaceholderFont(size: 10))
+    private let ring = UIView()
+    private let name = UILabel()
+    private let account = UILabel()
+    private let badge = UILabel()
+    private var accountId: AccountRecordId?
+
+    init() {
+        super.init(style: .default, reuseIdentifier: "unified")
+        name.font = Font.semibold(17)
+        account.font = Font.regular(14)
+        badge.font = Font.semibold(13)
+        badge.textAlignment = .center
+        badge.layer.cornerRadius = 11
+        badge.clipsToBounds = true
+        ring.layer.cornerRadius = 13
+        contentView.addSubview(chat.view)
+        contentView.addSubview(ring)
+        ring.addSubview(owner.view)
+        for label in [name, account, badge] { contentView.addSubview(label) }
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(context: AccountContext, theme: PresentationTheme, peer: EnginePeer, title: String, login: EnginePeer?, label: String, unread: String?, muted: Bool) {
+        backgroundColor = theme.list.plainBackgroundColor
+        ring.backgroundColor = backgroundColor
+        name.textColor = theme.list.itemPrimaryTextColor
+        name.text = title
+        account.textColor = theme.list.itemSecondaryTextColor
+        account.text = label
+        badge.text = unread
+        badge.isHidden = unread == nil
+        badge.backgroundColor = muted ? theme.list.itemSecondaryTextColor : theme.list.itemAccentColor
+        badge.textColor = theme.list.plainBackgroundColor
+        if accountId != context.account.id {
+            // The same peer id may have different cached photos in two accounts.
+            chat.setPeer(context: context, theme: theme, peer: nil)
+            accountId = context.account.id
+        }
+        chat.setPeer(context: context, theme: theme, peer: peer, overrideImage: peer.id == context.account.peerId ? .savedMessagesIcon : nil, emptyColor: theme.list.mediaPlaceholderColor)
+        ring.isHidden = login == nil
+        owner.setPeer(context: context, theme: theme, peer: login, emptyColor: theme.list.mediaPlaceholderColor, displayDimensions: CGSize(width: 24, height: 24))
+        accessibilityLabel = [title, label, unread].compactMap { $0 }.joined(separator: ", ")
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let box = contentView.bounds
+        let left = max(14, safeAreaInsets.left + 8)
+        let right = box.width - max(14, safeAreaInsets.right + 8)
+        let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+            CGRect(x: rtl ? box.width - x - w : x, y: y, width: max(0, w), height: h)
+        }
+        chat.frame = rect(left, box.midY - 25, 50, 50)
+        ring.frame = rect(left + 30, box.midY + 3, 26, 26)
+        owner.frame = ring.bounds.insetBy(dx: 2, dy: 2)
+        let width = badge.isHidden ? 0 : max(22, ceil(badge.intrinsicContentSize.width) + 12)
+        badge.frame = rect(right - width, box.midY - 11, width, 22)
+        let x = left + 68
+        name.frame = rect(x, box.midY - 22, right - width - x - 6, 23)
+        account.frame = rect(x, box.midY + 2, right - width - x - 6, 20)
+        separatorInset = UIEdgeInsets(top: 0, left: rtl ? 0 : x, bottom: 0, right: rtl ? x : 0)
+    }
+}
+
 private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, UITableViewDelegate {
     private struct Row {
-        let account: AccountRecordId
+        let context: AccountContext
+        let login: EnginePeer?
+        let chat: EnginePeer
+        var account: AccountRecordId { context.account.id }
+        let unread: String?
+        let muted: Bool
         let owner: String
         let peer: EnginePeer.Id
         let title: String
@@ -8658,25 +8735,29 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
     private var more = false
     private let russian: Bool
     private let empty = UILabel()
-    private let filters: UISegmentedControl?
+    private let smart: Bool
+    private let filters: SkygramSectionTabs?
+    private var loadingMore = false
 
     init(context: AccountContext, smart: Bool = false) {
         let data = context.sharedContext.currentPresentationData.with { $0 }
         self.shared = context.sharedContext
         self.russian = data.strings.baseLanguageCode.hasPrefix("ru")
-        let labels = self.russian ? ["Личные", "Упоминания", "Ответить"] : ["Unread DMs", "Mentions", "To reply"]
-        self.filters = smart ? UISegmentedControl(items: labels) : nil
+        self.smart = smart
+        let labels = smart
+            ? (self.russian ? ["Личные · новые", "Упоминания", "Ответить"] : ["Unread DMs", "Mentions", "To reply"])
+            : (self.russian ? ["Все", "Непрочитанные", "Упоминания"] : ["All", "Unread", "Mentions"])
+        self.filters = SkygramSectionTabs(titles: labels, theme: data.theme, glass: !AyuLegacyUILaunch.isEnabled)
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: data))
         self.title = russian ? "Аккаунты вместе" : "All accounts"
         if let filters {
-            self.title = russian ? "Умные папки" : "Smart folders"
-            filters.selectedSegmentIndex = 0
-            filters.addTarget(self, action: #selector(self.changeFolder), for: .valueChanged)
+            if smart { self.title = russian ? "Умные папки" : "Smart folders" }
+            filters.selectedIndexChanged = { [weak self] _ in self?.changeFolder() }
         }
         self.statusBar.statusBarStyle = data.theme.rootController.statusBarStyle.style
         self.table.backgroundColor = data.theme.list.plainBackgroundColor
         self.table.separatorColor = data.theme.list.itemPlainSeparatorColor
-        self.table.rowHeight = 62
+        self.table.rowHeight = 72
         self.empty.textColor = data.theme.list.itemSecondaryTextColor
         self.empty.textAlignment = .center
         self.empty.text = russian ? "Загрузка…" : "Loading…"
@@ -8697,13 +8778,14 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
         self.displayNode.view.addSubview(self.table)
         if let filters { self.displayNode.view.addSubview(filters) }
         self.displayNodeDidLoad()
-        for name in [AyuGramHiddenChats.didChangeNotification, SkygramChatLock.didChange] {
+        for name in [AyuGramHiddenChats.didChangeNotification, SkygramChatLock.didChange, SkygramLocalFolders.didChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(self.refreshPrivacy), name: name, object: nil)
         }
         self.reloadAccounts()
     }
 
     @objc private func refreshPrivacy() {
+        self.more = false
         self.rows.removeAll()
         self.table.reloadData()
         self.reloadAccounts()
@@ -8716,20 +8798,25 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
     }
 
     private func reloadAccounts() {
-        let folder = self.filters.flatMap { SkygramSmartFolder(rawValue: $0.selectedSegmentIndex) }
+        let index = self.filters?.selectedIndex ?? 0
+        let folder = self.smart ? SkygramSmartFolder(rawValue: index) : nil
+        let unreadOnly = !self.smart && index == 1
+        let mentionsOnly = !self.smart && index == 2
         self.empty.text = self.russian ? "Загрузка…" : "Loading…"
         let limit = self.limit
         self.updates.set((self.shared.activeAccountContexts
         |> mapToSignal { _, accounts, _ -> Signal<[([Row], Bool)], NoError> in
             let sources = accounts.map { id, context, _ -> Signal<([Row], Bool), NoError> in
                 return combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)),
-                                     context.engine.messages.chatList(group: .root, count: limit))
+                                     context.engine.messages.chatList(group: .root, count: limit, includeCounters: true))
                 |> map { owner, list -> ([Row], Bool) in
                     let name = (owner?.addressName).map { "@" + $0 } ?? owner?.compactDisplayTitle ?? String(context.account.peerId.toInt64())
-                    let locked = SkygramChatLock.lockedPeers(account: id.int64)
+                    let locked = SkygramChatLock.lockedPeers(account: id.int64).union(SkygramLocalFolders.protectedPeers(account: id.int64))
                     let rows = list.items.compactMap { item -> Row? in
                         guard case let .chatList(peerId) = item.id, let peer = item.renderedPeer.peer,
                               !locked.contains(peerId.toInt64()), !AyuGramHiddenChats.shared.isHidden(peerId.toInt64()) else { return nil }
+                        if unreadOnly && item.readCounters?.isUnread != true { return nil }
+                        if mentionsOnly && !item.hasUnseenMentions { return nil }
                         if let folder {
                             let person: Bool
                             if case let .user(user) = peer {
@@ -8743,7 +8830,14 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
                             guard folder.matches(person: person, unread: item.readCounters?.isUnread == true,
                                                  mention: item.hasUnseenMentions, lastFromPeer: incoming) else { return nil }
                         }
-                        return Row(account: id, owner: name, peer: peerId, title: peer.compactDisplayTitle, timestamp: item.messages.last?.timestamp ?? 0)
+                        let count = item.readCounters?.count ?? 0
+                        let unread: String?
+                        if count > 0 {
+                            unread = (item.hasUnseenMentions ? "@ " : "") + (count > 999 ? "999+" : String(count))
+                        } else {
+                            unread = item.hasUnseenMentions ? "@" : (item.readCounters?.isUnread == true ? "•" : nil)
+                        }
+                        return Row(context: context, login: owner, chat: peer, unread: unread, muted: item.isMuted, owner: name, peer: peerId, title: peer.compactDisplayTitle, timestamp: item.messages.last?.timestamp ?? 0)
                     }
                     return (rows, list.hasEarlier)
                 }
@@ -8753,7 +8847,12 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
         }
         |> deliverOnMainQueue).startStrict(next: { [weak self] groups in
             guard let self else { return }
-            self.rows = groups.flatMap { $0.0 }.sorted { $0.timestamp > $1.timestamp }
+            self.loadingMore = false
+            self.rows = groups.flatMap { $0.0 }.sorted {
+                if $0.timestamp != $1.timestamp { return $0.timestamp > $1.timestamp }
+                if $0.account != $1.account { return $0.account.int64 < $1.account.int64 }
+                return $0.peer.toInt64() < $1.peer.toInt64()
+            }
             self.more = groups.contains { $0.1 }
             self.empty.text = self.rows.isEmpty && !self.more ? (self.russian ? "Нет чатов" : "No chats") : nil
             self.table.reloadData()
@@ -8765,8 +8864,8 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
         var top = self.navigationLayout(layout: layout).navigationFrame.maxY
         if let filters {
             let inset = layout.safeInsets.left + 12
-            filters.frame = CGRect(x: inset, y: top + 6, width: max(0, layout.size.width - inset - layout.safeInsets.right - 12), height: 34)
-            top += 46
+            filters.frame = CGRect(x: inset, y: top + 6, width: max(0, layout.size.width - inset - layout.safeInsets.right - 12), height: 44)
+            top += 56
         }
         self.table.frame = CGRect(x: 0, y: top, width: layout.size.width, height: max(0, layout.size.height - top - layout.intrinsicInsets.bottom))
     }
@@ -8776,34 +8875,38 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "chat") ?? UITableViewCell(style: .subtitle, reuseIdentifier: "chat")
         let theme = self.shared.currentPresentationData.with { $0.theme }
-        cell.backgroundColor = tableView.backgroundColor
-        cell.detailTextLabel?.textColor = theme.list.itemAccentColor
         if indexPath.row < self.rows.count {
             let row = self.rows[indexPath.row]
-            cell.textLabel?.textColor = theme.list.itemPrimaryTextColor
-            cell.textLabel?.text = row.title
-            cell.detailTextLabel?.text = row.owner
-        } else {
-            cell.textLabel?.textColor = theme.list.itemAccentColor
-            cell.textLabel?.text = self.russian ? "Показать ещё" : "Show more"
-            cell.detailTextLabel?.text = nil
+            let cell = (tableView.dequeueReusableCell(withIdentifier: "unified") as? SkygramUnifiedCell) ?? SkygramUnifiedCell()
+            cell.configure(context: row.context, theme: theme, peer: row.chat, title: row.title, login: row.login, label: row.owner, unread: row.unread, muted: row.muted)
+            return cell
         }
+        let cell = tableView.dequeueReusableCell(withIdentifier: "more") ?? UITableViewCell(style: .default, reuseIdentifier: "more")
+        cell.backgroundColor = tableView.backgroundColor
+        cell.textLabel?.textColor = theme.list.itemAccentColor
+        cell.textLabel?.textAlignment = .center
+        cell.textLabel?.text = self.loadingMore ? (self.russian ? "Загрузка…" : "Loading…") : (self.russian ? "Показать ещё" : "Show more")
         return cell
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         guard indexPath.row < self.rows.count else {
+            guard self.more, !self.loadingMore else { return }
+            self.loadingMore = true
+            tableView.reloadRows(at: [indexPath], with: .none)
             self.limit += 100
             self.reloadAccounts()
             return
         }
         let row = self.rows[indexPath.row]
         guard !SkygramChatLock.isLocked(peer: row.peer.toInt64(), account: row.account.int64),
+              !SkygramLocalFolders.protectedPeers(account: row.account.int64).contains(row.peer.toInt64()),
               !AyuGramHiddenChats.shared.isHidden(row.peer.toInt64()) else { return }
-        self.shared.navigateToChat(accountId: row.account, peerId: row.peer, messageId: nil)
+        let chat = self.shared.makeChatController(context: row.context, chatLocation: .peer(id: row.peer), subject: nil, botStart: nil, mode: .standard(.default), params: nil)
+        chat.skygramGroupAccountLabel = (self.russian ? "Аккаунт · " : "Account · ") + row.owner
+        (self.navigationController as? NavigationController)?.pushViewController(chat)
     }
 }
 

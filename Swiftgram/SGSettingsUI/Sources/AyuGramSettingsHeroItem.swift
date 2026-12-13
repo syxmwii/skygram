@@ -129,7 +129,7 @@ private final class AyuGramSettingsHeroNode: ListViewItemNode {
             iconView.layer.cornerRadius = 30
             titleLabel.font = .systemFont(ofSize: 22, weight: .bold)
             versionLabel.font = .systemFont(ofSize: 14, weight: .medium)
-        case .classic, .iMessage:
+        case .classic, .iMessage, .telegramX:
             iconView.layer.cornerRadius = 21
             titleLabel.font = .systemFont(ofSize: 20, weight: .semibold)
             versionLabel.font = .systemFont(ofSize: 14)

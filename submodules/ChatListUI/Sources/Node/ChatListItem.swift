@@ -542,7 +542,28 @@ public class ChatListItem: ListViewItem {
         return false
     }
     public let index: EngineChatList.Item.Index
-    public let content: ChatListItemContent
+    private let originalContent: ChatListItemContent
+    public var content: ChatListItemContent {
+        let account = context.account.id.int64
+        switch originalContent {
+        case var .peer(data):
+            guard SkygramChatLock.isLocked(peer: data.peer.peerId.toInt64(), account: account) else { return originalContent }
+            data.messages = []
+            data.draftState = nil
+            data.mediaDraftContentType = nil
+            data.inputActivities = nil
+            data.topForumTopicItems = []
+            data.forumTopicData = nil
+            data.customMessageListData = nil
+            return .peer(data)
+        case var .groupReference(data):
+            if let message = data.message, SkygramChatLock.isLocked(peer: message.id.peerId.toInt64(), account: account) {
+                data.message = nil
+            }
+            return .groupReference(data)
+        case .loading: return .loading
+        }
+    }
     let editing: Bool
     let hasActiveRevealControls: Bool
     let selected: Bool
@@ -621,7 +642,7 @@ public class ChatListItem: ListViewItem {
         self.filterData = filterData
         self.context = context
         self.index = index
-        self.content = content
+        self.originalContent = content
         self.editing = editing
         self.hasActiveRevealControls = hasActiveRevealControls
         self.selected = selected
@@ -2088,6 +2109,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         self.mainContentContainerNode.addSubnode(self.hiddenPeerIconNode)
         self.mainContentContainerNode.addSubnode(self.mutedIconNode)
         
+        NotificationCenter.default.addObserver(self, selector: #selector(self.refreshSkygramRow), name: SkygramChatLock.didChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.refreshSkygramRow), name: SkygramMessageTime.didChange, object: nil)
         self.peerPresenceManager = PeerPresenceStatusManager(update: { [weak self] in
             if let strongSelf = self, let layoutParams = strongSelf.layoutParams {
                 let (_, apply) = strongSelf.asyncLayout()(layoutParams.0, layoutParams.6, layoutParams.1, layoutParams.2, layoutParams.3, layoutParams.4, layoutParams.5)
@@ -2139,6 +2162,16 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             self.avatarTapRecognizer = avatarTapRecognizer
             self.avatarNode.view.addGestureRecognizer(avatarTapRecognizer)
         }
+    }
+
+    @objc private func refreshSkygramRow() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.refreshSkygramRow() }
+            return
+        }
+        guard let p = self.layoutParams else { return }
+        let (_, apply) = self.asyncLayout()(p.0, p.6, p.1, p.2, p.3, p.4, p.5)
+        _ = apply(false, false)
     }
 
     deinit {
@@ -3035,6 +3068,14 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         break
                     }
                     
+                    if SkygramChatLock.isLocked(peer: itemPeer.peerId.toInt64(), account: item.context.account.id.int64) {
+                        initialHideAuthor = true
+                        messageText = item.presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Чат заблокирован" : "Chat locked"
+                        messageEntities = []
+                        spoilers = nil
+                        customEmojiRanges = nil
+                        richTextPreview = nil
+                    }
                     contentData = .chat(itemPeer: itemPeer, threadInfo: threadInfo, peer: peer, hideAuthor: hideAuthor, messageText: messageText, messageEntities: messageEntities, spoilers: spoilers, customEmojiRanges: customEmojiRanges, richTextPreview: richTextPreview)
                     hideAuthor = initialHideAuthor
                 case let .group(groupPeers):
@@ -3833,7 +3874,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 
                 let timestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
                 
-                dateText = stringForRelativeTimestamp(strings: item.presentationData.strings, relativeTimestamp: topIndex.timestamp, relativeTo: timestamp, dateTimeFormat: item.presentationData.dateTimeFormat)
+                if SkygramMessageTime.showSeconds && Calendar.current.isDateInToday(Date(timeIntervalSince1970: Double(topIndex.timestamp))) {
+                    dateText = stringForMessageTimestamp(timestamp: topIndex.timestamp, dateTimeFormat: item.presentationData.dateTimeFormat, withSeconds: true)
+                } else {
+                    dateText = stringForRelativeTimestamp(strings: item.presentationData.strings, relativeTimestamp: topIndex.timestamp, relativeTo: timestamp, dateTimeFormat: item.presentationData.dateTimeFormat)
+                }
             } else {
                 dateText = ""
             }

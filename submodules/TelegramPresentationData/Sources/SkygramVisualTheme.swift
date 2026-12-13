@@ -72,13 +72,13 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
     guard result.bubbleMode else {
         return result
     }
-    if style == .material || style == .nothing || style == .iMessage {
+    if style == .material || style == .nothing || style == .iMessage || SkygramDesignPart.messages.style == .telegramX {
         let spacing = ThemeTokensProvider.current(dark: false, part: .messages).spacing
         result.skygramTextPadding = spacing.bubblePaddingHorizontal
         result.skygramVerticalPadding = spacing.bubblePaddingVertical
     }
     let shape = SkygramVisualStyle.bubbleShape
-    if shape == .style && (style == .material || style == .nothing || style == .iMessage) {
+    if shape == .style && (style == .material || style == .nothing || style == .iMessage || SkygramDesignPart.messages.style == .telegramX) {
         let spec = SkygramStyleSpecs.current(dark: false, part: .messages)
         result.mainRadius = spec.bubbleCorner
         result.auxiliaryRadius = spec.bubbleAuxiliaryCorner
@@ -102,6 +102,7 @@ func skygramVisualWallpaper(_ wallpaper: TelegramWallpaper, theme: PresentationT
     if style == .material {
         return .color(SkygramStyleSpecs.current(dark: theme.overallDarkAppearance, part: .messages).background.rgb)
     }
+    if SkygramDesignPart.messages.style == .telegramX { return .color(theme.overallDarkAppearance ? 0x111c27 : 0xd8e6ef) }
     guard style == .iMessage else {
         return wallpaper
     }
@@ -259,14 +260,14 @@ private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: 
 func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) -> PresentationTheme {
     if bubbleless && !SkygramDesignPart.enabled { return theme }
     let global = DesignStyle.current
-    let base = skygramPalette(theme, style: global.legacyStyle)
+    let base = skygramPalette(theme, design: global)
     guard SkygramDesignPart.enabled else { return base }
     // Always resolve each palette from the original Telegram theme, including Classic.
     var palettes = [global: base]
     func resolve(_ part: SkygramDesignPart) -> PresentationTheme {
         let design = part.style
         if let palette = palettes[design] { return palette }
-        let palette = skygramPalette(theme, style: design.legacyStyle)
+        let palette = skygramPalette(theme, design: design)
         palettes[design] = palette
         return palette
     }
@@ -287,8 +288,8 @@ func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) ->
 }
 
 public func skygramDialogAppearance(_ data: PresentationData, design: DesignStyle) -> (PresentationTheme, PresentationChatBubbleCorners) {
-    let palette = skygramPalette(data.theme, style: design.legacyStyle)
-    let spec = SkygramStyleSpecs.spec(for: design.legacyStyle, dark: palette.overallDarkAppearance, accent: SkygramVisualStyle.accent(for: design.legacyStyle), brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
+    let palette = skygramPalette(data.theme, design: design)
+    let spec = design == .telegramX ? SkygramStyleSpec(tokens: ThemeTokensProvider.tokens(style: .telegramX, dark: palette.overallDarkAppearance, seed: .purple)) : SkygramStyleSpecs.spec(for: design.legacyStyle, dark: palette.overallDarkAppearance, accent: SkygramVisualStyle.accent(for: design.legacyStyle), brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
     let spacing = ThemeTokensProvider.tokens(style: design, dark: palette.overallDarkAppearance, seed: MaterialSeed(rawValue: SkygramVisualStyle.accent(for: .material)) ?? .purple).spacing
     var corners = data.chatBubbleCorners
     corners.bubbleMode = true
@@ -301,8 +302,9 @@ public func skygramDialogAppearance(_ data: PresentationData, design: DesignStyl
     return (palette, editedCorners(corners))
 }
 
-private func skygramPalette(_ theme: PresentationTheme, style: SkygramVisualStyle) -> PresentationTheme {
-    guard style == .material || style == .nothing || style == .iMessage else {
+private func skygramPalette(_ theme: PresentationTheme, design: DesignStyle) -> PresentationTheme {
+    let style = design.legacyStyle
+    guard style == .material || style == .nothing || style == .iMessage || design == .telegramX else {
         guard SkygramDetail.bubbleEditor.enabled else { return theme }
         func edit(_ part: PresentationThemePartedColors) -> PresentationThemePartedColors {
             let original = part.bubble
@@ -316,7 +318,7 @@ private func skygramPalette(_ theme: PresentationTheme, style: SkygramVisualStyl
         return result
     }
     let dark = theme.overallDarkAppearance
-    let spec = SkygramStyleSpecs.spec(for: style, dark: dark, accent: SkygramVisualStyle.accent(for: style), brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
+    let spec = design == .telegramX ? SkygramStyleSpec(tokens: ThemeTokensProvider.tokens(style: .telegramX, dark: dark, seed: .purple)) : SkygramStyleSpecs.spec(for: style, dark: dark, accent: SkygramVisualStyle.accent(for: style), brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
     if style == .material {
         return skygramMaterialTheme(theme, dark: dark, spec: spec)
     }

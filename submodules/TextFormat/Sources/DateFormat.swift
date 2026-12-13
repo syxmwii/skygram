@@ -142,7 +142,7 @@ public func stringForMessageTimestamp(timestamp: Int32, dateTimeFormat: Presenta
     }
     var withSeconds = withSeconds
     // MARK: Swiftgram
-    if SGSimpleSettings.shared.secondsInMessages { withSeconds = true }
+    if SkygramMessageTime.showSeconds { withSeconds = true }
     //
     return stringForShortTimestamp(hours: timeinfo.tm_hour, minutes: timeinfo.tm_min, seconds: withSeconds ? timeinfo.tm_sec : nil, dateTimeFormat: dateTimeFormat)
 }

@@ -1037,6 +1037,11 @@ public class VideoMessageCameraScreen: ViewController {
         fileprivate let backgroundView: UIVisualEffectView
         fileprivate let containerView: UIView
         fileprivate let componentHost: ComponentView<ViewControllerComponentContainer.Environment>
+        private let zoomSlider = UISlider()
+        @objc private func changeRoundZoom() {
+            self.camera?.setZoomLevel(CGFloat(zoomSlider.value))
+        }
+
         fileprivate let previewContainerView: UIView
         fileprivate let previewContainerContentView: UIView
         private var previewSnapshotView: UIView?
@@ -1191,6 +1196,12 @@ public class VideoMessageCameraScreen: ViewController {
             self.view.addSubview(self.containerView)
             
             self.containerView.addSubview(self.previewContainerView)
+            zoomSlider.maximumValue = 3
+            zoomSlider.minimumTrackTintColor = .white
+            zoomSlider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.45)
+            zoomSlider.accessibilityLabel = Locale.preferredLanguages.first?.hasPrefix("ru") == true ? "Масштаб камеры" : "Camera zoom"
+            zoomSlider.addTarget(self, action: #selector(changeRoundZoom), for: .valueChanged)
+            self.containerView.addSubview(zoomSlider)
 
             self.previewContainerContentView.addSubview(self.mainPreviewView)
             if isDualCameraEnabled {
@@ -1299,8 +1310,18 @@ public class VideoMessageCameraScreen: ViewController {
                     AyuGramSettings.shared.updateVideo { $0.lastRoundCameraBack = position == .back }
                 }
                 
-                if !self.cameraState.isDualCameraEnabled {
-                    self.animatePositionChange()
+                if previousPosition != position {
+                    if !AyuGramSettings.shared.video.roundKeepZoom { self.zoomSlider.value = 0 }
+                    if SkygramChatFeature.roundFlip.enabled && !UIAccessibility.isReduceMotionEnabled && !self.context.sharedContext.currentPresentationData.with({ $0.reduceMotion }) {
+                        let rotation = CAKeyframeAnimation(keyPath: "transform.rotation.y")
+                        rotation.values = [0.0, Double.pi / 2, -Double.pi / 2, 0.0]
+                        rotation.keyTimes = [0, 0.49, 0.51, 1]
+                        rotation.duration = 0.36
+                        rotation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                        self.previewContainerContentView.layer.add(rotation, forKey: "skygramFlip")
+                    } else if !self.cameraState.isDualCameraEnabled {
+                        self.animatePositionChange()
+                    }
                 }
                 
                 self.requestUpdateLayout(transition: .easeInOut(duration: 0.2))
@@ -1621,6 +1642,9 @@ public class VideoMessageCameraScreen: ViewController {
         }
         
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            if !zoomSlider.isHidden, let control = zoomSlider.hitTest(self.view.convert(point, to: zoomSlider), with: event) {
+                return control
+            }
             let result = super.hitTest(point, with: event)
             
             // The preview is claimed by its *bounding square*, while only the inscribed circle is
@@ -1962,6 +1986,11 @@ public class VideoMessageCameraScreen: ViewController {
                 transition.setFrame(view: componentView, frame: componentFrame)
             }
             
+            let sliderWidth = min(210, previewFrame.width * 0.60)
+            zoomSlider.isHidden = !SkygramChatFeature.roundSlider.enabled || self.previewState != nil || previewFrame.width < 144
+            zoomSlider.frame = CGRect(x: previewFrame.midX - sliderWidth / 2, y: previewFrame.maxY - max(62, previewFrame.height * 0.22), width: sliderWidth, height: 44)
+            self.containerView.bringSubviewToFront(zoomSlider)
+
             if let previewState = self.previewState {
                 if previewState.composition !== self.resultPreviewView?.composition {
                     self.resultPreviewView?.removeFromSuperview()

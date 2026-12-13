@@ -283,6 +283,21 @@ public enum ThemeTokensProvider {
             return ThemeTokensPresets.nothing(dark: dark)
         case .iMessage:
             return ThemeTokensPresets.iMessage(dark: dark)
+        case .telegramX:
+            // Telegram X Blue and Night Blue, adapted to the iOS palette.
+            var tokens = ThemeTokensPresets.classic(dark: dark)
+            tokens.style = .telegramX
+            tokens.colors.background = UIColor(sgRGB: dark ? 0x18232e : 0xffffff)
+            tokens.colors.raisedSurface = UIColor(sgRGB: dark ? 0x1c2733 : 0xffffff)
+            tokens.colors.surfaceContainerHigh = UIColor(sgRGB: dark ? 0x2a3c4e : 0xe9f1f7)
+            tokens.colors.accent = UIColor(sgRGB: dark ? 0x77bced : 0x2674aa)
+            tokens.colors.onAccent = dark ? .black : .white
+            tokens.colors.incomingBubble = UIColor(sgRGB: dark ? 0x1c2733 : 0xffffff)
+            tokens.colors.outgoingBubble = UIColor(sgRGB: dark ? 0x456a93 : 0xe4f4fe)
+            tokens.colors.outgoingBubbleText = dark ? .white : UIColor(sgRGB: 0x172b3b)
+            tokens.colors.incomingBubbleText = tokens.colors.outgoingBubbleText
+            tokens.shapes = Shapes.telegramXShapes()
+            return tokens
         case .classic:
             return ThemeTokensPresets.classic(dark: dark)
         }
@@ -299,6 +314,18 @@ public enum ThemeTokensProvider {
 }
 
 private enum Shapes {
+    static func telegramXShapes() -> DesignShapes {
+        var shapes = classicShapes()
+        let bubble = DesignBubbleShape(corner: 18, groupedCorner: 6, tailRadius: 0, hasTail: false, isAsymmetric: false)
+        shapes.incomingBubble = bubble
+        shapes.outgoingBubble = bubble
+        shapes.input = 20
+        shapes.search = 20
+        shapes.avatar = 1000
+        shapes.avatarShape = .circle
+        return shapes
+    }
+
     static func classicShapes() -> DesignShapes {
         return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 28.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 14.0, groupedCorner: 8.0, tailRadius: 4.0, hasTail: true, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 14.0, groupedCorner: 8.0, tailRadius: 4.0, hasTail: true, isAsymmetric: true), cell: 10.0, card: 10.0, input: 18.0, search: 10.0, avatar: 22.0, avatarShape: .circle, badge: 9.0, button: 10.0, tabIndicator: 0.0, menu: 14.0, actionSheet: 14.0, modal: 14.0)
     }
@@ -405,6 +432,7 @@ public extension ThemeTokensProvider {
 
     static func shapes(for style: DesignStyle) -> DesignShapes? {
         switch style {
+        case .telegramX: return Shapes.telegramXShapes()
         case .classic: return nil
         case .materialExpressive: return Shapes.materialShapes()
         case .nothing: return Shapes.nothingShapes()

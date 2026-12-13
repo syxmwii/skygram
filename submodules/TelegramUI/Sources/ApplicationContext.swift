@@ -188,6 +188,7 @@ final class AuthorizedApplicationContext {
         self.notificationController = NotificationContainerController(context: context)
         
         self.rootController = TelegramRootController(context: context)
+        SkygramXray.observe(context: context)
         self.skygramAutoProxyManager = SkygramAutoProxyManager(context: context)
         self.skygramCacheCleanupScheduler = SkygramCacheCleanupScheduler(context: context)
         self.rootController.minimizedContainer = self.sharedApplicationContext.minimizedContainer[context.account.id]
@@ -438,7 +439,11 @@ final class AuthorizedApplicationContext {
                             }
                             
                             // A locked chat must not leak its messages through the in-app banner.
-                            if SkygramChatLock.isLocked(peer: firstMessage.id.peerId.toInt64(), account: strongSelf.context.account.id.int64) {
+                            let protected = SkygramLocalFolders.protectedPeers(account: strongSelf.context.account.id.int64)
+                            if messages.contains(where: { message in
+                                let id = message.id.peerId.toInt64()
+                                return protected.contains(id) || SkygramChatLock.isLocked(peer: id, account: strongSelf.context.account.id.int64) || AyuGramHiddenChats.shared.isHidden(id)
+                            }) {
                                 return
                             }
 

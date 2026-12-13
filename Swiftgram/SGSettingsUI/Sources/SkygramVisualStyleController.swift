@@ -11,6 +11,7 @@ import SGSimpleSettings
 
 private func designTitle(_ style: DesignStyle, russian: Bool) -> String {
     switch style {
+    case .telegramX: return "Telegram X"
     case .materialExpressive:
         return "Material Expressive"
     case .nothing:
@@ -69,8 +70,8 @@ private enum StyleEntry: ItemListNodeEntry {
     var section: ItemListSectionId { self.stableId >= 100 ? Int32(self.stableId / 10) : self.stableId >= 80 ? 3 : (self.stableId >= 70 ? 2 : (self.stableId >= 50 ? 1 : 0)) }
     var stableId: Int {
         switch self {
-        case .commit: return 5
-        case .discard: return 6
+        case .commit: return 6
+        case .discard: return 7
         case let .detail(id, _, _, _), let .motion(id, _, _): return id
         case let .menu(id, _): return id
         case .restoreMotion: return 99
@@ -216,7 +217,22 @@ public func skygramVisualStyleController(context: AccountContext, searchID: Int?
     arguments.menu = { [weak controller, weak arguments] id in
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let ru = data.strings.baseLanguageCode.hasPrefix("ru")
+        if id == 106 {
+            (controller?.navigationController as? NavigationController)?.pushViewController(skygramIslandSettingsController(context: context))
+            return
+        }
         if id == 100 {
+            if draft != StyleDraft() {
+                let alert = textAlertController(context: context, title: ru ? "Есть несохранённые изменения" : "Unsaved changes", text: ru ? "Применить выбранный стиль перед открытием тем?" : "Apply the selected style before opening themes?", actions: [
+                    TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                    TextAlertAction(type: .defaultAction, title: ru ? "Применить" : "Apply", action: { [weak arguments] in
+                        arguments?.apply?()
+                        arguments?.menu?(100)
+                    })
+                ])
+                controller?.present(alert, in: .window(.root))
+                return
+            }
             skygramThemeFiles(context: context, present: { [weak controller] in controller?.present($0, in: .window(.root)) }, applied: {
                 arguments?.discard?()
                 skygramApplyDesignStyle(DesignStyle.current, context: context)
@@ -327,13 +343,14 @@ private final class StylePreviewNode: ListViewItemNode {
     private let inputHint = UILabel()
     private let editedIncoming = CAGradientLayer()
     private let editedOutgoing = CAGradientLayer()
+    private var incomingTail: CAShapeLayer?
     private var outgoingTail: CAShapeLayer?
 
     init() {
         super.init(layerBacked: false)
         self.panel.clipsToBounds = true
         self.header.clipsToBounds = true
-        self.incoming.clipsToBounds = true
+        self.incoming.clipsToBounds = false
         self.outgoing.clipsToBounds = false
         self.reaction.clipsToBounds = true
         self.inputBar.clipsToBounds = true
@@ -473,6 +490,8 @@ private final class StylePreviewNode: ListViewItemNode {
         self.outgoing.layer.cornerRadius = outgoingRadius
         self.outgoingText.frame = self.outgoing.bounds.insetBy(dx: 8.0, dy: 6.0)
 
+        self.incomingTail?.removeFromSuperlayer()
+        self.incomingTail = nil
         self.outgoingTail?.removeFromSuperlayer()
         self.outgoingTail = nil
         for (view, layer, fill) in [(incoming, editedIncoming, colors.incomingBubble), (outgoing, editedOutgoing, colors.outgoingBubble)] {
@@ -514,8 +533,20 @@ private final class StylePreviewNode: ListViewItemNode {
             path.addQuadCurve(to: CGPoint(x: rect.maxX - 7.0, y: rect.maxY), controlPoint: CGPoint(x: rect.maxX + 1.0, y: rect.maxY))
             path.close()
             tail.path = path.cgPath
-            tail.fillColor = colors.outgoingBubble.cgColor
-            self.outgoing.layer.addSublayer(tail)
+            let alpha: Float = custom ? 0.7 + Float(SkygramDetail.opacity.amount) * 0.003 : 1
+            let shade = custom && SkygramDetail.bubbleGradient.enabled
+            tail.opacity = alpha
+            tail.fillColor = (shade ? colors.outgoingBubble.withMultipliedBrightnessBy(0.88) : colors.outgoingBubble).cgColor
+            self.outgoing.layer.insertSublayer(tail, at: 0)
+            if custom || shapes.incomingBubble.hasTail {
+                let left = CAShapeLayer()
+                self.incomingTail = left
+                path.apply(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: rect.width, ty: 0))
+                left.path = path.cgPath
+                left.opacity = alpha
+                left.fillColor = (shade ? colors.incomingBubble.withMultipliedBrightnessBy(0.88) : colors.incomingBubble).cgColor
+                self.incoming.layer.insertSublayer(left, at: 0)
+            }
         }
 
         self.reaction.frame = CGRect(x: max(14.0, width - 54.0), y: 140.0, width: 40.0, height: 20.0)
@@ -582,6 +613,8 @@ private func skygramStyleEntries(data: PresentationData, isPreviewDark: Bool, dr
     }
     let note: String
     switch selected {
+    case .telegramX:
+        note = russian ? "Голубые сообщения, круглые аватары и скругления Telegram X. Цвета меняются со светлой и тёмной темой." : "Telegram X blue bubbles, round avatars and corners, in light and dark."
     case .materialExpressive:
         note = russian ? "Проверьте цвета в превью и нажмите «Применить оформление». Ручной выбор цвета отключит подбор по обоям." : "Preview colours, then tap Apply appearance. Choosing a colour manually disables wallpaper matching."
     case .nothing:
@@ -644,7 +677,7 @@ private func skygramStyleEntries(data: PresentationData, isPreviewDark: Bool, dr
         entries.append(.motion(id + 1, control.0, control.0.amount))
     }
     entries.append(.restoreMotion(russian ? "Сбросить параметры анимаций" : "Reset animation controls"))
-    entries.append(.menu(100, russian ? "Мои темы · импорт и экспорт" : "My themes · import and export"))
+    entries.append(.menu(100, russian ? "Темы и значки · импорт и экспорт" : "Themes and icons · import and export"))
     for id in [101, 102] {
         let names = skygramChoiceNames(id, russian)
         let selected = id == 101 ? SkygramDetail.sendStyle : SkygramDetail.iconPack
@@ -657,8 +690,7 @@ private func skygramStyleEntries(data: PresentationData, isPreviewDark: Bool, dr
     toggle(103, .swapComposer, "Запись слева, вложения справа", "Record on left, attach on right")
     toggle(104, .reverseAccessories, "Эмодзи слева или обратный порядок кнопок", "Leading emoji or reversed accessories")
     toggle(105, .scrollGradient, "Градиент обоев при прокрутке", "Scrolling wallpaper gradient")
-    toggle(106, .islandAlerts, "Остров · уведомления в приложении", "Island · in-app notifications")
-    toggle(107, .islandActivities, "Остров · активные действия", "Island · live activities in app")
+    entries.append(.menu(106, russian ? "Dynamic Island · уведомления и действия" : "Dynamic Island · notifications and activities"))
     toggle(110, .bubbleEditor, "Своя форма сообщений", "Custom message bubbles")
     if SkygramDetail.bubbleEditor.enabled {
         toggle(111, .bubbleTails, "Хвостики", "Bubble tails")
@@ -681,7 +713,9 @@ private func skygramStyleEntries(data: PresentationData, isPreviewDark: Bool, dr
 
 private func skygramChoiceNames(_ id: Int, _ ru: Bool) -> [String] {
     if id == 101 { return [ru ? "Как в эффектах" : "Use effects", "Telegram", "iMessage", "Material", ru ? "Минимум" : "Minimal"] }
-    return [ru ? "По стилю" : "Automatic", "SF Symbols", "Material Rounded", "Nothing"]
+    var icons = [ru ? "По стилю" : "Automatic", "SF Symbols", "Material Rounded", "Nothing"]
+    if let pack = SkygramIconPack.installed { icons.append(pack.name) }
+    return icons
 }
 
 func skygramStyleSearch(data: PresentationData) -> [SkygramSearchRow] {

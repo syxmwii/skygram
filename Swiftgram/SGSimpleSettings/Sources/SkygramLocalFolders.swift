@@ -63,6 +63,11 @@ public enum SkygramLocalFolders {
         defer { lock.unlock() }
         return read(account)
     }
+    public static func protectedPeers(account: Int64) -> Set<Int64> {
+        var peers = Set<Int64>()
+        for folder in folders(account: account) where folder.isProtected { peers.formUnion(folder.peers) }
+        return peers
+    }
     private static func change(account: Int64, _ edit: (inout [SkygramLocalFolder]) -> Void) {
         lock.lock()
         defer { lock.unlock() }

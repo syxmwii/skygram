@@ -26,7 +26,7 @@ public var skygramSettingsListStyle: ItemListSystemStyle {
     if AyuLegacyUILaunch.isEnabled { return .legacy }
     switch DesignStyle.current {
     case .materialExpressive, .nothing: return .legacy
-    case .classic, .iMessage: return .glass
+    case .classic, .iMessage, .telegramX: return .glass
     }
 }
 

@@ -3206,6 +3206,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     headerSize.height += 7.0
                 }
                 
+                if incoming && SkygramChatFeature.miniAuthors.enabled && authorNameString != nil && item.content.firstMessage.author?.id == effectiveAuthor?.id && effectiveAuthor != nil {
+                    hasTitleAvatar = true
+                }
                 if isSidePanelOpen && incoming {
                     hasTitleAvatar = true
                     

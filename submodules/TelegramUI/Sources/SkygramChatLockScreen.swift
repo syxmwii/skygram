@@ -17,8 +17,9 @@ final class SkygramChatLockScreen: ViewController {
     private let onUnlocked: () -> Void
     var onCancelled: (() -> Void)?
     private var unlocked = false
+    private var cancelled = false
 
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+    private let shield = UIView()
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
@@ -46,12 +47,12 @@ final class SkygramChatLockScreen: ViewController {
     private var presentationData: PresentationData?
 
     override func loadDisplayNode() {
-        let view = UIView()
-        view.backgroundColor = .clear
-        self.blur.frame = view.bounds
-        self.blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(self.blur)
+        let view = self.shield
+        view.isOpaque = true
+        view.backgroundColor = UIColor.systemBackground.withAlphaComponent(1)
+        view.accessibilityViewIsModal = true
         self.displayNode = ASDisplayNode()
+        self.displayNode.backgroundColor = view.backgroundColor
         self.displayNode.view.addSubview(view)
 
         self.iconView.image = UIImage(systemName: "lock.fill")
@@ -87,16 +88,21 @@ final class SkygramChatLockScreen: ViewController {
         self.cancelButton.tintColor = self.presentationData?.theme.list.itemAccentColor ?? .systemBlue
         self.cancelButton.addTarget(self, action: #selector(self.cancelPressed), for: .touchUpInside)
         view.addSubview(self.cancelButton)
+        self.displayNodeDidLoad()
     }
 
     @objc private func cancelPressed() {
         guard !self.unlocked else { return }
-        self.dismiss(animated: true, completion: nil)
-        self.onCancelled?()
+        self.cancelled = true
+        let cancel = self.onCancelled
+        self.onCancelled = nil
+        cancel()
+        self.dismiss(animated: false, completion: nil)
     }
 
     override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
+        self.shield.frame = CGRect(origin: .zero, size: layout.size)
         let width = layout.size.width
         let height = layout.size.height
         let centerY = height / 2.0 - 60.0
@@ -120,7 +126,9 @@ final class SkygramChatLockScreen: ViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         if !self.unlocked && self.isBeingDismissed {
+            self.cancelled = true
             self.onCancelled?()
+            self.onCancelled = nil
         }
     }
 
@@ -138,7 +146,7 @@ final class SkygramChatLockScreen: ViewController {
         }
         context.evaluatePolicy(policy, localizedReason: self.russian ? "Разблокировать чат" : "Unlock the chat", reply: { [weak self] success, _ in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, !self.cancelled else { return }
                 self.evaluating = false
                 if success {
                     self.unlocked = true

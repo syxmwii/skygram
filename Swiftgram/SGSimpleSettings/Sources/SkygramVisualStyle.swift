@@ -76,7 +76,7 @@ public enum SkygramVisualStyle: String, CaseIterable {
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 
-    public static func select(_ style: SkygramVisualStyle) {
+    public static func select(_ style: SkygramVisualStyle, preserving selectedDesign: DesignStyle? = nil) {
         UserDefaults.standard.set(style.rawValue, forKey: key)
         // "Disable Liquid Glass" is its own toggle in Appearance. The design picker never yields `.classic`,
         // so only the legacy classic pick may turn it on; picking a design must not silently reset it.
@@ -95,7 +95,7 @@ public enum SkygramVisualStyle: String, CaseIterable {
         case .skygram, .classic:
             design = .classic
         }
-        UserDefaults.standard.set(design.rawValue, forKey: "skygram.designStyle.v1")
+        UserDefaults.standard.set((selectedDesign ?? design).rawValue, forKey: "skygram.designStyle.v1")
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 }

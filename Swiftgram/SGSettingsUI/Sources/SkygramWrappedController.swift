@@ -145,7 +145,14 @@ final class SkygramWrappedController: ViewController {
         scroll.frame = CGRect(x: layout.safeInsets.left, y: top, width: max(0, layout.size.width - layout.safeInsets.left - layout.safeInsets.right), height: max(0, layout.size.height - top - layout.intrinsicInsets.bottom))
     }
 
-    @objc private func refresh() { start(remote: false) }
+    @objc private func refresh() {
+        if let cached = WrappedJob.existing(context, single, selection: period.selectedSegmentIndex), !cached.excluded {
+            job?.changed = nil
+            attach(cached)
+        } else {
+            start(remote: false)
+        }
+    }
 
     @objc private func toggleLoad() {
         if loading {
@@ -167,8 +174,9 @@ final class SkygramWrappedController: ViewController {
     }
 
     private func start(remote: Bool) {
-        job?.cancel()
-        job = nil
+        // Each period owns its work. Switching tabs only detaches the view.
+        self.job?.changed = nil
+        self.job = nil
         guard SkygramChatFeature.wrapped.enabled else { loadButton.isHidden = true; return }
         let task = WrappedJob(context: context, single: single, selection: period.selectedSegmentIndex, remote: remote, ru: ru)
         attach(task)
@@ -176,6 +184,7 @@ final class SkygramWrappedController: ViewController {
     }
 
     private func attach(_ task: WrappedJob) {
+        task.lastViewed = Date()
         job = task
         chart.isHidden = true
         lastPlot = .distantPast
@@ -277,13 +286,20 @@ public func skygramChatReport(context: AccountContext, peer: EnginePeer.Id, titl
 // Main-queue jobs own their subscriptions independently of the navigation stack.
 private final class WrappedJob: NSObject {
     private static var jobs: [String: WrappedJob] = [:]
+    private var protectedPeers = Set<Int64>()
+    var lastViewed = Date()
     private var completedAt: Date?
     static func key(_ context: AccountContext, _ single: (EnginePeer.Id, String)?) -> String {
         "\(context.account.id.int64)/" + (single.map { String($0.0.toInt64()) } ?? "all")
     }
 
-    static func existing(_ context: AccountContext, _ single: (EnginePeer.Id, String)?) -> WrappedJob? {
-        jobs[key(context, single)]
+    private var cacheKey: String { Self.key(context, single) + "/period/" + String(selection) }
+    static func existing(_ context: AccountContext, _ single: (EnginePeer.Id, String)?, selection: Int? = nil) -> WrappedJob? {
+        let prefix = key(context, single) + "/period/"
+        if let selection { return jobs[prefix + String(selection)] }
+        return jobs.filter { $0.key.hasPrefix(prefix) }.values.max {
+            $0.lastViewed < $1.lastViewed
+        }
     }
 
     let context: AccountContext
@@ -315,15 +331,21 @@ private final class WrappedJob: NSObject {
         self.remote = remote
         self.ru = ru
         super.init()
-        for name in [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification, AyuGramSettings.didChange] {
+        for name in [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification, SkygramLocalFolders.didChange, AyuGramSettings.didChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged(_:)), name: name, object: nil)
         }
     }
 
     @objc private func settingsChanged(_ note: Notification) {
         guard note.name != AyuGramSettings.didChange || !SkygramChatFeature.wrapped.enabled else { return }
-        if Thread.isMainThread { invalidate() }
-        else { DispatchQueue.main.async { [weak self] in self?.invalidate() } }
+        let folderChange = note.name == SkygramLocalFolders.didChange
+        let check = { [weak self] in
+            guard let self else { return }
+            if folderChange && self.protectedPeers == SkygramLocalFolders.protectedPeers(account: self.context.account.id.int64) { return }
+            self.invalidate()
+        }
+        if Thread.isMainThread { check() }
+        else { DispatchQueue.main.async(execute: check) }
     }
 
     private func notify() { changed?() }
@@ -334,7 +356,7 @@ private final class WrappedJob: NSObject {
         endBackground()
         changed = nil
         NotificationCenter.default.removeObserver(self)
-        let key = Self.key(context, single)
+        let key = self.cacheKey
         if Self.jobs[key] === self { Self.jobs[key] = nil }
         peers.removeAll()
         users.removeAll()
@@ -372,15 +394,16 @@ private final class WrappedJob: NSObject {
         // Drop the cache entry without invalidating a report still on screen.
         DispatchQueue.main.asyncAfter(deadline: .now() + 600) { [weak self] in
             guard let self else { return }
-            let key = Self.key(self.context, self.single)
+            let key = self.cacheKey
             if Self.jobs[key] === self { Self.jobs[key] = nil }
         }
     }
 
     func start() {
-        let key = Self.key(context, single)
+        let key = self.cacheKey
         Self.jobs[key]?.cancel()
         Self.jobs[key] = self
+        protectedPeers = SkygramLocalFolders.protectedPeers(account: context.account.id.int64)
         background = UIApplication.shared.beginBackgroundTask(withName: "SkygramWrapped") { [weak self] in
             self?.endBackground()
         }
@@ -415,13 +438,13 @@ private final class WrappedJob: NSObject {
     }
 
     private func allowed(_ id: EnginePeer.Id) -> Bool {
-        !id.isRepliesOrVerificationCodes && !id.isTelegramNotifications && !SkygramChatLock.lockedPeers(account: context.account.id.int64).contains(id.toInt64()) && !AyuGramHiddenChats.shared.isHidden(id.toInt64())
+        !protectedPeers.contains(id.toInt64()) && !id.isRepliesOrVerificationCodes && !id.isTelegramNotifications && !SkygramChatLock.lockedPeers(account: context.account.id.int64).contains(id.toInt64()) && !AyuGramHiddenChats.shared.isHidden(id.toInt64())
     }
 
     private func include(_ user: TelegramUser) {
         let locked = SkygramChatLock.lockedPeers(account: context.account.id.int64)
         guard user.botInfo == nil, user.id != context.account.peerId, !user.id.isRepliesOrVerificationCodes, !user.id.isTelegramNotifications, users[user.id] == nil,
-              !locked.contains(user.id.toInt64()), !AyuGramHiddenChats.shared.isHidden(user.id.toInt64()) else { return }
+              !protectedPeers.contains(user.id.toInt64()), !locked.contains(user.id.toInt64()), !AyuGramHiddenChats.shared.isHidden(user.id.toInt64()) else { return }
         users[user.id] = user
         peers.append((user.id, EnginePeer(user).compactDisplayTitle))
     }

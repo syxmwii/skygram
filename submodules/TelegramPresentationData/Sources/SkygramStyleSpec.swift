@@ -151,11 +151,13 @@ public enum SkygramStyleSpecs {
     }
 
     public static func current(dark: Bool, part: SkygramDesignPart) -> SkygramStyleSpec {
+        if part.style == .telegramX { return SkygramStyleSpec(tokens: ThemeTokensProvider.current(dark: dark, part: part)) }
         let style = part.style.legacyStyle
         return spec(for: style, dark: dark, accent: SkygramVisualStyle.accent(for: style), brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
     }
 
     public static func current(dark: Bool) -> SkygramStyleSpec {
+        if DesignStyle.current == .telegramX { return SkygramStyleSpec(tokens: ThemeTokensProvider.current(dark: dark)) }
         return SkygramStyleSpecs.spec(for: SkygramVisualStyle.current, dark: dark, accent: SkygramVisualStyle.accent, brightness: SkygramVisualStyle.materialBrightness, saturation: SkygramVisualStyle.materialSaturation)
     }
 

@@ -1490,7 +1490,7 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
     /// Timing of every send transition in this chat, and of the history scroll that accompanies it.
     let animationParameters: AnimationParameters
     var currentAnimationParameters: AnimationParameters {
-        guard !UIAccessibility.isReduceMotionEnabled else { return .bezier }
+        guard !UIAccessibility.isReduceMotionEnabled, SkygramStyledSurface.motion.enabled else { return .bezier }
         switch SkygramDetail.sendStyle {
         case 1: return .bezier
         case 2: return .spring

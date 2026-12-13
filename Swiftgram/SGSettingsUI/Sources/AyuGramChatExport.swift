@@ -594,3 +594,218 @@ private func ayuExportLoadHistory(job: AyuExportJob, offsetId: Int32, since: Int
         ayuExportLoadHistory(job: job, offsetId: oldest.id.id, since: since, loaded: messages, completion: completion)
     }))
 }
+
+func skygramAccountArchive(context: AccountContext, present: @escaping (ViewController) -> Void) {
+    let strings = context.sharedContext.currentPresentationData.with { $0 }.strings
+    let ru = strings.baseLanguageCode.hasPrefix("ru")
+    let title = ru ? "Экспорт аккаунта" : "Account export"
+    let notice = ru
+        ? "ZIP без пароля содержит тексты облачных чатов, контакты, данные профиля, список устройств и сайтов, архив историй и фото профиля. Скрытые, заблокированные и секретные чаты исключены. Вложения переписок не входят. Сохраните архив в безопасном месте."
+        : "The unencrypted ZIP includes cloud chat text, contacts, profile details, device and website lists, archived stories and profile pictures. Hidden, locked and secret chats and chat attachments are excluded. Keep the archive safe."
+    present(textAlertController(context: context, title: title, text: notice, actions: [
+        TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: {}),
+        TextAlertAction(type: .defaultAction, title: ru ? "Собрать ZIP" : "Create ZIP", action: {
+            let job = ayuExportProgressScreen(context: context, peerId: context.account.peerId, text: title, present: present)
+            let export = SkygramAccountExport(job: job, ru: ru)
+            job.progress?.cancelled = { export.job.cancel() }
+            export.start()
+        })
+    ]))
+}
+
+private final class SkygramAccountExport {
+    let job: AyuExportJob
+    private let ru: Bool
+    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Skygram-Account-" + UUID().uuidString)
+    private var shared = false
+    private var files: [String] = []
+    private var peers: [EnginePeer] = []
+    private var seen = Set<EnginePeer.Id>()
+    private var failures: [String] = []
+    private var included = Set<Int64>()
+    private var active: ActiveSessionsContext?
+    private var websites: WebSessionsContext?
+    private var context: AccountContext { job.context }
+    private var account: Int64 { context.account.id.int64 }
+    private var excluded: Set<Int64> {
+        SkygramLocalFolders.protectedPeers(account: account).union(SkygramChatLock.lockedPeers(account: account)).union(AyuGramHiddenChats.shared.hiddenPeerIds)
+    }
+
+    init(job: AyuExportJob, ru: Bool) { self.job = job; self.ru = ru }
+    deinit {
+        if !shared { try? FileManager.default.removeItem(at: directory) }
+    }
+
+    private func fail() {
+        job.fail(ru ? "Экспорт не завершён. Проверьте подключение и свободное место." : "Export failed. Check connectivity and free space.")
+    }
+
+    private func write(_ value: Any, _ name: String) -> Bool {
+        guard !job.isCancelled else { return false }
+        do {
+            let url = directory.appendingPathComponent(name + ".json")
+            try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]).write(to: url, options: [.atomic, .completeFileProtection])
+            files.append(url.path)
+            return true
+        } catch { fail(); return false }
+    }
+
+    func start() {
+        do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.protectionKey: FileProtectionType.complete]) }
+        catch { fail(); return }
+        let active = context.engine.privacy.activeSessions()
+        let websites = context.engine.privacy.webSessions()
+        self.active = active
+        self.websites = websites
+        let accounts = active.state |> filter { !$0.isLoadingMore && !$0.sessions.isEmpty } |> take(1)
+        Queue.mainQueue().after(40) { [weak self] in
+            if let self, self.active != nil && !self.job.isCancelled { self.fail() }
+        }
+        let web = websites.state |> filter { !$0.isLoadingMore } |> take(1)
+        job.disposable.set((combineLatest(accounts, web, context.engine.messages.skygramExportContacts(), context.engine.peers.recentPeers() |> take(1))
+        |> take(1) |> deliverOnMainQueue).startStrict(next: { [weak self] devices, sites, contacts, frequent in
+            guard let self, !self.job.isCancelled else { return }
+            self.active = nil
+            self.websites = nil
+            let blocked = self.excluded
+            let devicesList: [[String: Any]] = devices.sessions.map { ["device": $0.deviceModel, "platform": $0.platform, "app": $0.appName, "version": $0.appVersion, "last_active": $0.activityDate, "current": $0.isCurrent] }
+            let sitesList: [[String: Any]] = sites.sessions.map { ["domain": $0.domain, "browser": $0.browser, "platform": $0.platform, "last_active": $0.dateActive] }
+            var people: [[String: Any]] = []
+            for user in contacts {
+                let id = user.id.toInt64()
+                let own = user.id == self.context.account.peerId
+                if !own && (blocked.contains(id) || AyuGramHiddenChats.shared.phraseId(for: id) != nil) { continue }
+                let row: [String: Any] = ["id": String(id), "first_name": user.firstName ?? "", "last_name": user.lastName ?? "", "phone": user.phone ?? "", "username": user.username ?? ""]
+                if own {
+                    guard self.write(row, "profile") else { return }
+                } else { people.append(row); self.included.insert(id) }
+            }
+            var recent: [String] = []
+            if case let .peers(list) = frequent {
+                for peer in list {
+                    let id = peer.id.toInt64()
+                    if blocked.contains(id) || AyuGramHiddenChats.shared.phraseId(for: id) != nil { continue }
+                    self.included.insert(id)
+                    recent.append(String(id))
+                }
+            }
+            guard self.write(devicesList, "devices"), self.write(sitesList, "websites"), self.write(people, "contacts"), self.write(recent, "frequent") else { return }
+            self.dialogs(false, nil)
+        }))
+    }
+
+    private func dialogs(_ archive: Bool, _ cursor: SkygramDialogCursor?) {
+        job.update(ru ? "Получение списка чатов" : "Loading conversations", 0.02)
+        job.disposable.set((context.engine.messages.skygramExportDialogs(archive: archive, cursor: cursor) |> timeout(60, queue: .mainQueue(), alternate: .single(nil)) |> deliverOnMainQueue).startStrict(next: { [weak self] response in
+            guard let self, !self.job.isCancelled else { return }
+            guard let (list, next, incomplete) = response else { self.fail(); return }
+            let blocked = self.excluded
+            for peer in list where self.seen.insert(peer.id).inserted {
+                let id = peer.id.toInt64()
+                if !blocked.contains(id) && AyuGramHiddenChats.shared.phraseId(for: id) == nil { self.peers.append(peer) }
+            }
+            if incomplete { self.fail(); return }
+            if let next { self.dialogs(archive, next) }
+            else if !archive { self.dialogs(true, nil) }
+            else { self.history(0, 0) }
+        }))
+    }
+
+    private func history(_ index: Int, _ offset: Int32) {
+        guard !job.isCancelled else { return }
+        guard peers.indices.contains(index) else { photos(); return }
+        let peer = peers[index]
+        let id = peer.id.toInt64()
+        guard !excluded.contains(id), AyuGramHiddenChats.shared.phraseId(for: id) == nil else { fail(); return }
+        included.insert(id)
+        job.update((ru ? "Чаты " : "Chats ") + "\(index + 1)/\(peers.count)", 0.05 + 0.8 * Float(index) / Float(peers.count))
+        job.disposable.set((context.engine.messages.ayuExportHistoryPage(peerId: peer.id, offsetId: offset, exportPeer: peer) |> timeout(60, queue: .mainQueue(), alternate: .single(nil)) |> deliverOnMainQueue).startStrict(next: { [weak self] result in
+            guard let self, !self.job.isCancelled else { return }
+            guard let result else {
+                self.failures.append("chat-\(id)-\(offset)")
+                self.history(index + 1, 0)
+                return
+            }
+            let rows: [[String: Any]] = result.messages.compactMap { message in
+                let raw = message._asMessage()
+                guard !raw.flags.contains(.CopyProtected), !raw.isCopyProtected(), !raw.containsSecretMedia, raw.minAutoremoveOrClearTimeout == nil else { return nil }
+                return ["id": message.id.id, "date": message.timestamp, "from": message.author?.debugDisplayTitle ?? "", "text": message.text, "has_media": !message.media.isEmpty]
+            }
+            if !rows.isEmpty || offset == 0 {
+                guard self.write(["chat": peer.debugDisplayTitle, "peer_id": String(id), "messages": rows] as [String: Any], "chat-\(id)-\(offset)") else { return }
+            }
+            if let next = result.messages.last?.id.id, next > 1, offset == 0 || next < offset { self.history(index, next) }
+            else { self.history(index + 1, 0) }
+        }))
+    }
+
+    private func photos() {
+        job.update(ru ? "Фотографии профиля" : "Profile photos", 0.86)
+        job.disposable.set((context.engine.peers.requestPeerPhotos(peerId: context.account.peerId) |> take(1) |> deliverOnMainQueue).startStrict(next: { [weak self] photos in
+            guard let self, !self.job.isCancelled else { return }
+            if let total = photos.first?.totalCount, total > photos.count { self.failures.append("avatars: \(photos.count)/\(total)") }
+            let list: [(String, Media)] = photos.enumerated().map { ("avatar-\($0.offset)-\($0.element.date)", $0.element.image) }
+            self.fetch(list, 0) { [weak self] in self?.stories(0) }
+        }))
+    }
+
+    private func stories(_ offset: Int32) {
+        job.update(ru ? "Архив историй" : "Archived stories", 0.91)
+        job.disposable.set((context.engine.messages.skygramExportStories(offset: offset) |> timeout(60, queue: .mainQueue(), alternate: .single(nil)) |> deliverOnMainQueue).startStrict(next: { [weak self] result in
+            guard let self, !self.job.isCancelled else { return }
+            guard let (stories, next) = result else { self.failures.append("stories"); self.finish(); return }
+            let rows: [[String: Any]] = stories.map { ["id": $0.0, "date": $0.1, "caption": $0.2] }
+            guard self.write(rows, "stories-\(offset)") else { return }
+            let list: [(String, Media)] = stories.compactMap { story in story.3.map { ("story-\(story.0)", $0) } }
+            self.fetch(list, 0) { [weak self] in
+                if let next, next > 0, offset == 0 || next < offset { self?.stories(next) }
+                else { self?.finish() }
+            }
+        }))
+    }
+
+    private func fetch(_ list: [(String, Media)], _ index: Int, done: @escaping () -> Void) {
+        guard !job.isCancelled else { return }
+        guard list.indices.contains(index) else { done(); return }
+        let (name, media) = list[index]
+        let reference: MediaResourceReference
+        let ext: String
+        if let image = media as? TelegramMediaImage, let rep = largestImageRepresentation(image.representations) {
+            reference = ImageMediaReference.standalone(media: image).resourceReference(rep.resource)
+            ext = ".jpg"
+        } else if let file = media as? TelegramMediaFile {
+            reference = FileMediaReference.standalone(media: file).resourceReference(file.resource)
+            ext = ".mp4"
+        } else { failures.append(name); fetch(list, index + 1, done: done); return }
+        let own = context.account.peerId
+        let attachment = AyuExportAttachment(messageId: EngineMessage.Id(peerId: own, namespace: Namespaces.Message.Cloud, id: 0), timestamp: 0, kind: .photo, reference: reference, contentType: name.hasPrefix("story") ? .story : .avatar)
+        job.disposable.set((ayuExportResourcePath(context: context, peerId: own, attachment: attachment, fetch: true)
+        |> timeout(120, queue: .mainQueue(), alternate: .single(nil)) |> take(1) |> deliverOnMainQueue).startStrict(next: { [weak self] path in
+            guard let self, !self.job.isCancelled else { return }
+            let target = self.directory.appendingPathComponent(name + ext)
+            if let path {
+                do { try FileManager.default.copyItem(atPath: path, toPath: target.path); self.files.append(target.path) }
+                catch { self.failures.append(name) }
+            } else { self.failures.append(name) }
+            Queue.mainQueue().async { [weak self] in self?.fetch(list, index + 1, done: done) }
+        }))
+    }
+
+    private func finish() {
+        guard write(["unavailable": failures, "chats": peers.count, "format": "Skygram/1"] as [String: Any], "manifest") else { return }
+        job.update(ru ? "Сжатие архива" : "Compressing archive", 0.98)
+        let output = directory.appendingPathComponent(failures.isEmpty ? "Skygram.zip" : "Skygram-partial.zip")
+        let paths = files
+        DispatchQueue.global(qos: .utility).async { [self] in
+            let success = SSZipArchive.createZipFile(atPath: output.path, withFilesAtPaths: paths)
+            Queue.mainQueue().async {
+                guard !self.job.isCancelled else { return }
+                guard success, self.included.isDisjoint(with: self.excluded),
+                      !self.included.contains(where: { AyuGramHiddenChats.shared.phraseId(for: $0) != nil }) else { self.fail(); return }
+                self.shared = true
+                self.job.progress?.dismiss()
+                ayuExportShare(context: self.context, path: output.path)
+            }
+        }
+    }
+}

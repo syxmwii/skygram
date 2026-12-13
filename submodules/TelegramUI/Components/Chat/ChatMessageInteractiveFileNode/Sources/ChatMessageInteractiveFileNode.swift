@@ -402,8 +402,33 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         }
     }
     
+    private var phraseTargets: [(CGRect, Double)] = []
+    private var phraseLayers: [CALayer] = []
+
+    private func updatePhrases(_ ranges: [(NSRange, Double)], color: UIColor) {
+        phraseLayers.forEach { $0.removeFromSuperlayer() }
+        phraseLayers.removeAll()
+        phraseTargets.removeAll()
+        for (range, seconds) in ranges {
+            guard let rects = textNode.rangeRects(in: range)?.rects, !rects.isEmpty else { continue }
+            let frame = rects.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -3, dy: -2)
+            let layer = CALayer()
+            layer.cornerRadius = 8
+            layer.backgroundColor = color.withAlphaComponent(0.10).cgColor
+            layer.frame = frame.offsetBy(dx: textNode.frame.minX, dy: textNode.frame.minY)
+            textClippingNode.layer.insertSublayer(layer, at: 0)
+            phraseLayers.append(layer)
+            phraseTargets.append((frame, seconds))
+        }
+    }
+
     @objc private func fileTap(_ recognizer: UITapGestureRecognizer) {
         if case .ended = recognizer.state {
+            if !phraseTargets.isEmpty, let arguments = self.arguments,
+               let target = phraseTargets.first(where: { $0.0.contains(recognizer.location(in: self.textNode.view)) }) {
+                _ = arguments.controllerInteraction.openMessage(arguments.message, OpenMessageParams(mode: .timecode(target.1)))
+                return
+            }
             if let streamingCacheStatusFrame = self.streamingCacheStatusFrame, streamingCacheStatusFrame.contains(recognizer.location(in: self.view)) {
                 self.cacheProgressPressed()
             } else {
@@ -774,6 +799,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                         isAudio = true
                         isVoice = true
                         
+                        audioDuration = Int32(videoDuration)
                         let durationString = stringForDuration(Int32(videoDuration))
                         candidateDescriptionString = NSAttributedString(string: durationString, font: durationFont, textColor: messageTheme.fileDurationColor)
                     }
@@ -983,6 +1009,24 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     textString = nil
                 }
                 
+                var phraseRanges: [(NSRange, Double)] = []
+                if SkygramChatFeature.timedSpeech.enabled, isVoice, !isViewOnceMessage, !isTranslating,
+                   case .expanded = effectiveAudioTranscriptionState, case let .success(text, false)? = transcribedText,
+                   textString?.string == text {
+                    let phrases = SkygramSpeechPhrases.split(text, seconds: Double(audioDuration))
+                    if !phrases.isEmpty {
+                        let output = NSMutableAttributedString(string: "")
+                        for (phrase, seconds) in phrases {
+                            if output.length != 0 { output.append(NSAttributedString(string: "\n\n", font: Font.regular(9), textColor: .clear)) }
+                            let start = output.length
+                            let prefix = "≈" + stringForDuration(Int32(seconds)) + "  "
+                            output.append(NSAttributedString(string: prefix, font: Font.medium(12), textColor: messageTheme.mediaActiveControlColor))
+                            output.append(NSAttributedString(string: phrase, font: textFont, textColor: messageTheme.primaryTextColor))
+                            phraseRanges.append((NSRange(location: start, length: output.length - start), seconds))
+                        }
+                        textString = output
+                    }
+                }
                 let horizontalInset: CGFloat = (arguments.layoutConstants.bubble.edgeInset + arguments.layoutConstants.bubble.borderInset) * 2.0
                 let inlineTextConstrainedSize = CGSize(width: constrainedSize.width, height: constrainedSize.height)
                 let (textLayout, textApply) = textAsyncLayout(TextNodeLayoutArguments(attributedString: textString, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: inlineTextConstrainedSize.width - horizontalInset, height: .greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
@@ -1285,6 +1329,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                             }
                             
                             let _ = textApply()
+                            strongSelf.updatePhrases(phraseRanges, color: messageTheme.mediaActiveControlColor)
                             let textFrame = CGRect(origin: CGPoint(x: arguments.layoutConstants.text.bubbleInsets.left - arguments.layoutConstants.file.bubbleInsets.left, y: statusReferenceFrame.maxY + 1.0), size: textLayout.size)
                             let textClippingFrame = CGRect(origin: textFrame.origin, size: CGSize(width: textFrame.width, height: textFrame.height + 8.0))
                             if textString != nil {
@@ -2450,6 +2495,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
     }
     
     public func hasTapAction(at point: CGPoint) -> Bool {
+        if !phraseTargets.isEmpty, textClippingNode.frame.contains(point) { return true }
         if let _ = self.dateAndStatusNode.hitTest(self.view.convert(point, to: self.dateAndStatusNode.view), with: nil) {
             return true
         }
