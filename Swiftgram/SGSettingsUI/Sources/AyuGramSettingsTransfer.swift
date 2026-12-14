@@ -200,7 +200,7 @@ func skygramThemeFiles(context: AccountContext, present: @escaping (ViewControll
     let sheet = ActionSheetController(presentationData: data)
     let defaults = UserDefaults.standard
     func showFileError() {
-        ayuSettingsAlert(context: context, title: nil, text: ru ? "Не удалось открыть или сохранить тему Skygram." : "Could not open or save this Skygram theme.", present: present)
+        ayuSettingsAlert(context: context, title: nil, text: ru ? "Не удалось открыть или сохранить тему NortGram." : "Could not open or save this NortGram theme.", present: present)
     }
     func confirm(_ bytes: Data) {
         guard SkygramSettingsProfiles.validTheme(bytes) else { showFileError(); return }
@@ -258,7 +258,7 @@ func skygramThemeFiles(context: AccountContext, present: @escaping (ViewControll
                 }
                 guard let bytes = try? file.read(upToCount: 32769), let pack = SkygramIconPack.read(bytes),
                       pack.symbols.values.allSatisfy({ UIImage(systemName: $0) != nil }) else {
-                    ayuSettingsAlert(context: context, title: nil, text: ru ? "Нужен набор Skygram или exteraGram .icons с поддерживаемыми значками." : "Choose a compatible Skygram or exteraGram .icons file.", present: present)
+                    ayuSettingsAlert(context: context, title: nil, text: ru ? "Нужен набор NortGram или exteraGram .icons с поддерживаемыми значками." : "Choose a compatible NortGram or exteraGram .icons file.", present: present)
                     return
                 }
                 present(textAlertController(context: context, title: pack.name, text: ru ? "Заменить пользовательский набор для меню и музыки?" : "Replace the custom set for menus and music?", actions: [
@@ -270,7 +270,7 @@ func skygramThemeFiles(context: AccountContext, present: @escaping (ViewControll
         }
         add(ru ? "Экспорт значков .icons" : "Export .icons") {
             guard let bytes = try? JSONEncoder().encode(SkygramIconPack.installed ?? .example), let window = context.sharedContext.mainWindow else { showFileError(); return }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Skygram-\(UUID().uuidString).icons")
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("NortGram-\(UUID().uuidString).icons")
             if let pack = SkygramIconPack.installed, pack.symbols.keys.contains(where: { SkygramIconPack.bitmap($0) != nil }) {
                 guard skygramWriteAndroidIcons(pack, to: url) else { showFileError(); return }
             } else {
@@ -286,7 +286,7 @@ func skygramThemeFiles(context: AccountContext, present: @escaping (ViewControll
         }
         add(ru ? "Экспорт .skytheme" : "Export .skytheme") {
             guard let bytes = SkygramSettingsProfiles.themeData(), let window = context.sharedContext.mainWindow else { showFileError(); return }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Skygram-\(UUID().uuidString).skytheme")
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("NortGram-\(UUID().uuidString).skytheme")
             do { try bytes.write(to: url, options: .atomic) } catch { showFileError(); return }
             let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
             if let view = window.viewController?.view {

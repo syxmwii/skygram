@@ -208,7 +208,7 @@ public enum SkygramXray {
             }
         }
         let active = owns(current.effectiveActiveServer)
-        var info = ru ? "Xray · прокси Skygram для всех аккаунтов. Не меняет VPN устройства." : "Xray · Skygram proxy for all accounts. Does not change the device VPN."
+        var info = ru ? "Xray · прокси NortGram для всех аккаунтов. Не меняет VPN устройства." : "Xray · NortGram proxy for all accounts. Does not change the device VPN."
         if active && startupFailed {
             info += ru ? "\nНе удалось запустить ядро. Выберите сервер заново." : "\nCore failed to start. Select a server again."
         }

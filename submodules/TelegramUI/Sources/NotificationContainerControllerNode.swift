@@ -100,7 +100,7 @@ final class NotificationContainerControllerNode: ASDisplayNode {
     func previewIsland() {
         guard blockingItemAndNode == nil, topItemAndNode == nil || topItemAndNode?.0 is SkygramPreviewNotification else { return }
         let ru = presentationData.strings.baseLanguageCode.hasPrefix("ru")
-        enqueue(SkygramPreviewNotification(title: "Skygram", subtitle: ru ? "Так выглядит уведомление из острова" : "This is a Dynamic Island notification", color: presentationData.theme.list.itemPrimaryTextColor))
+        enqueue(SkygramPreviewNotification(title: "NortGram", subtitle: ru ? "Так выглядит уведомление из острова" : "This is a Dynamic Island notification", color: presentationData.theme.list.itemPrimaryTextColor))
     }
 
     func enqueue(_ item: NotificationItem) {

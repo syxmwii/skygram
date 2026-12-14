@@ -8,12 +8,12 @@ public struct AyuGramUpdateInfo: Equatable {
     public var ipa: [String: String] = [:]
 }
 
-/// Legacy update-manifest model. Skygram does not fetch the AyuGram update feed.
+/// Legacy update-manifest model. NortGram does not fetch the AyuGram update feed.
 public final class AyuGramUpdates {
     public static let shared = AyuGramUpdates()
     public static let didChange = Notification.Name("AyuGram.Updates.didChange")
     public static let manifestURL = URL(string: "https://github.com/syxmwii/skygram/releases")!
-    public static let channelURL = "https://github.com/syxmwii/skygram/releases"
+    public static let channelURL = "https://t.me/NortGram"
     public static let developerId: Int64 = 1272887902
     /// Id of the chat list notice that announces an update.
     public static let noticeId = "ayugram-update"
@@ -47,7 +47,7 @@ public final class AyuGramUpdates {
 
     /// Opens the upstream channel without fetching an update manifest.
     public static func customPost(completion: @escaping (String) -> Void) {
-        // No update manifest is fetched for Skygram.
+        // No update manifest is fetched for NortGram.
         DispatchQueue.main.async { completion(Self.channelURL) }
     }
 
@@ -66,7 +66,7 @@ public final class AyuGramUpdates {
     }
 
     public func check(completion: @escaping (AyuGramUpdateInfo?) -> Void) {
-        // Skygram releases are not connected to an update feed yet.
+        // NortGram releases are not connected to an update feed yet.
         DispatchQueue.main.async { completion(nil) }
     }
 }

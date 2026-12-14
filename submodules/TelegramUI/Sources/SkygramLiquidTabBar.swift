@@ -275,7 +275,8 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         pill.isUserInteractionEnabled = true
         profileButton.frame = pill.bounds
         avatar.frame = CGRect(x: (side - 36) / 2, y: (side - 36) / 2, width: 36, height: 36)
-        dot.frame = CGRect(x: side - 17, y: side - 17, width: 14, height: 14)
+        dot.bounds = CGRect(x: 0, y: 0, width: 14, height: 14)
+        dot.center = CGPoint(x: side - 10, y: side - 10)
         icon.alpha = 0
         name.alpha = 0
         subtitle.alpha = 0
@@ -299,7 +300,8 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         searchButton.frame = CGRect(x: width - geometry.searchWidth - (leading ? 50 : 0), y: 0, width: geometry.searchWidth, height: height)
         profileButton.frame = CGRect(x: leading ? 6 : 50, y: 0, width: geometry.profileWidth, height: height)
         avatar.frame = CGRect(x: 0, y: (height - 36) / 2, width: 36, height: 36)
-        dot.frame = CGRect(x: 25, y: avatar.frame.maxY - 11, width: 12, height: 12)
+        dot.bounds = CGRect(x: 0, y: 0, width: 12, height: 12)
+        dot.center = CGPoint(x: 31, y: avatar.frame.maxY - 5)
         name.frame = CGRect(x: 43, y: 0, width: geometry.nameWidth, height: height)
         if kites {
             dot.frame = CGRect(x: geometry.profileWidth - 30, y: floor(height / 2) - 8, width: 16, height: 16)
@@ -315,7 +317,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             UIView.performWithoutAnimation(change)
             completion?(true)
         } else {
-            UIView.animate(withDuration: 0.4 * SkygramDetail.panelSpeed.durationFactor, delay: 0, usingSpringWithDamping: 1 - 0.22 * SkygramDetail.panelBounce.strength, initialSpringVelocity: 0,
+            UIView.animate(withDuration: 0.4 * SkygramDetail.panelSpeed.durationFactor, delay: 0, usingSpringWithDamping: max(0.86, 1 - 0.14 * SkygramDetail.panelBounce.strength), initialSpringVelocity: 0,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: change, completion: completion)
         }
     }
@@ -375,6 +377,11 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             bar.alpha = value ? 0 : 1
         }, completion: { [weak self] _ in
             guard let self, self.generation == token else { return }
+            UIView.performWithoutAnimation {
+                if value { self.layoutPill() }
+                else if self.companion { self.layoutCompanion() }
+                self.pill.layoutIfNeeded()
+            }
             bar.isHidden = value
             bar.layer.removeAnimation(forKey: "skygramCollapse")
             bar.alpha = 1
@@ -382,8 +389,6 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
                 if !hasCompanion { self.pill.removeFromSuperview(); self.icon.alpha = 1 }
                 self.profileButton.alpha = 1
                 afterExpansion?()
-            } else {
-                self.layoutPill()
             }
         })
     }
@@ -409,7 +414,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             }),
             (ru ? "Заблокировать" : "Lock app", "lock", { [weak self] in self?.lockApp() }),
             (ru ? "Сменить аккаунт" : "Switch account", "person.2", { [weak self] in self?.switchAccount() }),
-            (ru ? "Настройки Skygram" : "Skygram settings", "gearshape", { [weak self] in self?.root?.openLiquidSettings() })
+            (ru ? "Настройки NortGram" : "NortGram settings", "gearshape", { [weak self] in self?.root?.openLiquidSettings() })
         ]
         if accounts.isEmpty { entries.remove(at: 3) }
         if !AyuGramTabBarLayout.settings.showQuickLock { entries.remove(at: 2) }
@@ -518,8 +523,9 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             guard !contacts.isEmpty else { return }
             let count = min(4, contacts.count)
             let width = (self.card.bounds.width - 16) / CGFloat(count)
-            let old = self.card.frame
-            let target = CGRect(x: old.minX, y: old.minY - 72, width: old.width, height: old.height + 72)
+            let old = self.card.bounds
+            let center = self.card.center
+            let target = CGRect(origin: .zero, size: CGSize(width: old.width, height: old.height + 72))
             var shortcuts: [UIButton] = []
             for (i, peer) in contacts.prefix(count).enumerated() {
                 let button = UIButton(type: .custom)
@@ -552,7 +558,9 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             self.pinButtons = shortcuts
             self.spring { [weak self] in
                 guard let self else { return }
-                self.card.frame = target
+                self.card.bounds = target
+                self.card.center = CGPoint(x: center.x, y: center.y - 36)
+                self.card.layoutIfNeeded()
                 self.rows.forEach { $0.frame.origin.y += 72 }
                 shortcuts.forEach { $0.alpha = 1; $0.transform = .identity }
             }
@@ -659,9 +667,11 @@ private final class SkygramGlassSurface: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 0, bounds.height > 0 else { return }
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
+        let safeRadius = min(radius, min(bounds.width, bounds.height) / 2)
+        layer.cornerRadius = safeRadius
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: safeRadius).cgPath
         glass.frame = bounds
-        glass.update(size: bounds.size, cornerRadius: radius, isDark: darkMode, tintColor: .init(kind: .panel), transition: .immediate)
+        glass.update(size: bounds.size, cornerRadius: safeRadius, isDark: darkMode, tintColor: .init(kind: .panel), transition: .immediate)
     }
 }
 

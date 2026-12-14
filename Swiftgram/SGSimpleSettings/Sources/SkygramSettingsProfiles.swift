@@ -55,6 +55,7 @@ public enum SkygramSettingsProfiles {
         "skygram.forward.hideCaptions", "skygram.features.unifiedChats", "skygram.features.localPins", "skygram.features.localFolders",
         "skygram.features.voiceSequence", "skygram.features.pollPreview", "skygram.features.miniAuthors", "skygram.features.chatSnow", "skygram.features.roundSlider", "skygram.features.roundFlip", "skygram.features.timedSpeech",
         "skygram.features.businessPanel", "skygram.features.businessAttribution",
+        "skygram.features.assistantStar", "skygram.features.autoFormat", "skygram.features.unlimitedStickers",
         "skygram.features.groupAccounts", "skygram.features.titlePortrait", "skygram.features.smartFolders", "skygram.features.notes", "skygram.features.wrapped"
     ]
     private static let styles: Set<String> = ["classic", "materialExpressive", "nothing", "iMessage", "telegramX"]

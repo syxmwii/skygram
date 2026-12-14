@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import Postbox
 internal import TelegramApi
 import SwiftSignalKit
@@ -36,7 +37,9 @@ func _internal_saveStickerWithResult(postbox: Postbox, network: Network, account
         let premiumLimitsConfiguration = UserLimitsConfiguration(appConfiguration: appConfiguration, isPremium: true)
 
         let result: SavedStickerResult
-        if isPremium && items.count >= premiumLimitsConfiguration.maxFavedStickerCount {
+        if SkygramChatFeature.unlimitedStickers.enabled {
+            result = .generic
+        } else if isPremium && items.count >= premiumLimitsConfiguration.maxFavedStickerCount {
             result = .limitExceeded(premiumLimitsConfiguration.maxFavedStickerCount, premiumLimitsConfiguration.maxFavedStickerCount)
         } else if !isPremium && items.count >= limitsConfiguration.maxFavedStickerCount {
             result = .limitExceeded(limitsConfiguration.maxFavedStickerCount, premiumLimitsConfiguration.maxFavedStickerCount)

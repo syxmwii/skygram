@@ -1350,9 +1350,9 @@ extension PeerInfoScreenNode {
                         guard let self else {
                             return
                         }
-                        skygramPresentImageExport(context: self.context, peerId: exportPeerId, present: { [weak self] controller in
-                            self?.controller?.present(controller, in: .window(.root))
-                        })
+                        let chat = self.context.sharedContext.makeChatController(context: self.context, chatLocation: .peer(id: exportPeerId), subject: nil, botStart: nil, mode: .standard(.default), params: nil)
+                        chat.nortGramSelectForImage = true
+                        (self.controller?.navigationController as? NavigationController)?.pushViewController(chat)
                     }))
                     // Above the leave / delete items, which follow the first separator.
                     if let separatorIndex = items.firstIndex(where: { item in

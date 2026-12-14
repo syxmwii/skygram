@@ -158,7 +158,7 @@ public enum AyuGramSettingsBackup {
         formatter.dateFormat = "yyyy-MM-dd-HHmm"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SkygramSettings-" + UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent("Skygram-\(formatter.string(from: Date())).\(fileExtension)")
+        let url = directory.appendingPathComponent("NortGram-\(formatter.string(from: Date())).\(fileExtension)")
         do {
             try data.write(to: url, options: .atomic)
         } catch {

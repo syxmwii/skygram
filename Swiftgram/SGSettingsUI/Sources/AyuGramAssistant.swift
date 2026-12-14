@@ -590,7 +590,7 @@ func ayuGramAssistantStreamCompletion(
         }
         return {}
     }
-    let defaultSystem = "You are a helpful AI assistant inside Skygram. Answer directly in the language of the user's message. Use clean Markdown formatting (**bold**, *italic*, `code`, links) when helpful. No filler." + AyuGramAssistantPreferences.promptSuffix
+    let defaultSystem = "You are a helpful AI assistant inside NortGram. Answer directly in the language of the user's message. Use clean Markdown formatting (**bold**, *italic*, `code`, links) when helpful. No filler." + AyuGramAssistantPreferences.promptSuffix
     let finalSystem = system ?? defaultSystem
     let payload: [[String: Any]] = [
         ["role": "system", "content": finalSystem],
@@ -855,14 +855,14 @@ private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale
         return
     }
     let history = Array(messages.filter({ !$0.failed }).suffix(20))
-    var system = "You are a capable general-purpose assistant that lives inside Skygram, a Telegram client. Help with anything the user asks: everyday questions, advice, explanations, writing, translation, studying, coding, math, ideas and so on. Never refuse an ordinary question and never steer the conversation to Skygram or its settings unless the user asks about the app. Answer in the language of the user's last message. Be direct and concrete: lead with the answer, no filler, no restating the question. Stay strictly within this conversation: answer the latest message, use earlier messages only as context, and never bring up people, companies, banks, services or topics that nobody mentioned. If something is unclear, ask one short question instead of guessing. You can draw and edit pictures. Whenever the user wants a picture made, drawn, generated, shown or edited, including follow-ups such as naming the subject after asking for a picture, asking where the picture is, or asking for another one, reply with only one line in exactly this form and nothing else: [[IMAGE: a detailed English description of the picture to draw, with subject, style, setting and lighting]]. The app then draws it. Never describe a picture in words instead of drawing it, never say you cannot draw, and never claim the picture is shown somewhere else. Never use emoji or emoticons. Formatting: short paragraphs, bold for key terms, bullet lists for several items; never use tables." + AyuGramAssistantPreferences.promptSuffix
+    var system = "You are a capable general-purpose assistant that lives inside NortGram, a Telegram client. Help with anything the user asks: everyday questions, advice, explanations, writing, translation, studying, coding, math, ideas and so on. Never refuse an ordinary question and never steer the conversation to NortGram or its settings unless the user asks about the app. Answer in the language of the user's last message. Be direct and concrete: lead with the answer, no filler, no restating the question. Stay strictly within this conversation: answer the latest message, use earlier messages only as context, and never bring up people, companies, banks, services or topics that nobody mentioned. If something is unclear, ask one short question instead of guessing. You can draw and edit pictures. Whenever the user wants a picture made, drawn, generated, shown or edited, including follow-ups such as naming the subject after asking for a picture, asking where the picture is, or asking for another one, reply with only one line in exactly this form and nothing else: [[IMAGE: a detailed English description of the picture to draw, with subject, style, setting and lighting]]. The app then draws it. Never describe a picture in words instead of drawing it, never say you cannot draw, and never claim the picture is shown somewhere else. Never use emoji or emoticons. Formatting: short paragraphs, bold for key terms, bullet lists for several items; never use tables." + AyuGramAssistantPreferences.promptSuffix
     let guide = AyuGramAssistantGuide.shared.text
     if !guide.isEmpty, let question = history.last(where: { $0.outgoing })?.text, AyuGramAssistantGuide.shared.relevant(question) {
-        system += "\n\nReference about the Skygram app, use it only for questions about the app:\n" + guide
+        system += "\n\nReference about the NortGram app, use it only for questions about the app:\n" + guide
     } else if !AyuGramAssistantGuide.shared.deepLinks.isEmpty {
-        system += "\n\nSkygram in-app links, use them only when the user asks about the app or for a link:\n" + AyuGramAssistantGuide.shared.deepLinks
+        system += "\n\nNortGram in-app links, use them only when the user asks about the app or for a link:\n" + AyuGramAssistantGuide.shared.deepLinks
     }
-    system += "\n\nWhen the user asks where a Skygram feature is, how to turn it on or off, or asks for a link to it, always give the exact skygram:// link from the reference as a plain link or as a Markdown link; these links are safe and open inside the app. Never refuse to give them and never invent link names that are not in the reference."
+    system += "\n\nWhen the user asks where a NortGram feature is, how to turn it on or off, or asks for a link to it, always give the exact nortgram:// link from the reference as a plain link or as a Markdown link; these links are safe and open inside the app. Never refuse to give them and never invent link names that are not in the reference."
     var payload: [[String: Any]] = [["role": "system", "content": system]]
     for (index, message) in history.enumerated() {
         let role = message.outgoing ? "user" : "assistant"
@@ -1140,7 +1140,7 @@ private func ayuGramAssistantInline(_ line: String, font: UIFont, color: UIColor
             flush()
             let label = String(chars[index + 1 ..< middle])
             let target = String(chars[(middle + 2) ..< end]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if let url = URL(string: target), let scheme = url.scheme?.lowercased(), ["skygram", "ayugram", "tg", "http", "https"].contains(scheme) {
+            if let url = URL(string: target), let scheme = url.scheme?.lowercased(), ["nortgram", "skygram", "ayugram", "tg", "http", "https"].contains(scheme) {
                 result.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: UIColor.systemBlue, .underlineStyle: NSUnderlineStyle.single.rawValue, ayuGramAssistantLinkKey: url]))
             } else {
                 result.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: color, .underlineStyle: NSUnderlineStyle.single.rawValue]))
@@ -2660,7 +2660,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     @objc private func modelPillPressed() {
         self.hideModelPill()
-        if let url = URL(string: "skygram://aiprovider") {
+        if let url = URL(string: "nortgram://aiprovider") {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
     }
@@ -2964,7 +2964,7 @@ private final class AyuGramAssistantController: ViewController {
         }
         ayuGramAssistantIntroShown = true
         let locale = self.presentationData.strings.baseLanguageCode
-        let intro = AyuGramGhostIntroView(accent: self.presentationData.theme.list.itemAccentColor, word: "Skygram AI", tagline: i18n("Ayu.AIIntroTagline", locale), steps: [i18n("Ayu.AIIntro1", locale), i18n("Ayu.AIIntro2", locale), i18n("Ayu.AIIntro3", locale), i18n("Ayu.AIIntro4", locale)], completion: { [weak self] in
+        let intro = AyuGramGhostIntroView(accent: self.presentationData.theme.list.itemAccentColor, word: "NortGram AI", tagline: i18n("Ayu.AIIntroTagline", locale), steps: [i18n("Ayu.AIIntro1", locale), i18n("Ayu.AIIntro2", locale), i18n("Ayu.AIIntro3", locale), i18n("Ayu.AIIntro4", locale)], completion: { [weak self] in
             self?.intro = nil
         })
         intro.frame = self.view.bounds

@@ -128,15 +128,17 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
     private let peerId: EnginePeer.Id
     private let russian: Bool
     private let table = UITableView(frame: .zero, style: .plain)
-    private var messages: [SkygramImageExportMessage] = []
-    private var selected = Set<Int32>()
+    private let messages: [SkygramImageExportMessage]
     private var showText = true
     private var showDates = true
-    private var disposable = MetaDisposable()
 
-    init(context: AccountContext, peerId: EnginePeer.Id) {
+    init(context: AccountContext, peerId: EnginePeer.Id, messages: [EngineMessage]) {
         self.context = context
         self.peerId = peerId
+        let rows = messages.map { message in
+            SkygramImageExportMessage(id: message.id.id, text: message.text, author: message.author?.compactDisplayTitle ?? "", timestamp: message.timestamp, isOutgoing: !message.flags.contains(.Incoming), hasMedia: !message.media.isEmpty)
+        }
+        self.messages = rows
         let data = context.sharedContext.currentPresentationData.with { $0 }
         self.russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: data))
@@ -149,9 +151,6 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
         fatalError("init(coder:) has not been implemented")
     }
 
-    deinit {
-        self.disposable.dispose()
-    }
 
     override func loadDisplayNode() {
         self.displayNode = ASDisplayNode()
@@ -163,23 +162,7 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
         self.table.rowHeight = UITableView.automaticDimension
         self.table.estimatedRowHeight = 60.0
         self.displayNode.view.addSubview(self.table)
-        self.loadMessages()
-    }
-
-    private func loadMessages() {
-        self.disposable.set((self.context.engine.messages.ayuExportHistoryPage(peerId: self.peerId, offsetId: 0)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] result in
-            guard let self, let result else { return }
-            let items = result.messages.filter { message in
-                return !message.media.contains(where: { $0 is TelegramMediaAction })
-            }.prefix(60).map { message -> SkygramImageExportMessage in
-                return SkygramImageExportMessage(id: message.id.id, text: message.text, author: message.author?.debugDisplayTitle ?? "", timestamp: message.timestamp, isOutgoing: !message.flags.contains(.Incoming), hasMedia: !message.media.isEmpty)
-            }
-            self.messages = Array(items)
-            self.selected = Set(self.messages.map { $0.id })
-            self.table.reloadData()
-            self.showEmptyState()
-        }))
+        self.table.reloadData()
     }
 
     override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
@@ -200,7 +183,7 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
         if section == 0 {
             return self.russian ? "Что показывать" : "What to show"
         }
-        return self.russian ? "Сообщения" : "Messages"
+        return self.russian ? "Выбранные сообщения" : "Selected messages"
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -227,8 +210,7 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
             cell.textLabel?.text = self.cellText(message)
             cell.textLabel?.numberOfLines = 2
             cell.textLabel?.textColor = .label
-            cell.accessoryType = self.selected.contains(message.id) ? .checkmark : .none
-            cell.selectionStyle = .default
+            cell.selectionStyle = .none
         }
         return cell
     }
@@ -242,18 +224,6 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
         return "\(message.author): \(single)"
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        guard indexPath.section == 1 else { return }
-        let id = self.messages[indexPath.row].id
-        if self.selected.contains(id) {
-            self.selected.remove(id)
-        } else {
-            self.selected.insert(id)
-        }
-        tableView.reloadRows(at: [indexPath], with: .none)
-    }
-
     @objc private func toggleChanged(_ sender: UISwitch) {
         if sender.tag == 0 {
             self.showText = sender.isOn
@@ -263,7 +233,7 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
     }
 
     @objc private func sharePressed() {
-        let chosen = self.messages.filter { self.selected.contains($0.id) }
+        let chosen = self.messages
         guard !chosen.isEmpty else {
             self.showError(self.russian ? "Выберите хотя бы одно сообщение." : "Select at least one message.")
             return
@@ -272,7 +242,7 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
             self.showError(self.russian ? "Не удалось подготовить изображение. Если выбрано много длинных сообщений, выберите меньше." : "Could not prepare the image. If many long messages are selected, select fewer.")
             return
         }
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("skygram-chat-export.png")
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("NortGram-\(UUID().uuidString).png")
         do {
             try data.write(to: url, options: .atomic)
         } catch {
@@ -284,6 +254,7 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
             activity.popoverPresentationController?.sourceView = view
             activity.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1.0, height: 1.0))
         }
+        activity.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: url) }
         self.present(activity, animated: true)
     }
 
@@ -308,6 +279,6 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
     }
 }
 
-public func skygramPresentImageExport(context: AccountContext, peerId: EnginePeer.Id, present: @escaping (ViewController) -> Void) {
-    present(SkygramChatImageExportController(context: context, peerId: peerId))
+public func skygramPresentImageExport(context: AccountContext, peerId: EnginePeer.Id, messages: [EngineMessage], present: @escaping (ViewController) -> Void) {
+    present(SkygramChatImageExportController(context: context, peerId: peerId, messages: messages))
 }

@@ -683,7 +683,7 @@ private final class AyuGramChatStreamSession {
             return
         }
 
-        let withSignature = AyuGramAIStreamSettings.signatureEnabled ? (remainingRaw + "\n\n✨ Skygram AI") : remainingRaw
+        let withSignature = AyuGramAIStreamSettings.signatureEnabled ? (remainingRaw + "\n\n✨ NortGram AI") : remainingRaw
         let parts = ayuSplitForTelegram(withSignature, maxLength: 4000)
         guard let firstPart = parts.first else {
             self.finishCleanly()

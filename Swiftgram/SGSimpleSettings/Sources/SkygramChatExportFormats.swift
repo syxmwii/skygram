@@ -67,7 +67,7 @@ public enum SkygramChatExportFormats {
             items.append(item)
         }
         let root: [String: Any] = [
-            "about": "Skygram",
+            "about": "NortGram",
             "personal_information": [
                 "user_id": 0,
                 "first_name": "",
@@ -123,7 +123,7 @@ public enum SkygramChatExportFormats {
             ])
         }
         let root: [String: Any] = [
-            "about": "Skygram",
+            "about": "NortGram",
             "personal_information": [
                 "user_id": 0,
                 "first_name": "",

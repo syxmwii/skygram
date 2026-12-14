@@ -1669,8 +1669,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                         return AyuMusicPlayerController.spotify(context: context, parentNavigationController: navigationController)
                     }
                     SkygramChatExportHooks.report = skygramChatReport
-                    SkygramChatExportHooks.imageExport = { context, peerId, present in
-                        skygramPresentImageExport(context: context, peerId: peerId, present: present)
+                    SkygramChatExportHooks.imageExport = { context, peerId, messages, present in
+                        skygramPresentImageExport(context: context, peerId: peerId, messages: messages, present: present)
                     }
                     SkygramChatExportHooks.historyExport = { context, peerId, title, present in
                         ayuGramExportChat(context: context, peerId: peerId, title: title, present: present)
@@ -3065,7 +3065,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         |> deliverOnMainQueue).start(next: { sharedContext, context, authContext in
             // AyuGram: Bark notifications open the app with this scheme; ayugram://chat?user=ID
             // (or chat=ID, channel=ID) also opens that chat.
-            if let scheme = url.scheme?.lowercased(), ["skygram", "ayugram"].contains(scheme) {
+            if let scheme = url.scheme?.lowercased(), ["nortgram", "skygram", "ayugram"].contains(scheme) {
                 if url.host != "chat", let context {
                     if ayuGramHandleDeepLink(context: context.context, url: url, navigationController: context.rootController) {
                         return

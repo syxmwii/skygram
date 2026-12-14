@@ -13,6 +13,7 @@ import UndoUI
 import SGSimpleSettings
 import TelegramUIPreferences
 import ChatPresentationInterfaceState
+import ChatInterfaceState
 
 struct SkygramDialogPreferences {
     private let key: String
@@ -258,9 +259,7 @@ extension ChatControllerImpl {
         items.append(.separator)
         add(russian ? "Экспорт в изображение" : "Export to image", "photo") { [weak self] in
             guard let self else { return }
-            SkygramChatExportHooks.imageExport?(self.context, peerId, { [weak self] controller in
-                self?.present(controller, in: .window(.root))
-            })
+            self.nortGramBeginPhotoSelection()
         }
         add(russian ? "Экспорт истории" : "Export history", "square.and.arrow.up") { [weak self] in
             guard let self else { return }
@@ -425,5 +424,51 @@ extension ChatControllerImpl {
                 navigation.replaceController(self, with: chat, animated: true)
             }
         }))
+    }
+}
+
+extension ChatControllerImpl {
+    private var nortGramAllowsImageExport: Bool {
+        guard let id = self.chatLocation.peerId, id.namespace != Namespaces.Peer.SecretChat,
+              self.skygramCanChooseAccount, self.presentationInterfaceState.reportReason == nil,
+              !self.presentationInterfaceState.copyProtectionEnabled, !self.presentationInterfaceState.myCopyProtectionEnabled,
+              self.presentationInterfaceState.renderedPeer?.peer?.isCopyProtectionEnabled != true else { return false }
+        return true
+    }
+
+    func nortGramBeginPhotoSelection() {
+        let ru = self.presentationData.strings.baseLanguageCode.hasPrefix("ru")
+        let allowed = self.nortGramAllowsImageExport
+        if allowed {
+            self.chatDisplayNode.dismissTextInput()
+            self.updateChatPresentationInterfaceState(animated: true, interactive: true, {
+                $0.updatedInterfaceState { $0.withUpdatedSelectedMessages([]) }.updatedShowCommands(false)
+            })
+        }
+        let text = allowed
+            ? (ru ? "Выберите сообщения и нажмите на значок фото вверху." : "Select messages and tap the photo icon above.")
+            : (ru ? "Экспорт этого чата недоступен." : "This chat cannot be exported.")
+        self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in true }), in: .current)
+    }
+
+    @objc func nortGramExportSelection() {
+        guard self.nortGramAllowsImageExport, let peerId = self.chatLocation.peerId,
+              let ids = self.selectedMessageIds, !ids.isEmpty else { return }
+        let _ = (self.context.engine.data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Messages.Message.init)))
+        |> deliverOnMainQueue).startStandalone(next: { [weak self] result in
+            guard let self, self.nortGramAllowsImageExport, self.selectedMessageIds == ids, self.chatLocation.peerId == peerId else { return }
+            let messages: [EngineMessage] = result.values.compactMap { $0 }
+            guard messages.count == ids.count, messages.allSatisfy({ message in
+                message.id.peerId == peerId && !message.containsSecretMedia && !message.flags.contains(.CopyProtected) && !message._asMessage().isCopyProtected()
+                    && !message.media.contains(where: { $0 is TelegramMediaAction })
+            }) else {
+                let ru = self.presentationData.strings.baseLanguageCode.hasPrefix("ru")
+                self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: ru ? "Снимите выделение с защищённых, служебных или недоступных сообщений." : "Deselect protected, service or unavailable messages.", timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in true }), in: .current)
+                return
+            }
+            SkygramChatExportHooks.imageExport?(self.context, peerId, messages.sorted { $0.index < $1.index }, { [weak self] controller in
+                self?.push(controller)
+            })
+        })
     }
 }

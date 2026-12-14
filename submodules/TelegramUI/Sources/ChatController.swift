@@ -336,6 +336,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     var moreBarButton: MoreHeaderButton
     var moreInfoNavigationButton: ChatNavigationButton?
+    lazy var nortGramExportButton = UIBarButtonItem(image: UIImage(systemName: "photo.on.rectangle"), style: .plain, target: self, action: #selector(self.nortGramExportSelection))
     lazy var skygramHeaderSearchButton = UIBarButtonItem(barButtonSystemItem: .search, target: self, action: #selector(self.skygramSearchFromHeader))
     
     var sideListPanel: ChatSideListPanelNode?
@@ -386,6 +387,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var clearCacheDisposable: MetaDisposable?
     var bankCardDisposable: MetaDisposable?
     var hasActiveGroupCallDisposable: Disposable?
+    public var nortGramSelectForImage = false
     public var skygramGroupAccountLabel: String?
     var skygramHasOtherAccounts = false
     let skygramGroupAccountsObserver = MetaDisposable()
@@ -8021,6 +8023,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.chatDisplayNode.historyNode.canReadHistory.set(self.skygramChatLockCover == nil ? self.computedCanReadHistoryPromise.get() : .single(false))
         self.isAppeared = true
         self.observeSkygramGroupAccounts()
+        if self.nortGramSelectForImage {
+            self.nortGramSelectForImage = false
+            self.nortGramBeginPhotoSelection()
+        }
         self.historyReadsSuspendedWhileCovered = false
         self.updateIsOnScreen()
         self.chatDisplayNode.historyNode.areContentAnimationsEnabled = true

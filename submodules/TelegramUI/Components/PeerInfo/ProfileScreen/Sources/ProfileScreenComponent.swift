@@ -1234,6 +1234,11 @@ final class ProfileScreenComponent: Component {
                 self.snapshot = ProfileSnapshot(data: data, context: context, presentationData: component.presentationData, isOpenedFromChat: component.isOpenedFromChat, sharedMediaFromForumTopic: self.controller?.sharedMediaFromForumTopic, videoCallsEnabled: availableSize.width > 320.0, callEntries: component.callEntries, reaction: component.reaction, accountIsFromUS: component.accountIsFromUS, thread: self.controller?.actionEnvironment.thread, channelBoostLevel: self.controller?.actionEnvironment.channelBoostStatus?.level, isMyProfile: data.peer?.id == context.account.peerId && profileEntryIsMyProfile(self.controller?.entry ?? .generic), canTranslateText: { text in
                     return canTranslateText(context: context, text: text, showTranslate: translationSettings.showTranslate, showTranslateIfTopical: false, ignoredLanguages: translationSettings.ignoredLanguages).canTranslate
                 })
+                if case let .user(user)? = data.peer, user.botInfo == nil, component.peerId == user.id {
+                    NortGramBadges.refresh(user.id.id._internalGetInt64Value()) { [weak self] in
+                        self?.state?.updated(transition: .immediate)
+                    }
+                }
                 self.snapshot?.ayuApplyInfoExtras(data: data, context: context, presentationData: component.presentationData)
             } else {
                 self.snapshot = nil

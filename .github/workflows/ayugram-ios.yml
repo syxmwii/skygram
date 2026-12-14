@@ -1,4 +1,4 @@
-name: Skygram iOS
+name: NortGram iOS
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Skygram
+    name: Build NortGram
     # Set repository variable AYUGRAM_RUNNER to a larger macOS runner label if needed.
     runs-on: ${{ vars.AYUGRAM_RUNNER || 'xcode-27' }}
     timeout-minutes: 360
@@ -139,7 +139,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: skygram-${{ steps.manifest.outputs.build_number }}
+          name: nortgram-${{ steps.manifest.outputs.build_number }}
           path: |
             artifacts/*.ipa
             artifacts/*.integrity.json

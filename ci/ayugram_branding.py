@@ -44,7 +44,7 @@ def prepare_branding(source: Path):
     for group in template['groups']:
         for layer in group['layers']:
             layer['image-name'] = 'AyuClassic.png'
-            layer['name'] = 'Skygram'
+            layer['name'] = 'NortGram'
             layer['glass'] = False
             layer['opacity-specializations'] = [{'value': 1}]
         group['translucency'] = {'enabled': False, 'value': 0}
@@ -63,7 +63,7 @@ def verify_branding_ipa(path):
         if len(mains) != 1:
             raise ValueError('Missing main app plist')
         info = plistlib.loads(archive.read(mains[0]))
-        if info.get('CFBundleDisplayName') != 'Skygram':
+        if info.get('CFBundleDisplayName') != 'NortGram':
             raise ValueError('Unexpected app display name')
         alternates = info.get('CFBundleIcons', {}).get('CFBundleAlternateIcons', {})
         if not set(AYU_ICONS).issubset(alternates):

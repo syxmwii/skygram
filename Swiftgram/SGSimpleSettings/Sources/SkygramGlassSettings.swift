@@ -6,7 +6,7 @@ public enum SkygramGlassReplacement: Int, CaseIterable {
     case blur = 2
 }
 
-/// Settings that opt in to glass surfaces added by Skygram.
+/// Settings that opt in to glass surfaces added by NortGram.
 public enum SkygramGlassSettings {
     private static let inlineButtonsKey = "skygram.glass.inlineButtons"
     private static let systemGlassKey = "skygram.glass.systemInlineButtons"

@@ -352,7 +352,7 @@ private func ayuBroadcastAppGroupURL(baseAppBundleId: String) -> URL? {
 
         guard let appGroupUrl = ayuBroadcastAppGroupURL(baseAppBundleId: baseAppBundleId) else {
             let russian = ["ru", "uk", "be", "kk"].contains(Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "")
-            let text = russian ? "Демонстрация экрана недоступна: установщик подписал Skygram без App Group, поэтому расширение трансляции не видит приложение. Переустановите Skygram через установщик, который сохраняет App Groups (например, SideStore или AltStore)." : "Screen sharing is unavailable: the installer signed Skygram without an App Group, so the broadcast extension cannot reach the app. Reinstall Skygram with an installer that keeps App Groups (for example SideStore or AltStore)."
+            let text = russian ? "Демонстрация экрана недоступна: установщик подписал NortGram без App Group, поэтому расширение трансляции не видит приложение. Переустановите NortGram через установщик, который сохраняет App Groups (например, SideStore или AltStore)." : "Screen sharing is unavailable: the installer signed NortGram without an App Group, so the broadcast extension cannot reach the app. Reinstall NortGram with an installer that keeps App Groups (for example SideStore or AltStore)."
             self.finishBroadcastWithError(NSError(domain: "BroadcastUploadExtension", code: 2, userInfo: [NSLocalizedDescriptionKey: text]))
             return
         }

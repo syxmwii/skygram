@@ -128,6 +128,11 @@ final class SkygramSwipeSettingsController: ViewController, UITableViewDataSourc
         table.contentInsetAdjustmentBehavior = .never
         table.separatorColor = data.theme.list.itemBlocksSeparatorColor
         table.rowHeight = 54
+        let toggle = UISwitch()
+        toggle.isOn = SkygramSwipeSettings.enabled
+        toggle.accessibilityLabel = russian ? "Быстрые действия" : "Quick actions"
+        toggle.addTarget(self, action: #selector(self.changeQuickActions(_:)), for: .valueChanged)
+        navigationItem.rightBarButtonItem = UIBarButtonItem(customView: toggle)
         configurePreview()
         self.table.isEditing = true
         self.table.allowsSelectionDuringEditing = true
@@ -150,11 +155,18 @@ final class SkygramSwipeSettingsController: ViewController, UITableViewDataSourc
         if table.tableHeaderView !== demo { table.tableHeaderView = demo }
     }
 
+    @objc private func changeQuickActions(_ sender: UISwitch) {
+        SkygramSwipeSettings.enabled = sender.isOn
+        self.showSlot(1, animated: false)
+        self.table.reloadData()
+    }
+
     func numberOfSections(in tableView: UITableView) -> Int {
-        return 2
+        return SkygramSwipeSettings.enabled ? 2 : 1
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        guard SkygramSwipeSettings.enabled else { return 0 }
         return section == 0 ? 3 : self.order.count
     }
 

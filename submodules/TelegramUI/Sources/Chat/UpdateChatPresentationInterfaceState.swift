@@ -65,6 +65,13 @@ extension ChatControllerImpl {
             orderedButtons = [self.rightNavigationButton, self.secondaryRightNavigationButton].compactMap { $0?.buttonItem }
         }
         var rightBarButtons = orderedButtons
+        if let selection = presentationInterfaceState.interfaceState.selectionState, presentationInterfaceState.reportReason == nil,
+           !presentationInterfaceState.copyProtectionEnabled, !presentationInterfaceState.myCopyProtectionEnabled,
+           let peer = self.chatLocation.peerId, peer.namespace != Namespaces.Peer.SecretChat {
+            nortGramExportButton.accessibilityLabel = presentationInterfaceState.strings.baseLanguageCode.hasPrefix("ru") ? "Экспорт в изображение" : "Export as image"
+            nortGramExportButton.isEnabled = !selection.selectedIds.isEmpty
+            rightBarButtons.append(nortGramExportButton)
+        }
         if let avatar = chatInfoNavigationButton?.buttonItem, secondaryRightNavigationButton?.buttonItem === moreInfoNavigationButton?.buttonItem,
            moreInfoNavigationButton != nil,
            case let .peer(peerId) = presentationInterfaceState.chatLocation,

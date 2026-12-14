@@ -1672,6 +1672,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                user.id != self.context.account.peerId, self.chatLocation.peerId == user.id {
                 title += SkygramStreakStore.suffix(account: self.context.account.id.int64, peer: user.id.toInt64())
             }
+            if !isSettings, !isSecretChat, threadData == nil, case let .user(user) = peer, user.botInfo == nil {
+                let id = user.id.id._internalGetInt64Value()
+                NortGramBadges.refresh(id) { [weak self] in self?.requestUpdateLayout?(false) }
+                title += NortGramBadges.suffix(id, ru: presentationData.strings.baseLanguageCode.hasPrefix("ru"))
+            }
             titleStringText = title
             titleAttributes = MultiScaleTextState.Attributes(font: Font.medium(floor(28.0 * ayuTitleScale)), color: .white)
             smallTitleAttributes = MultiScaleTextState.Attributes(font: Font.medium(floor(28.0 * ayuTitleScale)), color: .white, shadowColor: titleShadowColor)

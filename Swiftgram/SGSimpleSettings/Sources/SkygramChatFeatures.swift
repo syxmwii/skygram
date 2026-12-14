@@ -1,6 +1,7 @@
 import Foundation
 
 public enum SkygramChatFeature: String, CaseIterable, Codable {
+    case assistantStar, autoFormat, unlimitedStickers, nortBadges
     case groupAccounts, voiceSequence, pollPreview, miniAuthors, chatSnow, roundSlider, roundFlip, timedSpeech
     case notes, smartFolders, wrapped, unifiedChats, localPins, localFolders, titlePortrait, businessPanel, businessAttribution
 
@@ -10,7 +11,7 @@ public enum SkygramChatFeature: String, CaseIterable, Codable {
         get {
             if let value = UserDefaults.standard.object(forKey: key) as? Bool { return value }
             switch self {
-            case .pollPreview, .miniAuthors, .chatSnow, .roundSlider, .roundFlip, .timedSpeech: return false
+            case .assistantStar, .autoFormat, .nortBadges, .pollPreview, .miniAuthors, .chatSnow, .roundSlider, .roundFlip, .timedSpeech: return false
             default: return true
             }
         }

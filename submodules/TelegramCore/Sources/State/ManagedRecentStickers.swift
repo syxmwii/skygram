@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import Postbox
 internal import TelegramApi
 import SwiftSignalKit
@@ -39,7 +40,12 @@ private func managedRecentMedia(postbox: Postbox, network: Network, collectionId
                 if let sourceItems = sourceItems {
                     let items = uniqueOrderedListItems(sourceItems)
                     return postbox.transaction { transaction -> Void in
-                        transaction.replaceOrderedItemListItems(collectionId: collectionId, items: items)
+                        if collectionId == Namespaces.OrderedItemList.CloudSavedStickers && SkygramChatFeature.unlimitedStickers.enabled {
+                            let local = transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.NortGramLocalFavorites)
+                            transaction.replaceOrderedItemListItems(collectionId: collectionId, items: uniqueOrderedListItems(items + local))
+                        } else {
+                            transaction.replaceOrderedItemListItems(collectionId: collectionId, items: items)
+                        }
                     }
                 } else {
                     return .complete()

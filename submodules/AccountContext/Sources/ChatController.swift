@@ -1253,6 +1253,7 @@ public enum ChatControllerAnimateInnerChatSwitchDirection {
 }
 
 public protocol ChatController: ViewController {
+    var nortGramSelectForImage: Bool { get set }
     var skygramGroupAccountLabel: String? { get set }
     var overlayTitle: String? { get }
     var chatLocation: ChatLocation { get }

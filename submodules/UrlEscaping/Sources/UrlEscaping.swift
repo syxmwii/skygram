@@ -69,10 +69,10 @@ public func urlEncodedStringFromString(_ string: String) -> String {
     return nsString.addingPercentEncoding(withAllowedCharacters: validUrlSet) ?? ""
 }
 
-public let ayuGramDeepLinkBridgeBase = "skygram://"
+public let ayuGramDeepLinkBridgeBase = "nortgram://"
 
 public func ayuGramBridgedDeepLink(_ url: String) -> String {
-    guard let scheme = ["skygram://", "ayugram://"].first(where: { url.lowercased().hasPrefix($0) }) else {
+    guard let scheme = ["nortgram://", "skygram://", "ayugram://"].first(where: { url.lowercased().hasPrefix($0) }) else {
         return url
     }
     let rest = String(url.dropFirst(scheme.count))
@@ -83,7 +83,7 @@ public func ayuGramBridgedDeepLink(_ url: String) -> String {
 }
 
 public func ayuGramDeepLinkFromBridge(_ url: String) -> String? {
-    if ["skygram://", "ayugram://"].contains(where: { url.lowercased().hasPrefix($0) }) {
+    if ["nortgram://", "skygram://", "ayugram://"].contains(where: { url.lowercased().hasPrefix($0) }) {
         return url
     }
     guard let components = URLComponents(string: url), let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http", let host = components.host?.lowercased() else {
@@ -106,7 +106,7 @@ public func ayuGramDeepLinkFromBridge(_ url: String) -> String? {
     if rest.isEmpty {
         return nil
     }
-    var result = "ayugram://" + rest
+    var result = ayuGramDeepLinkBridgeBase + rest
     if let query = components.percentEncodedQuery, !query.isEmpty {
         result += "?" + query
     }

@@ -131,7 +131,7 @@ private final class ChatMessageBubbleClippingNode: ASDisplayNode {
 private func skygramPendingSendIds(_ item: ChatMessageItem) -> [MessageId] {
     guard !item.presentationData.isPreview, !item.content.isInSelection,
           item.content.firstMessage.flags.isSending,
-          UserDefaults.standard.object(forKey: "skygram.cancelSendingButton") as? Bool ?? true else { return [] }
+          UserDefaults.standard.object(forKey: "skygram.cancelSendingButton") as? Bool ?? false else { return [] }
     if case .messageOptions = item.associatedData.subject { return [] }
     return item.content.compactMap { message, _ in
         guard message.id.namespace == Namespaces.Message.Local, message.flags.isSending,

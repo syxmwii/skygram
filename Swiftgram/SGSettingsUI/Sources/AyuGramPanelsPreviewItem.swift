@@ -143,7 +143,7 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
         compact.layer.cornerRadius = 22
         compact.layer.borderWidth = 0.5
         compactTitle.font = ayuUIFont(14, .semibold)
-        compactTitle.text = "Skygram"
+        compactTitle.text = "NortGram"
         for icon in [compactTab, compactAvatar, compactSearch] {
             icon.contentMode = .scaleAspectFit
             compact.contentView.addSubview(icon)
@@ -268,7 +268,7 @@ private final class AyuGramPanelsPreviewNode: ListViewItemNode {
             self.compactAvatar.frame = CGRect(x: leading ? 8 : 41, y: height / 2 - 15, width: 30, height: 30)
             self.compactTitle.textColor = theme.list.itemPrimaryTextColor
             self.compactTitle.numberOfLines = item.layout.statusMenu ? 2 : 1
-            self.compactTitle.text = item.layout.statusMenu ? (item.data.strings.baseLanguageCode.hasPrefix("ru") ? "Skygram\nВ сети" : "Skygram\nOnline") : "Skygram"
+            self.compactTitle.text = item.layout.statusMenu ? (item.data.strings.baseLanguageCode.hasPrefix("ru") ? "NortGram\nВ сети" : "NortGram\nOnline") : "NortGram"
             self.compactTitle.frame = CGRect(x: leading ? 44 : 77, y: 0, width: pillWidth - (showSearch ? 115 : 86), height: height)
             self.compactSearch.isHidden = !showSearch
             self.compactSearch.frame = CGRect(x: pillWidth - (leading ? 66 : 31), y: height / 2 - 9, width: 18, height: 18)

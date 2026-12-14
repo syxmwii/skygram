@@ -6169,7 +6169,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     }
                     // Markdown conversion, trim, the 4096 split and each piece's entities:
                     // `chatComposerTextMessages` (TextFormat), shared with the composer harness's send-path oracle.
-                    let textMessages = chatComposerTextMessages(effectiveInputText: effectiveInputText, businessLinkSetup: isBusinessLinkSetup)
+                    let formatted = !sendWithoutFormatting && !isBusinessLinkSetup && SkygramChatFeature.autoFormat.enabled ? nortGramFormat(effectiveInputText) : effectiveInputText
+                    let textMessages = chatComposerTextMessages(effectiveInputText: formatted, businessLinkSetup: isBusinessLinkSetup)
                     for (text, entities) in textMessages.pieces {
                         do {
                             var attributes: [MessageAttribute] = []
@@ -6863,4 +6864,25 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.wrappingNode.contentNode.view.insertSubview(backgroundView, belowSubview: self.inputPanelContainerNode.view)
         }
     }
+}
+
+// Single markers supplement Telegram's double-marker syntax. Keep URLs, code,
+// custom emoji and existing attributed spans untouched.
+private func nortGramFormat(_ input: NSAttributedString) -> NSAttributedString {
+    guard input.length > 2, input.length <= 65536, !input.string.contains("`"),
+          let regex = try? NSRegularExpression(pattern: #"(?<!\S)([*_~])([^\s*_~][^\n*_~]*?)(?<!\s)\1(?=\s|[.,!?:;…]|$)"#) else { return input }
+    let output = NSMutableAttributedString(attributedString: input)
+    for match in regex.matches(in: input.string, range: NSRange(location: 0, length: input.length)).reversed() {
+        var styled = false
+        input.enumerateAttributes(in: match.range) { values, _, stop in
+            if values.keys.contains(where: { ChatTextInputAttributes.allAttributes.contains($0) || $0 == .link }) { styled = true; stop.pointee = true }
+        }
+        guard !styled else { continue }
+        let marker = (input.string as NSString).substring(with: match.range(at: 1))
+        let key = marker == "*" ? ChatTextInputAttributes.bold : (marker == "_" ? ChatTextInputAttributes.italic : ChatTextInputAttributes.strikethrough)
+        output.addAttribute(key, value: true, range: match.range(at: 2))
+        output.deleteCharacters(in: NSRange(location: NSMaxRange(match.range) - 1, length: 1))
+        output.deleteCharacters(in: match.range(at: 1))
+    }
+    return output
 }

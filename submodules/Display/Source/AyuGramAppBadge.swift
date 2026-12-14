@@ -61,7 +61,7 @@ private func ayuMix(_ a: UIColor, _ b: UIColor) -> UIColor {
 }
 
 func ayuPlane(_ rect: CGRect, foreground: UIColor, secondary: UIColor) {
-    // Skygram's mark: two wings meeting at the bottom point, the right one in the secondary tone.
+    // NortGram's mark: two wings meeting at the bottom point, the right one in the secondary tone.
     let shapes: [([(CGFloat, CGFloat)], UIColor)] = [
         ([(0.02, 0.02), (0.48, 0.12), (0.50, 0.98)], foreground),
         ([(0.98, 0.02), (0.52, 0.12), (0.50, 0.98)], secondary)
@@ -84,7 +84,7 @@ private let ayuIconLilac = UIColor(red: 196.0 / 255.0, green: 174.0 / 255.0, blu
 private let ayuIconWhite = UIColor(white: 0.96, alpha: 1.0)
 
 public func ayuDrawAppIcon(_ rect: CGRect, cornerRadius: CGFloat) {
-    // The app icon drawn in code is Skygram's: the white mark on black.
+    // The app icon drawn in code is NortGram's: the white mark on black.
     guard let context = UIGraphicsGetCurrentContext() else {
         return
     }

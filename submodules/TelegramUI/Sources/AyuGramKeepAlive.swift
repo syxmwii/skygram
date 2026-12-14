@@ -521,7 +521,7 @@ final class AyuGramBackgroundNotifier {
         }
         let locale = self.presentationData()?.strings.baseLanguageCode ?? "en"
         let content = UNMutableNotificationContent()
-        content.title = "Skygram"
+        content.title = "NortGram"
         content.body = i18n("Ayu.TerminatedNotice", locale)
         content.sound = .default
         let semaphore = DispatchSemaphore(value: 0)
@@ -614,7 +614,7 @@ final class AyuGramBackgroundNotifier {
                 let remaining = Double(message.timestamp) + 24.0 * 60.0 * 60.0 - Date().timeIntervalSince1970
                 guard remaining > 0 else { continue }
                 let content = UNMutableNotificationContent()
-                content.title = "Skygram"
+                content.title = "NortGram"
                 let locale = self.presentationData()?.strings.baseLanguageCode ?? "en"
                 content.body = i18n("Skygram.ReplyReminder.Notification", locale)
                 content.sound = .default

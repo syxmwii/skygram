@@ -106,6 +106,7 @@ public final class AyuGramGhostView: UIView {
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.symbolChanged), name: AyuGramSettings.didChange, object: nil)
 
         self.isUserInteractionEnabled = false
         self.floatView.isUserInteractionEnabled = false
@@ -125,6 +126,10 @@ public final class AyuGramGhostView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    @objc private func symbolChanged() {
+        DispatchQueue.main.async { [weak self] in self?.setNeedsLayout() }
+    }
+
     public override func layoutSubviews() {
         super.layoutSubviews()
 
@@ -142,12 +147,24 @@ public final class AyuGramGhostView: UIView {
             return CGPoint(x: ox + x * s, y: oy + y * s)
         }
         let path = UIBezierPath()
-        let head = p(0.5, 0.42)
-        path.append(UIBezierPath(arcCenter: head, radius: 0.33 * s, startAngle: 0.0, endAngle: .pi * 2.0, clockwise: true))
-        path.append(UIBezierPath(rect: CGRect(origin: p(0.17, 0.42), size: CGSize(width: 0.66 * s, height: 0.38 * s))))
-        for x in [0.28, 0.5, 0.72] as [CGFloat] {
-            path.append(UIBezierPath(arcCenter: p(x, 0.8), radius: 0.11 * s, startAngle: 0.0, endAngle: .pi * 2.0, clockwise: true))
+        let star = SkygramChatFeature.assistantStar.enabled
+        if star {
+            // A four-point northern star, shared by the chat shortcut and assistant.
+            path.move(to: p(0.5, 0.02))
+            path.addQuadCurve(to: p(0.98, 0.5), controlPoint: p(0.58, 0.42))
+            path.addQuadCurve(to: p(0.5, 0.98), controlPoint: p(0.58, 0.58))
+            path.addQuadCurve(to: p(0.02, 0.5), controlPoint: p(0.42, 0.58))
+            path.addQuadCurve(to: p(0.5, 0.02), controlPoint: p(0.42, 0.42))
+            path.close()
+        } else {
+            let head = p(0.5, 0.42)
+            path.append(UIBezierPath(arcCenter: head, radius: 0.33 * s, startAngle: 0.0, endAngle: .pi * 2.0, clockwise: true))
+            path.append(UIBezierPath(rect: CGRect(origin: p(0.17, 0.42), size: CGSize(width: 0.66 * s, height: 0.38 * s))))
+            for x in [0.28, 0.5, 0.72] as [CGFloat] {
+                path.append(UIBezierPath(arcCenter: p(x, 0.8), radius: 0.11 * s, startAngle: 0.0, endAngle: .pi * 2.0, clockwise: true))
+            }
         }
+        for eye in self.eyes { eye.isHidden = star }
         self.shape.path = path.cgPath
         self.shape.fillRule = .nonZero
         CATransaction.commit()

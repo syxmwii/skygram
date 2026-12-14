@@ -2,7 +2,7 @@
 "Ayu.SupportSection" = "Yordam";
 "Ayu.SupportChannel" = "Yangilanishlar kanali";
 "Ayu.SupportDeveloper" = "Dasturchi bilan bog‘lanish";
-"Ayu.SessionLog" = "Skygram log";
+"Ayu.SessionLog" = "NortGram log";
 "Ayu.SessionLogEmpty" = "The log is empty so far.";
 "Ayu.SecuritySection" = "Security";
 "Ayu.BuildStatus" = "Build";
@@ -17,12 +17,12 @@
 "Ayu.SourceSideload" = "Own certificate (SideStore)";
 "Ayu.SourceEnterprise" = "Enterprise certificate";
 "Ayu.ReportScam" = "Report a scam";
-"Ayu.ReportScamInfo" = "Write the scammer's username or link and how they offered Skygram to you. The report is anonymous.";
+"Ayu.ReportScamInfo" = "Write the scammer's username or link and how they offered NortGram to you. The report is anonymous.";
 "Ayu.ReportScamSent" = "Thanks! The report has been sent.";
 "Ayu.ReportScamFailed" = "Could not send the report. Try again later.";
 "Ayu.AnonymousStats" = "Anonymous statistics";
-"Ayu.AnonymousStatsInfo" = "Once a day Skygram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of Skygram and scammers.";
-"Ayu.ScamTitle" = "Scam copy of Skygram";
+"Ayu.AnonymousStatsInfo" = "Once a day NortGram sends its build number, how it was installed and the country, plus the signing certificate for modified or third-party copies. Your account ID is sent only as a one-way hash, so it can be matched only against a scammer someone reported. Your phone number and chats are never sent. This helps find scam copies of NortGram and scammers.";
+"Ayu.ScamTitle" = "Scam copy of NortGram";
 "Ayu.ScamText" = "This copy of AyuGram is spread by scammers, for example through someone else's Apple ID. Sign out of that Apple ID in iPhone Settings, delete this app and download AyuGram only from @ayugramiosupdates.";
 "Ayu.ScamChannel" = "Official channel";
 "Ayu.Block.Developer" = "Message the developer";
@@ -34,15 +34,15 @@
 "Ayu.UpdateOpen" = "Yangilash";
 "Ayu.UpdateNoticeTitle" = "Yangilanish mavjud! 🆕";
 "Ayu.UpdateNoticeText" = "Yangilash uchun bosing";
-"Ayu.UpdateQuestion" = "Skygram yangilansinmi?";
+"Ayu.UpdateQuestion" = "NortGram yangilansinmi?";
 "Ayu.UpdateQuestionInfo" = "%@ versiyasi yuklab olinadi va oʻrnatiladi.";
-"Ayu.LiveContainerUpdate" = "Yangilash uchun Skygram’ni Multitask rejimida ishga tushiring (LiveContainer ichida ilovani bosib turing) va qayta urinib ko‘ring.";
+"Ayu.LiveContainerUpdate" = "Yangilash uchun NortGram’ni Multitask rejimida ishga tushiring (LiveContainer ichida ilovani bosib turing) va qayta urinib ko‘ring.";
 "Ayu.NotificationsSection" = "Bildirishnomalar";
 "Ayu.BarkSetUp" = "Bark bildirishnomalarini sozlash";
 "Ayu.BarkConnected" = "Bark bildirishnomalari: yoqilgan";
-"Ayu.BarkFooter" = "Sideload orqali o‘rnatilgan ilova Apple’dan bildirishnoma olmaydi. App Store’dan Bark’ni o‘rnating, undagi kalitingizdan nusxa oling va shu yerga qo‘ying. Yangi xabarlar Skygram releyi orqali Bark bildirishnomasi sifatida keladi.";
+"Ayu.BarkFooter" = "Sideload orqali o‘rnatilgan ilova Apple’dan bildirishnoma olmaydi. App Store’dan Bark’ni o‘rnating, undagi kalitingizdan nusxa oling va shu yerga qo‘ying. Yangi xabarlar NortGram releyi orqali Bark bildirishnomasi sifatida keladi.";
 "Ayu.BarkPrompt" = "Bark kalitingizni yoki Bark ilovasidagi havolani qo‘ying. Bildirishnomalarni o‘chirish uchun bo‘sh qoldiring.";
-"Ayu.BarkEnabled" = "Tayyor. Skygram yopiq paytda yangi xabarlar Bark bildirishnomasi sifatida keladi.";
+"Ayu.BarkEnabled" = "Tayyor. NortGram yopiq paytda yangi xabarlar Bark bildirishnomasi sifatida keladi.";
 "Ayu.BarkDisabled" = "Bark bildirishnomalari o‘chirilgan.";
 "Ayu.BarkInvalid" = "Bu Bark kaliti emas. Bark ilovasidan kalit yoki havoladan nusxa oling.";
 "Ayu.BarkFailed" = "Telegram obunani qabul qilmadi: %@";
@@ -61,12 +61,12 @@
 "Ayu.ExportChatEmpty" = "Eksport qilish uchun xabarlar yo‘q.";
 "Ayu.ChatTransferSection" = "Chatlarni ko‘chirish";
 "Ayu.ImportChat" = "Chatni import qilish";
-"Ayu.ImportChatFooter" = "WhatsApp, LINE, KakaoTalk yoki Skygram’dagi “Chatni eksport qilish” orqali eksport qilingan chatni (ZIP yoki TXT fayl) chatlaringizdan biriga import qiling.";
+"Ayu.ImportChatFooter" = "WhatsApp, LINE, KakaoTalk yoki NortGram’dagi “Chatni eksport qilish” orqali eksport qilingan chatni (ZIP yoki TXT fayl) chatlaringizdan biriga import qiling.";
 "Ayu.ImportChatInvalid" = "Bu fayl qo‘llab-quvvatlanadigan chat eksporti emas.";
 "Ayu.HistorySaveAudio" = "Audioni saqlash";
 "Ayu.HistoryDeleteEntry" = "Tarixdan o‘chirish";
 "Ayu.DeletedChats" = "O‘chirilgan chatlar";
-"Ayu.DeletedChatsInfo" = "Butun tarixi o‘chirilgan chatlar. Skygram saqlab qolganlari hech qachon avtomatik o‘chirilmaydi.";
+"Ayu.DeletedChatsInfo" = "Butun tarixi o‘chirilgan chatlar. NortGram saqlab qolganlari hech qachon avtomatik o‘chirilmaydi.";
 "Ayu.DeletedChatSave" = "Arxiv sifatida saqlash";
 "Ayu.DeletedChatRemove" = "Ro‘yxatdan olib tashlash";
 "Ayu.DeletedChatDelete" = "Saqlangan xabarlarni o‘chirish";
@@ -129,7 +129,7 @@
 /* Example: Hide "All Chats" */
 "Settings.Folders.AllChatsHidden" = "\"%@\"ni yashirish";
 "Settings.Folders.RememberLast" = "Oxirgi Jildni ochish";
-"Settings.Folders.RememberLast.Notice" = "Ilovani qayta ishga tushirganingizda yoki hisoblarni almashtirganingizda Skygram oxirgi foydalanilgan jildni ochadi.";
+"Settings.Folders.RememberLast.Notice" = "Ilovani qayta ishga tushirganingizda yoki hisoblarni almashtirganingizda NortGram oxirgi foydalanilgan jildni ochadi.";
 
 "Settings.Folders.CompactNames" = "Kichik bo'sh joy";
 "Settings.Folders.AllChatsTitle" = "\"Barcha Chatlar\" nomi";
@@ -197,7 +197,7 @@
 "Common.RestartRequired" = "Qayta ishga tushirish lozim";
 "Common.RestartNow" = "Hozir qayta ishlash";
 "Common.OpenTelegram" = "Telegramni ochish";
-"Common.UseTelegramForPremium" = "Iltimos, Telegram Premiumni olish uchun rasmiy Telegram ilovasidan foydalaning. Telegram Premiumni olinganidan so'ng, barcha xususiyatlar Skygram da mavjud bo'ladi.";
+"Common.UseTelegramForPremium" = "Iltimos, Telegram Premiumni olish uchun rasmiy Telegram ilovasidan foydalaning. Telegram Premiumni olinganidan so'ng, barcha xususiyatlar NortGram da mavjud bo'ladi.";
 
 "Message.HoldToShowOrReport" = "Ko'rsatish yoki hisobga olish uchun tuting.";
 
@@ -211,7 +211,7 @@
 "ContextMenu.SelectFromUser" = "Avtordan tanlash";
 
 "Settings.ContextMenu" = "KONTEKS MENYU";
-"Settings.ContextMenu.Notice" = "O'chirilgan kirishlar \"Skygram\" pastki menudasiga o'tkaziladi.";
+"Settings.ContextMenu.Notice" = "O'chirilgan kirishlar \"NortGram\" pastki menudasiga o'tkaziladi.";
 
 
 "Settings.ChatSwipeOptions" = "Chat Ro'yxati Sürüş variantlari";
@@ -252,7 +252,7 @@
 "Settings.hideChannelBottomButton" = "Kanal Pastki Panellini yashirish";
 
 "Settings.CallConfirmation" = "Qo'ng'iroq tasdiqlanishi";
-"Settings.CallConfirmation.Notice" = "Skygram sizdan qo'ng'iroq qilishdan oldin tasdiqlashni so'raydi.";
+"Settings.CallConfirmation.Notice" = "NortGram sizdan qo'ng'iroq qilishdan oldin tasdiqlashni so'raydi.";
 
 /* Confirmation before making a Call */
 "CallConfirmation.Audio.Title" = "Qo'ng'iroq qilish?";
@@ -330,10 +330,10 @@
 "Ayu.ViewDeletedInfo" = "O'chirilgan xabarlari shu qurilmada saqlangan chatlar. O'chirilgan xabarlarini yoki butun chatni o'qish uchun birini oching.";
 "Ayu.ViewDeletedEmpty" = "Hozircha o'chirilgan xabarlar yo'q.";
 "Ayu.ConfirmReadReceipt" = "O‘qilganlik xabarini tasdiqlash";
-"Ayu.BannedTitle" = "Skygram is blocked";
-"Ayu.BannedText" = "Users reported that you scam people using Skygram, so Skygram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
+"Ayu.BannedTitle" = "NortGram is blocked";
+"Ayu.BannedText" = "Users reported that you scam people using NortGram, so NortGram is blocked on this device. If this is a mistake, write to @ayugramiosupdates.";
 "Ayu.WarnTitle" = "Warning";
-"Ayu.WarnText" = "Users reported that you scam people using Skygram. If this goes on, Skygram will be blocked for you.";
+"Ayu.WarnText" = "Users reported that you scam people using NortGram. If this goes on, NortGram will be blocked for you.";
 "Ayu.WarnOk" = "Got it";
 "Ayu.ReportAttachInfo" = "Add screenshots or videos as proof? Up to 5 files, videos up to 20 MB.";
 "Ayu.ReportAttach" = "Add photos or videos";
@@ -357,7 +357,7 @@
 "Ayu.Guard.DangerOpen" = "Open anyway";
 "Ayu.Guard.DangerCancel" = "Don't open";
 "Ayu.Guard.NoticeTitle" = "Your iOS is vulnerable";
-"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then Skygram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
+"Ayu.Guard.NoticeText" = "iOS %@ has known exploits (DarkSword) that take over the phone from a web page and can steal your Telegram session without creating a new one.\n\nUpdate iOS if you can. Until then NortGram opens sites without JavaScript, asks before mini apps and warns about known dangerous links. Don't open strange links or unknown mini apps. If something odd happens with your account, terminate your sessions.";
 "Ayu.Guard.SessionTitle" = "Someone may be using your session";
 "Ayu.Guard.SessionText" = "Telegram sees this session active from %@ (%@), but you are in %@.\n\nIf you are not using a VPN, your session key may have been stolen. Log out and back in to make a new key: the stolen one stops working.";
 "Ayu.Guard.SessionReset" = "Log out and make a new key";
@@ -366,8 +366,8 @@
 "Ayu.Guard.ResetTitle" = "Log out?";
 "Ayu.Guard.ResetText" = "You will need to log in again with a code. Your chats stay on Telegram's servers. The old session key stops working right away.";
 "Ayu.Guard.ResetConfirm" = "Log out";
-"Ayu.LegacyLayout" = "Legacy Skygram UI";
-"Ayu.LegacyLayoutInfo" = "All Skygram settings on one screen, as before the tabs. Applies after restart.";
+"Ayu.LegacyLayout" = "Legacy NortGram UI";
+"Ayu.LegacyLayoutInfo" = "All NortGram settings on one screen, as before the tabs. Applies after restart.";
 "Ayu.Plugins.TranslateDescriptions" = "Translate plugin descriptions";
 "Ayu.Plugins.Perm.translate" = "Translate text";
 "Ayu.Market.More" = "More";
@@ -381,9 +381,9 @@
 "Settings.HideAccountInNotifications" = "Hide Account in Notifications";
 "Ayu.Py.InstallKind" = "exteraGram plugin (Python)";
 "Ayu.Py.InstallAccess" = "Python plugins can read and send messages and use the network.";
-"Ayu.Py.Compat.Full" = "Compatible with Skygram.";
+"Ayu.Py.Compat.Full" = "Compatible with NortGram.";
 "Ayu.Py.Compat.Partial" = "Partly compatible. These parts only work on Android and will be skipped:";
-"Ayu.Py.Compat.Unsupported" = "Needs libraries Skygram does not have: %@. It will most likely not work.";
+"Ayu.Py.Compat.Unsupported" = "Needs libraries NortGram does not have: %@. It will most likely not work.";
 "Ayu.Py.Compat.hooks" = "changes to the Android app code";
 "Ayu.Py.Compat.ui" = "custom Android screens";
 "Ayu.Py.Compat.requests" = "direct Telegram API requests";

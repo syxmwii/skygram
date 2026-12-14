@@ -93,7 +93,7 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
     }
 }
 
-/// Opt-in glass for the surfaces supported by Skygram.
+/// Opt-in glass for the surfaces supported by NortGram.
 public func skygramGlassSettingsController(context: AccountContext, searchID: Int? = nil) -> ViewController {
     var pushController: ((ViewController) -> Void)?
     var presentController: ((ViewController) -> Void)?

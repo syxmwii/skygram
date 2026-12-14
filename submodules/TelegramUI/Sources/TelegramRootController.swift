@@ -479,7 +479,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             self.pushViewController(settingsController)
         case .ayuGram:
             let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
-            self.context.sharedContext.openExternalUrl(context: self.context, urlContext: .generic, url: "skygram://settings", forceExternal: false, presentationData: presentationData, navigationController: self, dismissInput: { [weak self] in
+            self.context.sharedContext.openExternalUrl(context: self.context, urlContext: .generic, url: "nortgram://settings", forceExternal: false, presentationData: presentationData, navigationController: self, dismissInput: { [weak self] in
                 self?.view.endEditing(true)
             })
         case .toggleNightMode:

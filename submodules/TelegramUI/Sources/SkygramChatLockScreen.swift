@@ -96,7 +96,7 @@ final class SkygramChatLockScreen: ViewController {
         self.cancelled = true
         let cancel = self.onCancelled
         self.onCancelled = nil
-        cancel()
+        cancel?()
         self.dismiss(animated: false, completion: nil)
     }
 

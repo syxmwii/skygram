@@ -63,6 +63,9 @@ extension ProfileSnapshot {
         if !isSecretChat, user.botInfo == nil, user.id != context.account.peerId {
             title += SkygramStreakStore.suffix(account: context.account.id.int64, peer: user.id.toInt64())
         }
+        if !isSecretChat, user.botInfo == nil {
+            title += NortGramBadges.suffix(user.id.id._internalGetInt64Value(), ru: strings.baseLanguageCode.hasPrefix("ru"))
+        }
         var statusText = data.status?.text ?? ""
         // A member hidden in their community: today computes the prefix and drops it (`PeerInfoData`, the user
         // branch passes `status`), a bug not ported (spec §6.2).

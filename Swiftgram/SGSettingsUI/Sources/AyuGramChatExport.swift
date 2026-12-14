@@ -459,7 +459,7 @@ private func ayuExportWriteZip(peerId: EnginePeer.Id, title: String, messages: [
         }
         archivePaths.append(contentsOf: [jsonPath, htmlPath, pdfPath])
     }
-    let zipPath = root + "/\(includePortableFormats ? "Skygram Chat" : "WhatsApp Chat") - \(ayuExportSafeFileName(title)).zip"
+    let zipPath = root + "/\(includePortableFormats ? "NortGram Chat" : "WhatsApp Chat") - \(ayuExportSafeFileName(title)).zip"
     let created = SSZipArchive.createZipFile(atPath: zipPath, withFilesAtPaths: archivePaths)
     try? fileManager.removeItem(atPath: contentsPath)
     if !created {
@@ -616,7 +616,7 @@ func skygramAccountArchive(context: AccountContext, present: @escaping (ViewCont
 private final class SkygramAccountExport {
     let job: AyuExportJob
     private let ru: Bool
-    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Skygram-Account-" + UUID().uuidString)
+    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("NortGram-Account-" + UUID().uuidString)
     private var shared = false
     private var files: [String] = []
     private var peers: [EnginePeer] = []
@@ -794,7 +794,7 @@ private final class SkygramAccountExport {
     private func finish() {
         guard write(["unavailable": failures, "chats": peers.count, "format": "Skygram/1"] as [String: Any], "manifest") else { return }
         job.update(ru ? "Сжатие архива" : "Compressing archive", 0.98)
-        let output = directory.appendingPathComponent(failures.isEmpty ? "Skygram.zip" : "Skygram-partial.zip")
+        let output = directory.appendingPathComponent(failures.isEmpty ? "Skygram.zip" : "NortGram-partial.zip")
         let paths = files
         DispatchQueue.global(qos: .utility).async { [self] in
             let success = SSZipArchive.createZipFile(atPath: output.path, withFilesAtPaths: paths)

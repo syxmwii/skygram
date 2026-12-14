@@ -2,9 +2,9 @@
 "Skygram.Island.Title" = "Dynamic Island";
 "Skygram.Appearance.Title" = "Оформление";
 "Ayu.SupportSection" = "Поддержка";
-"Ayu.SupportChannel" = "Обновления Skygram";
+"Ayu.SupportChannel" = "Обновления NortGram";
 "Ayu.SupportDeveloper" = "Связаться с разработчиком";
-"Ayu.SessionLog" = "Журнал Skygram";
+"Ayu.SessionLog" = "Журнал NortGram";
 "Ayu.SessionLogEmpty" = "Журнал пока пуст.";
 "Ayu.SecuritySection" = "Безопасность";
 "Ayu.BuildStatus" = "Сборка";
@@ -12,20 +12,20 @@
 "Ayu.BuildModified" = "Изменённая";
 "Ayu.BuildChecking" = "Проверяется…";
 "Ayu.BuildUnknown" = "Не проверена";
-"Ayu.BuildInfoOfficial" = "Отпечатки проверенных исполняемых файлов совпадают с релизом Skygram. Ресурсы приложения эта проверка не охватывает.";
-"Ayu.BuildInfoModified" = "Отпечатки исполняемых файлов не совпадают с опубликованным релизом Skygram.";
-"Ayu.BuildInfoUnknown" = "Проверить сборку не удалось: контрольные суммы релиза Skygram недоступны или не опубликованы.";
+"Ayu.BuildInfoOfficial" = "Отпечатки проверенных исполняемых файлов совпадают с релизом NortGram. Ресурсы приложения эта проверка не охватывает.";
+"Ayu.BuildInfoModified" = "Отпечатки исполняемых файлов не совпадают с опубликованным релизом NortGram.";
+"Ayu.BuildInfoUnknown" = "Проверить сборку не удалось: контрольные суммы релиза NortGram недоступны или не опубликованы.";
 "Ayu.BuildDetails" = "Сборка: %@\nУстановлена через: %@\nСертификат: %@\nTeam ID: %@";
 "Ayu.SourceSideload" = "Свой сертификат (SideStore)";
 "Ayu.SourceEnterprise" = "Корпоративный сертификат";
 "Ayu.ReportScam" = "Сообщить о скаме";
-"Ayu.ReportScamInfo" = "Напиши юзернейм или ссылку мошенника и как он предлагал тебе Skygram. Сообщение анонимное.";
+"Ayu.ReportScamInfo" = "Напиши юзернейм или ссылку мошенника и как он предлагал тебе NortGram. Сообщение анонимное.";
 "Ayu.ReportScamSent" = "Спасибо! Сообщение отправлено.";
 "Ayu.ReportScamFailed" = "Не удалось отправить. Попробуй позже.";
 "Ayu.AnonymousStats" = "Анонимная статистика";
-"Ayu.AnonymousStatsInfo" = "Раз в день Skygram отправляет номер сборки, способ установки и страну, а для изменённых или чужих копий ещё и сертификат подписи. ID аккаунта отправляется только в виде необратимого хэша: его можно сверить лишь с мошенником, на которого пожаловались. Номер телефона и переписки никогда не отправляются. Это помогает находить мошеннические копии Skygram и мошенников.";
-"Ayu.ScamTitle" = "Мошенническая копия Skygram";
-"Ayu.ScamText" = "Эту копию Skygram распространяют мошенники, например через чужой Apple ID. Выйди из чужого Apple ID в настройках iPhone, удали это приложение и скачай Skygram только из канала @s3cretikov.";
+"Ayu.AnonymousStatsInfo" = "Раз в день NortGram отправляет номер сборки, способ установки и страну, а для изменённых или чужих копий ещё и сертификат подписи. ID аккаунта отправляется только в виде необратимого хэша: его можно сверить лишь с мошенником, на которого пожаловались. Номер телефона и переписки никогда не отправляются. Это помогает находить мошеннические копии NortGram и мошенников.";
+"Ayu.ScamTitle" = "Мошенническая копия NortGram";
+"Ayu.ScamText" = "Эту копию NortGram распространяют мошенники, например через чужой Apple ID. Выйди из чужого Apple ID в настройках iPhone, удали это приложение и скачай NortGram только из канала @s3cretikov.";
 "Ayu.ScamChannel" = "Официальный канал";
 "Ayu.Block.Developer" = "Написать разработчику";
 "Ayu.CheckUpdates" = "Проверить обновления";
@@ -36,15 +36,15 @@
 "Ayu.UpdateOpen" = "Обновить";
 "Ayu.UpdateNoticeTitle" = "Доступно обновление! 🆕";
 "Ayu.UpdateNoticeText" = "Нажмите, чтобы обновить";
-"Ayu.UpdateQuestion" = "Обновить Skygram?";
+"Ayu.UpdateQuestion" = "Обновить NortGram?";
 "Ayu.UpdateQuestionInfo" = "Версия %@ будет скачана и установлена.";
-"Ayu.LiveContainerUpdate" = "Чтобы обновить, запустите Skygram в режиме Multitask (зажмите приложение внутри LiveContainer) и попробуйте снова.";
+"Ayu.LiveContainerUpdate" = "Чтобы обновить, запустите NortGram в режиме Multitask (зажмите приложение внутри LiveContainer) и попробуйте снова.";
 "Ayu.NotificationsSection" = "Уведомления";
 "Ayu.BarkSetUp" = "Настроить уведомления Bark";
 "Ayu.BarkConnected" = "Уведомления Bark: вкл.";
-"Ayu.BarkFooter" = "Приложение, установленное через сайдлоад, не получает уведомления от Apple. Установите Bark из App Store, скопируйте в нём свой ключ и вставьте сюда. Новые сообщения будут приходить через ретранслятор Skygram как уведомления Bark.";
+"Ayu.BarkFooter" = "Приложение, установленное через сайдлоад, не получает уведомления от Apple. Установите Bark из App Store, скопируйте в нём свой ключ и вставьте сюда. Новые сообщения будут приходить через ретранслятор NortGram как уведомления Bark.";
 "Ayu.BarkPrompt" = "Вставьте ключ Bark или ссылку из приложения Bark. Оставьте пустым, чтобы выключить уведомления.";
-"Ayu.BarkEnabled" = "Готово. Новые сообщения будут приходить уведомлениями Bark, пока Skygram закрыт.";
+"Ayu.BarkEnabled" = "Готово. Новые сообщения будут приходить уведомлениями Bark, пока NortGram закрыт.";
 "Ayu.BarkDisabled" = "Уведомления Bark выключены.";
 "Ayu.BarkInvalid" = "Это не ключ Bark. Скопируйте в Bark адрес https://api.day.app/… с главного экрана, а не Device Token.";
 "Ayu.BarkFailed" = "Telegram не принял подписку: %@";
@@ -63,12 +63,12 @@
 "Ayu.ExportChatEmpty" = "Нет сообщений для экспорта.";
 "Ayu.ChatTransferSection" = "Перенос чатов";
 "Ayu.ImportChat" = "Импорт чата";
-"Ayu.ImportChatFooter" = "Импортируйте в один из своих чатов чат, экспортированный из WhatsApp, LINE, KakaoTalk или через «Экспорт чата» в Skygram (файл ZIP или TXT).";
+"Ayu.ImportChatFooter" = "Импортируйте в один из своих чатов чат, экспортированный из WhatsApp, LINE, KakaoTalk или через «Экспорт чата» в NortGram (файл ZIP или TXT).";
 "Ayu.ImportChatInvalid" = "Этот файл не является поддерживаемым экспортом чата.";
 "Ayu.HistorySaveAudio" = "Сохранить аудио";
 "Ayu.HistoryDeleteEntry" = "Удалить из истории";
 "Ayu.DeletedChats" = "Удалённые чаты";
-"Ayu.DeletedChatsInfo" = "Чаты, история которых была удалена целиком. То, что Skygram успел сохранить, автоматически не удаляется.";
+"Ayu.DeletedChatsInfo" = "Чаты, история которых была удалена целиком. То, что NortGram успел сохранить, автоматически не удаляется.";
 "Ayu.DeletedChatSave" = "Сохранить архивом";
 "Ayu.DeletedChatRemove" = "Убрать из списка";
 "Ayu.DeletedChatDelete" = "Удалить сохранённые сообщения";
@@ -146,7 +146,7 @@
 /* Example: Hide "All Chats" */
 "Settings.Folders.AllChatsHidden" = "Скрыть \"%@\"";
 "Settings.Folders.RememberLast" = "Открывать последнюю папку";
-"Settings.Folders.RememberLast.Notice" = "Skygram откроет последнюю использованную папку после перезапуска или переключения учетной записи";
+"Settings.Folders.RememberLast.Notice" = "NortGram откроет последнюю использованную папку после перезапуска или переключения учетной записи";
 
 "Settings.Folders.CompactNames" = "Уменьшенные расстояния";
 "Settings.Folders.AllChatsTitle" = "Название \"Все чаты\"";
@@ -172,7 +172,7 @@
 /* Do not translate */
 "Settings.Translation.Backend.gtranslate" = "GTranslate";
 "Settings.Translation.Backend.system" = "Система";
-"Settings.Translation.Backend.Notice" = "Skygram будет использовать %@, если выбранный сервис перевода недоступен.";
+"Settings.Translation.Backend.Notice" = "NortGram будет использовать %@, если выбранный сервис перевода недоступен.";
 
 "Settings.Transcription.Header" = "ГОЛОС В ТЕКСТ";
 "Settings.Transcription.Backend" = "Сервис";
@@ -180,7 +180,7 @@
 "Settings.Transcription.Backend.default" = "Telegram";
 /* Do not translate */
 "Settings.Transcription.Backend.apple" = "Apple";
-"Settings.Transcription.Backend.Notice" = "Skygram будет использовать %@, если выбранный сервис транскрипции недоступен.";
+"Settings.Transcription.Backend.Notice" = "NortGram будет использовать %@, если выбранный сервис транскрипции недоступен.";
 
 "Stories.Warning.Author" = "Автор";
 "Stories.Warning.ViewStory" = "Просмотреть историю?";
@@ -229,7 +229,7 @@
 "Common.RestartRequired" = "Необходим перезапуск";
 "Common.RestartNow" = "Перезапустить Сейчас";
 "Common.OpenTelegram" = "Открыть Telegram";
-"Common.UseTelegramForPremium" = "Обратите внимание, что для получения Telegram Premium, вы должны использовать официальное приложение Telegram. Как только вы получите Telegram Premium, все его функции станут доступны в Skygram.";
+"Common.UseTelegramForPremium" = "Обратите внимание, что для получения Telegram Premium, вы должны использовать официальное приложение Telegram. Как только вы получите Telegram Premium, все его функции станут доступны в NortGram.";
 "Common.UpdateOS" = "Требуется обновление iOS";
 "Common.KnowWhatYouDo" = "Пожалуйста, меняйте эти настройки только если вы знаете, что они делают.";
 
@@ -245,7 +245,7 @@
 "ContextMenu.SelectFromUser" = "Выбрать от Автора";
 
 "Settings.ContextMenu" = "КОНТЕКСТНОЕ МЕНЮ";
-"Settings.ContextMenu.Notice" = "Выключенные пункты будут доступны в подменю «Skygram».";
+"Settings.ContextMenu.Notice" = "Выключенные пункты будут доступны в подменю «NortGram».";
 
 
 "Settings.ChatSwipeOptions" = "Опции чатов при свайпе";
@@ -289,7 +289,7 @@
 "Settings.secondsInMessages" = "Секунды в Сообщениях";
 
 "Settings.CallConfirmation" = "Подтверждение вызова";
-"Settings.CallConfirmation.Notice" = "Skygram запросит подтверждение перед совершением звонка.";
+"Settings.CallConfirmation.Notice" = "NortGram запросит подтверждение перед совершением звонка.";
 
 /* Confirmation before making a Call */
 "CallConfirmation.Audio.Title" = "Позвонить?";
@@ -314,11 +314,11 @@
 "SessionBackup.LoggedIn" = "Залогинен";
 "SessionBackup.LoggedOut" = "Разлогинен";
 "SessionBackup.DeleteAll.Title" = "Удалить все сессии?";
-"SessionBackup.DeleteAll.Text" = "Все сессии будут удалены из Keychain.\n\nАккаунты не будут разлогинены из Skygram.";
+"SessionBackup.DeleteAll.Text" = "Все сессии будут удалены из Keychain.\n\nАккаунты не будут разлогинены из NortGram.";
 "SessionBackup.DeleteSingle.Title" = "Удалить 1 (одну) сессию?";
-"SessionBackup.DeleteSingle.Text" = "%@ сессия будет удалена из Keychain.\n\nАккаунт не будет разлогинен из Skygram.";
+"SessionBackup.DeleteSingle.Text" = "%@ сессия будет удалена из Keychain.\n\nАккаунт не будет разлогинен из NortGram.";
 "SessionBackup.RemoveFromApp.Title" = "Удалить аккаунт из приложения?";
-"SessionBackup.RemoveFromApp.Text" = "%@ сессия БУДЕТ УДАЛЕНА из Skygram! Сессия останется активной, чтобы вы могли восстановить ее позже.";
+"SessionBackup.RemoveFromApp.Text" = "%@ сессия БУДЕТ УДАЛЕНА из NortGram! Сессия останется активной, чтобы вы могли восстановить ее позже.";
 "SessionBackup.Notice" = "Сессии шифруются и хранятся в Keychain устройства. Сессии никогда не покидают ваше устройство.\n\nВАЖНО: Чтобы восстановить сессии на новом устройстве или после сброса системы, ОБЯЗАТЕЛЬНО включите шифрование резервных копий ОС, иначе Keychain будет утерян при восстановлении.\n\nПРИМЕЧАНИЕ: Сессии всё ещё могут быть разлогинены самим Telegram или с другого устройства.";
 
 "MessageFilter.Title" = "Фильтр сообщений";
@@ -342,11 +342,11 @@
 
 "PayWall.SessionBackup.Title" = "Бэкап Аккаунтов";
 "PayWall.SessionBackup.Notice" = "Вход в аккаунты без кода, даже после переустановки. Безопасное хранение в Keychain на устройстве.";
-"PayWall.SessionBackup.Description" = "Смена устройства или удаление Skygram больше не проблема. Восстановите все ваши Сессии, которые активны на серверах Telegram.";
+"PayWall.SessionBackup.Description" = "Смена устройства или удаление NortGram больше не проблема. Восстановите все ваши Сессии, которые активны на серверах Telegram.";
 
 "PayWall.MessageFilter.Title" = "Фильтр сообщений";
 "PayWall.MessageFilter.Notice" = "Уменьшает видимость навязчивых сообщений со СПАМом или рекламой.";
-"PayWall.MessageFilter.Description" = "Создайте список ключевых слов, которые вы не хотите встречать, и Skygram снизит их видимость.";
+"PayWall.MessageFilter.Description" = "Создайте список ключевых слов, которые вы не хотите встречать, и NortGram снизит их видимость.";
 
 "PayWall.Notifications.Title" = "Отключение @тэгов и ответов";
 "PayWall.Notifications.Notice" = "Скрывает или приглушает неважные уведомления.";
@@ -357,9 +357,9 @@
 "PayWall.InputToolbar.Description" = "Применяйте и очищайте форматирование, переносите абзацы как Pro.";
 
 "PayWall.AppIcons.Title" = "Уникальные иконки приложения";
-"PayWall.AppIcons.Notice" = "Настройка внешнего вида Skygram на главном экране.";
+"PayWall.AppIcons.Notice" = "Настройка внешнего вида NortGram на главном экране.";
 
-"PayWall.About.Title" = "О Skygram Pro";
+"PayWall.About.Title" = "О NortGram Pro";
 "PayWall.About.Notice" = "Бесплатная версия Swiftgram предлагает десятки функций и улучшений по сравнению с приложением Telegram. Новые функции и синхронизация Swiftgram с ежемесячными обновлениями Telegram — это огромные усилия, требующие много времени и дорогой техники.\n\nSwiftgram — это приложение с открытым исходным кодом, которое уважает вашу конфиденциальность и не беспокоит вас рекламой. Подписываясь на Swiftgram Pro, вы получаете доступ к эксклюзивным функциям и поддерживаете независимого разработчика.";
 /* DO NOT TRANSLATE */
 "PayWall.About.Signature" = "@Kylmakalle";
@@ -466,11 +466,11 @@
 "Ayu.FontSerif" = "С засечками";
 "Ayu.FontMono" = "Моноширинный";
 "Ayu.FontImport" = "Загрузить шрифт (.ttf, .otf)…";
-"Ayu.FontImportFailed" = "Skygram не смог прочитать этот файл как шрифт.";
-"Ayu.FontRestart" = "Шрифт применится после перезапуска Skygram: смахни его из переключателя приложений и открой снова.";
-"Ayu.FontSample" = "Привет, это Skygram · 0123";
+"Ayu.FontImportFailed" = "NortGram не смог прочитать этот файл как шрифт.";
+"Ayu.FontRestart" = "Шрифт применится после перезапуска NortGram: смахни его из переключателя приложений и открой снова.";
+"Ayu.FontSample" = "Привет, это NortGram · 0123";
 "Ayu.FontLicenses" = "Лицензии шрифтов";
-"Ayu.FontBundled" = "Шрифты Skygram";
+"Ayu.FontBundled" = "Шрифты NortGram";
 "Ayu.FontTweakHint" = "Нажми ⚙︎ рядом с любым шрифтом, чтобы поменять жирность, размер и наклон. У каждого шрифта свои настройки.";
 "Ayu.FontTweakReset" = "Сбросить";
 "Ayu.FontTweakDone" = "Готово";
@@ -491,7 +491,7 @@
 "Ayu.FontWeightBolder2" = "Сильно жирнее";
 "Ayu.FontWeightBoldest" = "Самый жирный";
 "Ayu.FontSingleWeight" = "У этого шрифта одна жирность, тоньше или жирнее его не сделать.";
-"Ayu.FontTweakInfo" = "Жирность сдвигает весь текст в приложении на выбранное число ступеней, так что заголовки остаются жирнее обычного текста. Размер масштабирует весь текст. Если у шрифта нет курсива, Skygram наклонит его сам. Изменения у выбранного шрифта применятся после перезапуска.";
+"Ayu.FontTweakInfo" = "Жирность сдвигает весь текст в приложении на выбранное число ступеней, так что заголовки остаются жирнее обычного текста. Размер масштабирует весь текст. Если у шрифта нет курсива, NortGram наклонит его сам. Изменения у выбранного шрифта применятся после перезапуска.";
 "Ayu.AppBadge" = "Бейдж приложения";
 "Ayu.AppBadgeCustom" = "Свой бейдж приложения";
 "Ayu.AppBadgeText" = "Текст";
@@ -499,7 +499,7 @@
 "Ayu.AppBadgePick" = "Выбрать картинку";
 "Ayu.AppBadgeRemove" = "Убрать картинку";
 "Ayu.AppBadgeDarkText" = "Тёмный текст";
-"Ayu.AppBadgeHint" = "Это плашка вверху экрана под Dynamic Island. Без своей картинки в ней показывается знак Skygram.";
+"Ayu.AppBadgeHint" = "Это плашка вверху экрана под Dynamic Island. Без своей картинки в ней показывается знак NortGram.";
 "Ayu.ParticlesCustomValue" = "Значение в процентах";
 "Ayu.ParticlesSnow" = "Снег";
 "Ayu.ParticlesFlakes" = "Снежинки";
@@ -537,23 +537,23 @@
 "Ayu.ViewDeletedInfo" = "Чаты, где на этом устройстве сохранены удалённые сообщения. Открой чат, чтобы посмотреть его удалённые сообщения или весь чат.";
 "Ayu.ViewDeletedEmpty" = "Удалённых сообщений пока нет.";
 "Ayu.ConfirmReadReceipt" = "Подтверждать отправку прочтения";
-"Ayu.BannedTitle" = "Skygram заблокирован";
-"Ayu.BannedText" = "На тебя пожаловались, что ты обманываешь людей с помощью Skygram, поэтому Skygram на этом устройстве заблокирован. Если это ошибка, напиши в @s3cretikov.";
+"Ayu.BannedTitle" = "NortGram заблокирован";
+"Ayu.BannedText" = "На тебя пожаловались, что ты обманываешь людей с помощью NortGram, поэтому NortGram на этом устройстве заблокирован. Если это ошибка, напиши в @s3cretikov.";
 "Ayu.WarnTitle" = "Предупреждение";
-"Ayu.WarnText" = "На тебя пожаловались, что ты обманываешь людей с помощью Skygram. Если это продолжится, Skygram для тебя заблокируют.";
+"Ayu.WarnText" = "На тебя пожаловались, что ты обманываешь людей с помощью NortGram. Если это продолжится, NortGram для тебя заблокируют.";
 "Ayu.WarnOk" = "Понятно";
 "Ayu.ReportAttachInfo" = "Прикрепить скриншоты или видео как доказательство? До 5 файлов, видео до 20 МБ.";
 "Ayu.ReportAttach" = "Прикрепить фото или видео";
 "Ayu.ReportSendNow" = "Отправить без вложений";
 "Ayu.ReportAttachFailed" = "Жалоба отправлена, но часть вложений не загрузилась.";
 "Ayu.Reason" = "Причина: %@";
-"Ayu.BannedTextReason" = "Skygram для твоего аккаунта заблокирован. Если это ошибка, напиши в @s3cretikov.";
+"Ayu.BannedTextReason" = "NortGram для твоего аккаунта заблокирован. Если это ошибка, напиши в @s3cretikov.";
 "Ayu.Reason.scam" = "мошенничество";
-"Ayu.Reason.resale" = "продажа Skygram";
+"Ayu.Reason.resale" = "продажа NortGram";
 "Ayu.Reason.abuse" = "спам и злоупотребления";
-"Ayu.Reason.testflight" = "раздача Skygram через TestFlight или App Store";
-"Ayu.Reason.modified" = "изменённая сборка Skygram";
-"Ayu.Reason.fork" = "неофициальный форк Skygram";
+"Ayu.Reason.testflight" = "раздача NortGram через TestFlight или App Store";
+"Ayu.Reason.modified" = "изменённая сборка NortGram";
+"Ayu.Reason.fork" = "неофициальный форк NortGram";
 "Ayu.ReportMediaView" = "Отправить просмотр";
 "Ayu.PeekOnline" = "Подглядеть онлайн";
 "Ayu.PeekOnlineVia" = "Подсмотрено через %@";
@@ -564,19 +564,19 @@
 "Ayu.KeepAliveOff" = "Выключено";
 "Ayu.KeepAliveAlways" = "Всегда";
 "Ayu.KeepAliveMinutes" = "%@ мин после выхода";
-"Ayu.KeepAliveFooter" = "Skygram остаётся работать в фоне за счёт беззвучного звука и показывает уведомления о новых сообщениях без пушей Apple. Расходует больше батареи. Музыку и звонки не прерывает, после звонка включается сам. С Bark не нужно.";
-"Ayu.TerminatedNotice" = "Skygram закрыт, уведомления приостановлены. Откройте его, чтобы вернуть их.";
+"Ayu.KeepAliveFooter" = "NortGram остаётся работать в фоне за счёт беззвучного звука и показывает уведомления о новых сообщениях без пушей Apple. Расходует больше батареи. Музыку и звонки не прерывает, после звонка включается сам. С Bark не нужно.";
+"Ayu.TerminatedNotice" = "NortGram закрыт, уведомления приостановлены. Откройте его, чтобы вернуть их.";
 "Ayu.BackgroundMode.Header" = "РАБОТА В ФОНЕ";
 "Ayu.BackgroundMode" = "Удержание";
 "Ayu.BackgroundMode.Audio" = "Тихое аудио";
 "Ayu.BackgroundMode.Location" = "Геолокация";
 "Ayu.BackgroundMode.AudioLocation" = "Аудио + геолокация";
 "Ayu.BackgroundMode.Off" = "Выключено";
-"Ayu.BackgroundMode.Notice" = "Как Skygram остаётся на связи в фоне. Все аккаунты остаются подключёнными, рендер останавливается, обрабатываются только входящие сообщения. Геолокация работает с минимальной точностью и требует доступа к геопозиции (лучше «Всегда»).";
+"Ayu.BackgroundMode.Notice" = "Как NortGram остаётся на связи в фоне. Все аккаунты остаются подключёнными, рендер останавливается, обрабатываются только входящие сообщения. Геолокация работает с минимальной точностью и требует доступа к геопозиции (лучше «Всегда»).";
 "Ayu.NotificationPicture" = "Загрузить фото";
 "Ayu.AISection" = "Поиск и ИИ";
 "Ayu.SearchEngine" = "Поисковик";
-"Ayu.Assistant" = "Skygram AI";
+"Ayu.Assistant" = "NortGram AI";
 "Ayu.AIProvider" = "Провайдер ИИ";
 "Ayu.AIKey" = "API-ключ";
 "Ayu.AIKeyNone" = "Не задан";
@@ -585,7 +585,7 @@
 "Ayu.AIPlaceholder" = "Спросите что угодно";
 "Ayu.AIClear" = "Очистить";
 "Ayu.AIError" = "Ошибка";
-"Ayu.AINeedKey" = "Этому провайдеру нужен API-ключ. Добавьте его в настройках Skygram.";
+"Ayu.AINeedKey" = "Этому провайдеру нужен API-ключ. Добавьте его в настройках NortGram.";
 "Ayu.AIEmpty" = "Задайте вопрос, чтобы начать.";
 "Ayu.AICopy" = "Скопировать";
 "Ayu.AIChats" = "Чаты";
@@ -606,7 +606,7 @@
 "Ayu.AIPersonaInfo" = "Расскажи ассистенту о себе и о том, как отвечать";
 "Ayu.AIPersonaHint" = "Отвечай коротко, зови меня Макс…";
 "Ayu.SupporterBadge" = "Бейдж поддержки";
-"Ayu.SupporterInfo" = "Поддержи Skygram iOS на $%@ и получи свой бейдж рядом с именем. Его видят все пользователи Skygram на любой сборке. Оплата подтверждается автоматически.";
+"Ayu.SupporterInfo" = "Поддержи NortGram iOS на $%@ и получи свой бейдж рядом с именем. Его видят все пользователи NortGram на любой сборке. Оплата подтверждается автоматически.";
 "Ayu.SupporterRestore" = "Восстановить бейдж";
 "Ayu.SupporterRestoreInfo" = "У этого аккаунта уже есть бейдж поддержки, но он привязан к прошлой установке. Подтверди аккаунт через бота в «Украшениях профиля», вернись сюда, и бейдж вернётся.";
 "Ayu.SupporterPay" = "Поддержать за $%@";
@@ -621,9 +621,9 @@
 "Ayu.SupporterRocketManual" = "Укажи код в комментарии. Проверяется вручную.";
 "Ayu.SupporterTonAuto" = "Отправь %@ TON с комментарием %@. Подтверждается автоматически.";
 "Ayu.SupporterBotAuto" = "Твой личный счёт. Любая монета, подтверждается автоматически.";
-"Ayu.BadgeSupported" = "**%@** поддержал(а) разработку **Skygram iOS**";
-"Ayu.BadgeResource" = "**%@** — официальный ресурс **Skygram iOS**";
-"Ayu.BadgeDeveloper" = "**%@** — разработчик **Skygram iOS**";
+"Ayu.BadgeSupported" = "**%@** поддержал(а) разработку **NortGram iOS**";
+"Ayu.BadgeResource" = "**%@** — официальный ресурс **NortGram iOS**";
+"Ayu.BadgeDeveloper" = "**%@** — разработчик **NortGram iOS**";
 "Ayu.BadgeSquircle" = "Квадрат";
 "Ayu.BadgeCircle" = "Круг";
 "Ayu.BadgeSeal" = "Печать";
@@ -632,7 +632,7 @@
 "Ayu.BadgeEmoji" = "или введи эмодзи";
 "Ayu.BadgeColor" = "Цвет";
 "Ayu.BadgeDarkIcon" = "Тёмный значок";
-"Ayu.BadgeHint" = "Изменения сохраняются сразу и появляются у других пользователей Skygram в течение нескольких минут.";
+"Ayu.BadgeHint" = "Изменения сохраняются сразу и появляются у других пользователей NortGram в течение нескольких минут.";
 "Ayu.FloatChat" = "Открыть в окне";
 "Ayu.FloatPlaceholder" = "Сообщение";
 "Ayu.AIIntroTagline" = "карманный призрак";
@@ -647,7 +647,7 @@
 "Ayu.AISuggest3" = "Переведи текст";
 "Ayu.DisableLiquidGlass" = "Отключить Liquid Glass";
 "Ayu.DisableLiquidGlassInfo" = "Возвращает классический интерфейс Telegram времён iOS 18: панели на всю ширину, классические таб-бар, поле ввода, меню и списки настроек. Применяется после перезапуска.";
-"Ayu.RestartToApply" = "Перезапустите Skygram, чтобы сменить интерфейс.";
+"Ayu.RestartToApply" = "Перезапустите NortGram, чтобы сменить интерфейс.";
 "Ayu.AndroidInterface" = "Android-интерфейс";
 "Ayu.AndroidInterfaceInfo" = "Вид в стиле Material поверх классического интерфейса: плоские панели, «рябь» при нажатии. В разработке. Применяется после перезапуска.";
 "Ayu.AndroidInterfaceNeedsLegacy" = "Сначала выключите Liquid Glass.";
@@ -656,8 +656,8 @@
 "Ayu.LegacyUICrashGuard" = "Классический интерфейс отключён после повторяющихся сбоев.";
 "Ayu.DonateSection" = "Поддержать проект";
 "Ayu.Donate" = "Донат";
-"Ayu.DonateFooter" = "Skygram бесплатный и без рекламы. Донаты помогают развивать его дальше.";
-"Ayu.DonateIntro" = "Спасибо за поддержку Skygram. Отсканируй код или открой ссылку.";
+"Ayu.DonateFooter" = "NortGram бесплатный и без рекламы. Донаты помогают развивать его дальше.";
+"Ayu.DonateIntro" = "Спасибо за поддержку NortGram. Отсканируй код или открой ссылку.";
 "Ayu.DonateBotInfo" = "Любая монета, оплата с баланса бота.";
 "Ayu.DonateWallet" = "TON-кошелёк";
 "Ayu.DonateWalletInfo" = "TON, USDT и другие токены в сети TON.";
@@ -750,13 +750,13 @@
 
 "Ayu.FakeNft.Badge" = "⚠️ Фейковый NFT";
 "Ayu.FakeNft.Title" = "Фейковый NFT";
-"Ayu.FakeNft.Info" = "Этот подарок добавлен в профиль через Skygram. Он не принадлежит этому пользователю и не является настоящим подарком Telegram.";
+"Ayu.FakeNft.Info" = "Этот подарок добавлен в профиль через NortGram. Он не принадлежит этому пользователю и не является настоящим подарком Telegram.";
 "Ayu.Nft.AddToProfile" = "Добавить в профиль";
 "Ayu.Nft.ShowRealOwner" = "Показать настоящего владельца";
 "Ayu.FakeUsername.Title" = "Фейковый юзернейм";
-"Ayu.FakeUsername.Text" = "%@ добавлен в этот профиль через Skygram. Это не настоящий юзернейм Telegram: он не открывает чат, и по нему никого нельзя найти.";
+"Ayu.FakeUsername.Text" = "%@ добавлен в этот профиль через NortGram. Это не настоящий юзернейм Telegram: он не открывает чат, и по нему никого нельзя найти.";
 "Ayu.ProfileExtras.Title" = "Украшения профиля";
-"Ayu.ProfileExtras.Intro" = "Украшения, которые видит каждый пользователь Skygram в вашем профиле. Они ненастоящие: другие приложения Telegram их не показывают, а по нажатию всегда видно, что это фейк.";
+"Ayu.ProfileExtras.Intro" = "Украшения, которые видит каждый пользователь NortGram в вашем профиле. Они ненастоящие: другие приложения Telegram их не показывают, а по нажатию всегда видно, что это фейк.";
 "Ayu.ProfileExtras.Loading" = "Загрузка…";
 "Ayu.ProfileExtras.Retry" = "Повторить";
 "Ayu.ProfileExtras.BubblesSection" = "Пузыри";
@@ -770,7 +770,7 @@
 "Ayu.ProfileExtras.ChooseVideo" = "Выбрать видео";
 "Ayu.ProfileExtras.RemoveBackground" = "Удалить фон";
 "Ayu.ProfileExtras.RemoveBackgroundConfirm" = "Удалить фон профиля для всех?";
-"Ayu.ProfileExtras.BackgroundInfo" = "Фото или видео за шапкой профиля. Видео играет по кругу без звука, кнопка с динамиком под «Изм.» включает звук; без ограничения длины, до 1440p и 120 fps. Файлы до 20 МБ грузятся без пережатия, большие сжимаются автоматически; до 8 загрузок в день. Фоны проверяет команда Skygram.";
+"Ayu.ProfileExtras.BackgroundInfo" = "Фото или видео за шапкой профиля. Видео играет по кругу без звука, кнопка с динамиком под «Изм.» включает звук; без ограничения длины, до 1440p и 120 fps. Файлы до 20 МБ грузятся без пережатия, большие сжимаются автоматически; до 8 загрузок в день. Фоны проверяет команда NortGram.";
 "Ayu.ProfileExtras.Preparing" = "Подготовка…";
 "Ayu.ProfileExtras.Uploading" = "Загрузка… %@";
 "Ayu.ProfileExtras.NftsSection" = "Фейковые NFT";
@@ -794,9 +794,9 @@
 "Ayu.ProfileExtras.Saved" = "Украшения профиля сохранены";
 "Ayu.ProfileExtras.UnsavedChanges" = "Сохранить изменения украшений профиля?";
 "Ayu.ProfileExtras.Discard" = "Не сохранять";
-"Ayu.ProfileExtras.Error.Network" = "Не удалось связаться с сервером Skygram. Попробуйте позже.";
+"Ayu.ProfileExtras.Error.Network" = "Не удалось связаться с сервером NortGram. Попробуйте позже.";
 "Ayu.ProfileExtras.Error.Unavailable" = "Украшения профиля временно недоступны.";
-"Ayu.ProfileExtras.Error.Locked" = "Украшениями этого аккаунта управляет другая установка Skygram.";
+"Ayu.ProfileExtras.Error.Locked" = "Украшениями этого аккаунта управляет другая установка NortGram.";
 "Ayu.ProfileExtras.Error.Banned" = "Украшения профиля заблокированы для этого аккаунта.";
 "Ayu.ProfileExtras.Error.RateLimited" = "Слишком много изменений за сегодня. Попробуйте завтра.";
 "Ayu.ProfileExtras.Error.TooLarge" = "Файл слишком большой.";
@@ -815,16 +815,16 @@
 "Ayu.ProfileExtras.Verify.Action" = "Подтвердить владельца";
 "Ayu.ProfileExtras.Verify.Again" = "Открыть бота ещё раз";
 "Ayu.ProfileExtras.Verify.Waiting" = "Ждём подтверждения…";
-"Ayu.ProfileExtras.Verify.Info" = "Перед первым изменением подтвердите, что этот аккаунт Telegram ваш, чтобы никто другой не мог добавить фейковые NFT, юзернеймы или фон в ваш профиль. Откроется бот Skygram: нажмите «Старт», затем «Подтвердить» и вернитесь сюда. Нужно один раз для этой установки.";
+"Ayu.ProfileExtras.Verify.Info" = "Перед первым изменением подтвердите, что этот аккаунт Telegram ваш, чтобы никто другой не мог добавить фейковые NFT, юзернеймы или фон в ваш профиль. Откроется бот NortGram: нажмите «Старт», затем «Подтвердить» и вернитесь сюда. Нужно один раз для этой установки.";
 "Ayu.ProfileExtras.Verify.WaitingInfo" = "В чате с ботом нажмите «Старт», затем «Подтвердить». Бот покажет код %@. Вернитесь сюда, и редактирование откроется само. Ссылка работает 10 минут и только с этого аккаунта.";
-"Ayu.ProfileExtras.Verify.Prompt" = "Чтобы менять украшения профиля, подтвердите в боте Skygram, что этот аккаунт Telegram ваш. Это два нажатия, нужно один раз для этой установки.";
+"Ayu.ProfileExtras.Verify.Prompt" = "Чтобы менять украшения профиля, подтвердите в боте NortGram, что этот аккаунт Telegram ваш. Это два нажатия, нужно один раз для этой установки.";
 "Ayu.ProfileExtras.Verify.Done" = "Владелец подтверждён";
-"Ayu.ProfileExtras.CustomOnly" = "Доступно в сборке Skygram Custom.";
+"Ayu.ProfileExtras.CustomOnly" = "Доступно в сборке NortGram Custom.";
 "Ayu.ProfileExtras.ShowBubbles" = "Пузыри в профилях";
 "Ayu.ProfileExtras.Brightness" = "Яркость";
-"Ayu.ProfileExtras.BrightnessInfo" = "50% — без изменений. Пользователи Skygram видят фон с той же яркостью; под пузырями добавляется лёгкое затемнение, чтобы имя читалось.";
+"Ayu.ProfileExtras.BrightnessInfo" = "50% — без изменений. Пользователи NortGram видят фон с той же яркостью; под пузырями добавляется лёгкое затемнение, чтобы имя читалось.";
 "Ayu.ProfileExtras.HideReal" = "Скрыть настоящие подарки";
-"Ayu.ProfileExtras.HideRealInfo" = "Со «Скрыть настоящие подарки» пользователи Skygram видят в вашем профиле только фейковые NFT. Другие приложения Telegram это не затрагивает.";
+"Ayu.ProfileExtras.HideRealInfo" = "Со «Скрыть настоящие подарки» пользователи NortGram видят в вашем профиле только фейковые NFT. Другие приложения Telegram это не затрагивает.";
 "Ayu.ProfileExtras.Status" = "Статус";
 "Ayu.ProfileExtras.SetStatus" = "Поставить в статус";
 "Ayu.ProfileExtras.RemoveStatus" = "Убрать из статуса";
@@ -833,14 +833,14 @@
 "Ayu.ProfileExtras.ChangeNumber" = "Сменить номер";
 "Ayu.ProfileExtras.ClearNumber" = "Освободить номер";
 "Ayu.ProfileExtras.NumberPrompt" = "+888 и ещё 8 цифр, например +888 1234 5678";
-"Ayu.ProfileExtras.NumberInfo" = "Один фейковый номер +888 на аккаунт. Номер достаётся первому пользователю Skygram, который его занял. Пользователи Skygram видят его в вашем профиле с пометкой «фейк» и могут найти вас по нему; позвонить на него нельзя.";
-"Ayu.ProfileExtras.Error.NumberTaken" = "Этот номер уже занял другой пользователь Skygram.";
+"Ayu.ProfileExtras.NumberInfo" = "Один фейковый номер +888 на аккаунт. Номер достаётся первому пользователю NortGram, который его занял. Пользователи NortGram видят его в вашем профиле с пометкой «фейк» и могут найти вас по нему; позвонить на него нельзя.";
+"Ayu.ProfileExtras.Error.NumberTaken" = "Этот номер уже занял другой пользователь NortGram.";
 "Ayu.ProfileExtras.Error.BadNumber" = "Нужен +888 и ещё 8 цифр.";
 "Ayu.ProfileExtras.Error.StatusNotOwned" = "Статусом может быть только ваш фейковый NFT, добавленный по ссылке.";
-"Ayu.ProfileExtras.BubblesInfoStandard" = "Пузыри на чужих профилях Skygram видны и тебе. Включить их у себя и поставить фото или видео на фон можно в сборке Skygram Custom.";
+"Ayu.ProfileExtras.BubblesInfoStandard" = "Пузыри на чужих профилях NortGram видны и тебе. Включить их у себя и поставить фото или видео на фон можно в сборке NortGram Custom.";
 "Ayu.ProfileExtras.NowPlayingSection" = "Сейчас играет";
 "Ayu.ProfileExtras.NowPlaying" = "Показывать, что я слушаю";
-"Ayu.ProfileExtras.NowPlayingInfo" = "Трек, который играет в Skygram, Spotify или Apple Music, показывается в вашем профиле другим пользователям Skygram — карточкой с обложкой и крутящейся пластинкой. Название, исполнитель и обложка отправляются на релей Skygram; карточка пропадает через 30 секунд после паузы.";
+"Ayu.ProfileExtras.NowPlayingInfo" = "Трек, который играет в NortGram, Spotify или Apple Music, показывается в вашем профиле другим пользователям NortGram — карточкой с обложкой и крутящейся пластинкой. Название, исполнитель и обложка отправляются на релей NortGram; карточка пропадает через 30 секунд после паузы.";
 "Ayu.ProfileExtras.NowPlayingLabel" = "Сейчас играет";
 "Ayu.ProfileExtras.NowPlayingVia" = "через %@";
 "Ayu.ProfileExtras.Reorder" = "Изменить порядок";
@@ -849,10 +849,10 @@
 "Ayu.ProfileExtras.Error.NftLimit" = "Можно добавить не больше %@ NFT.";
 "Ayu.ProfileExtras.EnterNumber" = "Ввести номер";
 "Ayu.ProfileExtras.RandomNumber" = "Случайный номер";
-"Ayu.ProfileExtras.NumberOnlyOne" = "У аккаунта может быть один анонимный номер. Номер достаётся первому пользователю Skygram, который его занял.";
+"Ayu.ProfileExtras.NumberOnlyOne" = "У аккаунта может быть один анонимный номер. Номер достаётся первому пользователю NortGram, который его занял.";
 "Ayu.ProfileExtras.NumberClaimed" = "Номер %@ теперь твой";
 "Ayu.ProfileExtras.NumberFreed" = "Анонимный номер освобождён";
-"Ayu.ProfileExtras.ClearNumberConfirm" = "Освободить анонимный номер? Его сможет занять другой пользователь Skygram.";
+"Ayu.ProfileExtras.ClearNumberConfirm" = "Освободить анонимный номер? Его сможет занять другой пользователь NortGram.";
 "Ayu.ProfileExtras.NumberSaveFirst" = "Чтобы сменить номер, сначала сохрани или отмени остальные изменения.";
 "Ayu.ProfileExtras.FakeGifts" = "Фейковые подарки";
 "Ayu.ProfileExtras.EditFakeGifts" = "Изменить фейковые подарки";
@@ -875,17 +875,17 @@
 "Ayu.FakeNft.ShownBy" = "Показывает";
 "Ayu.FakeNumber.Label" = "анонимный номер · фейк";
 "Ayu.FakeNumber.Title" = "Фейковый номер";
-"Ayu.FakeNumber.Text" = "Номер %@ занят в Skygram. Это не настоящий номер Telegram: на него нельзя позвонить, другие приложения Telegram его не показывают.";
+"Ayu.FakeNumber.Text" = "Номер %@ занят в NortGram. Это не настоящий номер Telegram: на него нельзя позвонить, другие приложения Telegram его не показывают.";
 "Ayu.FakeNumber.Plaque" = "Фейк";
 "Ayu.FakeNumber.RealResult" = "Аккаунт Telegram с этим номером";
 "Ayu.FakeNumber.NoRealResult" = "Ни у одного аккаунта Telegram нет этого номера.";
-"Ayu.FakeNumber.SearchInfo" = "показывает этот номер в Skygram, это не его настоящий номер";
-"Ayu.ProfileExtras.HideGiftAyu" = "Скрыть для юзеров Skygram";
-"Ayu.ProfileExtras.ShowGiftAyu" = "Показать юзерам Skygram";
-"Ayu.ProfileExtras.GiftHiddenAyu" = "Скрыт для юзеров Skygram";
-"Ayu.ProfileExtras.GiftShownAyu" = "Снова виден юзерам Skygram";
+"Ayu.FakeNumber.SearchInfo" = "показывает этот номер в NortGram, это не его настоящий номер";
+"Ayu.ProfileExtras.HideGiftAyu" = "Скрыть для юзеров NortGram";
+"Ayu.ProfileExtras.ShowGiftAyu" = "Показать юзерам NortGram";
+"Ayu.ProfileExtras.GiftHiddenAyu" = "Скрыт для юзеров NortGram";
+"Ayu.ProfileExtras.GiftShownAyu" = "Снова виден юзерам NortGram";
 "Ayu.BackgroundKeepAlive" = "Работа в фоне";
-"Ayu.BackgroundKeepAliveInfo" = "Проигрывает тишину, чтобы Skygram не засыпал в фоне. Сильно расходует батарею; без этого сообщения всё равно приходят через уведомления.";
+"Ayu.BackgroundKeepAliveInfo" = "Проигрывает тишину, чтобы NortGram не засыпал в фоне. Сильно расходует батарею; без этого сообщения всё равно приходят через уведомления.";
 "Ayu.Effects.ProfileBubbles" = "Пузыри в профиле";
 "Ayu.Effects.ProfileBubblesInfo" = "В профилях, где их включили, подарки плавают вокруг аватара в стеклянных пузырях";
 "Ayu.AIStyleLearn" = "Учить мой стиль общения";
@@ -917,7 +917,7 @@
 "Ayu.Plugins.NoPermissions" = "Разрешений не просит.";
 "Ayu.Plugins.Requests" = "Просит:";
 "Ayu.Plugins.Domains" = "Доступ в интернет к:";
-"Ayu.Plugins.Warning" = "Ставь плагины только от тех, кому доверяешь: плагин работает внутри Skygram с разрешениями выше.";
+"Ayu.Plugins.Warning" = "Ставь плагины только от тех, кому доверяешь: плагин работает внутри NortGram с разрешениями выше.";
 "Ayu.Plugins.UpdateTitle" = "Обновить плагин?";
 "Ayu.Plugins.InstallTitle" = "Установить плагин?";
 "Ayu.Plugins.Update" = "Обновить";
@@ -1015,7 +1015,7 @@
 "Ayu.Market.Error.unsupported_media" = "Поддерживаются только JPEG, PNG, HEIC, MP4 и MOV.";
 "Ayu.Market.Error.bad_media" = "Не удалось прочитать фото или видео.";
 "Ayu.Market.Error.storage_full" = "Хранилище маркетплейса заполнено. Попробуйте позже.";
-"Ayu.Market.Error.banned" = "Этот аккаунт заблокирован в Skygram.";
+"Ayu.Market.Error.banned" = "Этот аккаунт заблокирован в NortGram.";
 "Ayu.Market.Error.too_large" = "Заявка слишком большая.";
 "Ayu.FloatProfile" = "Открыть профиль в окне";
 "Ayu.PiP.Chat" = "Открыть в «картинке в картинке»";
@@ -1034,17 +1034,17 @@
 "Ayu.DeepLink.Footer" = "Нажмите на строку, чтобы скопировать ссылку. Ссылку можно вставить в любой чат или попросить ИИ-ассистента её прислать: нажатие откроет нужный экран. Ссылки переключателей спрашивают подтверждение; замените /on на /off, чтобы выключить. Функции с пометкой Custom в стандартной версии открывают пост с Custom-сборкой.";
 "Ayu.DeepLink.Effects" = "Эффекты";
 "Ayu.DeepLink.GeminiKey" = "Свой ключ Gemini";
-"Ayu.DeepLink.GeminiKeyInfo" = "Бесплатный ключ из Google AI Studio даёт ассистенту собственные лимиты: ответы и картинки пойдут через ваш ключ, с теми же инструкциями Skygram. Получите ключ, скопируйте его и нажмите «Вставить ключ».";
+"Ayu.DeepLink.GeminiKeyInfo" = "Бесплатный ключ из Google AI Studio даёт ассистенту собственные лимиты: ответы и картинки пойдут через ваш ключ, с теми же инструкциями NortGram. Получите ключ, скопируйте его и нажмите «Вставить ключ».";
 "Ayu.DeepLink.GeminiGet" = "Получить бесплатный ключ";
 "Ayu.DeepLink.GeminiPaste" = "Вставить ключ";
-"Ayu.AIOverloaded" = "Провайдер перегружен или исчерпан лимит. Повторите позже либо выберите другой сервис в skygram://aiprovider";
+"Ayu.AIOverloaded" = "Провайдер перегружен или исчерпан лимит. Повторите позже либо выберите другой сервис в nortgram://aiprovider";
 "Ayu.AIModelChanged" = "Модель сменилась на «%@». Нажмите, чтобы выбрать провайдера.";
 "Ayu.ProfileStyle.Section" = "Стиль профиля";
 "Ayu.ProfileStyle.Accent" = "Цвет кнопок и текста";
 "Ayu.ProfileStyle.Plate" = "Цвет плашек";
 "Ayu.ProfileStyle.Auto" = "Авто";
 "Ayu.ProfileStyle.Reset" = "Сбросить стиль";
-"Ayu.ProfileStyle.Info" = "Цвет кнопок под именем и плашек с юзернеймами, описанием и остальным. Пользователи Skygram видят это в твоём профиле.";
+"Ayu.ProfileStyle.Info" = "Цвет кнопок под именем и плашек с юзернеймами, описанием и остальным. Пользователи NortGram видят это в твоём профиле.";
 "Ayu.ProfileStyle.Opacity" = "Непрозрачность плашек";
 "Ayu.ProfileStyle.ListSection" = "Фон под плашками";
 "Ayu.ProfileStyle.ListNone" = "Обычный";
@@ -1084,8 +1084,8 @@
 "Ayu.ProfileStyle.Color.Wine" = "Винный";
 "Ayu.ProfileStyle.Color.Navy" = "Тёмно-синий";
 "Ayu.ProfileStyle.Color.Forest" = "Хвойный";
-"Ayu.Prerelease.Title" = "Это бета-сборка Skygram для разработки, у вас нет к ней доступа";
-"Ayu.Prerelease.Text" = "Перейдите на последнюю вышедшую сборку Skygram в github.com/syxmwii/skygram/releases";
+"Ayu.Prerelease.Title" = "Это бета-сборка NortGram для разработки, у вас нет к ней доступа";
+"Ayu.Prerelease.Text" = "Перейдите на последнюю вышедшую сборку NortGram в github.com/syxmwii/skygram/releases";
 "Ayu.Prerelease.Open" = "Открыть github.com/syxmwii/skygram/releases";
 "Ayu.Guard.CheckLinks" = "Проверять ссылки";
 "Ayu.Guard.CheckLinksInfo" = "Предупреждает перед открытием известного сайта с эксплойтом или фишингом. Отправляется только короткий хеш домена.";
@@ -1105,7 +1105,7 @@
 "Ayu.Guard.DangerOpen" = "Всё равно открыть";
 "Ayu.Guard.DangerCancel" = "Не открывать";
 "Ayu.Guard.NoticeTitle" = "Твоя iOS уязвима";
-"Ayu.Guard.NoticeText" = "В iOS %@ есть известные эксплойты (DarkSword): они захватывают телефон через веб-страницу и могут украсть сессию Telegram, не создавая новую.\n\nОбнови iOS, если можешь. А пока Skygram открывает сайты без JavaScript, спрашивает перед мини-приложениями и предупреждает об известных опасных ссылках. Не переходи по странным ссылкам и не открывай незнакомые мини-приложения. Если с аккаунтом что-то не так, завершай сессии.";
+"Ayu.Guard.NoticeText" = "В iOS %@ есть известные эксплойты (DarkSword): они захватывают телефон через веб-страницу и могут украсть сессию Telegram, не создавая новую.\n\nОбнови iOS, если можешь. А пока NortGram открывает сайты без JavaScript, спрашивает перед мини-приложениями и предупреждает об известных опасных ссылках. Не переходи по странным ссылкам и не открывай незнакомые мини-приложения. Если с аккаунтом что-то не так, завершай сессии.";
 "Ayu.Guard.SessionTitle" = "Похоже, твоей сессией пользуется кто-то ещё";
 "Ayu.Guard.SessionText" = "Telegram видит эту сессию активной из страны %@ (%@), а ты сейчас в стране %@.\n\nЕсли ты не на VPN, ключ сессии могли украсть. Выйди и войди заново, чтобы создать новый ключ: украденный перестанет работать.";
 "Ayu.Guard.SessionReset" = "Выйти и создать новый ключ";
@@ -1128,9 +1128,9 @@
 "Ayu.AIStop" = "Стоп";
 "Ayu.Py.InstallKind" = "Плагин exteraGram (Python)";
 "Ayu.Py.InstallAccess" = "Python-плагины могут читать и отправлять сообщения и выходить в сеть.";
-"Ayu.Py.Compat.Full" = "Совместим с Skygram.";
+"Ayu.Py.Compat.Full" = "Совместим с NortGram.";
 "Ayu.Py.Compat.Partial" = "Совместим частично. Эти части работают только на Android и будут пропущены:";
-"Ayu.Py.Compat.Unsupported" = "Нужны библиотеки, которых нет в Skygram: %@. Скорее всего, не заработает.";
+"Ayu.Py.Compat.Unsupported" = "Нужны библиотеки, которых нет в NortGram: %@. Скорее всего, не заработает.";
 "Ayu.Py.Compat.hooks" = "изменение кода Android-приложения";
 "Ayu.Py.Compat.ui" = "свои экраны Android";
 "Ayu.Py.Compat.requests" = "прямые запросы к API Telegram";
@@ -1171,23 +1171,23 @@
 "Ayu.Effects.GlassBlur" = "Размытие обоев";
 "Ayu.Effects.GlassTuneInfo" = "Как в настройках Liquid Glass на iPhone: тонированное стекло плотнее и читаемее, прозрачное сильнее пропускает обои.";
 "Ayu.Power.Cap60" = "Ограничить 60 Гц";
-"Ayu.Power.Cap60Info" = "Анимации и прокрутка списков Skygram работают на 60 кадрах вместо 120. Меньше нагрев и расход заряда на экранах ProMotion.";
-"Ayu.TerminatedNoticeToggle" = "Уведомлять, что Skygram закрыт";
+"Ayu.Power.Cap60Info" = "Анимации и прокрутка списков NortGram работают на 60 кадрах вместо 120. Меньше нагрев и расход заряда на экранах ProMotion.";
+"Ayu.TerminatedNoticeToggle" = "Уведомлять, что NortGram закрыт";
 "Ayu.Power.Section" = "Энергосбережение";
 "Ayu.Power.Thermal" = "Подстройка под нагрев";
-"Ayu.Power.ThermalInfo" = "Когда iPhone нагревается, Skygram снижает частоту кадров и отключает размытие, световые эффекты и декоративную анимацию. Выключено: все эффекты всегда.";
+"Ayu.Power.ThermalInfo" = "Когда iPhone нагревается, NortGram снижает частоту кадров и отключает размытие, световые эффекты и декоративную анимацию. Выключено: все эффекты всегда.";
 "Ayu.Power.BackgroundPause" = "Пауза в фоне";
-"Ayu.Power.BackgroundPauseInfo" = "Пока Skygram работает в фоне, беззвучные видео, стикеры и анимации стоят, а медиа не подгружаются заранее.";
+"Ayu.Power.BackgroundPauseInfo" = "Пока NortGram работает в фоне, беззвучные видео, стикеры и анимации стоят, а медиа не подгружаются заранее.";
 "Ayu.Power.HeatGuard" = "Защита от перегрева";
-"Ayu.Power.HeatGuardInfo" = "Если iPhone перегревается или Skygram сильно грузит процессор в фоне, работа в фоне приостанавливается до открытия приложения.";
+"Ayu.Power.HeatGuardInfo" = "Если iPhone перегревается или NortGram сильно грузит процессор в фоне, работа в фоне приостанавливается до открытия приложения.";
 "Ayu.Power.Footer" = "Всё здесь включено по умолчанию. Если выключить, анимации будут плавнее, но телефон сильнее греется и быстрее садится.";
 "Ayu.Power.All" = "Все ограничения";
 "Ayu.Power.AllInfo" = "Включает или выключает разом все ограничения ниже.";
 "Ayu.Power.Rules.Header" = "Ограничения при нагреве";
 "Ayu.Power.Rules.Info" = "Выключи ограничение, и эта часть будет в полном качестве даже на горячем iPhone. Зажми строку, чтобы выбрать, с какого нагрева оно включается, а для частоты кадров и разрешения ещё и значение. На каждой следующей ступени нагрева частота кадров делится пополам (не ниже 30), а разрешение снижается на четверть.";
-"Ayu.Power.Rules.Disabled" = "Включи «Адаптация к нагреву» выше, чтобы эти ограничения работали. Пока она выключена, Skygram ничего не урезает из-за нагрева.";
+"Ayu.Power.Rules.Disabled" = "Включи «Адаптация к нагреву» выше, чтобы эти ограничения работали. Пока она выключена, NortGram ничего не урезает из-за нагрева.";
 "Ayu.Power.LowPowerAsHeat" = "Энергосбережение = нагрев";
-"Ayu.Power.LowPowerAsHeatInfo" = "В режиме энергосбережения iOS работают ограничения, выставленные «с лёгкого нагрева». Выключено: режим энергосбережения сам по себе ничего в Skygram не меняет.";
+"Ayu.Power.LowPowerAsHeatInfo" = "В режиме энергосбережения iOS работают ограничения, выставленные «с лёгкого нагрева». Выключено: режим энергосбережения сам по себе ничего в NortGram не меняет.";
 "Ayu.PowerLevel.1" = "С лёгкого нагрева";
 "Ayu.PowerLevel.2" = "С сильного нагрева";
 "Ayu.PowerLevel.3" = "Только при критическом";
@@ -1242,9 +1242,9 @@
 "Ayu.RoundStudio.Save" = "Сохранить в галерею";
 "Ayu.RoundStudio.Saved" = "Кружок сохранён в галерею";
 "Ayu.RoundStudio.Failed" = "Не удалось сохранить видео";
-"Ayu.RoundStudio.NoAccess" = "Разреши Skygram добавлять фото в Настройках iPhone";
-"Ayu.AIServerHelp" = "Помощь сервера Skygram";
-"Ayu.AIServerHelpInfo" = "Если стоит свой ключ: вопросы про свежие события, рисование после ошибки твоего ключа и расшифровка голоса (кроме Groq) идут через сервер Skygram. Выключи, чтобы всё шло только через твой ключ.";
+"Ayu.RoundStudio.NoAccess" = "Разреши NortGram добавлять фото в Настройках iPhone";
+"Ayu.AIServerHelp" = "Помощь сервера NortGram";
+"Ayu.AIServerHelpInfo" = "Если стоит свой ключ: вопросы про свежие события, рисование после ошибки твоего ключа и расшифровка голоса (кроме Groq) идут через сервер NortGram. Выключи, чтобы всё шло только через твой ключ.";
 "Ayu.AIServerHelpOffImage" = "Для генерации изображений выберите Gemini и проверьте API-ключ.";
 "Ayu.AIServerHelpOffVoice" = "Для расшифровки голоса выберите Groq и укажите API-ключ.";
 
@@ -1300,8 +1300,8 @@
 "Ayu.Designer.Element.balance" = "Баланс";
 "Ayu.Designer.Element.music" = "Музыка";
 "Ayu.Designer.Element.bubbles" = "Пузыри с подарками";
-"Ayu.LegacyLayout" = "Старый вид настроек Skygram";
-"Ayu.LegacyLayoutInfo" = "Все настройки Skygram на одном экране, как до вкладок. Применяется после перезапуска.";
+"Ayu.LegacyLayout" = "Старый вид настроек NortGram";
+"Ayu.LegacyLayoutInfo" = "Все настройки NortGram на одном экране, как до вкладок. Применяется после перезапуска.";
 "Ayu.Plugins.TranslateDescriptions" = "Переводить описания плагинов";
 "Ayu.Plugins.Perm.translate" = "Переводить текст";
 "Ayu.Market.More" = "Ещё";
@@ -1314,9 +1314,9 @@
 "Settings.videoControlsInFooter" = "Кнопки видео снизу";
 "Settings.HideAccountInNotifications" = "Скрыть аккаунт в уведомлениях";
 "Ayu.ProfileV2" = "Новый профиль";
-"Ayu.ProfileV2Info" = "Экран профиля из Telegram 13.5. Выключи, чтобы вернуть классический профиль с бульбашками, обложкой и дизайнером Skygram.";
+"Ayu.ProfileV2Info" = "Экран профиля из Telegram 13.5. Выключи, чтобы вернуть классический профиль с бульбашками, обложкой и дизайнером NortGram.";
 "Ayu.LegacyPlayer" = "Старый плеер";
-"Ayu.LegacyPlayerInfo" = "Использовать классический плеер Telegram вместо плеера Skygram с полноэкранным текстом.";
+"Ayu.LegacyPlayerInfo" = "Использовать классический плеер Telegram вместо плеера NortGram с полноэкранным текстом.";
 "Ayu.Player.Lossless" = "Lossless";
 "Ayu.Player.LyricsLoading" = "Ищем текст…";
 "Ayu.Player.LyricsMissing" = "Текст не найден";
@@ -1338,7 +1338,7 @@
 "Ayu.Spotify.ClientIdInfo" = "Client ID твоего приложения из панели разработчика Spotify. Оставь пустым, чтобы выключить Spotify.";
 "Ayu.Spotify.ClientIdInvalid" = "Client ID — это 32 символа (0–9, a–f)";
 "Ayu.Spotify.ClientIdSaved" = "Client ID сохранён";
-"Ayu.Spotify.Info" = "Показывает, что играет в Spotify, прямо в плеере Skygram: трек, тайминг, откуда играет, текст и управление. Нужно установленное приложение Spotify, связь работает, пока Skygram открыт.";
+"Ayu.Spotify.Info" = "Показывает, что играет в Spotify, прямо в плеере NortGram: трек, тайминг, откуда играет, текст и управление. Нужно установленное приложение Spotify, связь работает, пока NortGram открыт.";
 "Ayu.Spotify.StatusLine" = "Статус: %@";
 "Ayu.Spotify.Status.Unavailable" = "Недоступно";
 "Ayu.Spotify.Status.NotConfigured" = "Не настроено";
@@ -1351,7 +1351,7 @@
 "Ayu.Spotify.ConnectionFailed" = "Не получилось достучаться до Spotify. Нажми «Подключить», чтобы разбудить приложение.";
 "Ayu.Spotify.HowTo" = "Как настроить";
 "Ayu.Spotify.InstructionsTitle" = "Настройка Spotify";
-"Ayu.Spotify.Instructions" = "1. Открой developer.spotify.com/dashboard и создай приложение.\n2. В APIs used отметь «iOS».\n3. Добавь redirect URI:\n%1$@\n4. Добавь iOS bundle ID:\n%2$@\n5. Скопируй Client ID и вставь его в Skygram.\n\nПока приложение в режиме разработки, добавь свой аккаунт Spotify в «User Management».";
+"Ayu.Spotify.Instructions" = "1. Открой developer.spotify.com/dashboard и создай приложение.\n2. В APIs used отметь «iOS».\n3. Добавь redirect URI:\n%1$@\n4. Добавь iOS bundle ID:\n%2$@\n5. Скопируй Client ID и вставь его в NortGram.\n\nПока приложение в режиме разработки, добавь свой аккаунт Spotify в «User Management».";
 "Ayu.Spotify.OpenDashboard" = "Открыть панель";
 "Ayu.Spotify.CopyRedirect" = "Скопировать redirect URI";
 "Ayu.Spotify.CopyBundleId" = "Скопировать bundle ID";
@@ -1378,8 +1378,8 @@
 "Ayu.LyricsRomanization" = "Транслитерация текстов";
 "Ayu.LyricsRomanizationInfo" = "Под строками на японском, китайском и корейском показывается чтение латиницей";
 "Ayu.AppleMusic" = "Apple Music";
-"Ayu.AppleMusicInfo" = "Песня из приложения «Музыка» показывается в плеере Skygram и в плашке сверху, с текстом и управлением";
-"Ayu.AppleMusicDenied" = "Разреши Skygram доступ к Apple Music в Настройках iPhone → Skygram";
+"Ayu.AppleMusicInfo" = "Песня из приложения «Музыка» показывается в плеере NortGram и в плашке сверху, с текстом и управлением";
+"Ayu.AppleMusicDenied" = "Разреши NortGram доступ к Apple Music в Настройках iPhone → NortGram";
 "Ayu.AppleMusic.Open" = "Открыть в «Музыке»";
 "Ayu.MusicLinkCards" = "Музыкальные карточки ссылок";
 "Ayu.MusicLinkCardsInfo" = "Показывать музыкальные карточки вместо обычного превью для ссылок SoundCloud, Spotify и Apple Music";
@@ -1405,7 +1405,7 @@
 "Skygram.TapSounds.Glass" = "Стекло";
 "Skygram.TapSounds.Pop" = "Щелчок";
 "Skygram.ReplyReminder.Title" = "Напомнить ответить";
-"Skygram.ReplyReminder.Info" = "Через сутки после входящего сообщения в личном чате. Отмена после ответа работает, когда Skygram получает обновления.";
+"Skygram.ReplyReminder.Info" = "Через сутки после входящего сообщения в личном чате. Отмена после ответа работает, когда NortGram получает обновления.";
 "Skygram.ReplyReminder.Notification" = "Возможно, вы забыли ответить в личном чате.";
 "Skygram.Hidden.ViewChats" = "Посмотреть скрытые чаты";
 "Skygram.Hidden.NoChats" = "В этом аккаунте нет доступных скрытых чатов для этой фразы.";
@@ -1435,7 +1435,7 @@
 "Skygram.LocalFolders.Color" = "Выбрать цвет";
 "Skygram.LocalFolders.Delete" = "Удалить папку";
 "Skygram.LocalFolders.DeleteConfirm" = "Удалить локальную папку? Сами чаты останутся.";
-"Skygram.SettingsSearch.Title" = "Поиск настроек Skygram";
+"Skygram.SettingsSearch.Title" = "Поиск настроек NortGram";
 "Skygram.SettingsSearch.Placeholder" = "Название функции";
 "Skygram.SettingsSearch.Empty" = "Ничего не найдено.";
 "Skygram.TapSounds.Custom" = "Свой звук";
@@ -1457,7 +1457,7 @@
 "Ayu.Drawer.Calls" = "Звонки";
 "Ayu.Drawer.SavedMessages" = "Избранное";
 "Ayu.Drawer.Settings" = "Настройки";
-"Ayu.Drawer.AyuGram" = "Skygram";
+"Ayu.Drawer.AyuGram" = "NortGram";
 "Ayu.Drawer.NightMode" = "Ночной режим";
 "Ayu.Drawer.AddAccount" = "Добавить аккаунт";
 "Ayu.Designer.Element.buttons" = "Кнопки";
@@ -1473,16 +1473,16 @@
 "Ayu.Designer.MediaLimit" = "Можно добавить не больше %@ медиа.";
 "Ayu.Designer.MediaFailed" = "Не удалось добавить медиа.";
 "Ayu.Designer.AddMedia" = "Добавить медиа";
-"Ayu.Designer.AddMediaText" = "Фото или видео в любом месте профиля. Его увидят те, у кого Skygram.";
+"Ayu.Designer.AddMediaText" = "Фото или видео в любом месте профиля. Его увидят те, у кого NortGram.";
 "Ayu.Designer.AddPhoto" = "Фото";
 "Ayu.Designer.AddVideo" = "Видео";
 "Ayu.ProfileExtras.BioSection" = "Биография";
-"Ayu.ProfileExtras.AyuBio" = "Биография для Skygram";
-"Ayu.ProfileExtras.AyuBioPrompt" = "До 600 символов. Видят только пользователи Skygram, вместо биографии из Telegram.";
+"Ayu.ProfileExtras.AyuBio" = "Биография для NortGram";
+"Ayu.ProfileExtras.AyuBioPrompt" = "До 600 символов. Видят только пользователи NortGram, вместо биографии из Telegram.";
 "Ayu.ProfileExtras.TelegramBio" = "Биография в Telegram";
 "Ayu.ProfileExtras.TelegramBioPrompt" = "Её видят все, в том числе в обычном Telegram.";
 "Ayu.ProfileExtras.BioPlaceholder" = "Пара слов о себе";
-"Ayu.ProfileExtras.BioInfo" = "Пользователи Skygram видят первую биографию (до 600 символов), остальные — из Telegram. Оставь первую пустой, чтобы везде была биография из Telegram.";
+"Ayu.ProfileExtras.BioInfo" = "Пользователи NortGram видят первую биографию (до 600 символов), остальные — из Telegram. Оставь первую пустой, чтобы везде была биография из Telegram.";
 "Ayu.ProfileExtras.BioSaved" = "Биография сохранена";
 "Ayu.ProfileExtras.BioCleared" = "Биография удалена";
 "Ayu.ProfileExtras.BioFailed" = "Не удалось сохранить биографию.";
@@ -1607,18 +1607,18 @@
 "Ayu.CustomIcon.ChoosePhoto" = "Выбрать фото";
 "Ayu.CustomIcon.Background" = "Фон";
 "Ayu.CustomIcon.FillBlur" = "Размытие";
-"Ayu.CustomIcon.FillAyu" = "Skygram";
+"Ayu.CustomIcon.FillAyu" = "NortGram";
 "Ayu.CustomIcon.FillBlack" = "Чёрный";
 "Ayu.CustomIcon.FillWhite" = "Белый";
 "Ayu.CustomIcon.Zoom" = "Масштаб";
-"Ayu.CustomIcon.Mark" = "Логотип Skygram в углу";
+"Ayu.CustomIcon.Mark" = "Логотип NortGram в углу";
 "Ayu.CustomIcon.Name" = "Подпись на экране «Домой»";
 "Ayu.CustomIcon.Install" = "Добавить на экран «Домой»";
 "Ayu.CustomIcon.Share" = "Поделиться файлом профиля";
-"Ayu.CustomIcon.Info" = "iOS не даёт приложениям ставить любую картинку как свою иконку, поэтому Skygram добавляет на экран «Домой» ярлык с твоей иконкой, который открывает приложение. После «Добавить на экран «Домой»» разреши загрузку в Safari, потом открой Настройки → Профиль загружен → Установить. Оригинальную иконку можно убрать в библиотеку приложений. Убрать ярлык — удали его как обычную иконку или удали профиль в Настройки → Основные → VPN и управление устройством.";
+"Ayu.CustomIcon.Info" = "iOS не даёт приложениям ставить любую картинку как свою иконку, поэтому NortGram добавляет на экран «Домой» ярлык с твоей иконкой, который открывает приложение. После «Добавить на экран «Домой»» разреши загрузку в Safari, потом открой Настройки → Профиль загружен → Установить. Оригинальную иконку можно убрать в библиотеку приложений. Убрать ярлык — удали его как обычную иконку или удали профиль в Настройки → Основные → VPN и управление устройством.";
 "Ayu.CustomIcon.ExitText" = "Сохранить изменения иконки?";
 "Ayu.CustomIcon.Discard" = "Не сохранять";
-"Ayu.CustomIcon.NoPhoto" = "Сначала выбери фото или поставь фон Skygram.";
+"Ayu.CustomIcon.NoPhoto" = "Сначала выбери фото или поставь фон NortGram.";
 "Ayu.CustomIcon.Failed" = "Не удалось подготовить иконку. Попробуй «Поделиться файлом профиля» и открой его из «Файлов».";
 "Ayu.CustomIcon.Saved" = "Сохранено";
 "Ayu.ArrowIcon.Hint" = "Зажми, чтобы сменить цвет";
@@ -1631,17 +1631,17 @@
 "Ayu.LoudWarning.Badge" = "Громко";
 "Ayu.Settings.Export" = "Экспорт настроек";
 "Ayu.Settings.Import" = "Импорт настроек";
-"Ayu.Settings.ExportInfo" = "Один файл со всеми настройками Skygram. Ключи, токены, скрытые чаты и данные аккаунтов в него не попадают.";
+"Ayu.Settings.ExportInfo" = "Один файл со всеми настройками NortGram. Ключи, токены, скрытые чаты и данные аккаунтов в него не попадают.";
 "Ayu.Settings.ExportAll" = "Настройки и файлы (обои, шрифты, бейджи, плагины)";
 "Ayu.Settings.ExportOnly" = "Только настройки";
 "Ayu.Settings.ExportFailed" = "Не удалось создать файл настроек.";
 "Ayu.Settings.ExportSkipped" = "Пропущено слишком больших файлов: %@";
-"Ayu.Settings.ImportWrong" = "Это не файл настроек Skygram.";
-"Ayu.Settings.ImportNewer" = "Файл сделан более новой версией Skygram. Сначала обнови приложение.";
+"Ayu.Settings.ImportWrong" = "Это не файл настроек NortGram.";
+"Ayu.Settings.ImportNewer" = "Файл сделан более новой версией NortGram. Сначала обнови приложение.";
 "Ayu.Settings.ImportConfirm" = "Настроек: %@, файлов: %@. Текущие настройки с теми же именами будут заменены.";
-"Ayu.Settings.ImportFrom" = "Экспортировано из Skygram %@";
+"Ayu.Settings.ImportFrom" = "Экспортировано из NortGram %@";
 "Ayu.Settings.ImportApply" = "Импортировать";
-"Ayu.Settings.ImportDone" = "Импортировано настроек: %@, файлов: %@. Перезапусти Skygram, чтобы всё применилось.";
+"Ayu.Settings.ImportDone" = "Импортировано настроек: %@, файлов: %@. Перезапусти NortGram, чтобы всё применилось.";
 "Ayu.DeleteMine" = "Удалить все";
 "Ayu.DeleteMine.Title" = "Удалить все свои сообщения?";
 "Ayu.DeleteMine.Text" = "Все сообщения, которые ты отправил в этом чате, удалятся у всех. Отменить нельзя.";
@@ -1664,7 +1664,7 @@
 "Ayu.AdaptiveIcons.ThemeColor" = "Цвет темы";
 "Ayu.AdaptiveIcons.CustomColor" = "Выбрать цвет…";
 "Ayu.AdaptiveIcons.ColorInfo" = "Цвет темы берётся из главного цвета оформления. Или выбери любой цвет в палитре.";
-"Ayu.AdaptiveIcons.Info" = "Перекрашивает цветные иконки в настройках Telegram и Skygram в один цвет. Уже открытые экраны обновятся, когда откроешь их заново.";
+"Ayu.AdaptiveIcons.Info" = "Перекрашивает цветные иконки в настройках Telegram и NortGram в один цвет. Уже открытые экраны обновятся, когда откроешь их заново.";
 "Ayu.OLED.Header" = "OLED";
 "Ayu.OLED" = "OLED-режим";
 "Ayu.OLED.Info" = "В тёмной теме фон списка чатов, настроек и списков становится чисто чёрным (#000000), а панели, меню и плашки темнеют. Экономит заряд на OLED-экранах. Светлую тему не меняет.";
@@ -1775,7 +1775,7 @@
 "Ayu.Panels.Reset" = "Сбросить панели";
 "Ayu.Panels.ResetConfirm" = "Порядок, названия, размер и вид панели вкладок вернутся к стандартным.";
 "Ayu.Panels.ResetAction" = "Сбросить";
-"Ayu.BadgeStudio.PresetsTemplates" = "Пресеты · Skygram";
+"Ayu.BadgeStudio.PresetsTemplates" = "Пресеты · NortGram";
 "Ayu.BadgeStudio.PresetsMore" = "Ещё пресеты";
 "Ayu.BadgeStudio.PresetsClassic" = "Классические бейджи";
 "Ayu.BadgeStudio.PresetsFooter" = "Тап по пресету загружает его в редактор: можно поменять и сохранить как свой бейдж. Классические бейджи и бейджи Swiftgram включаются сразу и заменяют бейдж из студии.";

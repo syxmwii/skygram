@@ -43,7 +43,7 @@ public enum SkygramTabIndicator: Equatable {
     case none
 }
 
-/// Everything a Skygram interface style may change on top of the user's Telegram theme.
+/// Everything a NortGram interface style may change on top of the user's Telegram theme.
 /// Each style owns one file and returns its own tokens for the light and the dark appearance.
 public struct SkygramStyleSpec {
     public var background: UIColor

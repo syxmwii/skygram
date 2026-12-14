@@ -22,6 +22,33 @@ class ChatFeatures(unittest.TestCase):
             path.write_text(text)
             subprocess.run([swift, str(path)], check=True, timeout=30)
 
+    def test_nortgram_format(self):
+        node = source("submodules/TelegramUI/Sources/ChatControllerNode.swift")
+        self.run_swift("""
+import Foundation
+extension NSAttributedString.Key {
+    static let link = Self("link")
+}
+enum ChatTextInputAttributes {
+    static let bold = NSAttributedString.Key("bold")
+    static let italic = NSAttributedString.Key("italic")
+    static let strikethrough = NSAttributedString.Key("strike")
+    static let allAttributes = [bold, italic, strikethrough]
+}
+""" + node[node.index("private func nortGramFormat"):] + """
+let result = nortGramFormat(NSAttributedString(string: "🌊 *да*, _нет_ ~слово~!", attributes: [.init("font"): "regular"]))
+precondition(result.string == "🌊 да, нет слово!")
+for (word, key) in zip(["да","нет","слово"], ChatTextInputAttributes.allAttributes) {
+    precondition(result.attribute(key, at: (result.string as NSString).range(of: word).location, effectiveRange: nil) != nil)
+}
+for text in ["**abc**", "x_y_z", "https://example.com/_foo_", "`*код*`", "* пробел *"] {
+    precondition(nortGramFormat(NSAttributedString(string: text)).string == text)
+}
+for key in [NSAttributedString.Key.link, ChatTextInputAttributes.bold] {
+    precondition(nortGramFormat(NSAttributedString(string: "*abc*", attributes: [key: true])).string == "*abc*")
+}
+""")
+
     def test_group_account_picker(self):
         chat = "submodules/TelegramUI/Sources/Chat/"
         menu = source(chat + "ChatControllerSkygramMenu.swift")
@@ -200,7 +227,7 @@ precondition(live.title.isEmpty && live.downloads == 0 && live.deadline == nil)
         screen = source(folder + "AyuGramSettingsScreen.swift")
         assistant = source(folder + "AyuGramAssistant.swift")
         self.assertNotIn("page == .ai", screen)
-        self.assertIn('word: "Skygram AI"', assistant)
+        self.assertIn('word: "NortGram AI"', assistant)
         self.assertNotIn("inside AyuGram", assistant)
         self.assertIn("securePromptController", screen.split("case .aiKey:")[1].split("case .aiRemove")[0])
         self.assertNotIn("value: config.key", screen)

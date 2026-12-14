@@ -22,7 +22,7 @@ private var ayuGramActiveObserver: NSObjectProtocol?
 private var ayuGramWarningPresented = false
 
 func ayuGramStartSecurity(context: AccountContext) {
-    // Skygram does not submit account or device information to the upstream service.
+    // NortGram does not submit account or device information to the upstream service.
     AyuGramSecurity.shared.start(variant: ayuGramVariant, statsEnabled: { false })
     AyuGramSessionGuard.shared.start(context: context)
     ayuGramPresentVulnerableNoticeIfNeeded(context: context)

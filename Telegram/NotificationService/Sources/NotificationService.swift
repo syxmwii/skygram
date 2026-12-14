@@ -669,7 +669,7 @@ private struct NotificationContent: CustomStringConvertible {
            let peer = self.userInfo["peerId"] as? String,
            groupUserDefaults?.stringArray(forKey: "skygram.lockedChats.v1.\(account)")?.contains(peer) == true {
             if !self.isEmpty && !self.forceIsEmpty {
-                content.title = "Skygram"
+                content.title = "NortGram"
                 content.body = self.isLockedMessage ?? (Locale.preferredLanguages.first?.hasPrefix("ru") == true ? "Новое сообщение" : "New message")
                 content.userInfo = ["accountId": account, "peerId": peer]
                 content.userInfo["msg_id"] = self.userInfo["msg_id"]
@@ -2911,7 +2911,7 @@ final class NotificationService: UNNotificationServiceExtension {
         if redactFallback {
             let placeholder = UNMutableNotificationContent()
             if !request.content.body.isEmpty || !request.content.title.isEmpty {
-                placeholder.title = "Skygram"
+                placeholder.title = "NortGram"
                 placeholder.body = Locale.preferredLanguages.first?.hasPrefix("ru") == true ? "Новое сообщение" : "New message"
                 placeholder.badge = request.content.badge
                 placeholder.sound = request.content.sound

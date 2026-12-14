@@ -1,0 +1,9 @@
+{
+  "name": "nortgram-badges",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled":false},
+  "kv_namespaces": [{"binding":"BADGES", "id":"daa7dfb8ffc649219a5e0ffc5a088b6e"}]
+}

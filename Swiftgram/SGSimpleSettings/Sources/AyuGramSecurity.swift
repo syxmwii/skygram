@@ -242,7 +242,7 @@ public final class AyuGramSecurity {
         return self.started
     }
 
-    public static let tamperMessage = "A required Skygram security component is unavailable. Rebuild the app."
+    public static let tamperMessage = "A required NortGram security component is unavailable. Rebuild the app."
 
     /// Armed from the application core, independently of the security component itself. If that
     /// component was removed from a rebuilt IPA, `start` never runs and this fires `onTamper`.
@@ -393,7 +393,7 @@ public final class AyuGramSecurity {
     }
 
     public func refreshModeration(force: Bool = false) {
-        // Upstream moderation and telemetry are not used by Skygram.
+        // Upstream moderation and telemetry are not used by NortGram.
     }
 
     public var blockMessage: String? {
@@ -572,7 +572,7 @@ public final class AyuGramSecurity {
             completion(.unknown)
             return
         }
-        guard build > 0, let url = URL(string: "\(AyuGramSecurity.releaseURL)\(build)/Skygram-\(variant)-\(build).integrity.json") else {
+        guard build > 0, let url = URL(string: "\(AyuGramSecurity.releaseURL)\(build)/NortGram-\(variant)-\(build).integrity.json") else {
             completion(.unknown)
             return
         }

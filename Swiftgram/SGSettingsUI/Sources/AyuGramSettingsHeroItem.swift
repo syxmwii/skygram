@@ -72,7 +72,9 @@ final class AyuGramSettingsHeroItem: ListViewItem, ItemListItem {
     let sectionId: ItemListSectionId
     var isAlwaysPlain: Bool { true }
 
-    init(data: ItemListPresentationData, title: String, sectionId: ItemListSectionId) {
+    let admin: () -> Void
+    init(data: ItemListPresentationData, title: String, sectionId: ItemListSectionId, admin: @escaping () -> Void) {
+        self.admin = admin
         self.data = data
         self.title = title
         self.sectionId = sectionId
@@ -97,6 +99,17 @@ final class AyuGramSettingsHeroItem: ListViewItem, ItemListItem {
 }
 
 private final class AyuGramSettingsHeroNode: ListViewItemNode {
+    private var admin: (() -> Void)?
+    @objc private func revealAdmin() {
+        if !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.1, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                self.iconView.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+            }, completion: { [weak self] _ in
+                UIView.animate(withDuration: 0.18) { self?.iconView.transform = .identity }
+            })
+        }
+        self.admin?()
+    }
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
     private let versionLabel = UILabel()
@@ -111,6 +124,10 @@ private final class AyuGramSettingsHeroNode: ListViewItemNode {
         titleLabel.textAlignment = .center
         versionLabel.font = .systemFont(ofSize: 14.0)
         versionLabel.textAlignment = .center
+        iconView.isUserInteractionEnabled = true
+        let gesture = UITapGestureRecognizer(target: self, action: #selector(self.revealAdmin))
+        gesture.numberOfTapsRequired = 5
+        iconView.addGestureRecognizer(gesture)
         view.addSubview(iconView)
         view.addSubview(titleLabel)
         view.addSubview(versionLabel)
@@ -134,6 +151,7 @@ private final class AyuGramSettingsHeroNode: ListViewItemNode {
             titleLabel.font = .systemFont(ofSize: 20, weight: .semibold)
             versionLabel.font = .systemFont(ofSize: 14)
         }
+        self.admin = item.admin
         titleLabel.text = item.title
         titleLabel.textColor = item.data.theme.list.itemPrimaryTextColor
         versionLabel.text = version

@@ -285,9 +285,7 @@ extension ChatControllerImpl {
                     }
                     actions.append(AlertScreen.Action(title: skygramRussian ? "Экспорт в изображение" : "Export to image", type: .generic, action: {
                         guard let strongSelf = self else { return }
-                        SkygramChatExportHooks.imageExport?(strongSelf.context, chatPeer.id, { [weak strongSelf] controller in
-                            strongSelf?.present(controller, in: .window(.root))
-                        })
+                        strongSelf.nortGramBeginPhotoSelection()
                     }))
                     actions.append(AlertScreen.Action(title: skygramRussian ? "Экспорт истории" : "Export history", type: .generic, action: {
                         guard let strongSelf = self else { return }

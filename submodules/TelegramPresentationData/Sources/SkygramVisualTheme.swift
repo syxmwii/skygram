@@ -142,7 +142,7 @@ private func skygramMaterialContrast(on color: UIColor) -> UIColor {
     return luminance > 0.62 ? UIColor(white: 0.08, alpha: 1.0) : .white
 }
 
-/// Material 3 roles derived from the Material style's seed colour, shared by every Skygram surface.
+/// Material 3 roles derived from the Material style's seed colour, shared by every NortGram surface.
 public struct SkygramMaterialTokens {
     public let dark: Bool
     public let surface: UIColor
