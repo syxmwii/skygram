@@ -134,6 +134,35 @@ precondition(Set(sections).isSubset(of: Set(AyuScreenPage.main.sections)))
         provider = re.search(r"id: (\d+), section: .provider, link: .aiProvider", rows)[1]
         self.assertIn("page: .ai, searchID: " + provider, screen)
 
+    def test_expandable_settings(self):
+        screen = source("Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift")
+        sections = screen[screen.index("private enum AyuScreenSection"):screen.index("private enum AyuScreenPage")]
+        entries = screen[screen.index("private enum AyuScreenEntry"):screen.index("    static func <(lhs: AyuScreenEntry")]
+        fold = screen[screen.index("private extension AyuScreenSection"):screen.index("private func ayuScreenEntries(")]
+        self.run_swift(sections + """
+private typealias ItemListSectionId = Int32
+private typealias AyuScreenToggle = String
+private typealias AyuGramPowerRule = String
+private enum AyuScreenLink { case expand(AyuScreenSection, isOpen: Bool) }
+private enum AyuScreenTint { case blue }
+""" + entries.replace(": ItemListNodeEntry", "") + "}\n" + fold + """
+private let rows: [AyuScreenEntry] = [
+    .header(id: 1, section: .widgets, text: "Widgets"),
+    .header(id: 2, section: .weather, text: "Weather"),
+    .footer(id: 3, section: .weather, text: "City"),
+    .header(id: 4, section: .widgetsList, text: "More"),
+    .footer(id: 5, section: .widgetsList, text: "Music")
+]
+private func ids(_ state: [AyuScreenSection: Bool], target: Int? = nil) -> [Int] {
+    compactSettingsRows(rows, expanded: state, searchID: target, russian: true).map { $0.stableId }
+}
+precondition(ids([:]) == [1,2])
+precondition(ids([.weather: true]) == [1,2,3,4,5])
+precondition(ids([:], target: 5) == [1,2,3,4,5])
+precondition(ids([.weather: false], target: 5) == [1,2])
+precondition(ids([.provider: true]) == [1,2])
+""")
+
     def test_island_preview_and_privacy_routing(self):
         ui = "submodules/TelegramUI/Sources/"
         settings = source("Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift")

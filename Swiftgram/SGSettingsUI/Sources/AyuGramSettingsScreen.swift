@@ -167,6 +167,7 @@ private enum AyuScreenLink: Equatable {
     case update, checkUpdates, exportSettings, importSettings, ghostExceptions, sendingSettings, panels, readAllMessages
     case islandPreview
     case page(AyuScreenPage)
+    case expand(AyuScreenSection, isOpen: Bool)
     case profileDesigner
     case spotify
     case sensitiveContent
@@ -269,6 +270,11 @@ private enum AyuScreenEntry: ItemListNodeEntry {
                 arguments.favorite(key, title)
             })
         case let .link(_, _, link, symbol, tint, title, label):
+            if case .expand = link {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: systemStyle, icon: ayuGramRowIcon(symbol, color: tint.color), title: title, label: label, sectionId: self.section, style: rowStyle, disclosureStyle: .none, action: {
+                    arguments.open(link)
+                })
+            }
             if case .readAllMessages = link {
                 return ItemListActionItem(presentationData: presentationData, systemStyle: systemStyle, title: title, kind: .destructive, alignment: .natural, sectionId: self.section, style: rowStyle, action: {
                     arguments.open(link)
@@ -305,6 +311,36 @@ private enum AyuScreenEntry: ItemListNodeEntry {
     }
 }
 
+// Keep the full list for search, favorites, deep links and the classic layout.
+private extension AyuScreenSection {
+    var expandableGroup: AyuScreenSection? {
+        switch self {
+        case .weather, .widgetsList: return .weather
+        case .provider, .aiStyle, .surfaces, .animations, .content: return self
+        default: return nil
+        }
+    }
+}
+
+private func compactSettingsRows(_ rows: [AyuScreenEntry], expanded: [AyuScreenSection: Bool], searchID: Int?, russian: Bool) -> [AyuScreenEntry] {
+    let target = searchID.flatMap { id in rows.first { $0.stableId == id } }
+    let searchGroup = target.flatMap { AyuScreenSection(rawValue: $0.section)?.expandableGroup }
+    return rows.compactMap { row -> AyuScreenEntry? in
+        guard let section = AyuScreenSection(rawValue: row.section), let group = section.expandableGroup else { return row }
+        let isOpen = expanded[group] ?? (group == searchGroup)
+        if case let .header(id, _, text) = row, section == group {
+            let title: String
+            switch group {
+            case .weather: title = russian ? "Настроить виджеты" : "Customize Widgets"
+            case .surfaces: title = russian ? "Где применять стиль" : "Where to Apply Style"
+            default: title = text
+            }
+            return .link(id: id, section: section, link: .expand(group, isOpen: isOpen), symbol: isOpen ? "chevron.up" : "chevron.down", tint: .blue, title: title, label: isOpen ? (russian ? "Свернуть" : "Collapse") : (russian ? "Открыть" : "Expand"))
+        }
+        return isOpen ? row : nil
+    }
+}
+
 private func ayuScreenEntries(account: Int64, page: AyuScreenPage, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
     let all = ayuScreenAllEntries(account: account, data: data, privacy: privacy, extra: extra, client: client, hasAppearance: hasAppearance, update: update)
     let sections = Set(page.sections.map { $0.rawValue })
@@ -329,26 +365,18 @@ private func ayuScreenEntries(account: Int64, page: AyuScreenPage, data: Present
     return entries
 }
 
-private func ayuScreenPage(for key: AyuScreenToggle, context: AccountContext) -> AyuScreenPage {
-    if AyuGramLegacySettingsLayout.isEnabled {
-        return .main
-    }
+private func ayuScreenTarget(for key: AyuScreenToggle, context: AccountContext) -> (page: AyuScreenPage, id: Int?) {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let settings = AyuGramSettings.shared
     let all = ayuScreenAllEntries(account: context.account.id.int64, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
-    for page in AyuScreenPage.subpages {
-        let sections = Set(page.sections.map { $0.rawValue })
-        let contains = all.contains(where: { entry in
-            if case let .toggle(_, _, entryKey, _, _, _, _, _, _) = entry, entryKey == key {
-                return sections.contains(entry.section)
-            }
-            return false
-        })
-        if contains {
-            return page
+    for entry in all {
+        guard case let .toggle(id, section, candidate, _, _, _, _, _, _) = entry, candidate == key else { continue }
+        if AyuGramLegacySettingsLayout.isEnabled { return (.main, id) }
+        if let page = AyuScreenPage.subpages.first(where: { $0.sections.contains(section) }) {
+            return (page, id)
         }
     }
-    return .main
+    return (.main, nil)
 }
 
 private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
@@ -1182,6 +1210,9 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         push(ayuGramEffectsController(context: context))
     case .profileDesigner:
         ayuGramOpenProfileDesigner(context: context, push: push, present: present)
+    case .expand:
+        // Handled by the owning list controller.
+        return
     case let .page(page):
         push(ayuGramSettingsScreen(context: context, page: page))
     case .history:
@@ -1615,6 +1646,8 @@ private func skygramSearchSettings(context: AccountContext, push: @escaping (Vie
 private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage, searchID: Int? = nil) -> ViewController {
     var pushController: ((ViewController) -> Void)?
     var presentController: ((ViewController) -> Void)?
+    var expansion: [AyuScreenSection: Bool] = [:]
+    let expansionState = ValuePromise(expansion, ignoreRepeated: true)
     let changes = Signal<Int, NoError> { subscriber in
         subscriber.putNext(0)
         let observer = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: .main) { _ in
@@ -1692,6 +1725,11 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage,
     }, toggle: { key, value in
         ayuScreenApplyToggle(context: context, key: key, value: value, present: { presentController?($0) })
     }, open: { link in
+        if case let .expand(group, isOpen) = link {
+            expansion[group] = !isOpen
+            expansionState.set(expansion)
+            return
+        }
         ayuScreenOpenLink(context: context, link: link, push: { pushController?($0) }, present: { presentController?($0) })
     }, rule: { rule, value in
         var config = AyuGramPower.rule(rule)
@@ -1708,11 +1746,12 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage,
             AyuGramSettings.shared.updateExtra { $0.sensitiveContent = config.sensitiveContentEnabled }
         }
     })
-    let signal = combineLatest(context.sharedContext.presentationData, changes)
+    let signal = combineLatest(context.sharedContext.presentationData, changes, expansionState.get())
     |> deliverOnMainQueue
-    |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, AyuScreenArguments)) in
+    |> map { data, _, expanded -> (ItemListControllerState, (ItemListNodeState, AyuScreenArguments)) in
         let settings = AyuGramSettings.shared
-        let entries = ayuScreenEntries(account: context.account.id.int64, page: page, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
+        let rows = ayuScreenEntries(account: context.account.id.int64, page: page, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
+        let entries = page == .main ? rows : compactSettingsRows(rows, expanded: expanded, searchID: searchID, russian: data.strings.baseLanguageCode.lowercased().hasPrefix("ru"))
         let searchButton = ItemListNavigationButton(content: .icon(.search), style: .regular, enabled: true, action: {
             skygramSearchSettings(context: context, push: { pushController?($0) }, open: { link in
                 ayuScreenOpenLink(context: context, link: link, push: { pushController?($0) }, present: { presentController?($0) })
@@ -1931,7 +1970,8 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
         if toggle.3 && !ayuGramHasAppearanceEntry {
             ayuDeepOpenCustomPost(context: context)
         } else {
-            push(ayuGramSettingsScreen(context: context, page: ayuScreenPage(for: toggle.1, context: context)))
+            let target = ayuScreenTarget(for: toggle.1, context: context)
+            push(ayuGramSettingsScreen(context: context, page: target.page, searchID: target.id))
         }
         return true
     }
