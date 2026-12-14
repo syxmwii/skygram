@@ -1791,3 +1791,13 @@
 "Skygram.Panels.LiquidBar" = "Сворачивать панель вкладок";
 "Skygram.Panels.PreviewHint" = "Нажмите на список, чтобы свернуть или раскрыть панель. На вкладку — чтобы изменить её.";
 "Skygram.Panels.LiquidBarInfo" = "При прокрутке панель сжимается. Нажмите на аватар для быстрых действий, на лупу для поиска, на значок вкладки для возврата. В музыке появятся меню «…» и индикатор скачивания на обложке.";
+
+// NortGram menu
+"NortGram.Menu.Chats" = "Чаты и папки";
+"NortGram.Menu.Messages" = "Сообщения и отправка";
+"NortGram.Menu.Widgets" = "Виджеты поиска";
+"NortGram.Menu.Media" = "Камера и голосовые";
+"NortGram.Menu.Music" = "Музыка";
+"NortGram.Menu.Network" = "Сеть и энергосбережение";
+"NortGram.Menu.Client" = "Настройки и данные";
+"NortGram.Menu.Support" = "Поддержка и обновления";

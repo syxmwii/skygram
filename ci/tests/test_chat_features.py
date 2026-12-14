@@ -103,11 +103,42 @@ precondition(!writableGroup(.channel(Channel(isForumOrMonoForum: true))))
 precondition(!writableGroup(.channel(Channel(participationStatus: .kicked))))
 """)
 
+    def test_nortgram_menu_routes(self):
+        import re
+        screen = source("Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift")
+        pages = screen[screen.index("private enum AyuScreenSection"):screen.index("private enum AyuScreenToggle")]
+        rows = screen.split("private func ayuScreenAllEntries(", 1)[1].split("return entries", 1)[0]
+        links = re.findall(r"link: \.page\(\.(\w+)\)", rows)
+        self.assertEqual(len(set(links)), len(links))
+        sections = re.findall(r"entries\.append\(\.\w+\(id: [^,]+, section: \.(\w+)", rows)
+        blocks = [v for i, v in enumerate(sections) if not i or v != sections[i-1]]
+        self.assertEqual(len(blocks), len(set(blocks)))
+        targets = ", ".join("." + link for link in links)
+        visible = ", ".join("." + section for section in blocks)
+        self.run_swift("""
+enum AyuGramLegacySettingsLayout { static var isEnabled = false }
+""" + pages + """
+private let linked: [AyuScreenPage] = [""" + targets + """]
+private let rows: [AyuScreenSection] = [""" + visible + """]
+precondition(Set(linked) == Set(AyuScreenPage.subpages))
+private let sections = linked.flatMap { $0.sections }
+precondition(Set(sections).count == sections.count)
+precondition(Set(sections).isDisjoint(with: AyuScreenPage.main.sections))
+precondition(Set(rows).isSubset(of: Set(sections + AyuScreenPage.main.sections)))
+precondition(AyuScreenPage.widgets.sections.contains(.weather))
+precondition(AyuScreenPage.messages.sections.contains(.gestures))
+precondition(AyuScreenPage.network.sections.contains(.storage))
+AyuGramLegacySettingsLayout.isEnabled = true
+precondition(Set(sections).isSubset(of: Set(AyuScreenPage.main.sections)))
+""")
+        provider = re.search(r"id: (\d+), section: .provider, link: .aiProvider", rows)[1]
+        self.assertIn("page: .ai, searchID: " + provider, screen)
+
     def test_island_preview_and_privacy_routing(self):
         ui = "submodules/TelegramUI/Sources/"
         settings = source("Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift")
-        self.assertIn('(.island, "capsule.fill"', settings)
-        self.assertIn('section: .appearance, link: .page(.island)', settings)
+        self.assertEqual(settings.count("link: .page(.island)"), 1)
+        self.assertIn('section: .interface, link: .page(.island), symbol: "capsule.fill"', settings)
         self.assertIn('case .islandPreview:', settings)
         self.assertIn('SkygramDetail.previewIsland', settings)
         controller = source(ui + 'NotificationContainerController.swift')

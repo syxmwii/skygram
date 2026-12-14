@@ -1796,3 +1796,13 @@
 "Skygram.Panels.LiquidBar" = "Collapse tab bar on scroll";
 "Skygram.Panels.PreviewHint" = "Tap the list to collapse or expand the bar. Tap a tab to edit it.";
 "Skygram.Panels.LiquidBarInfo" = "Scroll to collapse the bar. Tap your avatar for actions, the magnifier to search, or the tab icon to expand. Music adds a … menu and download status on cover art.";
+
+// NortGram menu
+"NortGram.Menu.Chats" = "Chats and Folders";
+"NortGram.Menu.Messages" = "Messages and Sending";
+"NortGram.Menu.Widgets" = "Search Widgets";
+"NortGram.Menu.Media" = "Camera and Voice Messages";
+"NortGram.Menu.Music" = "Music";
+"NortGram.Menu.Network" = "Network and Power";
+"NortGram.Menu.Client" = "Settings and Data";
+"NortGram.Menu.Support" = "Support and Updates";

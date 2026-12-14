@@ -33,17 +33,14 @@ private enum SGControllerSection: Int32, SGItemListSection {
     case tabs
     case folders
     case chatList
-    case profiles
     case stories
     case translation
     case voiceMessages
     case calls
-    case photo
     case stickers
-    case videoNotes
     case contextMenu
     case accountColors
-    case other
+    case mediaViewer, channelNavigation, messageActions, composer, downloads, notifications
     case infoProfile
     case infoMessages
     case infoAccount
@@ -63,8 +60,6 @@ private enum SGBoolSetting: String {
     case showProfileId
     case warnOnStoriesOpen
     case sendWithReturnKey
-    case typingAnimation
-    case autoProxy
     case videoControlsInFooter
     case combinedMediaViewer
     case hideAccountInNotifications
@@ -111,7 +106,6 @@ private enum SGBoolSetting: String {
     case wideChannelPosts
     case forceEmojiTab
     case forceBuiltInMic
-    case secondsInMessages
     case hideChannelBottomButton
     case confirmCalls
     case swipeForVideoPIP
@@ -141,10 +135,7 @@ private enum SGDisclosureLink: String {
     case contentSettings
     case languageSettings
     case localProfileUsername
-    case informationSettings
-    case cameraSettings
     case interfaceSettings
-    case accountArchive
 }
 
 private struct PeerNameColorScreenState: Equatable {
@@ -206,11 +197,6 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .chatList, settingName: .disableChatSwipeOptions, value: !SGSimpleSettings.shared.disableChatSwipeOptions, text: i18n("Settings.ChatSwipeOptions", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .chatList, settingName: .disableDeleteChatSwipeOption, value: !SGSimpleSettings.shared.disableDeleteChatSwipeOption, text: i18n("Settings.DeleteChatSwipeOption", lang), enabled: !SGSimpleSettings.shared.disableChatSwipeOptions))
     
-    entries.append(.header(id: id.count, section: .profiles, text: i18n("Settings.Profiles.Header", lang), badge: nil))
-    entries.append(.disclosure(id: id.count, section: .profiles, link: .informationSettings, text: i18n("Settings.Info.Title", lang)))
-    entries.append(.toggle(id: id.count, section: .profiles, settingName: .confirmCalls, value: SGSimpleSettings.shared.confirmCalls, text: i18n("Settings.CallConfirmation", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .profiles, text: i18n("Settings.CallConfirmation.Notice", lang)))
-    
     entries.append(.header(id: id.count, section: .stories, text: strings.AutoDownloadSettings_Stories.uppercased(), badge: nil))
     entries.append(.toggle(id: id.count, section: .stories, settingName: .hideStories, value: SGSimpleSettings.shared.hideStories, text: i18n("Settings.Stories.Hide", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .stories, settingName: .disableSwipeToRecordStory, value: SGSimpleSettings.shared.disableSwipeToRecordStory, text: i18n("Settings.Stories.DisableSwipeToRecord", lang), enabled: true))
@@ -242,24 +228,17 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     } else {
         id.increment(1)
     }
-    entries.append(.header(id: id.count, section: .voiceMessages, text: strings.Privacy_VoiceMessages.uppercased(), badge: nil))
-    entries.append(.disclosure(id: id.count, section: .voiceMessages, link: .cameraSettings, text: i18n("Skygram.Camera.Title", lang)))
 
     entries.append(.header(id: id.count, section: .calls, text: strings.Calls_TabTitle.uppercased(), badge: nil))
+    entries.append(.toggle(id: id.count, section: .calls, settingName: .confirmCalls, value: SGSimpleSettings.shared.confirmCalls, text: i18n("Settings.CallConfirmation", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .calls, text: i18n("Settings.CallConfirmation.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .calls, settingName: .enableVoipTcp, value: experimentalUISettings.enableVoipTcp, text: "Force TCP", enabled: true))
     entries.append(.notice(id: id.count, section: .calls, text: "Common.KnowWhatYouDo".i18n(lang)))
-    
-    entries.append(.header(id: id.count, section: .photo, text: strings.NetworkUsageSettings_MediaImageDataSection, badge: nil))
-    entries.append(.disclosure(id: id.count, section: .photo, link: .cameraSettings, text: i18n("Skygram.Camera.Title", lang)))
     
     entries.append(.header(id: id.count, section: .stickers, text: strings.StickerPacksSettings_Title.uppercased(), badge: nil))
     entries.append(.header(id: id.count, section: .stickers, text: i18n("Settings.Stickers.Size", lang), badge: nil))
     entries.append(.percentageSlider(id: id.count, section: .stickers, settingName: .stickerSize, value: SGSimpleSettings.shared.stickerSize))
     entries.append(.toggle(id: id.count, section: .stickers, settingName: .stickerTimestamp, value: SGSimpleSettings.shared.stickerTimestamp, text: i18n("Settings.Stickers.Timestamp", lang), enabled: true))
-    
-    
-    entries.append(.header(id: id.count, section: .videoNotes, text: i18n("Settings.VideoNotes.Header", lang), badge: nil))
-    entries.append(.disclosure(id: id.count, section: .videoNotes, link: .cameraSettings, text: i18n("Skygram.Camera.Title", lang)))
     
     entries.append(.header(id: id.count, section: .contextMenu, text: i18n("Settings.ContextMenu", lang), badge: nil))
     entries.append(.notice(id: id.count, section: .contextMenu, text: i18n("Settings.ContextMenu.Notice", lang)))
@@ -274,7 +253,6 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowSaveMedia, value: SGSimpleSettings.shared.contextShowSaveMedia, text: strings.Conversation_SaveToFiles, enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowMessageReplies, value: SGSimpleSettings.shared.contextShowMessageReplies, text: strings.Conversation_ContextViewThread, enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowJson, value: SGSimpleSettings.shared.contextShowJson, text: "JSON", enabled: true))
-    /* entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowRestrict, value: SGSimpleSettings.shared.contextShowRestrict, text: strings.Conversation_ContextMenuBan)) */
     
     entries.append(.header(id: id.count, section: .accountColors, text: i18n("Settings.CustomColors.Header", lang), badge: nil))
     entries.append(.header(id: id.count, section: .accountColors, text: i18n("Settings.CustomColors.Saturation", lang), badge: nil))
@@ -307,36 +285,42 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.notice(id: id.count, section: .accountColors, text: i18n("Settings.CustomColors.Saturation.Notice", lang)))
     
     id.increment(10000)
-    entries.append(.header(id: id.count, section: .other, text: strings.Appearance_Other.uppercased(), badge: nil))
-    entries.append(.disclosure(id: id.count, section: .other, link: .accountArchive, text: lang.hasPrefix("ru") ? "Экспорт данных аккаунта" : "Export account data"))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .combinedMediaViewer, value: SGSimpleSettings.shared.combinedMediaViewer, text: i18n("Settings.CombinedMediaViewer", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.CombinedMediaViewer.Notice", lang)))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .videoControlsInFooter, value: SGSimpleSettings.shared.videoControlsInFooter, text: i18n("Settings.videoControlsInFooter", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .swipeForVideoPIP, value: SGSimpleSettings.shared.videoPIPSwipeDirection == SGSimpleSettings.VideoPIPSwipeDirection.up.rawValue, text: i18n("Settings.swipeForVideoPIP", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.swipeForVideoPIP.Notice", lang)))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .hideChannelBottomButton, value: !SGSimpleSettings.shared.hideChannelBottomButton, text: i18n("Settings.showChannelBottomButton", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .wideChannelPosts, value: SGSimpleSettings.shared.wideChannelPosts, text: i18n("Settings.wideChannelPosts", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .messageDoubleTapActionOutgoingEdit, value: SGSimpleSettings.shared.messageDoubleTapActionOutgoing == SGSimpleSettings.MessageDoubleTapAction.edit.rawValue, text: i18n("Settings.messageDoubleTapActionOutgoingEdit", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .hideRecordingButton, value: !SGSimpleSettings.shared.hideRecordingButton, text: i18n("Settings.RecordingButton", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .disableSnapDeletionEffect, value: !SGSimpleSettings.shared.disableSnapDeletionEffect, text: i18n("Settings.SnapDeletionEffect", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .disableSendAsButton, value: !SGSimpleSettings.shared.disableSendAsButton, text: i18n("Settings.SendAsButton", lang, strings.Conversation_SendMesageAs), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .disableGalleryCamera, value: !SGSimpleSettings.shared.disableGalleryCamera, text: i18n("Settings.GalleryCamera", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .disableGalleryCameraPreview, value: !SGSimpleSettings.shared.disableGalleryCameraPreview, text: i18n("Settings.GalleryCameraPreview", lang), enabled: !SGSimpleSettings.shared.disableGalleryCamera))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .disableScrollToNextChannel, value: !SGSimpleSettings.shared.disableScrollToNextChannel, text: i18n("Settings.PullToNextChannel", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .disableScrollToNextTopic, value: !SGSimpleSettings.shared.disableScrollToNextTopic, text: i18n("Settings.PullToNextTopic", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .hideReactions, value: SGSimpleSettings.shared.hideReactions, text: i18n("Settings.HideReactions", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .uploadSpeedBoost, value: SGSimpleSettings.shared.uploadSpeedBoost, text: i18n("Settings.UploadsBoost", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .autoProxy, value: SkygramAutoProxySettings.enabled, text: lang.lowercased().hasPrefix("ru") ? "Автопрокси · @proxynet" : "Auto proxy · @proxynet", enabled: true))
-    entries.append(.notice(id: id.count, section: .other, text: lang.lowercased().hasPrefix("ru") ? "Проверяет публичные MTProxy из @proxynet и переключает автоматически выбранный сервер при потере связи. Ручной прокси имеет приоритет; оператор прокси видит ваш IP. Для первого обновления канал должен быть доступен." : "Checks public MTProxy servers from @proxynet and switches automatically chosen servers on connection failure. Manually selected proxies take priority; a proxy operator can see your IP. The channel must be reachable for the first update."))
-    entries.append(.oneFromManySelector(id: id.count, section: .other, settingName: .downloadSpeedBoost, text: i18n("Settings.DownloadsBoost", lang), value: i18n("Settings.DownloadsBoost.\(SGSimpleSettings.shared.downloadSpeedBoost)", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.DownloadsBoost.Notice", lang)))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .sendWithReturnKey, value: SGSimpleSettings.shared.sendWithReturnKey, text: i18n("Settings.SendWithReturnKey", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .typingAnimation, value: SkygramTypingAnimation.enabled, text: lang.lowercased().hasPrefix("ru") ? "Анимация появления букв" : "Animate typed characters", enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .forceEmojiTab, value: SGSimpleSettings.shared.forceEmojiTab, text: i18n("Settings.ForceEmojiTab", lang), enabled: true))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .defaultEmojisFirst, value: SGSimpleSettings.shared.defaultEmojisFirst, text: i18n("Settings.DefaultEmojisFirst", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .other, text: i18n("Settings.DefaultEmojisFirst.Notice", lang)))
-    entries.append(.toggle(id: id.count, section: .other, settingName: .hideAccountInNotifications, value: SGSimpleSettings.shared.hideAccountInNotifications, text: i18n("Settings.HideAccountInNotifications", lang), enabled: true))
-    
+    entries.append(.header(id: id.count, section: .mediaViewer, text: lang.hasPrefix("ru") ? "Галерея и видео" : "Gallery and Video", badge: nil))
+    entries.append(.toggle(id: id.count, section: .mediaViewer, settingName: .combinedMediaViewer, value: SGSimpleSettings.shared.combinedMediaViewer, text: i18n("Settings.CombinedMediaViewer", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .mediaViewer, text: i18n("Settings.CombinedMediaViewer.Notice", lang)))
+    entries.append(.toggle(id: id.count, section: .mediaViewer, settingName: .videoControlsInFooter, value: SGSimpleSettings.shared.videoControlsInFooter, text: i18n("Settings.videoControlsInFooter", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .mediaViewer, settingName: .swipeForVideoPIP, value: SGSimpleSettings.shared.videoPIPSwipeDirection == SGSimpleSettings.VideoPIPSwipeDirection.up.rawValue, text: i18n("Settings.swipeForVideoPIP", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .mediaViewer, text: i18n("Settings.swipeForVideoPIP.Notice", lang)))
+    entries.append(.toggle(id: id.count, section: .mediaViewer, settingName: .disableGalleryCamera, value: !SGSimpleSettings.shared.disableGalleryCamera, text: i18n("Settings.GalleryCamera", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .mediaViewer, settingName: .disableGalleryCameraPreview, value: !SGSimpleSettings.shared.disableGalleryCameraPreview, text: i18n("Settings.GalleryCameraPreview", lang), enabled: !SGSimpleSettings.shared.disableGalleryCamera))
+
+    entries.append(.header(id: id.count, section: .channelNavigation, text: lang.hasPrefix("ru") ? "Каналы и темы" : "Channels and Topics", badge: nil))
+    entries.append(.toggle(id: id.count, section: .channelNavigation, settingName: .hideChannelBottomButton, value: !SGSimpleSettings.shared.hideChannelBottomButton, text: i18n("Settings.showChannelBottomButton", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .channelNavigation, settingName: .wideChannelPosts, value: SGSimpleSettings.shared.wideChannelPosts, text: i18n("Settings.wideChannelPosts", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .channelNavigation, settingName: .disableScrollToNextChannel, value: !SGSimpleSettings.shared.disableScrollToNextChannel, text: i18n("Settings.PullToNextChannel", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .channelNavigation, settingName: .disableScrollToNextTopic, value: !SGSimpleSettings.shared.disableScrollToNextTopic, text: i18n("Settings.PullToNextTopic", lang), enabled: true))
+
+    entries.append(.header(id: id.count, section: .messageActions, text: lang.hasPrefix("ru") ? "Действия с сообщениями" : "Message Actions", badge: nil))
+    entries.append(.toggle(id: id.count, section: .messageActions, settingName: .messageDoubleTapActionOutgoingEdit, value: SGSimpleSettings.shared.messageDoubleTapActionOutgoing == SGSimpleSettings.MessageDoubleTapAction.edit.rawValue, text: i18n("Settings.messageDoubleTapActionOutgoingEdit", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .messageActions, settingName: .disableSnapDeletionEffect, value: !SGSimpleSettings.shared.disableSnapDeletionEffect, text: i18n("Settings.SnapDeletionEffect", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .messageActions, settingName: .hideReactions, value: SGSimpleSettings.shared.hideReactions, text: i18n("Settings.HideReactions", lang), enabled: true))
+
+    entries.append(.header(id: id.count, section: .composer, text: lang.hasPrefix("ru") ? "Поле ввода и эмодзи" : "Composer and Emoji", badge: nil))
+    entries.append(.toggle(id: id.count, section: .composer, settingName: .hideRecordingButton, value: !SGSimpleSettings.shared.hideRecordingButton, text: i18n("Settings.RecordingButton", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .composer, settingName: .disableSendAsButton, value: !SGSimpleSettings.shared.disableSendAsButton, text: i18n("Settings.SendAsButton", lang, strings.Conversation_SendMesageAs), enabled: true))
+    entries.append(.toggle(id: id.count, section: .composer, settingName: .sendWithReturnKey, value: SGSimpleSettings.shared.sendWithReturnKey, text: i18n("Settings.SendWithReturnKey", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .composer, settingName: .forceEmojiTab, value: SGSimpleSettings.shared.forceEmojiTab, text: i18n("Settings.ForceEmojiTab", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .composer, settingName: .defaultEmojisFirst, value: SGSimpleSettings.shared.defaultEmojisFirst, text: i18n("Settings.DefaultEmojisFirst", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .composer, text: i18n("Settings.DefaultEmojisFirst.Notice", lang)))
+
+    entries.append(.header(id: id.count, section: .downloads, text: lang.hasPrefix("ru") ? "Скорость передачи данных" : "Transfer Speed", badge: nil))
+    entries.append(.toggle(id: id.count, section: .downloads, settingName: .uploadSpeedBoost, value: SGSimpleSettings.shared.uploadSpeedBoost, text: i18n("Settings.UploadsBoost", lang), enabled: true))
+    entries.append(.oneFromManySelector(id: id.count, section: .downloads, settingName: .downloadSpeedBoost, text: i18n("Settings.DownloadsBoost", lang), value: i18n("Settings.DownloadsBoost.\(SGSimpleSettings.shared.downloadSpeedBoost)", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .downloads, text: i18n("Settings.DownloadsBoost.Notice", lang)))
+
+    entries.append(.header(id: id.count, section: .notifications, text: lang.hasPrefix("ru") ? "Уведомления" : "Notifications", badge: nil))
+    entries.append(.toggle(id: id.count, section: .notifications, settingName: .hideAccountInNotifications, value: SGSimpleSettings.shared.hideAccountInNotifications, text: i18n("Settings.HideAccountInNotifications", lang), enabled: true))
+
     return filterSGItemListUIEntrires(entries: entries, by: state.searchQuery)
 }
 
@@ -430,12 +414,6 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
             SGSimpleSettings.shared.warnOnStoriesOpen = value
         case .sendWithReturnKey:
             SGSimpleSettings.shared.sendWithReturnKey = value
-        case .typingAnimation:
-            SkygramTypingAnimation.enabled = value
-            simplePromise.set(true)
-        case .autoProxy:
-            SkygramAutoProxySettings.enabled = value
-            simplePromise.set(true)
         case .videoControlsInFooter:
             SGSimpleSettings.shared.videoControlsInFooter = value
         case .combinedMediaViewer:
@@ -544,8 +522,6 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
             SGSimpleSettings.shared.forceBuiltInMic = value
         case .hideChannelBottomButton:
             SGSimpleSettings.shared.hideChannelBottomButton = !value
-        case .secondsInMessages:
-            SkygramMessageTime.showSeconds = value
         case .confirmCalls:
             SGSimpleSettings.shared.confirmCalls = value
         case .swipeForVideoPIP:
@@ -738,12 +714,6 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
                 }), nil)
             case .languageSettings:
                 pushControllerImpl?(context.sharedContext.makeLocalizationListController(context: context))
-            case .informationSettings:
-                pushControllerImpl?(sgInformationSettingsController(context: context))
-            case .cameraSettings:
-                pushControllerImpl?(ayuGramVideoSettingsController(context: context))
-            case .accountArchive:
-                skygramAccountArchive(context: context) { controller in presentControllerImpl?(controller, nil) }
             case .interfaceSettings:
                 pushControllerImpl?(sgInterfaceSettingsController(context: context))
             case .contentSettings:
@@ -863,7 +833,6 @@ private func skygramInformationEntries(lang: String) -> [SGControllerEntry] {
     entries.append(.toggle(id: id.count, section: .infoProfile, settingName: .showCreationDate, value: SGSimpleSettings.shared.showCreationDate, text: i18n("Settings.ShowCreationDate", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .infoProfile, text: i18n("Settings.ShowCreationDate.Notice", lang)))
     entries.append(.header(id: id.count, section: .infoMessages, text: russian ? "СООБЩЕНИЯ" : "MESSAGES", badge: nil))
-    entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .secondsInMessages, value: SkygramMessageTime.showSeconds, text: i18n("Settings.secondsInMessages", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .infoMessages, settingName: .exactPostViews, value: SGSimpleSettings.shared.exactPostViews, text: i18n("Settings.Info.ExactViews", lang), enabled: true))
     entries.append(.header(id: id.count, section: .infoAccount, text: russian ? "МОЙ АККАУНТ" : "MY ACCOUNT", badge: nil))
     entries.append(.toggle(id: id.count, section: .infoAccount, settingName: .hidePhoneInSettings, value: SGSimpleSettings.shared.hidePhoneInSettings, text: i18n("Settings.HidePhoneInSettingsUI", lang), enabled: true))
