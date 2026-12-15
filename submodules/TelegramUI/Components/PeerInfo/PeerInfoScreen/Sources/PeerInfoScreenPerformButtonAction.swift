@@ -1331,6 +1331,15 @@ extension PeerInfoScreenNode {
                     exportPeerId = chatPeer.id
                     exportTitle = peer.debugDisplayTitle
                 }
+                if let title = nortGramProfileAccountTitle(context: strongSelf.context, peer: chatPeer) {
+                    items.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                        generateTintedImage(image: UIImage(systemName: "person.2"), color: theme.contextMenu.primaryColor)
+                    }, action: { [weak self] _, finish in
+                        finish(.dismissWithoutContent)
+                        guard let self, let controller = self.controller else { return }
+                        nortGramChooseProfileAccount(context: self.context, peer: chatPeer, source: controller)
+                    })))
+                }
                 if case let .user(user) = chatPeer, user.botInfo == nil, nortGramCanManageBadges(context: strongSelf.context) {
                     items.append(.action(ContextMenuActionItem(text: presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Бейджи NortGram" : "NortGram badges", icon: { theme in
                         generateTintedImage(image: UIImage(systemName: "checkmark.seal"), color: theme.contextMenu.primaryColor)

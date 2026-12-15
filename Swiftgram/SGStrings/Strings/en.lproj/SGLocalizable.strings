@@ -35,7 +35,7 @@
 "Ayu.UpdateIgnore" = "Ignore";
 "Ayu.UpdateOpen" = "Update";
 "Ayu.UpdateNoticeTitle" = "Available update! 🆕";
-"Ayu.UpdateNoticeText" = "Tap to update";
+"Ayu.UpdateNoticeText" = "Open @NortGram";
 "Ayu.UpdateQuestion" = "Update NortGram?";
 "Ayu.UpdateQuestionInfo" = "Version %@ will be downloaded and installed.";
 "Ayu.LiveContainerUpdate" = "To update, launch NortGram in Multitask mode (press and hold the app inside LiveContainer) and try again.";
@@ -1090,8 +1090,8 @@
 "Ayu.ProfileStyle.Color.Navy" = "Navy";
 "Ayu.ProfileStyle.Color.Forest" = "Forest";
 "Ayu.Prerelease.Title" = "This is a beta dev build of NortGram, you don't have access to it";
-"Ayu.Prerelease.Text" = "Go to the last released build of NortGram in github.com/syxmwii/skygram/releases";
-"Ayu.Prerelease.Open" = "Open github.com/syxmwii/skygram/releases";
+"Ayu.Prerelease.Text" = "Go to the last released build of NortGram in t.me/NortGram";
+"Ayu.Prerelease.Open" = "Open t.me/NortGram";
 "Ayu.Guard.CheckLinks" = "Check links";
 "Ayu.Guard.CheckLinksInfo" = "Warns before opening a known exploit or phishing site. Only a short hash of the domain is sent.";
 "Ayu.Guard.Script" = "No JavaScript on vulnerable iOS";

@@ -3755,8 +3755,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
 
         self.ayuDesignerApply(layer: self.avatarListNode.layer, item: item("avatar"), width: width, factor: factor, designing: designing)
-        self.ayuDesignerApply(layer: self.titleNodeContainer.layer, item: item("title"), width: width, factor: factor, designing: designing)
-        self.ayuDesignerApply(layer: self.subtitleNodeContainer.layer, item: item("status"), width: width, factor: factor, designing: designing)
+        self.ayuDesignerApply(layer: self.titleNodeContainer.layer, item: item("title"), width: width, factor: factor, designing: designing, useTransform: true)
+        self.ayuDesignerApply(layer: self.subtitleNodeContainer.layer, item: item("status"), width: width, factor: factor, designing: designing, useTransform: true)
         self.ayuDesignerApply(layer: self.ayuPresenceLabel.layer, item: item("server"), width: width, factor: factor, designing: designing, useTransform: true)
         if let view = self.walletBalance?.view {
             self.ayuDesignerApply(layer: view.layer, item: item("balance"), width: width, factor: factor, designing: designing)

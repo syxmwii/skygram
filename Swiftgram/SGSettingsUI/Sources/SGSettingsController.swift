@@ -82,7 +82,7 @@ private enum SGBoolSetting: String {
     case contextShowSaveMedia
     case contextShowMessageReplies
     case contextShowJson
-    case ngmessageCopy, ngmessageForward, ngmessageTranslate, ngmessageSelect, nglistPin, nglistFolders, nglistQuick, nglistStreak, ngchatPin, ngchatQuick, ngchatDesign, ngchatReport, ngchatPhoto, ngchatExport, ngchatDelete, ngchatStreak, ngprofileExport
+    case ngmessageCopy, ngmessageForward, ngmessageTranslate, ngmessageSelect, nglistPin, nglistFolders, nglistQuick, nglistStreak, ngchatPin, ngchatQuick, ngchatDesign, ngchatReport, ngchatPhoto, ngchatExport, ngchatDelete, ngchatStreak, ngprofileExport, ngprofileAccount
     case disableScrollToNextChannel
     case disableScrollToNextTopic
     case disableChatSwipeOptions
@@ -259,6 +259,7 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatExport, value: NortGramMenuOption.chatExport.visible, text: lang.hasPrefix("ru") ? "Чат · экспорт истории" : "Chat · export history", enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatDelete, value: NortGramMenuOption.chatDelete.visible, text: lang.hasPrefix("ru") ? "Чат · удалить за период" : "Chat · delete by date", enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatStreak, value: NortGramMenuOption.chatStreak.visible, text: lang.hasPrefix("ru") ? "Чат · огонёк" : "Chat · streak", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngprofileAccount, value: NortGramMenuOption.profileAccount.visible, text: lang.hasPrefix("ru") ? "Профиль · открыть с другого аккаунта" : "Profile · open with another account", enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngprofileExport, value: NortGramMenuOption.profileExport.visible, text: lang.hasPrefix("ru") ? "Профиль · экспорт истории" : "Profile · export history", enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowSaveToCloud, value: SGSimpleSettings.shared.contextShowSaveToCloud, text: i18n("ContextMenu.SaveToCloud", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowHideForwardName, value: SGSimpleSettings.shared.contextShowHideForwardName, text: strings.Conversation_ForwardOptions_HideSendersNames, enabled: true))
@@ -471,6 +472,7 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
         case .ngchatExport: NortGramMenuOption.chatExport.visible = value
         case .ngchatDelete: NortGramMenuOption.chatDelete.visible = value
         case .ngchatStreak: NortGramMenuOption.chatStreak.visible = value
+        case .ngprofileAccount: NortGramMenuOption.profileAccount.visible = value
         case .ngprofileExport: NortGramMenuOption.profileExport.visible = value
         case .contextShowSelectFromUser:
             SGSimpleSettings.shared.contextShowSelectFromUser = value

@@ -106,7 +106,7 @@ public enum NortGramSendStyle: String, CaseIterable {
 }
 
 public enum NortGramMenuOption: String, CaseIterable {
-    case messageCopy, messageForward, messageTranslate, messageSelect, listPin, listFolders, listQuick, listStreak, chatPin, chatQuick, chatDesign, chatReport, chatPhoto, chatExport, chatDelete, chatStreak, profileExport
+    case messageCopy, messageForward, messageTranslate, messageSelect, listPin, listFolders, listQuick, listStreak, chatPin, chatQuick, chatDesign, chatReport, chatPhoto, chatExport, chatDelete, chatStreak, profileExport, profileAccount
     public var visible: Bool {
         get { UserDefaults.standard.object(forKey: "nortgram.menu." + rawValue) as? Bool ?? true }
         nonmutating set { UserDefaults.standard.set(newValue, forKey: "nortgram.menu." + rawValue) }

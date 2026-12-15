@@ -2639,7 +2639,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         
         self.isAnimatingOut = true
         
-        guard let videoNode = self.videoNode else {
+        guard let videoNode = self.videoNode, !videoNode.bounds.isEmpty, !node.0.view.bounds.isEmpty else {
             completion()
             return
         }
@@ -2669,14 +2669,22 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         var positionCompleted = false
         var transformCompleted = false
         var boundsCompleted = true
-        var copyCompleted = false
-        
-        let (maybeSurfaceCopyView, _) = node.2()
-        let (maybeCopyView, copyViewBackground) = node.2()
-        copyViewBackground?.alpha = 0.0
-        let surfaceCopyView = maybeSurfaceCopyView!
-        let copyView = maybeCopyView!
-        
+        let transitionNode = node.0 as? GalleryItemTransitionNode
+        let instantTransition = videoNode.hasAttachedContext && transitionNode?.isAvailableForInstantPageTransition() == true
+        let galleryTransition = videoNode.hasAttachedContext && !instantTransition && transitionNode?.isAvailableForGalleryTransition() == true
+        // A live video already fills the transition surface. Only a crossfade needs a second snapshot.
+        let surfaceCopyView = node.2().0 ?? UIView()
+        let copyView: UIView?
+        if instantTransition || galleryTransition || transformedSelfFrame.isEmpty {
+            copyView = nil
+        } else {
+            let snapshot = node.2()
+            snapshot.1?.alpha = 0.0
+            copyView = snapshot.0
+        }
+        var copyCompleted = copyView == nil
+        var didComplete = false
+
         addToTransitionSurface(surfaceCopyView)
         
         var transformedSurfaceFrame: CGRect?
@@ -2686,11 +2694,14 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             transformedSurfaceCopyViewInitialFrame = videoNode.view.convert(videoNode.view.bounds, to: contentSurface)
         }
         
-        self.view.insertSubview(copyView, belowSubview: self.scrollNode.view)
-        copyView.frame = transformedSelfFrame
+        if let copyView {
+            self.view.insertSubview(copyView, belowSubview: self.scrollNode.view)
+            copyView.frame = transformedSelfFrame
+        }
         
         let intermediateCompletion = { [weak copyView, weak surfaceCopyView] in
-            if positionCompleted && transformCompleted && boundsCompleted && copyCompleted {
+            if !didComplete && positionCompleted && transformCompleted && boundsCompleted && copyCompleted {
+                didComplete = true
                 copyView?.removeFromSuperview()
                 surfaceCopyView?.removeFromSuperview()
                 videoNode.canAttachContent = false
@@ -2699,17 +2710,18 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             }
         }
         
-        copyView.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.18, removeOnCompletion: false)
         surfaceCopyView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.1, removeOnCompletion: false)
-        
-        copyView.layer.animatePosition(from: CGPoint(x: transformedCopyViewInitialFrame.midX, y: transformedCopyViewInitialFrame.midY), to: CGPoint(x: transformedSelfFrame.midX, y: transformedSelfFrame.midY), duration: 0.25, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false)
-        let scale = CGSize(width: transformedCopyViewInitialFrame.size.width / transformedSelfFrame.size.width, height: transformedCopyViewInitialFrame.size.height / transformedSelfFrame.size.height)
-        copyView.layer.animate(from: NSValue(caTransform3D: CATransform3DMakeScale(scale.width, scale.height, 1.0)), to: NSValue(caTransform3D: CATransform3DIdentity), keyPath: "transform", timingFunction: kCAMediaTimingFunctionSpring, duration: 0.25, removeOnCompletion: false, completion: { _ in
-            copyCompleted = true
-            intermediateCompletion()
-        })
-        
-        if let transformedSurfaceFrame = transformedSurfaceFrame, let transformedCopyViewInitialFrame = transformedSurfaceCopyViewInitialFrame {
+        if let copyView {
+            copyView.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.18, removeOnCompletion: false)
+            copyView.layer.animatePosition(from: CGPoint(x: transformedCopyViewInitialFrame.midX, y: transformedCopyViewInitialFrame.midY), to: CGPoint(x: transformedSelfFrame.midX, y: transformedSelfFrame.midY), duration: 0.25, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false)
+            let scale = CGSize(width: transformedCopyViewInitialFrame.size.width / transformedSelfFrame.size.width, height: transformedCopyViewInitialFrame.size.height / transformedSelfFrame.size.height)
+            copyView.layer.animate(from: NSValue(caTransform3D: CATransform3DMakeScale(scale.width, scale.height, 1.0)), to: NSValue(caTransform3D: CATransform3DIdentity), keyPath: "transform", timingFunction: kCAMediaTimingFunctionSpring, duration: 0.25, removeOnCompletion: false, completion: { _ in
+                copyCompleted = true
+                intermediateCompletion()
+            })
+        }
+
+        if let transformedSurfaceFrame = transformedSurfaceFrame, !transformedSurfaceFrame.isEmpty, let transformedCopyViewInitialFrame = transformedSurfaceCopyViewInitialFrame {
             surfaceCopyView.layer.animatePosition(from: CGPoint(x: transformedCopyViewInitialFrame.midX, y: transformedCopyViewInitialFrame.midY), to: CGPoint(x: transformedSurfaceFrame.midX, y: transformedSurfaceFrame.midY), duration: 0.25, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false)
             let scale = CGSize(width: transformedCopyViewInitialFrame.size.width / transformedSurfaceFrame.size.width, height: transformedCopyViewInitialFrame.size.height / transformedSurfaceFrame.size.height)
             surfaceCopyView.layer.animate(from: NSValue(caTransform3D: CATransform3DMakeScale(scale.width, scale.height, 1.0)), to: NSValue(caTransform3D: CATransform3DIdentity), keyPath: "transform", timingFunction: kCAMediaTimingFunctionSpring, duration: 0.25, removeOnCompletion: false)
@@ -2730,8 +2742,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         let fromTransform: CATransform3D
         let toTransform: CATransform3D
         
-        if let instantNode = node.0 as? GalleryItemTransitionNode, instantNode.isAvailableForInstantPageTransition(), videoNode.hasAttachedContext {
-            copyView.removeFromSuperview()
+        if instantTransition {
             
             let previousFrame = videoNode.frame
             let previousSuperview = videoNode.view.superview
@@ -2757,10 +2768,8 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     videoNode.continuePlayingWithoutSound()
                 }
             }
-        } else if let interactiveMediaNode = node.0 as? GalleryItemTransitionNode, interactiveMediaNode.isAvailableForGalleryTransition(), videoNode.hasAttachedContext {
+        } else if galleryTransition, let interactiveMediaNode = transitionNode {
             self.imageNode?.alpha = 0.0
-            
-            copyView.removeFromSuperview()
             
             let previousFrame = videoNode.frame
             let previousSuperview = videoNode.view.superview
@@ -2797,10 +2806,6 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             toTransform = CATransform3DScale(videoNode.layer.transform, transformScale, transformScale, 1.0)
             
             if videoNode.hasAttachedContext {
-                if let status = self.playerStatusValue {
-                    self.maybeStorePlaybackStatus(status: status)
-                }
-                
                 if self.isPaused || !self.keepSoundOnDismiss {
                     if let item = self.item, item.content is HLSVideoContent {
                     } else {
@@ -2834,26 +2839,17 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         }
         if let scrubberContentTransition, let contentTransition = scrubberContentTransition.content {
             let transitionContentView = contentTransition.makeView()
-            let transitionSelfContentView = contentTransition.makeView()
             
             addToTransitionSurface(transitionContentView)
-            //self.view.insertSubview(transitionSelfContentView, at: 0)
-            transitionSelfContentView.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.18, removeOnCompletion: false)
             
             if let validLayout = self.validLayout, let transitionContentSuperview = transitionContentView.superview {
                 let transitionContentSourceFrame = contentTransition.sourceView.convert(contentTransition.sourceRect, to: transitionContentSuperview)
                 let transitionContentDestinationFrame = self.view.convert(self.view.bounds, to: transitionContentSuperview)
                 
-                let transitionContentSelfSourceFrame = contentTransition.sourceView.convert(contentTransition.sourceRect, to: self.view)
-                let transitionContentSelfDestinationFrame = self.view.convert(self.view.bounds, to: self.view)
-                
                 let screenCornerRadius: CGFloat = validLayout.layout.deviceMetrics.screenCornerRadius
                 
                 transitionContentView.frame = transitionContentDestinationFrame
                 contentTransition.updateView(transitionContentView, GalleryItemScrubberTransition.Content.TransitionState(sourceSize: transitionContentSourceFrame.size, destinationSize: transitionContentDestinationFrame.size, destinationCornerRadius: screenCornerRadius, progress: 1.0), .immediate)
-                
-                transitionSelfContentView.frame = transitionContentSelfDestinationFrame
-                contentTransition.updateView(transitionSelfContentView, GalleryItemScrubberTransition.Content.TransitionState(sourceSize: transitionContentSelfSourceFrame.size, destinationSize: transitionContentSelfDestinationFrame.size, destinationCornerRadius: screenCornerRadius, progress: 1.0), .immediate)
                 
                 let transition: ContainedViewLayoutTransition = .animated(duration: 0.25, curve: .spring)
                 
@@ -2861,24 +2857,16 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     transitionContentView?.removeFromSuperview()
                 })
                 contentTransition.updateView(transitionContentView, GalleryItemScrubberTransition.Content.TransitionState(sourceSize: transitionContentSourceFrame.size, destinationSize: transitionContentDestinationFrame.size, destinationCornerRadius: screenCornerRadius, progress: 0.0), transition)
-                
-                transition.updateFrame(view: transitionSelfContentView, frame: transitionContentSelfSourceFrame, completion: { [weak transitionSelfContentView] _ in
-                    transitionSelfContentView?.removeFromSuperview()
-                })
-                contentTransition.updateView(transitionSelfContentView, GalleryItemScrubberTransition.Content.TransitionState(sourceSize: transitionContentSelfSourceFrame.size, destinationSize: transitionContentSelfDestinationFrame.size, destinationCornerRadius: screenCornerRadius, progress: 0.0), transition)
             }
         }
-        
-        if let pictureInPictureNode = self.pictureInPictureNode {
+
+        if let pictureInPictureNode = self.pictureInPictureNode, !pictureInPictureNode.bounds.isEmpty {
             let transformedPlaceholderFrame = node.0.view.convert(node.0.view.bounds, to: pictureInPictureNode.view)
             let pictureInPictureTransform = CATransform3DScale(pictureInPictureNode.layer.transform, transformedPlaceholderFrame.size.width / pictureInPictureNode.layer.bounds.size.width, transformedPlaceholderFrame.size.height / pictureInPictureNode.layer.bounds.size.height, 1.0)
             pictureInPictureNode.layer.animate(from: NSValue(caTransform3D: pictureInPictureNode.layer.transform), to: NSValue(caTransform3D: pictureInPictureTransform), keyPath: "transform", timingFunction: kCAMediaTimingFunctionSpring, duration: 0.25, removeOnCompletion: false, completion: { _ in
             })
             
-            pictureInPictureNode.layer.animatePosition(from: pictureInPictureNode.layer.position, to: CGPoint(x: transformedSuperFrame.midX, y: transformedSuperFrame.midY), duration: 0.25, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false, completion: { _ in
-                positionCompleted = true
-                intermediateCompletion()
-            })
+            pictureInPictureNode.layer.animatePosition(from: pictureInPictureNode.layer.position, to: CGPoint(x: transformedSuperFrame.midX, y: transformedSuperFrame.midY), duration: 0.25, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false)
             pictureInPictureNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false)
         }
     }

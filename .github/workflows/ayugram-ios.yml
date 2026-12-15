@@ -160,6 +160,24 @@ jobs:
             --data-binary "@artifacts/NortGram-custom-$BUILD_NUMBER.integrity.json" \
             "https://nortgram-badges.skytutorial.workers.dev/v1/builds/custom/$BUILD_NUMBER"
 
+      - name: Publish NortGram update notice
+        if: success() && github.repository == 'syxmwii/skygram' && github.ref == 'refs/heads/custom' && inputs.configuration == 'release_arm64'
+        env:
+          NORTGRAM_BUILD_KEY: ${{ secrets.NORTGRAM_BUILD_KEY }}
+          BUILD_NUMBER: ${{ steps.manifest.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          test -n "$NORTGRAM_BUILD_KEY"
+          python - <<'PY' > /tmp/nortgram-update.json
+          import json, os
+          build = int(os.environ["BUILD_NUMBER"])
+          print(json.dumps({"build": build, "version": str(build), "url": "https://t.me/NortGram"}))
+          PY
+          curl --silent --show-error --fail-with-body --retry 3 --max-time 30 --request PUT \
+            --header "Authorization: Bearer $NORTGRAM_BUILD_KEY" --header "Content-Type: application/json" \
+            --data-binary @/tmp/nortgram-update.json \
+            "https://nortgram-badges.skytutorial.workers.dev/v1/updates/custom"
+
       - name: Remove generated credential files
         if: ${{ always() }}
         run: python ci/ayugram_ci.py --source . --cleanup-only

@@ -1366,7 +1366,9 @@ public class VideoMessageCameraScreen: ViewController {
                 let reduce = UIAccessibility.isReduceMotionEnabled || self.context.sharedContext.currentPresentationData.with { $0.reduceMotion }
                 self.camera?.rampZoom(value, rate: animate && !reduce ? 7 : 0)
             }
-            self.containerView.addSubview(zoomSlider)
+            // The unclipped wrapper moves with the entrance animation. Only the camera
+            // content is clipped to a circle. hitTest routes touches outside the wrapper.
+            self.previewContainerView.addSubview(zoomSlider)
 
             self.previewContainerContentView.addSubview(self.mainPreviewView)
             if isDualCameraEnabled {
@@ -1786,7 +1788,7 @@ public class VideoMessageCameraScreen: ViewController {
         }
         
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-            if !zoomSlider.isHidden, let control = zoomSlider.hitTest(self.view.convert(point, to: zoomSlider), with: event) {
+            if !previewContainerView.isHidden, !zoomSlider.isHidden, let control = zoomSlider.hitTest(self.view.convert(point, to: zoomSlider), with: event) {
                 return control
             }
             let result = super.hitTest(point, with: event)
@@ -2024,7 +2026,7 @@ public class VideoMessageCameraScreen: ViewController {
             let previewBandInsets: (left: CGFloat, right: CGFloat) = layout.safeInsets.left != layout.safeInsets.right ? (layout.safeInsets.left, layout.safeInsets.right) : (0.0, 0.0)
             let previewBandWidth = layout.size.width - previewBandInsets.left - previewBandInsets.right
             let previewSide = min(369.0, previewBandWidth - 24.0)
-            let previewFrame: CGRect
+            var previewFrame: CGRect
             if layout.metrics.isTablet {
                 // Use the scene this view actually lives in; `connectedScenes` is unordered and a
                 // tablet can have several window scenes. The first layout comes before the view is in a window.
@@ -2041,6 +2043,15 @@ public class VideoMessageCameraScreen: ViewController {
             } else {
                 // iPhone Duo: the folded screen is too short for the phone placement above a keyboard.
                 previewFrame = videoMessageCameraPhonePreviewFrame(size: layout.size, safeInsets: layout.safeInsets, statusBarHeight: layout.statusBarHeight, inputHeight: layout.inputHeight ?? 0.0, panelTop: backgroundFrame.maxY, fitsAbovePanel: videoMessageCameraPreviewFitsAbovePanel(deviceMetrics: layout.deviceMetrics, reservedCorners: layout.reservedCorners))
+            }
+            if SkygramChatFeature.roundSlider.enabled, self.previewState == nil, !self.transitioningToPreview,
+               let placement = videoMessageCameraZoomLayout(preview: previewFrame, topY: max(layout.statusBarHeight ?? 0, layout.safeInsets.top) + 12, panelTop: min(backgroundFrame.maxY, availableHeight)) {
+                previewFrame = placement.preview
+                let localFrame = placement.zoom.offsetBy(dx: -previewFrame.minX, dy: -previewFrame.minY)
+                transition.setFrame(view: zoomSlider, frame: localFrame)
+                zoomSlider.isHidden = false
+            } else {
+                zoomSlider.isHidden = true
             }
             if !self.animatingIn {
                 transition.setFrame(view: self.previewContainerView, frame: previewFrame)
@@ -2130,11 +2141,6 @@ public class VideoMessageCameraScreen: ViewController {
                 transition.setFrame(view: componentView, frame: componentFrame)
             }
             
-            let sliderWidth = min(210, previewFrame.width * 0.60)
-            zoomSlider.isHidden = !SkygramChatFeature.roundSlider.enabled || self.previewState != nil || previewFrame.width < 144
-            zoomSlider.frame = CGRect(x: previewFrame.midX - sliderWidth / 2, y: previewFrame.maxY - max(62, previewFrame.height * 0.22), width: sliderWidth, height: 44)
-            self.containerView.bringSubviewToFront(zoomSlider)
-
             if let previewState = self.previewState {
                 if previewState.composition !== self.resultPreviewView?.composition {
                     self.resultPreviewView?.removeFromSuperview()

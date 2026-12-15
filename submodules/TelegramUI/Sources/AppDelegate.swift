@@ -2452,8 +2452,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.chatReadHold.didBecomeActive()
 
         self.resetBadge()
-        
+
         self.maybeCheckForUpdates()
+        if self.contextValue != nil {
+            AyuGramUpdates.shared.checkIfNeeded()
+        }
         
         SharedDisplayLinkDriver.shared.updateForegroundState(self.isActiveValue)
         

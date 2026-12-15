@@ -598,10 +598,16 @@ open class GalleryControllerNode: ASDisplayNode, ASScrollViewDelegate, ASGesture
         
         let transition = 1.0 - min(1.0, max(0.0, abs(distanceFromEquilibrium) / 50.0))
         let backgroundTransition = 1.0 - min(1.0, max(0.0, abs(distanceFromEquilibrium) / 80.0))
-        self.backgroundNode.backgroundColor = self.backgroundNode.backgroundColor?.withAlphaComponent(backgroundTransition)
-        
-        self.updateThumbnailContainerNodeAlpha(.immediate)
-        
+        if let color = self.backgroundNode.backgroundColor, color.cgColor.alpha != backgroundTransition {
+            self.backgroundNode.backgroundColor = color.withAlphaComponent(backgroundTransition)
+        }
+        if let thumbnails = self.currentThumbnailContainerNode, let layout = self.containerLayout?.1 {
+            let alpha: CGFloat = !self.areControlsHidden && layout.size.width < layout.size.height ? transition : 0.0
+            if thumbnails.alpha != alpha {
+                thumbnails.alpha = alpha
+            }
+        }
+
         if !self.areControlsHidden {
             if transition < 0.5 {
                 self.statusBar?.statusBarStyle = .Ignore
@@ -609,10 +615,6 @@ open class GalleryControllerNode: ASDisplayNode, ASScrollViewDelegate, ASGesture
                 self.statusBar?.statusBarStyle = .White
             }
             self.navigationBar?.alpha = transition
-            
-            if let currentThumbnailContainerNode = self.currentThumbnailContainerNode, let layout = self.containerLayout?.1, layout.size.width < layout.size.height {
-                currentThumbnailContainerNode.alpha = transition
-            }
         }
         self.footerNode.alpha = transition
         

@@ -597,12 +597,17 @@ public final class GlobalControlPanelsContext {
                 }
                 |> distinctUntilChanged
                 
-                // AyuGram: a newer build replaces any other notice until it is installed or declined.
+                // Use the native link notice and dismiss only the announced build.
                 let locale = context.sharedContext.currentPresentationData.with({ $0 }).strings.baseLanguageCode
                 let ayuGramUpdateNotice = Signal<ChatListNotice?, NoError> { subscriber in
                     let emit = {
                         if let info = AyuGramUpdates.shared.availableUpdate, !AyuGramUpdates.shared.isIgnored(info) {
-                            subscriber.putNext(.sgUrl(id: AyuGramUpdates.noticeId, title: i18n("Ayu.UpdateNoticeTitle", locale), text: i18n("Ayu.UpdateNoticeText", locale), url: info.url, needAuth: false, permanent: true))
+                            subscriber.putNext(.link(
+                                id: AyuGramUpdates.noticeId + String(info.build),
+                                url: AyuGramUpdates.channelURL,
+                                title: .init(string: i18n("Ayu.UpdateNoticeTitle", locale) + " · " + info.version, entities: []),
+                                subtitle: .init(string: i18n("Ayu.UpdateNoticeText", locale), entities: [])
+                            ))
                         } else {
                             subscriber.putNext(nil)
                         }
@@ -617,7 +622,12 @@ public final class GlobalControlPanelsContext {
                 
                 self.suggestedChatListNoticeDisposable = (combineLatest(ayuGramUpdateNotice, suggestedChatListNoticeSignal)
                 |> map { ayuGramNotice, suggestedNotice -> ChatListNotice? in
-                    return ayuGramNotice ?? suggestedNotice
+                    switch suggestedNotice {
+                    case .reviewLogin, .reviewBotConnection, .accountFreeze, .setupPassword:
+                        return suggestedNotice
+                    default:
+                        return ayuGramNotice ?? suggestedNotice
+                    }
                 }
                 |> deliverOn(self.queue)).startStrict(next: { [weak self] chatListNotice in
                     guard let self else {
@@ -806,7 +816,15 @@ public final class GlobalControlPanelsContext {
             case .starsSubscriptionLowBalance:
                 let _ = self.context.engine.notices.dismissServerProvidedSuggestion(suggestion: ServerProvidedSuggestion.starsSubscriptionLowBalance.id).startStandalone()
             case let .link(id, _, _, _):
-                let _ = self.context.engine.notices.dismissServerProvidedSuggestion(suggestion: id).startStandalone()
+                if id.hasPrefix(AyuGramUpdates.noticeId) {
+                    DispatchQueue.main.async {
+                        if let info = AyuGramUpdates.shared.availableUpdate, id == AyuGramUpdates.noticeId + String(info.build) {
+                            AyuGramUpdates.shared.ignore(info)
+                        }
+                    }
+                } else {
+                    let _ = self.context.engine.notices.dismissServerProvidedSuggestion(suggestion: id).startStandalone()
+                }
             default:
                 break
             }

@@ -19,6 +19,21 @@ func videoMessageCameraPreviewFrameAbovePanel(frame: CGRect, bandMinX: CGFloat, 
     return CGRect(origin: CGPoint(x: x, y: maxY - side), size: CGSize(width: side, height: side))
 }
 
+/// Keep zoom outside the recorded circle. On short screens move the circle up before
+/// reducing its diameter. The bottom row is reserved for flip and flash.
+func videoMessageCameraZoomLayout(preview: CGRect, topY: CGFloat, panelTop: CGFloat) -> (preview: CGRect, zoom: CGRect)? {
+    let gap: CGFloat = 10
+    let height: CGFloat = 44
+    let controls: CGFloat = 56
+    let reserved = gap + height + controls
+    guard preview.width >= 144, panelTop - topY >= reserved + 120 else { return nil }
+    let frame = videoMessageCameraPreviewFrameAbovePanel(frame: preview, bandMinX: preview.minX, bandMaxX: preview.maxX, topY: topY, panelTop: panelTop, bottomSpacing: reserved)
+    // Keep the 44 pt hit area clear of the view-once button at the trailing edge.
+    let width = min(210, frame.width, max(144, preview.width - 120))
+    let zoom = CGRect(x: floorToScreenPixels(frame.midX - width / 2), y: frame.maxY + gap, width: width, height: height)
+    return (frame, zoom)
+}
+
 /// Whether the round preview on a phone fits above the input panel (`videoMessageCameraPreviewFrameAbovePanel`): on
 /// iPhone Duo, whose folded screen is too short for the phone placement above a keyboard. The device decides, not only
 /// the corner blocks its layout reports: on a device the folded layout came without them (c/68104), and the circle

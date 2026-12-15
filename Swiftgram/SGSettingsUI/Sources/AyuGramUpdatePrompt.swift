@@ -140,7 +140,7 @@ func ayuGramUpdateAlert(context: AccountContext, info: AyuGramUpdateInfo) -> Vie
 }
 
 /// Called once the main interface is ready: checks for a newer build, which the chat
-/// list then announces; tapping the notice opens the update dialog.
+/// list then announces; tapping the notice opens @NortGram.
 public func ayuGramPresentUpdateIfNeeded(context: AccountContext) {
     ayuGramStartSecurity(context: context)
     AyuGramPushRelay.renew(context: context)
@@ -148,5 +148,6 @@ public func ayuGramPresentUpdateIfNeeded(context: AccountContext) {
     ayuGramBarkSetupHook = { context, present in
         ayuGramSetUpBark(context: context, present: present)
     }
+    AyuGramUpdates.shared.checkIfNeeded()
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge], completionHandler: { _, _ in })
 }

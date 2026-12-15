@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct AyuGramUpdateInfo: Equatable {
     public let build: Int
@@ -8,22 +11,19 @@ public struct AyuGramUpdateInfo: Equatable {
     public var ipa: [String: String] = [:]
 }
 
-/// Legacy update-manifest model. NortGram does not fetch the AyuGram update feed.
+/// Release notices for custom NortGram builds.
 public final class AyuGramUpdates {
     public static let shared = AyuGramUpdates()
     public static let didChange = Notification.Name("AyuGram.Updates.didChange")
-    public static let manifestURL = URL(string: "https://github.com/syxmwii/skygram/releases")!
+    public static let manifestURL = URL(string: "https://nortgram-badges.skytutorial.workers.dev/v1/updates/custom")!
     public static let channelURL = "https://t.me/NortGram"
     public static let developerId: Int64 = 1272887902
     /// Id of the chat list notice that announces an update.
-    public static let noticeId = "ayugram-update"
-    /// Shows the update dialog; installed by the settings module once the app is ready.
-    public static var presentUpdate: (() -> Void)?
-    public static var manifestObserver: ((Data) -> Void)?
-
+    public static let noticeId = "nortgram-update-"
     private let lock = NSLock()
     private var available: AyuGramUpdateInfo?
-    private let ignoredKey = "ayugram.updates.ignoredBuild"
+    private let ignoredKey = "nortgram.updates.ignoredBuild"
+    private var lastCheck: Date?
 
     public init() {}
 
@@ -45,9 +45,8 @@ public final class AyuGramUpdates {
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
-    /// Opens the upstream channel without fetching an update manifest.
+    /// Opens the NortGram channel without fetching an update manifest.
     public static func customPost(completion: @escaping (String) -> Void) {
-        // No update manifest is fetched for NortGram.
         DispatchQueue.main.async { completion(Self.channelURL) }
     }
 
@@ -65,8 +64,34 @@ public final class AyuGramUpdates {
         return info
     }
 
-    public func check(completion: @escaping (AyuGramUpdateInfo?) -> Void) {
-        // NortGram releases are not connected to an update feed yet.
-        DispatchQueue.main.async { completion(nil) }
+    public static func nortGramUpdate(_ data: Data, currentBuild: Int) -> AyuGramUpdateInfo? {
+        guard let info = parse(data, currentBuild: currentBuild), info.url == channelURL else { return nil }
+        return AyuGramUpdateInfo(build: info.build, version: info.version, url: channelURL)
+    }
+
+    public func checkIfNeeded() {
+        lock.lock()
+        let now = Date()
+        if let lastCheck, now.timeIntervalSince(lastCheck) >= 0, now.timeIntervalSince(lastCheck) < 1800 {
+            lock.unlock()
+            return
+        }
+        lastCheck = now
+        lock.unlock()
+        let build = currentBuild
+        let request = URLRequest(url: Self.manifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10.0)
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            guard (response as? HTTPURLResponse)?.statusCode == 200, let data,
+                  let info = Self.nortGramUpdate(data, currentBuild: build) else { return }
+            DispatchQueue.main.async {
+                self.lock.lock()
+                let previous = self.available
+                self.available = info
+                self.lock.unlock()
+                if previous != info {
+                    NotificationCenter.default.post(name: Self.didChange, object: self)
+                }
+            }
+        }.resume()
     }
 }

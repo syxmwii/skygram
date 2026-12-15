@@ -72,6 +72,26 @@ test("build publishing is isolated, validated and idempotent", async () => {
   assert.deepEqual(await (await call()).json(),data)
   assert.equal((await call({...data,images:{NortGram:"b".repeat(64)}},env.BUILD_KEY)).status,409)
 })
+test("custom update manifest is public, NortGram-only and build-key protected", async () => {
+  const values = new Map()
+  const env = {ADMIN_KEY:"a".repeat(64),BUILD_KEY:"b".repeat(64),BADGES:{
+    get:key=>values.get(key), put:(key,value)=>values.set(key,value)
+  }}
+  const request = (method, body, key) => worker.fetch(new Request("https://localhost/v1/updates/custom", {
+    method,
+    headers: {Authorization: key ? "Bearer "+key : "", "Content-Length": body ? String(JSON.stringify(body).length) : "0", "Content-Type":"application/json"},
+    body: body ? JSON.stringify(body) : undefined
+  }), env)
+  assert.equal((await request("GET")).status, 404)
+  assert.equal((await request("PUT", {build: 1, version: "1", url: "https://t.me/NortGram"}, env.ADMIN_KEY)).status, 403)
+  assert.equal((await request("PUT", {build: 1, version: "1", url: "https://t.me/other"}, env.BUILD_KEY)).status, 400)
+  const manifest = {build: 100, version: "100", url: "https://t.me/NortGram"}
+  assert.deepEqual(await (await request("PUT", manifest, env.BUILD_KEY)).json(), manifest)
+  assert.deepEqual(await (await request("GET")).json(), manifest)
+  assert.deepEqual(await (await request("PUT", manifest, env.BUILD_KEY)).json(), manifest)
+  assert.equal((await request("PUT", {...manifest, build: 99}, env.BUILD_KEY)).status, 409)
+  assert.equal((await request("PUT", {...manifest, build: 100, version: "other"}, env.BUILD_KEY)).status, 409)
+})
 test("catalog downloads, moderation and ownership", async () => {
   const values = new Map(), meta = new Map()
   const env = {ADMIN_KEY:"a".repeat(64),BADGES:{

@@ -6,6 +6,7 @@ import SwiftSignalKit
 import AccountContext
 import TelegramCore
 import TelegramPresentationData
+import TelegramUIPreferences
 import PresentationDataUtils
 import ItemListUI
 import PromptUI
@@ -158,7 +159,7 @@ private enum AyuScreenLink: Equatable {
     case aiAdd, aiRemove, aiDeleteKey, aiTest, aiModels
     case skygramProfiles, wrappedReport, editSchedule, typingStyle, weatherCity
     case history, appearance, effects, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
-    case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, tapSounds, snippets, refreshProxies
+    case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, messageStyle, tapSounds, snippets, refreshProxies
     case swipeUp, swipeDown, swipeHorizontal
     case localFolders
     case quickSwipes, nortAdmin, nortProfile, accountArchive
@@ -554,6 +555,8 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
 
     entries.append(.header(id: 840, section: .appearance, text: s("Skygram.Appearance.Title")))
     entries.append(.link(id: 850, section: .appearance, link: .visualStyle, symbol: "paintpalette.fill", tint: .purple, title: locale.lowercased().hasPrefix("ru") ? "Стиль интерфейса" : "Interface style", label: ""))
+    let messageStyle = data.chatBubbleCorners.bubbleMode ? (swipeRussian ? "Пузыри" : "Bubbles") : (swipeRussian ? "Без пузырей" : "Plain")
+    entries.append(.link(id: 855, section: .appearance, link: .messageStyle, symbol: "text.alignleft", tint: .blue, title: swipeRussian ? "Стиль сообщений" : "Message Style", label: messageStyle))
     let schedule = SkygramSchedule.current
     entries.append(.toggle(id: 860, section: .appearance, key: .styleSchedule, symbol: "sunrise.fill", tint: .orange, title: swipeRussian ? "Стиль по расписанию" : "Scheduled style", subtitle: nil, value: schedule.enabled, enabled: true))
     entries.append(.link(id: 870, section: .appearance, link: .editSchedule, symbol: "clock.fill", tint: .indigo, title: swipeRussian ? "Дневной и ночной стиль" : "Day and night styles", label: String(format: "%02d:00 / %02d:00", schedule.dayHour, schedule.nightHour)))
@@ -1124,6 +1127,26 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         NotificationCenter.default.post(name: SkygramDetail.previewIsland, object: context.account.id.int64)
     case .visualStyle:
         push(skygramVisualStyleController(context: context))
+    case .messageStyle:
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        let sheet = ActionSheetController(presentationData: data)
+        let items: [ActionSheetItem] = [true, false].map { bubbles in
+            let title = bubbles ? (russian ? "Пузыри" : "Bubbles") : (russian ? "Без пузырей" : "Plain")
+            return ActionSheetButtonItem(title: (bubbles == data.chatBubbleCorners.bubbleMode ? "✓ " : "") + title, color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+                    var current = current
+                    current.chatBubbleSettings.bubbleMode = bubbles
+                    return current
+                }).start()
+            })
+        }
+        sheet.setItemGroups([
+            ActionSheetItemGroup(items: items),
+            ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])
+        ])
+        present(sheet)
     case .tapSounds:
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let sheet = ActionSheetController(presentationData: data)
@@ -1283,13 +1306,7 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
                 NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
             }
         }))
-    case .update:
-        if let info = AyuGramUpdates.shared.availableUpdate {
-            present(ayuGramUpdateAlert(context: context, info: info))
-        }
-    case .checkUpdates:
-        ayuGramOpenLink(context: context, url: "https://github.com/syxmwii/skygram/releases")
-    case .channel:
+    case .update, .checkUpdates, .channel:
         ayuGramOpenLink(context: context, url: AyuGramUpdates.channelURL)
     case .donate:
         push(ayuGramDonateController(context: context))
@@ -1714,6 +1731,9 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage,
         let observer = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
+        let updatesObserver = NotificationCenter.default.addObserver(forName: AyuGramUpdates.didChange, object: nil, queue: .main) { _ in
+            subscriber.putNext(0)
+        }
         let securityObserver = NotificationCenter.default.addObserver(forName: AyuGramSecurity.didChange, object: nil, queue: .main) { _ in
             subscriber.putNext(0)
         }
@@ -1738,6 +1758,7 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage,
         }
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
+            NotificationCenter.default.removeObserver(updatesObserver)
             NotificationCenter.default.removeObserver(securityObserver)
             NotificationCenter.default.removeObserver(proxyObserver)
             NotificationCenter.default.removeObserver(proxyConditionsObserver)

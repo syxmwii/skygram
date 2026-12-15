@@ -22,6 +22,28 @@ class ChatFeatures(unittest.TestCase):
             path.write_text(text)
             subprocess.run([swift, str(path)], check=True, timeout=30)
 
+    def test_round_zoom_below_preview(self):
+        layout = source("submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraLayout.swift")
+        geometry = layout[layout.index("func videoMessageCameraPreviewFrameAbovePanel("):layout.index("/// Whether the round preview on a phone")]
+        self.run_swift("""
+import Foundation
+func floorToScreenPixels(_ value: CGFloat) -> CGFloat { floor(value * 3) / 3 }
+""" + geometry + """
+for (frame, top, panel) in [(CGRect(x: 12, y: 145, width: 369, height: 369), 70.0, 756.0),
+                            (CGRect(x: 12, y: 92, width: 358, height: 358), 12, 272),
+                            (CGRect(x: 44, y: 110, width: 369, height: 369), 24, 408),
+                            (CGRect(x: 12, y: 34, width: 296, height: 296), 32, 305)] {
+    let layout = videoMessageCameraZoomLayout(preview: frame, topY: top, panelTop: panel)!
+    precondition(layout.preview.minY >= top && layout.preview.width == layout.preview.height)
+    precondition(abs(layout.preview.midX - frame.midX) < 0.5)
+    precondition(abs(layout.zoom.midX - layout.preview.midX) < 0.5)
+    precondition(layout.zoom.minY == layout.preview.maxY + 10 && layout.zoom.height == 44)
+    precondition(layout.zoom.maxY <= panel - 56)
+    if panel == 756 { precondition(layout.preview == frame) }
+}
+precondition(videoMessageCameraZoomLayout(preview: CGRect(x: 0, y: 0, width: 300, height: 300), topY: 24, panelTop: 140) == nil)
+""")
+
     def test_nortgram_zoom(self):
         src = source("submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift")
         code = src[src.index("private func nortGramZoomStops"):src.index("private final class NortGramRoundZoom")]

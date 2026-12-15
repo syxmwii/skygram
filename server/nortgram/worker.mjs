@@ -1,6 +1,8 @@
 import {services} from "./services.mjs"
 const roles = new Set(["owner", "admin", "developer", "support", "tester", "designer", "premium", "early", "member", "none"])
 const reply = (value, status = 200) => Response.json(value, {status, headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})
+const updateManifestKey = "update:custom"
+const updateChannelURL = "https://t.me/NortGram"
 async function authorized(request, env) {
   if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 40) return false
   const hash = value => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
@@ -46,6 +48,27 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     const path = url.pathname
+    if (path === "/v1/updates/custom") {
+      if (request.method === "GET") {
+        const manifest = await env.BADGES.get(updateManifestKey)
+        return manifest ? new Response(manifest, {status: 200, headers: {"Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}}) : reply({}, 404)
+      }
+      if (request.method !== "PUT" || !(await authorized(request, {ADMIN_KEY: env.BUILD_KEY}))) return reply({}, 403)
+      if (Number(request.headers.get("content-length") || Infinity) > 4096) return reply({}, 413)
+      const body = await request.json().catch(() => null)
+      const build = typeof body?.build === "number" ? body.build : Number(body?.build)
+      const version = typeof body?.version === "string" ? body.version.trim() : ""
+      if (!Number.isSafeInteger(build) || build <= 0 || build > 999999999999 || !version || version.length > 64 || body?.url !== updateChannelURL) return reply({}, 400)
+      const manifest = {build, version, url: updateChannelURL}
+      const previous = await env.BADGES.get(updateManifestKey)
+      if (previous) {
+        const old = JSON.parse(previous)
+        if (old.build > build) return reply({}, 409)
+        if (old.build === build && JSON.stringify(old) !== JSON.stringify(manifest)) return reply({}, 409)
+      }
+      if (!previous || JSON.stringify(JSON.parse(previous)) !== JSON.stringify(manifest)) await env.BADGES.put(updateManifestKey, JSON.stringify(manifest))
+      return reply(manifest)
+    }
     if (path.startsWith("/v1/builds/") || path.startsWith("/v1/market/")) return services(request,env,authorized)
     if (path === "/v1/admin" || path === "/v1/admin/list") {
       if (!(await authorized(request,env))) return reply({},403)
