@@ -61,7 +61,7 @@ final class CameraDevice {
         if #available(iOS 15.0, *), let device = selectedDevice, device.isVirtualDevice {
             do {
                 try device.lockForConfiguration()
-                if lockLens {
+                if lockLens && device.neutralZoomFactor <= 1 {
                     device.setPrimaryConstituentDeviceSwitchingBehavior(.locked, restrictedSwitchingBehaviorConditions: [])
                 } else {
                     device.setPrimaryConstituentDeviceSwitchingBehavior(.auto, restrictedSwitchingBehaviorConditions: [])
@@ -322,6 +322,7 @@ final class CameraDevice {
             return
         }
         self.transaction(device) { device in
+            if device.isRampingVideoZoom { device.cancelVideoZoomRamp() }
             let target = device.videoZoomFactor * zoomDelta
             device.videoZoomFactor = self.clampedZoomFactor(target, for: device)
         }
@@ -371,7 +372,9 @@ final class CameraDevice {
         }
         self.transaction(device) { device in
             let target = self.clampedZoomFactor(zoomLevel * device.neutralZoomFactor, for: device)
-            device.ramp(toVideoZoomFactor: target, withRate: Float(rate))
+            device.cancelVideoZoomRamp()
+            if rate > 0 { device.ramp(toVideoZoomFactor: target, withRate: Float(rate)) }
+            else { device.videoZoomFactor = target }
         }
     }
     

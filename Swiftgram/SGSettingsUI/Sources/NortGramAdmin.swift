@@ -10,7 +10,7 @@ import TelegramCore
 import SwiftSignalKit
 import SGSimpleSettings
 
-private final class NortGramNoRedirect: NSObject, URLSessionTaskDelegate {
+final class NortGramNoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
     }
@@ -236,6 +236,11 @@ public func nortGramAdmin(context: AccountContext, recipient: EnginePeer? = nil,
             }
         }
     }
+}
+
+func nortGramMarketAuthorization(_ context: AccountContext) -> String? {
+    guard !context.account.testingEnvironment else { return nil }
+    return NortGramPublication.store(context).read()
 }
 
 private enum NortGramPublication {

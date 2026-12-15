@@ -118,7 +118,7 @@ private enum AyuScreenToggle: Equatable, Codable {
     case offlineAfterSending, readOnSend, quickToggle
     case ignoreProtection, screenshots, ignoreIOSRestrictions, sensitiveContent, nsfwFilter, loudWarning
     case history, premium
-    case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
+    case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, retainMine, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
     case musicTab, checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
     case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
@@ -207,8 +207,16 @@ private final class AyuScreenArguments {
     }
 }
 
+private struct NortGramFavoriteChip: Equatable {
+    let key: AyuScreenToggle
+    let title: String
+    let symbol: String?
+    let selected: Bool
+    let enabled: Bool
+}
+
 private enum AyuScreenEntry: ItemListNodeEntry {
-    case hero(id: Int, title: String, status: String, detail: String, active: Bool)
+    case hero(id: Int, title: String, chips: [NortGramFavoriteChip])
     case header(id: Int, section: AyuScreenSection, text: String)
     case toggle(id: Int, section: AyuScreenSection, key: AyuScreenToggle, symbol: String, tint: AyuScreenTint, title: String, subtitle: String?, value: Bool, enabled: Bool)
     case link(id: Int, section: AyuScreenSection, link: AyuScreenLink, symbol: String, tint: AyuScreenTint, title: String, label: String)
@@ -232,7 +240,7 @@ private enum AyuScreenEntry: ItemListNodeEntry {
 
     var stableId: Int {
         switch self {
-        case let .hero(id, _, _, _, _), let .header(id, _, _), let .footer(id, _, _):
+        case let .hero(id, _, _), let .header(id, _, _), let .footer(id, _, _):
             return id
         case let .toggle(id, _, _, _, _, _, _, _, _):
             return id
@@ -253,8 +261,13 @@ private enum AyuScreenEntry: ItemListNodeEntry {
         let systemStyle = skygramSettingsListStyle
         let rowStyle: ItemListStyle = visualStyle == .nothing ? .plain : .blocks
         switch self {
-        case let .hero(_, title, _, _, _):
-            return AyuGramSettingsHeroItem(data: presentationData, title: title, sectionId: self.section, admin: { arguments.open(.nortAdmin) })
+        case let .hero(_, title, chips):
+            let actions = chips.map { chip in
+                NortGramChipAction(title: chip.title, symbol: chip.symbol, selected: chip.selected, enabled: chip.enabled, toggle: {
+                    arguments.toggle(chip.key, !chip.selected)
+                }, unpin: { arguments.favorite(chip.key, chip.title) })
+            }
+            return AyuGramSettingsHeroItem(data: presentationData, title: title, sectionId: self.section, chips: actions, admin: { arguments.open(.nortAdmin) })
         case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .toggle(_, _, key, symbol, tint, title, subtitle, value, enabled):
@@ -348,20 +361,43 @@ private func ayuScreenEntries(account: Int64, page: AyuScreenPage, data: Present
     guard page == .main else { return entries }
     let ru = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
     let favorites = SkygramFavoriteSettings(account: account)
-    var rows: [AyuScreenEntry] = []
+    var chips: [NortGramFavoriteChip] = []
+    var icons = Set<String>()
     for key in favorites.keys.prefix(48) {
         for entry in all {
-            guard case let .toggle(_, _, candidate, symbol, tint, title, subtitle, value, enabled) = entry, candidate == key else { continue }
-            rows.append(.toggle(id: 2 + rows.count, section: .favorites, key: key, symbol: symbol, tint: tint, title: title, subtitle: subtitle, value: value, enabled: enabled))
+            guard case let .toggle(_, _, candidate, symbol, _, title, _, value, enabled) = entry, candidate == key else { continue }
+            let name: String
+            switch key {
+            case .chatFeature(.smartFolders): name = "folder.badge.gearshape"
+            case .chatFeature(.wrapped): name = "chart.pie"
+            case .chatFeature(.groupAccounts): name = "person.crop.circle.badge.plus"
+            case .chatFeature(.unifiedChats): name = "person.2"
+            case .chatFeature(.notes): name = "note.text"
+            case .chatFeature(.miniAuthors): name = "person.crop.square"
+            case .chatFeature(.pollPreview): name = "chart.bar"
+            case .widgetClock: name = "clock"
+            case .widgetCalendar: name = "calendar"
+            case .widgetWind: name = "wind"
+            case .widgetRain: name = "cloud.rain"
+            case .widgetContacts: name = "person.2"
+            case .widgetMusic: name = "music.note.list"
+            case .musicTab: name = "music.note"
+            case .weather: name = "cloud.sun"
+            case .currency: name = "banknote"
+            case .folderTabs: name = "rectangle.split.3x1"
+            case .folderShortcut: name = "folder.badge.plus"
+            default: name = symbol
+            }
+            let unique = icons.insert(name.replacingOccurrences(of: ".fill", with: "")).inserted
+            chips.append(NortGramFavoriteChip(key: key, title: title, symbol: unique ? name : nil, selected: value, enabled: enabled))
             break
         }
     }
-    if rows.isEmpty {
-        rows.append(.footer(id: 1, section: .favorites, text: ru ? "Удерживайте переключатель в разделе NortGram, чтобы добавить его в избранное." : "Hold a switch in NortGram settings to add it to Favorites."))
-    } else {
-        rows.insert(.header(id: 1, section: .favorites, text: ru ? "Избранное" : "Favorites"), at: 0)
+    if chips.isEmpty {
+        entries.insert(.footer(id: 1, section: .favorites, text: ru ? "Удерживайте переключатель, чтобы закрепить его здесь." : "Hold a switch to pin it here."), at: 1)
+    } else if let index = entries.firstIndex(where: { $0.stableId == 0 }) {
+        entries[index] = .hero(id: 0, title: "NortGram", chips: chips)
     }
-    entries.insert(contentsOf: rows, at: 1)
     return entries
 }
 
@@ -388,7 +424,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     let swipeRussian = locale.lowercased().hasPrefix("ru")
     var entries: [AyuScreenEntry] = []
 
-    entries.append(.hero(id: 0, title: "NortGram", status: "", detail: "", active: false))
+    entries.append(.hero(id: 0, title: "NortGram", chips: []))
     if let update {
         entries.append(.link(id: 50, section: .update, link: .update, symbol: "arrow.down.circle.fill", tint: .green, title: s("Ayu.UpdateAvailable") + " · " + update.version, label: ""))
     }
@@ -425,7 +461,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     }
     entries.append(.toggle(id: 160, section: .folders, key: .folderShortcut, symbol: "folder", tint: .blue, title: swipeRussian ? "Локальные папки над чатами" : "Local folders above chats", subtitle: nil, value: SkygramLocalFolders.showInChatList, enabled: SkygramChatFeature.localFolders.enabled))
     entries.append(.toggle(id: 170, section: .folders, key: .folderTabs, symbol: "rectangle.split.3x1", tint: .blue, title: swipeRussian ? "Локальные папки во вкладках" : "Local folder tabs", subtitle: swipeRussian ? "Папки с паролем открываются только через меню." : "Password-protected folders remain in the menu.", value: SkygramLocalFolders.showAsTabs, enabled: SkygramChatFeature.localFolders.enabled))
-    entries.append(.toggle(id: 180, section: .folders, key: .chatFeature(.smartFolders), symbol: "folder.fill", tint: .blue, title: swipeRussian ? "Умные папки" : "Smart folders", subtitle: swipeRussian ? "Удерживайте вкладку «Чаты», чтобы увидеть непрочитанные личные сообщения, упоминания и диалоги без вашего ответа." : "Hold Chats to see unread DMs, mentions and chats awaiting your reply.", value: SkygramChatFeature.smartFolders.enabled, enabled: true))
+    entries.append(.toggle(id: 180, section: .folders, key: .chatFeature(.smartFolders), symbol: "folder.badge.gearshape", tint: .blue, title: swipeRussian ? "Умные папки" : "Smart folders", subtitle: swipeRussian ? "Удерживайте вкладку «Чаты», чтобы увидеть непрочитанные личные сообщения, упоминания и диалоги без вашего ответа." : "Hold Chats to see unread DMs, mentions and chats awaiting your reply.", value: SkygramChatFeature.smartFolders.enabled, enabled: true))
 
     entries.append(.header(id: 190, section: .chats, text: swipeRussian ? "Общение" : "Conversations"))
     entries.append(.toggle(id: 200, section: .chats, key: .chatFeature(.notes), symbol: "note.text", tint: .orange, title: swipeRussian ? "Личные заметки в профилях" : "Private profile notes", subtitle: nil, value: SkygramChatFeature.notes.enabled, enabled: true))
@@ -436,13 +472,14 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.toggle(id: 250, section: .chats, key: .disableGreeting, symbol: "hand.wave.fill", tint: .green, title: s("Ayu.DisableGreeting"), subtitle: nil, value: extra.disableGreetingSticker, enabled: true))
 
     entries.append(.header(id: 260, section: .statistics, text: swipeRussian ? "Статистика" : "Statistics"))
-    entries.append(.toggle(id: 270, section: .statistics, key: .chatFeature(.wrapped), symbol: "chart.bar.fill", tint: .purple, title: swipeRussian ? "Считать итоги общения" : "Calculate chat highlights", subtitle: swipeRussian ? "Можно закрыть отчёт и вернуться к расчёту. Время работы в фоне ограничено iOS." : "Leave the report and return to your progress. iOS limits background time.", value: SkygramChatFeature.wrapped.enabled, enabled: true))
+    entries.append(.toggle(id: 270, section: .statistics, key: .chatFeature(.wrapped), symbol: "chart.pie.fill", tint: .purple, title: swipeRussian ? "Считать итоги общения" : "Calculate chat highlights", subtitle: swipeRussian ? "Можно закрыть отчёт и вернуться к расчёту. Время работы в фоне ограничено iOS." : "Leave the report and return to your progress. iOS limits background time.", value: SkygramChatFeature.wrapped.enabled, enabled: true))
     if SkygramChatFeature.wrapped.enabled {
         entries.append(.link(id: 280, section: .statistics, link: .wrappedReport, symbol: "calendar", tint: .indigo, title: swipeRussian ? "Итоги общения" : "Chat highlights", label: ""))
     }
 
     entries.append(.header(id: 290, section: .history, text: s("Ayu.History")))
     entries.append(.toggle(id: 300, section: .history, key: .history, symbol: "clock.arrow.circlepath", tint: .teal, title: s("Ayu.History"), subtitle: nil, value: privacy.messageHistory, enabled: true))
+    entries.append(.toggle(id: 305, section: .history, key: .retainMine, symbol: "trash.slash.fill", tint: .indigo, title: swipeRussian ? "Показывать сообщения, удалённые мной" : "Show messages I deleted", subtitle: swipeRussian ? "Сохранять на этом устройстве свои сообщения при удалении. Повторное удаление стирает копию." : "Keep a local copy of your own messages when deleting them. Delete again to remove the copy.", value: extra.retainMyDeletedMessages, enabled: true))
     entries.append(.toggle(id: 310, section: .history, key: .dimDeleted, symbol: "circle.lefthalf.filled", tint: .red, title: s("Ayu.DimDeleted"), subtitle: nil, value: extra.dimDeletedMessages, enabled: true))
     entries.append(.link(id: 320, section: .history, link: .history, symbol: "trash.fill", tint: .red, title: s("Ayu.ViewDeleted"), label: ""))
 
@@ -455,7 +492,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
 
     entries.append(.header(id: 380, section: .sending, text: swipeRussian ? "Отправка сообщений" : "Sending Messages"))
     entries.append(.toggle(id: 390, section: .sending, key: .cancelSendButton, symbol: "xmark.circle.fill", tint: .orange, title: swipeRussian ? "Кнопка отмены отправки" : "Cancel send button", subtitle: nil, value: UserDefaults.standard.object(forKey: "skygram.cancelSendingButton") as? Bool ?? false, enabled: true))
-    entries.append(.toggle(id: 410, section: .sending, key: .chatFeature(.groupAccounts), symbol: "person.2", tint: .blue, title: swipeRussian ? "Выбор аккаунта в группах" : "Account picker in groups", subtitle: swipeRussian ? "Открывать группу с другого аккаунта через меню «…». Черновики хранятся отдельно." : "Open a group with another account from the … menu. Drafts stay separate.", value: SkygramChatFeature.groupAccounts.enabled, enabled: true))
+    entries.append(.toggle(id: 410, section: .sending, key: .chatFeature(.groupAccounts), symbol: "person.crop.circle.badge.plus", tint: .blue, title: swipeRussian ? "Выбор аккаунта в группах" : "Account picker in groups", subtitle: swipeRussian ? "Открывать группу с другого аккаунта через меню «…». Черновики хранятся отдельно." : "Open a group with another account from the … menu. Drafts stay separate.", value: SkygramChatFeature.groupAccounts.enabled, enabled: true))
     entries.append(.toggle(id: 420, section: .sending, key: .repeatMessage, symbol: "arrow.2.squarepath", tint: .indigo, title: s("Ayu.RepeatMessage"), subtitle: nil, value: extra.repeatMessage, enabled: true))
     entries.append(.link(id: 430, section: .sending, link: .sendingSettings, symbol: "paperplane.fill", tint: .blue, title: s("Ayu.Sending.Title"), label: ""))
     entries.append(.footer(id: 440, section: .sending, text: s("Ayu.Sending.LinkInfo")))
@@ -775,6 +812,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .disableAds: settings.updateExtra { $0.disableAds = value }
     case .disableLinkWarning: settings.updateExtra { $0.disableLinkWarning = value }
     case .disableGreeting: settings.updateExtra { $0.disableGreetingSticker = value }
+    case .retainMine: settings.updateExtra { $0.retainMyDeletedMessages = value }
     case .dimDeleted: settings.updateExtra { $0.dimDeletedMessages = value }
     case .repeatMessage: settings.updateExtra { $0.repeatMessage = value }
     case .confirmStickers: settings.updateExtra { $0.confirmStickers = value }

@@ -147,6 +147,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
+      - name: Publish NortGram executable fingerprints
+        if: success() && github.repository == 'syxmwii/skygram' && github.ref == 'refs/heads/custom' && inputs.configuration == 'release_arm64'
+        env:
+          NORTGRAM_BUILD_KEY: ${{ secrets.NORTGRAM_BUILD_KEY }}
+          BUILD_NUMBER: ${{ steps.manifest.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          test -n "$NORTGRAM_BUILD_KEY"
+          curl --silent --show-error --fail-with-body --retry 3 --max-time 30 --request PUT \
+            --header "Authorization: Bearer $NORTGRAM_BUILD_KEY" --header "Content-Type: application/json" \
+            --data-binary "@artifacts/NortGram-custom-$BUILD_NUMBER.integrity.json" \
+            "https://nortgram-badges.skytutorial.workers.dev/v1/builds/custom/$BUILD_NUMBER"
+
       - name: Remove generated credential files
         if: ${{ always() }}
         run: python ci/ayugram_ci.py --source . --cleanup-only

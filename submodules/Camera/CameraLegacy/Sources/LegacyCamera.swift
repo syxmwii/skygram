@@ -645,6 +645,11 @@ private final class CameraContext {
         self._flashMode = mode
     }
     
+    var roundZoomDevice: AVCaptureDevice? {
+        if self.positionValue == .front, let additional = self.additionalDeviceContext { return additional.device.videoDevice }
+        return self.mainDeviceContext?.device.videoDevice
+    }
+
     func setZoomLevel(_ zoomLevel: CGFloat) {
         if self.initialConfiguration.isRoundVideo {
             if self.positionValue == .front, let additionalDeviceContext = self.additionalDeviceContext {
@@ -1130,6 +1135,14 @@ final class LegacyCamera: CameraProtocol {
         }
     }
     
+    func roundZoomInput(_ completion: @escaping (AVCaptureDevice?, CGFloat) -> Void) {
+        self.queue.async {
+            let device = self.contextRef?.takeUnretainedValue().roundZoomDevice
+            let neutral = device?.neutralZoomFactor ?? 1
+            DispatchQueue.main.async { completion(device, neutral) }
+        }
+    }
+
     func setZoomLevel(_ zoomLevel: CGFloat) {
         self.queue.async {
             if let context = self.contextRef?.takeUnretainedValue() {

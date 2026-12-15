@@ -41,6 +41,35 @@ func ayuGramLogDeletion(transaction: Transaction, source: String, ids: [MessageI
     }
 }
 
+// Only an explicit user deletion supplies the account ID. Never retain failed sends,
+// ephemeral content, service events, or a retained copy being deleted a second time.
+func nortGramOwnDeletedCopies(transaction: Transaction, mediaBox: MediaBox, ids: [MessageId], author: PeerId?) -> [StoreMessage] {
+    guard let author, AyuGramSettings.shared.extra.retainMyDeletedMessages else { return [] }
+    return Set(ids).compactMap { id -> StoreMessage? in
+        guard id.namespace == Namespaces.Message.Cloud, id.peerId.namespace != Namespaces.Peer.SecretChat,
+              let message = transaction.getMessage(id), message.author?.id == author,
+              !message.flags.contains(.Incoming), !message.flags.contains(.AyuLocallyDeleted),
+              !message.flags.isSending, !message.containsSecretMedia,
+              !message.attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute || $0 is AutoclearTimeoutMessageAttribute }),
+              !message.media.contains(where: { $0 is TelegramMediaAction }) else { return nil }
+        let media = ayuGramKeptMedia(mediaBox: mediaBox, media: message.media).filter { media in
+            if let file = media as? TelegramMediaFile { return file.resource is LocalFileReferenceMediaResource }
+            if let photo = media as? TelegramMediaImage { return photo.representations.contains { $0.resource is LocalFileReferenceMediaResource } }
+            return false
+        }
+        let placeholder = message.text.isEmpty && media.isEmpty
+        var attributes: [MessageAttribute] = placeholder ? [] : message.attributes.filter {
+            !($0 is AyuHistoryMessageAttribute || $0 is OutgoingMessageInfoAttribute || $0 is ReplyMarkupMessageAttribute)
+        }
+        attributes.append(AyuHistoryMessageAttribute(originalText: message.text, editedAt: nil, deletedAt: Int32(Date().timeIntervalSince1970), deletedByMe: true))
+        var flags = StoreMessageFlags(message.flags)
+        flags.insert(.AyuLocallyDeleted)
+        flags.remove(.TopIndexable)
+        flags.remove(.ReactionsArePossible)
+        return StoreMessage(id: .Id(id), customStableId: message.stableId, globallyUniqueId: nil, groupingKey: placeholder ? nil : message.groupingKey, threadId: message.threadId, timestamp: message.timestamp, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: placeholder ? "🗑︎" : message.text, attributes: attributes, media: media)
+    }
+}
+
 func ayuGramDeleteRemoteMessages(transaction: Transaction, mediaBox: MediaBox, ids: [MessageId], manualAddMessageThreadStatsDifference: ((MessageThreadKey, Int, Int) -> Void)? = nil) {
     let ids = ids.filter { transaction.getMessage($0)?.ayuHistory?.deletedAt == nil }
     guard !ids.isEmpty else { return }

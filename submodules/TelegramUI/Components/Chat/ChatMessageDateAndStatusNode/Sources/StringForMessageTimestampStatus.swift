@@ -259,6 +259,8 @@ public func stringForMessageTimestampStatus(
         }
     }
     
-    if message._asMessage().ayuHistory?.deletedAt != nil { dateText = "🗑︎ " + dateText }
+    if let history = message._asMessage().ayuHistory, history.deletedAt != nil {
+        dateText = (history.deletedByMe ? (strings.baseLanguageCode.hasPrefix("ru") ? "Удалено вами · " : "Deleted by you · ") : "🗑︎ ") + dateText
+    }
     return dateText
 }

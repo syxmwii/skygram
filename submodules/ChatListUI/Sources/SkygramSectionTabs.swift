@@ -11,6 +11,7 @@ public final class SkygramSectionTabs: UIView {
     private let selector = ComponentView<Empty>()
     private let panel = GlassBackgroundView()
     private let titles: [String]
+    private let symbols: [String]
     private var theme: PresentationTheme
     private var glass: Bool
     private var font: UIFont
@@ -27,7 +28,8 @@ public final class SkygramSectionTabs: UIView {
         }
     }
 
-    public init(titles: [String], theme: PresentationTheme, glass: Bool) {
+    public init(titles: [String], symbols: [String] = [], theme: PresentationTheme, glass: Bool) {
+        self.symbols = symbols
         self.titles = titles
         self.theme = theme
         self.glass = glass
@@ -37,6 +39,7 @@ public final class SkygramSectionTabs: UIView {
         super.init(frame: .zero)
         panel.isUserInteractionEnabled = false
         addSubview(panel)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshSurface), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -50,12 +53,16 @@ public final class SkygramSectionTabs: UIView {
         setNeedsLayout()
     }
 
+    @objc private func refreshSurface() { setNeedsLayout() }
+
     public override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 8, bounds.height > 8 else { return }
         let useGlass = glass && !UIAccessibility.isReduceTransparencyEnabled
         layer.cornerRadius = bounds.height / 2
-        backgroundColor = useGlass ? .clear : surface
+        backgroundColor = useGlass ? .clear : surface.withAlphaComponent(1)
+        layer.borderWidth = UIAccessibility.isReduceTransparencyEnabled ? 1 : 0
+        layer.borderColor = UIColor(white: 0.53, alpha: 1).cgColor
         panel.isHidden = !useGlass
         if useGlass {
             panel.frame = bounds
@@ -68,7 +75,11 @@ public final class SkygramSectionTabs: UIView {
             colors: .init(foreground: accent, selection: accent.withAlphaComponent(theme.overallDarkAppearance ? 0.23 : 0.13), normal: theme.list.itemPrimaryTextColor),
             theme: theme, style: useGlass ? .glass : .legacy,
             customLayout: .init(font: font, spacing: 2, innerSpacing: 10, fillWidth: true, height: box.height),
-            items: titles.enumerated().map { TabSelectorComponent.Item(id: $0.offset, title: $0.element) },
+            items: titles.enumerated().map { index, text in
+                guard symbols.indices.contains(index) else { return TabSelectorComponent.Item(id: index, title: text) }
+                let label = NortGramTabLabel(text: text, icon: symbols[index], font: font, normal: theme.list.itemPrimaryTextColor, accent: accent)
+                return TabSelectorComponent.Item(id: index, content: .component(AnyComponent(label)))
+            },
             selectedId: selectedIndex, setSelectedId: { [weak self] id in
                 guard let self, let index = id.base as? Int, self.titles.indices.contains(index), self.selectedIndex != index else { return }
                 self.selectedIndex = index
@@ -79,5 +90,50 @@ public final class SkygramSectionTabs: UIView {
             if view.superview == nil { addSubview(view) }
             view.frame = CGRect(x: box.minX, y: box.midY - size.height / 2, width: box.width, height: size.height)
         }
+    }
+}
+
+private final class NortGramTabLabel: Component {
+    typealias EnvironmentType = TabSelectorComponent.ItemEnvironment
+    let text: String
+    let icon: String
+    let font: UIFont
+    let normal: UIColor
+    let accent: UIColor
+
+    init(text: String, icon: String, font: UIFont, normal: UIColor, accent: UIColor) {
+        self.text = text
+        self.icon = icon
+        self.font = font
+        self.normal = normal
+        self.accent = accent
+    }
+    static func == (lhs: NortGramTabLabel, rhs: NortGramTabLabel) -> Bool {
+        lhs.text == rhs.text && lhs.icon == rhs.icon && lhs.font == rhs.font && lhs.normal == rhs.normal && lhs.accent == rhs.accent
+    }
+    final class View: UIView {
+        let glyph = UIImageView()
+        let title = UILabel()
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            glyph.contentMode = .scaleAspectFit
+            addSubview(glyph)
+            addSubview(title)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+    }
+    func makeView() -> View { View(frame: .zero) }
+    func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
+        let color = normal.mixedWith(accent, alpha: environment[EnvironmentType.self].value.selectionFraction)
+        view.glyph.image = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))
+        view.glyph.tintColor = color
+        view.title.font = font
+        view.title.text = text
+        view.title.textColor = color
+        let left: CGFloat = view.glyph.image == nil ? 0 : 22
+        let width = min(availableSize.width, left + ceil(view.title.intrinsicContentSize.width))
+        view.glyph.frame = CGRect(x: 0, y: 1, width: 17, height: 18)
+        view.title.frame = CGRect(x: left, y: 0, width: max(0, width - left), height: 20)
+        return CGSize(width: width, height: 20)
     }
 }

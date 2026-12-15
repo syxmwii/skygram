@@ -814,7 +814,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         }
         self.wasFilteredKeywordTested = true
         if self.matchedFilterKeyword == nil {
-            let dimmed = AyuGramSettings.shared.extra.dimDeletedMessages && item.message.ayuHistory?.deletedAt != nil
+            let dimmed = item.message.ayuHistory?.deletedByMe == true || (AyuGramSettings.shared.extra.dimDeletedMessages && item.message.ayuHistory?.deletedAt != nil)
             if dimmed {
                 self.alpha = 0.5
             } else if self.ayuDimmed {

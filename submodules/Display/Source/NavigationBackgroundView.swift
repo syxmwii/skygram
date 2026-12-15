@@ -2,7 +2,13 @@ import Foundation
 import UIKit
 import AsyncDisplayKit
 
-private var sharedIsReduceTransparencyEnabled = UIAccessibility.isReduceTransparencyEnabled
+private var sharedIsReduceTransparencyEnabled: Bool { UIAccessibility.isReduceTransparencyEnabled }
+
+private func applyNortGramContrast(_ layer: CALayer, color: UIColor, enabled: Bool) {
+    let outlined = sharedIsReduceTransparencyEnabled && enabled && color.cgColor.alpha > 0
+    layer.borderColor = UIColor(white: 0.52, alpha: 1).cgColor
+    layer.borderWidth = outlined ? 1 : 0
+}
 
 public final class NavigationBackgroundNode: ASDisplayNode {
     private var _color: UIColor
@@ -11,6 +17,7 @@ public final class NavigationBackgroundNode: ASDisplayNode {
         return self._color
     }
     
+    private var forceBlur = false
     private var enableBlur: Bool
     private var enableSaturation: Bool
     private var customBlurRadius: CGFloat?
@@ -43,6 +50,7 @@ public final class NavigationBackgroundNode: ASDisplayNode {
         super.init()
 
         self.addSubnode(self.backgroundNode)
+        NotificationCenter.default.addObserver(self, selector: #selector(transparencyChanged), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
 
         self.updateColor(color: color, transition: .immediate)
     }
@@ -53,10 +61,16 @@ public final class NavigationBackgroundNode: ASDisplayNode {
         
         if self.scheduledUpdate {
             self.scheduledUpdate = false
-            self.updateBackgroundBlur(forceKeepBlur: false)
+            self.updateBackgroundBlur(forceKeepBlur: self.forceBlur)
         }
     }
     
+    @objc private func transparencyChanged() {
+        let color = self._color
+        self.backgroundNode.backgroundColor = sharedIsReduceTransparencyEnabled && color.cgColor.alpha > 0 ? color.withAlphaComponent(1) : color
+        self.updateBackgroundBlur(forceKeepBlur: self.forceBlur)
+    }
+
     private var scheduledUpdate = false
     
     private func updateBackgroundBlur(forceKeepBlur: Bool) {
@@ -64,6 +78,7 @@ public final class NavigationBackgroundNode: ASDisplayNode {
             self.scheduledUpdate = true
             return
         }
+        applyNortGramContrast(self.backgroundNode.layer, color: self._color, enabled: self.enableBlur)
         if self.enableBlur && !sharedIsReduceTransparencyEnabled && ((self._color.alpha > .ulpOfOne && self._color.alpha < 0.95) || forceKeepBlur) {
             if self.effectView == nil {
                 let effectView = UIVisualEffectView(effect: UIBlurEffect(style: .light))
@@ -116,14 +131,15 @@ public final class NavigationBackgroundNode: ASDisplayNode {
         let effectiveEnableBlur = enableBlur ?? self.enableBlur
         let effectiveEnableSaturation = enableSaturation ?? self.enableSaturation
         
-        if self._color.isEqual(color) && self.enableBlur == effectiveEnableBlur && self.enableSaturation == effectiveEnableSaturation {
+        if self._color.isEqual(color) && self.enableBlur == effectiveEnableBlur && self.forceBlur == forceKeepBlur && self.enableSaturation == effectiveEnableSaturation {
             return
         }
         self._color = color
         self.enableBlur = effectiveEnableBlur
         self.enableSaturation = effectiveEnableSaturation
 
-        if sharedIsReduceTransparencyEnabled {
+        self.forceBlur = forceKeepBlur
+        if sharedIsReduceTransparencyEnabled && color.cgColor.alpha > 0 {
             transition.updateBackgroundColor(node: self.backgroundNode, color: self._color.withAlphaComponent(1.0))
         } else {
             transition.updateBackgroundColor(node: self.backgroundNode, color: self._color)
@@ -178,6 +194,7 @@ public final class NavigationBackgroundNode: ASDisplayNode {
 open class BlurredBackgroundView: UIView {
     private var _color: UIColor?
 
+    private var forceBlur = false
     private var enableBlur: Bool
     private var customBlurRadius: CGFloat?
 
@@ -204,6 +221,7 @@ open class BlurredBackgroundView: UIView {
         super.init(frame: CGRect())
 
         self.addSubview(self.backgroundView)
+        NotificationCenter.default.addObserver(self, selector: #selector(transparencyChanged), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
 
         if let color = color {
             self.updateColor(color: color, transition: .immediate)
@@ -214,7 +232,14 @@ open class BlurredBackgroundView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
     
+    @objc private func transparencyChanged() {
+        guard let color = self._color else { return }
+        self.backgroundView.backgroundColor = sharedIsReduceTransparencyEnabled && color.cgColor.alpha > 0 ? color.withAlphaComponent(1) : color
+        self.updateBackgroundBlur(forceKeepBlur: self.forceBlur)
+    }
+
     private func updateBackgroundBlur(forceKeepBlur: Bool) {
+        applyNortGramContrast(self.backgroundView.layer, color: self._color ?? .clear, enabled: self.enableBlur)
         if let color = self._color, self.enableBlur && !sharedIsReduceTransparencyEnabled && ((color.alpha > .ulpOfOne && color.alpha < 0.95) || forceKeepBlur) {
             if self.effectView == nil {
                 let effectView = UIVisualEffectView(effect: UIBlurEffect(style: .light))
@@ -265,13 +290,14 @@ open class BlurredBackgroundView: UIView {
     public func updateColor(color: UIColor, enableBlur: Bool? = nil, forceKeepBlur: Bool = false, transition: ContainedViewLayoutTransition) {
         let effectiveEnableBlur = enableBlur ?? self.enableBlur
 
-        if self._color == color && self.enableBlur == effectiveEnableBlur {
+        if self._color == color && self.enableBlur == effectiveEnableBlur && self.forceBlur == forceKeepBlur {
             return
         }
         self._color = color
         self.enableBlur = effectiveEnableBlur
 
-        if sharedIsReduceTransparencyEnabled {
+        self.forceBlur = forceKeepBlur
+        if sharedIsReduceTransparencyEnabled && color.cgColor.alpha > 0 {
             transition.updateBackgroundColor(layer: self.backgroundView.layer, color: color.withAlphaComponent(1.0))
         } else {
             transition.updateBackgroundColor(layer: self.backgroundView.layer, color: color)

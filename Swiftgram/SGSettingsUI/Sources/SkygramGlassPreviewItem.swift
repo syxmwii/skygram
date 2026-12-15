@@ -59,23 +59,31 @@ private final class SkygramGlassPreviewNode: ListViewItemNode {
         view.addSubview(backdrop)
         backdrop.addSubview(bubble)
         bubble.contentView.addSubview(message)
+        NotificationCenter.default.addObserver(self, selector: #selector(transparencyChanged), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
+    }
+
+    @objc private func transparencyChanged() {
+        let solid = UIAccessibility.isReduceTransparencyEnabled
+        bubble.layer.borderWidth = solid ? 1 : 0
+        bubble.layer.borderColor = UIColor(white: 0.8, alpha: 1).cgColor
+        if appliedGlass == true && !solid {
+            if #available(iOS 26.0, *), appliedNative == true {
+                bubble.effect = UIGlassEffect(style: .regular)
+            } else {
+                bubble.effect = UIBlurEffect(style: .systemMaterialDark)
+            }
+            bubble.backgroundColor = UIColor.white.withAlphaComponent(0.10)
+        } else {
+            bubble.effect = nil
+            bubble.backgroundColor = UIColor(red: 0.20, green: 0.37, blue: 0.56, alpha: 1.0)
+        }
     }
 
     func update(_ item: SkygramGlassPreviewItem, params: ListViewItemLayoutParams) -> ListViewItemNodeLayout {
-        if self.appliedGlass != item.usesGlass || self.appliedNative != item.nativeGlass {
-            if item.usesGlass && !UIAccessibility.isReduceTransparencyEnabled {
-                if #available(iOS 26.0, *), item.nativeGlass {
-                    bubble.effect = UIGlassEffect(style: .regular)
-                } else {
-                    bubble.effect = UIBlurEffect(style: .systemMaterialDark)
-                }
-                bubble.backgroundColor = UIColor.white.withAlphaComponent(0.10)
-            } else {
-                bubble.effect = nil
-                bubble.backgroundColor = UIColor(red: 0.24, green: 0.43, blue: 0.65, alpha: 1.0)
-            }
-            self.appliedGlass = item.usesGlass
-            self.appliedNative = item.nativeGlass
+        if appliedGlass != item.usesGlass || appliedNative != item.nativeGlass {
+            appliedGlass = item.usesGlass
+            appliedNative = item.nativeGlass
+            transparencyChanged()
         }
         message.text = item.title
         let width = max(1.0, params.width - params.leftInset - params.rightInset - 32.0)

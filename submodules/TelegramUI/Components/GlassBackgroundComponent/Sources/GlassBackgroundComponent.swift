@@ -565,6 +565,8 @@ public class GlassBackgroundView: UIView {
         }
     }
     
+    private var solidSurface: CAShapeLayer?
+    private var reducedTransparency = false
     private let legacyView: LegacyGlassView?
     private let legacyHighlightContainerView: UIView?
     private let legacyHighlightClippingContext: ClippingShapeContext?
@@ -751,6 +753,7 @@ public class GlassBackgroundView: UIView {
         }
         
         NotificationCenter.default.addObserver(self, selector: #selector(self.ayuGlassLevelChanged), name: AyuGramGlass.didChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.ayuGlassLevelChanged), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
     }
     
     required public init?(coder: NSCoder) {
@@ -891,10 +894,49 @@ public class GlassBackgroundView: UIView {
     func update(size: CGSize, shape: Shape, isDark: Bool, tintColor: TintColor, isInteractive: Bool = false, isVisible: Bool = true, transition: ComponentTransition) {
         let isVisible = isVisible && !(self.hidesBackgroundInLegacyUI && AyuLegacyUI.isEnabled)
         let glassLevel = GlassBackgroundView.ayuGlassLevel
+        let solid = UIAccessibility.isReduceTransparencyEnabled
+        if solid != self.reducedTransparency {
+            self.reducedTransparency = solid
+            self.params = nil
+            self.legacyView?.isHidden = solid
+            self.shadowView?.isHidden = solid
+            self.foregroundView?.isHidden = solid
+            self.legacyHighlightContainerView?.isHidden = solid
+            if solid {
+                self.nativeView?.effect = nil
+            } else {
+                self.solidSurface?.removeFromSuperlayer()
+                self.solidSurface = nil
+            }
+        }
+        if solid {
+            let surface = self.solidSurface ?? CAShapeLayer()
+            if self.solidSurface == nil {
+                self.layer.insertSublayer(surface, at: 0)
+                self.solidSurface = surface
+            }
+            let base = UIColor(white: isDark ? 0.125 : 0.985, alpha: 1)
+            var fill = base
+            if case let .custom(_, color) = tintColor.kind {
+                fill = base.mixedWith(color.withAlphaComponent(1), alpha: color.cgColor.alpha).withAlphaComponent(1)
+            }
+            let edge: CGFloat = UIAccessibility.isDarkerSystemColorsEnabled ? 1.5 : 1
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            surface.isHidden = !isVisible || size.width <= edge || size.height <= edge
+            surface.frame = CGRect(origin: .zero, size: size)
+            surface.fillColor = fill.cgColor
+            surface.strokeColor = fill.mixedWith(isDark ? .white : .black, alpha: 0.38).cgColor
+            surface.lineWidth = edge
+            if !surface.isHidden {
+                surface.path = Self.generateRoundedRectPath(rect: surface.bounds.insetBy(dx: edge / 2, dy: edge / 2), cornerRadii: shape.cornerRadii(for: size))
+            }
+            CATransaction.commit()
+        }
         self.ayuLastSize = size
         
         if let glassHighlightRecognizer = self.glassHighlightRecognizer {
-            glassHighlightRecognizer.isEnabled = isInteractive && !AyuLegacyUI.isEnabled
+            glassHighlightRecognizer.isEnabled = isInteractive && !solid && !AyuLegacyUI.isEnabled
         }
         
         // UIKit can sample backdrop luminance synchronously while changing
@@ -932,7 +974,7 @@ public class GlassBackgroundView: UIView {
                     style = .normal
                 }
             }
-            legacyView.update(size: size, shape: shape, style: style, blurScale: max(0.08, GlassBackgroundView.ayuLowFactor(level: glassLevel)), transition: transition)
+            if !solid { legacyView.update(size: size, shape: shape, style: style, blurScale: max(0.08, GlassBackgroundView.ayuLowFactor(level: glassLevel)), transition: transition) }
             transition.setFrame(view: legacyView, frame: CGRect(origin: CGPoint(), size: size))
             transition.setAlpha(view: legacyView, alpha: isVisible ? 1.0 : 0.0)
             
@@ -990,7 +1032,7 @@ public class GlassBackgroundView: UIView {
             let previousGlassLevel = self.params?.glassLevel
             self.params = params
             
-            if let shadowView = self.shadowView {
+            if let shadowView = self.shadowView, !solid {
                 if AyuLegacyUI.isEnabled {
                     shadowView.image = nil
                 } else {
@@ -1016,7 +1058,7 @@ public class GlassBackgroundView: UIView {
                 transition.setAlpha(view: shadowView, alpha: isVisible ? 1.0 : 0.0)
             }
             
-            if let foregroundView = self.foregroundView {
+            if let foregroundView = self.foregroundView, !solid {
                 var fillColor: UIColor
                 let borderWidthFactor: CGFloat
                 switch tintColor.kind {
@@ -1054,7 +1096,7 @@ public class GlassBackgroundView: UIView {
                 #endif
                 transition.setAlpha(view: foregroundView, alpha: isVisible ? 1.0 : 0.0)
             } else {
-                if let nativeView = self.nativeView {
+                if let nativeView = self.nativeView, !solid {
                     if #available(iOS 26.0, *) {
                         var glassEffect: UIGlassEffect?
                         
@@ -1196,7 +1238,9 @@ public final class GlassBackgroundContainerView: UIView {
         }
         
         super.init(frame: CGRect())
-        
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshTransparency), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
+        if UIAccessibility.isReduceTransparencyEnabled { refreshTransparency() }
+
         if let nativeParamsView = self.nativeParamsView {
             self.addSubview(nativeParamsView)
         } else if let legacyView = self.legacyView {
@@ -1208,6 +1252,17 @@ public final class GlassBackgroundContainerView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
     
+    @objc private func refreshTransparency() {
+        guard #available(iOS 26.0, *), let nativeView = self.nativeView else { return }
+        if UIAccessibility.isReduceTransparencyEnabled {
+            nativeView.effect = nil
+        } else {
+            let effect = UIGlassContainerEffect()
+            effect.spacing = self.spacing
+            nativeView.effect = effect
+        }
+    }
+
     override public func didAddSubview(_ subview: UIView) {
         super.didAddSubview(subview)
         

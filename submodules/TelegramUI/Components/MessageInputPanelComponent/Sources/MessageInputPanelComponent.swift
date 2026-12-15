@@ -31,7 +31,7 @@ import GlassBackgroundComponent
 import ChatTextInputPanelNode
 import StoryLiveChatMessageComponent
 
-private var sharedIsReduceTransparencyEnabled = UIAccessibility.isReduceTransparencyEnabled
+private var sharedIsReduceTransparencyEnabled: Bool { UIAccessibility.isReduceTransparencyEnabled }
 
 private let timeoutButtonTag = GenericComponentViewTag()
 
@@ -702,6 +702,8 @@ public final class MessageInputPanelComponent: Component {
             return (self.likeButton.view as? MessageInputActionButtonComponent.View)?.likeIconView
         }
         
+        @objc private func transparencyChanged() { self.state?.updated(transition: .immediate) }
+
         init(context: AccountContext, frame: CGRect) {
             self.fieldBackgroundView = BlurredBackgroundView(color: nil, enableBlur: true)
             self.fieldBackgroundTint = UIView()
@@ -720,6 +722,7 @@ public final class MessageInputPanelComponent: Component {
             self.textClippingView.clipsToBounds = true
             
             super.init(frame: frame)
+            NotificationCenter.default.addObserver(self, selector: #selector(transparencyChanged), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
             
             self.addSubview(self.bottomGradientView)
             self.addSubview(self.gradientView)
@@ -1649,7 +1652,7 @@ public final class MessageInputPanelComponent: Component {
                 transition.setAlpha(view: vibrancyPlaceholderView, alpha: (hasMediaRecording || hasMediaEditing || component.disabledPlaceholder != nil || component.isChannel) || sharedIsReduceTransparencyEnabled ? 0.0 : 1.0)
             }
             
-            let fieldAlpha = sharedIsReduceTransparencyEnabled ? 0.09 : 1.0
+            let fieldAlpha: CGFloat = 1.0
             transition.setAlpha(view: self.fieldBackgroundView, alpha: (component.disabledPlaceholder != nil || component.isChannel) ? 0.0 : fieldAlpha)
             
             var size = CGSize(width: availableSize.width, height: textFieldSize.height + insets.top + insets.bottom + headerHeight)
@@ -2569,7 +2572,8 @@ public final class MessageInputPanelComponent: Component {
             } else if isEditing || component.style == .story || component.style == .editor {
                 fieldBackgroundIsDark = true
             }
-            self.fieldBackgroundView.updateColor(color: fieldBackgroundIsDark ? UIColor(white: 0.0, alpha: 0.5) : lightFieldColor, transition: transition.containedViewLayoutTransition)
+            let fieldColor = sharedIsReduceTransparencyEnabled ? UIColor(white: 0.14, alpha: 1) : (fieldBackgroundIsDark ? UIColor(white: 0.0, alpha: 0.5) : lightFieldColor)
+            self.fieldBackgroundView.updateColor(color: fieldColor, transition: transition.containedViewLayoutTransition)
             if let placeholder = self.placeholder.view, let vibrancyPlaceholderView = self.vibrancyPlaceholder.view {
                 placeholder.isHidden = self.textFieldExternalState.hasText
                 vibrancyPlaceholderView.isHidden = placeholder.isHidden

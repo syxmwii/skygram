@@ -90,7 +90,7 @@ private enum SkygramMusicChrome: Equatable {
 }
 
 var skygramMusicGlass: Bool {
-    return !AyuLegacyUILaunch.isEnabled && !UIAccessibility.isReduceTransparencyEnabled
+    return !AyuLegacyUILaunch.isEnabled
 }
 
 extension PresentationData {
@@ -641,8 +641,8 @@ final class SkygramMusicController: ViewController {
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         self.russian = russian
         let titles = [russian ? "Главная" : "Home", russian ? "Поиск" : "Search", russian ? "Избранное" : "Favorites", russian ? "История" : "History"]
-        self.sections = SkygramSectionTabs(titles: titles, theme: data.theme, glass: skygramMusicGlass)
-        self.searchSources = SkygramSectionTabs(titles: ["YouTube", "SoundCloud"], theme: data.theme, glass: skygramMusicGlass)
+        self.sections = SkygramSectionTabs(titles: titles, symbols: ["house", "magnifyingglass", "heart", "clock.arrow.circlepath"], theme: data.theme, glass: skygramMusicGlass)
+        self.searchSources = SkygramSectionTabs(titles: ["YouTube", "SoundCloud"], symbols: ["play.rectangle", "waveform"], theme: data.theme, glass: skygramMusicGlass)
         self.searchBar = SearchBarNode(theme: SearchBarNodeTheme(theme: data.theme, hasBackground: false, hasSeparator: false), presentationTheme: data.theme, strings: data.strings, fieldStyle: skygramMusicGlass ? .glass : .modern)
         self.musicTitleView = detailTitle == nil ? CounterControllerTitleView(theme: data.theme) : nil
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: data))

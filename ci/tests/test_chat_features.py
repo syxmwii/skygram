@@ -22,6 +22,17 @@ class ChatFeatures(unittest.TestCase):
             path.write_text(text)
             subprocess.run([swift, str(path)], check=True, timeout=30)
 
+    def test_nortgram_zoom(self):
+        src = source("submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift")
+        code = src[src.index("private func nortGramZoomStops"):src.index("private final class NortGramRoundZoom")]
+        self.run_swift("import Foundation\n" + code + """
+precondition(nortGramZoomStops(minimum: 0.5, maximum: 10, ultraWide: true, switches: [1, 3], threshold: 2) == [0.5, 1, 2, 3])
+precondition(nortGramZoomStops(minimum: 1, maximum: 4, ultraWide: false, switches: [0.5, 1, 5], threshold: 1) == [1, 4])
+precondition(nortGramZoomStops(minimum: 1, maximum: 1, ultraWide: false, switches: [], threshold: 2) == [1])
+precondition(nortGramZoomStops(minimum: 1, maximum: 3, ultraWide: true, switches: [2.5, 2.5], threshold: 2.51) == [1, 2.5])
+precondition(nortGramZoomStops(minimum: 1, maximum: .nan, ultraWide: false, switches: [], threshold: 0).isEmpty)
+""")
+
     def test_nortgram_format(self):
         node = source("submodules/TelegramUI/Sources/ChatControllerNode.swift")
         self.run_swift("""
@@ -137,7 +148,7 @@ precondition(Set(sections).isSubset(of: Set(AyuScreenPage.main.sections)))
     def test_expandable_settings(self):
         screen = source("Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift")
         sections = screen[screen.index("private enum AyuScreenSection"):screen.index("private enum AyuScreenPage")]
-        entries = screen[screen.index("private enum AyuScreenEntry"):screen.index("    static func <(lhs: AyuScreenEntry")]
+        entries = screen[screen.index("private struct NortGramFavoriteChip"):screen.index("    static func <(lhs: AyuScreenEntry")]
         fold = screen[screen.index("private extension AyuScreenSection"):screen.index("private func ayuScreenEntries(")]
         self.run_swift(sections + """
 private typealias ItemListSectionId = Int32

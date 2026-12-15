@@ -161,7 +161,7 @@ public final class AyuGramSecurity {
     public static let didChange = Notification.Name("AyuGram.Security.didChange")
     public static let relayEnabled = false
     public static let relayURL = "https://skygram.invalid"
-    public static let releaseURL = "https://github.com/syxmwii/skygram/releases/download/build-"
+    public static let integrityURL = "https://nortgram-badges.skytutorial.workers.dev/v1/builds/"
 
     public static let officialRepository = "syxmwii/skygram"
 
@@ -572,12 +572,14 @@ public final class AyuGramSecurity {
             completion(.unknown)
             return
         }
-        guard build > 0, let url = URL(string: "\(AyuGramSecurity.releaseURL)\(build)/NortGram-\(variant)-\(build).integrity.json") else {
+        guard build > 0, let url = URL(string: AyuGramSecurity.integrityURL + "\(variant)/\(build)") else {
             completion(.unknown)
             return
         }
         let session = URLSession(configuration: .ephemeral)
-        session.dataTask(with: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0), completionHandler: { data, response, error in
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0)
+        request.setValue("NortGram/1.0", forHTTPHeaderField: "User-Agent")
+        session.dataTask(with: request, completionHandler: { data, response, error in
             session.finishTasksAndInvalidate()
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             if error != nil || (code != 200 && code != 404) {

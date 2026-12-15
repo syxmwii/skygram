@@ -13,6 +13,12 @@ public final class StaticGlassBackgroundView: UIView {
     private var systemGlassView: UIVisualEffectView?
     private var systemGlassTint: UIColor?
     private var blurView: UIVisualEffectView?
+    private var configuration: (CGSize, CGFloat, Bool, StaticGlassTint, Bool, SkygramGlassReplacement)?
+
+    @objc private func transparencyChanged() {
+        guard let (size, radius, dark, tint, system, replacement) = configuration else { return }
+        self.update(size: size, cornerRadius: radius, isDark: dark, tint: tint, useSystemGlass: system, replacement: replacement)
+    }
 
     override public init(frame: CGRect) {
         self.imageView = UIImageView()
@@ -21,6 +27,7 @@ public final class StaticGlassBackgroundView: UIView {
 
         super.init(frame: frame)
 
+        NotificationCenter.default.addObserver(self, selector: #selector(transparencyChanged), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
         self.addSubview(self.imageView)
         self.addSubview(self.contentView)
     }
@@ -32,6 +39,7 @@ public final class StaticGlassBackgroundView: UIView {
     /// `updateFrame` sets the frames of the image and the content as the caller animates this view's own frame (they
     /// are set at once without it). `animateImageChange` crossfades to a new image (a tint chosen or cleared).
     public func update(size: CGSize, cornerRadius: CGFloat, isDark: Bool, tint: StaticGlassTint, animateImageChange: Bool = false, useSystemGlass: Bool = false, replacement: SkygramGlassReplacement = .custom, updateFrame: ((UIView, CGRect) -> Void)? = nil) {
+        configuration = (size, cornerRadius, isDark, tint, useSystemGlass, replacement)
         let setFrame: (UIView, CGRect) -> Void = updateFrame ?? { view, frame in
             view.frame = frame
         }
@@ -91,7 +99,7 @@ public final class StaticGlassBackgroundView: UIView {
         self.systemGlassView = nil
         self.systemGlassTint = nil
         self.imageView.isHidden = false
-        let opaqueFallback = replacement == .solid || ((useSystemGlass || replacement == .blur) && reduceTransparency)
+        let opaqueFallback = replacement == .solid || reduceTransparency
         self.legacyBackgroundView?.isHidden = !(AyuLegacyUILaunch.isEnabled || opaqueFallback)
         if AyuLegacyUILaunch.isEnabled || opaqueFallback {
             let legacyBackgroundView: UIView
@@ -115,6 +123,8 @@ public final class StaticGlassBackgroundView: UIView {
                 fillColor = UIColor(white: 0.0, alpha: opaqueFallback ? 1.0 : 0.3)
             }
             legacyBackgroundView.backgroundColor = fillColor
+            legacyBackgroundView.layer.borderWidth = reduceTransparency ? 1 : 0
+            legacyBackgroundView.layer.borderColor = UIColor(white: isDark ? 0.52 : 0.56, alpha: 1).cgColor
             legacyBackgroundView.layer.cornerRadius = min(cornerRadius, min(size.width, size.height) * 0.5)
             setFrame(legacyBackgroundView, CGRect(origin: CGPoint(), size: size))
             return

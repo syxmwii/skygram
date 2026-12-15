@@ -1007,6 +1007,176 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
     }
 }
 
+private func nortGramZoomStops(minimum: CGFloat, maximum: CGFloat, ultraWide: Bool, switches: [CGFloat], threshold: CGFloat) -> [CGFloat] {
+    guard minimum.isFinite, maximum.isFinite, minimum > 0, maximum >= minimum else { return [] }
+    var factors: [CGFloat] = ultraWide ? [0.5, 1] : [1]
+    factors += switches.filter { $0 > 1 }
+    if threshold > 1 { factors.append(threshold) }
+    if !factors.contains(where: { $0 > 1 && $0 <= maximum }) { factors.append(maximum) }
+    return factors.filter { $0.isFinite && $0 >= minimum && $0 <= maximum }.sorted().reduce(into: [CGFloat]()) { values, value in
+        if let last = values.last, value - last < 0.05 { return }
+        values.append(value)
+    }
+}
+
+private final class NortGramRoundZoom: UIView {
+    private let background = UIView()
+    private let selection = UIView()
+    private let feedback = UISelectionFeedbackGenerator()
+    private var buttons: [UIButton] = []
+    private var stops: [CGFloat] = []
+    private var selected = -1
+    private var previous: CGFloat?
+    private var observation: NSKeyValueObservation?
+    private weak var device: AVCaptureDevice?
+    private var neutral: CGFloat = 1
+    private var minimum: CGFloat = 1
+    private var maximum: CGFloat = 1
+    private var start: CGFloat = 1
+    private var generation = 0
+    var choose: ((CGFloat, Bool) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        background.isUserInteractionEnabled = false
+        selection.isUserInteractionEnabled = false
+        addSubview(background)
+        addSubview(selection)
+        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(drag(_:))))
+        NotificationCenter.default.addObserver(self, selector: #selector(style), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
+        style()
+        alpha = 0
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func style() {
+        let solid = UIAccessibility.isReduceTransparencyEnabled
+        background.backgroundColor = UIColor(white: 0.08, alpha: solid ? 1 : 0.74)
+        background.layer.borderColor = UIColor(white: 0.46, alpha: 1).cgColor
+        background.layer.borderWidth = solid ? 1 : 0
+        selection.backgroundColor = UIColor(white: 0.24, alpha: 1)
+    }
+
+    func follow(_ camera: CameraProtocol, position: Camera.Position) {
+        generation += 1
+        let token = generation
+        observation = nil
+        previous = nil
+        selected = -1
+        alpha = 0
+        func resolve(_ retries: Int) {
+            camera.roundZoomInput { [weak self] input, neutral in
+                guard let self, self.generation == token else { return }
+                guard let input, input.position == position, input.maxAvailableVideoZoomFactor > 1 else {
+                    if retries > 0 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                            if self?.generation == token { resolve(retries - 1) }
+                        }
+                    }
+                    return
+                }
+                self.bind(input, neutral: max(1, neutral))
+            }
+        }
+        resolve(15)
+    }
+
+    private func bind(_ device: AVCaptureDevice, neutral: CGFloat) {
+        self.device = device
+        self.neutral = neutral
+        minimum = max(1, device.minAvailableVideoZoomFactor) / neutral
+        maximum = device.maxAvailableVideoZoomFactor / neutral
+        var ultraWide = false
+        var switches: [CGFloat] = []
+        if #available(iOS 13.0, *), device.isVirtualDevice {
+            ultraWide = device.position == .back && device.constituentDevices.contains { $0.deviceType == .builtInUltraWideCamera }
+            switches = device.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat($0.doubleValue) / neutral }
+        }
+        stops = nortGramZoomStops(minimum: minimum, maximum: maximum, ultraWide: ultraWide, switches: switches, threshold: device.activeFormat.videoZoomFactorUpscaleThreshold / neutral)
+        buttons.forEach { $0.removeFromSuperview() }
+        buttons = []
+        guard stops.count >= 2 else { return }
+        for index in stops.indices {
+            let button = UIButton(type: .custom)
+            button.tag = index
+            button.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.7
+            button.addTarget(self, action: #selector(tap(_:)), for: .touchUpInside)
+            addSubview(button)
+            buttons.append(button)
+        }
+        alpha = 1
+        refresh()
+        observation = device.observe(\.videoZoomFactor, options: [.new]) { [weak self] input, _ in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.device === input else { return }
+                self.refresh()
+            }
+        }
+    }
+
+    private func refresh() {
+        guard let device, !buttons.isEmpty else { return }
+        let factor = device.videoZoomFactor / neutral
+        let index = stops.indices.min { abs(log(stops[$0] / factor)) < abs(log(stops[$1] / factor)) } ?? 0
+        if let old = previous, !isHidden, window != nil,
+           stops.contains(where: { (old < $0 && factor >= $0) || (old > $0 && factor <= $0) }) {
+            feedback.selectionChanged()
+        }
+        previous = factor
+        let changed = selected != index
+        let animated = changed && selected >= 0 && !UIAccessibility.isReduceMotionEnabled
+        selected = index
+        for (i, button) in buttons.enumerated() where changed || i == index {
+            let value = i == index ? factor : stops[i]
+            let text = String(format: "%.1f", Double(value)).replacingOccurrences(of: ".0", with: "") + "×"
+            button.setTitle(text, for: .normal)
+            button.setTitleColor(i == index ? .systemYellow : .white, for: .normal)
+            button.accessibilityTraits = i == index ? [.button, .selected] : .button
+        }
+        if changed {
+            setNeedsLayout()
+            if animated {
+                UIView.animate(withDuration: 0.16, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut], animations: { self.layoutIfNeeded() })
+            }
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard buttons.indices.contains(selected) else { return }
+        let width = min(50, bounds.width / CGFloat(buttons.count))
+        let x = (bounds.width - width * CGFloat(buttons.count)) / 2
+        background.frame = bounds.insetBy(dx: x, dy: 3)
+        background.layer.cornerRadius = background.bounds.height / 2
+        for (i, button) in buttons.enumerated() {
+            button.frame = CGRect(x: x + CGFloat(i) * width, y: 0, width: width, height: bounds.height)
+        }
+        selection.frame = buttons[selected].frame.insetBy(dx: 3, dy: 6)
+        selection.layer.cornerRadius = selection.bounds.height / 2
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        return !buttons.isEmpty && background.frame.insetBy(dx: 0, dy: -3).contains(point)
+    }
+
+    @objc private func tap(_ sender: UIButton) {
+        guard stops.indices.contains(sender.tag) else { return }
+        feedback.prepare()
+        choose?(stops[sender.tag], true)
+    }
+
+    @objc private func drag(_ gesture: UIPanGestureRecognizer) {
+        guard let device, let last = stops.last else { return }
+        if gesture.state == .began { start = device.videoZoomFactor / neutral; feedback.prepare() }
+        guard gesture.state == .began || gesture.state == .changed else { return }
+        let delta = gesture.translation(in: self).x / max(1, background.bounds.width)
+        choose?(min(maximum, max(minimum, start * pow(last / minimum, delta))), false)
+    }
+}
+
 public class VideoMessageCameraScreen: ViewController {
     public enum CaptureResult {
         public struct Video {
@@ -1027,7 +1197,6 @@ public class VideoMessageCameraScreen: ViewController {
         private var didFallbackToLegacyCamera = false
         private let cameraFailureDisposable = MetaDisposable()
         fileprivate var camera: CameraProtocol?
-        private var pinchStartTimestamp: Double?
         private let updateState: ActionSlot<CameraState>
         
         fileprivate var liveUploadInterface: LegacyLiveUploadInterface?
@@ -1037,11 +1206,7 @@ public class VideoMessageCameraScreen: ViewController {
         fileprivate let backgroundView: UIVisualEffectView
         fileprivate let containerView: UIView
         fileprivate let componentHost: ComponentView<ViewControllerComponentContainer.Environment>
-        private let zoomSlider = UISlider()
-        @objc private func changeRoundZoom() {
-            self.camera?.setZoomLevel(CGFloat(zoomSlider.value))
-        }
-
+        private let zoomSlider = NortGramRoundZoom(frame: .zero)
         fileprivate let previewContainerView: UIView
         fileprivate let previewContainerContentView: UIView
         private var previewSnapshotView: UIView?
@@ -1196,11 +1361,11 @@ public class VideoMessageCameraScreen: ViewController {
             self.view.addSubview(self.containerView)
             
             self.containerView.addSubview(self.previewContainerView)
-            zoomSlider.maximumValue = 3
-            zoomSlider.minimumTrackTintColor = .white
-            zoomSlider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.45)
-            zoomSlider.accessibilityLabel = Locale.preferredLanguages.first?.hasPrefix("ru") == true ? "Масштаб камеры" : "Camera zoom"
-            zoomSlider.addTarget(self, action: #selector(changeRoundZoom), for: .valueChanged)
+            zoomSlider.choose = { [weak self] value, animate in
+                guard let self else { return }
+                let reduce = UIAccessibility.isReduceMotionEnabled || self.context.sharedContext.currentPresentationData.with { $0.reduceMotion }
+                self.camera?.rampZoom(value, rate: animate && !reduce ? 7 : 0)
+            }
             self.containerView.addSubview(zoomSlider)
 
             self.previewContainerContentView.addSubview(self.mainPreviewView)
@@ -1311,7 +1476,7 @@ public class VideoMessageCameraScreen: ViewController {
                 }
                 
                 if previousPosition != position {
-                    if !AyuGramSettings.shared.video.roundKeepZoom { self.zoomSlider.value = 0 }
+                    if SkygramChatFeature.roundSlider.enabled, let current = self.camera { self.zoomSlider.follow(current, position: position) }
                     if SkygramChatFeature.roundFlip.enabled && !UIAccessibility.isReduceMotionEnabled && !self.context.sharedContext.currentPresentationData.with({ $0.reduceMotion }) {
                         let rotation = CAKeyframeAnimation(keyPath: "transform.rotation.y")
                         rotation.values = [0.0, Double.pi / 2, -Double.pi / 2, 0.0]
@@ -1345,6 +1510,7 @@ public class VideoMessageCameraScreen: ViewController {
             camera.startCapture()
             
             self.camera = camera
+            if SkygramChatFeature.roundSlider.enabled { self.zoomSlider.follow(camera, position: self.cameraState.position) }
             
             Queue.mainQueue().justDispatch {
                 self.startRecording.invoke(Void())
@@ -1422,33 +1588,11 @@ public class VideoMessageCameraScreen: ViewController {
         }
         
         @objc private func handlePinch(_ gestureRecognizer: UIPinchGestureRecognizer) {
-            switch gestureRecognizer.state {
-            case .began:
-                self.pinchStartTimestamp = CACurrentMediaTime()
-            case .changed:
-                guard let camera = self.camera else {
-                    return
-                }
-                let scale = gestureRecognizer.scale
-                camera.setZoomDelta(scale)
-                gestureRecognizer.scale = 1.0
-            case .ended:
-                let pinchStartTimestamp = self.pinchStartTimestamp
-                self.pinchStartTimestamp = nil
-                if let pinchStartTimestamp, CACurrentMediaTime() - pinchStartTimestamp <= 0.5 {
-                    return
-                }
-                self.camera?.rampZoom(1.0, rate: 8.0)
-            case .cancelled:
-                self.pinchStartTimestamp = nil
-                self.camera?.rampZoom(1.0, rate: 8.0)
-            case .failed:
-                self.pinchStartTimestamp = nil
-            default:
-                break
-            }
+            guard gestureRecognizer.state == .changed, let camera = self.camera else { return }
+            camera.setZoomDelta(gestureRecognizer.scale)
+            gestureRecognizer.scale = 1.0
         }
-                
+
         private var animatingIn = false
         func animateIn() {
             self.animatingIn = true

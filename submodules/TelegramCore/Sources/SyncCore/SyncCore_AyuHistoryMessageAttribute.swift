@@ -6,7 +6,9 @@ public final class AyuHistoryMessageAttribute: MessageAttribute {
     public let originalText: String
     public let editedAt: Int32?
     public let deletedAt: Int32?
-    public init(originalText: String, editedAt: Int32?, deletedAt: Int32?) {
+    public let deletedByMe: Bool
+    public init(originalText: String, editedAt: Int32?, deletedAt: Int32?, deletedByMe: Bool = false) {
+        self.deletedByMe = deletedByMe
         self.originalText = originalText
         self.editedAt = editedAt
         self.deletedAt = deletedAt
@@ -18,11 +20,13 @@ public final class AyuHistoryMessageAttribute: MessageAttribute {
         return AyuHistoryMessageAttribute(originalText: self.editedAt == nil ? "" : self.originalText, editedAt: self.editedAt, deletedAt: nil)
     }
     public init(decoder: PostboxDecoder) {
+        self.deletedByMe = decoder.decodeBoolForKey("mine", orElse: false)
         self.originalText = decoder.decodeStringForKey("t", orElse: "")
         self.editedAt = decoder.decodeOptionalInt32ForKey("e")
         self.deletedAt = decoder.decodeOptionalInt32ForKey("d")
     }
     public func encode(_ encoder: PostboxEncoder) {
+        if self.deletedByMe { encoder.encodeBool(true, forKey: "mine") }
         encoder.encodeString(self.originalText, forKey: "t")
         if let editedAt { encoder.encodeInt32(editedAt, forKey: "e") } else { encoder.encodeNil(forKey: "e") }
         if let deletedAt { encoder.encodeInt32(deletedAt, forKey: "d") } else { encoder.encodeNil(forKey: "d") }

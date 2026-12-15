@@ -53,3 +53,56 @@ test("badge management and legacy reads", async () => {
   assert.equal((await (await call("admin/list")).json()).entries.length,2)
   assert.equal((await (await call("badges/2/history")).json()).history.length,3)
 })
+
+test("build publishing is isolated, validated and idempotent", async () => {
+  const values = new Map()
+  const env = {ADMIN_KEY:"a".repeat(64),BUILD_KEY:"b".repeat(64),BADGES:{
+    get:key=>values.get(key), put:(key,value)=>values.set(key,value)
+  }}
+  const call = (body,key) => worker.fetch(new Request("https://localhost/v1/builds/custom/45",{
+    method:body?"PUT":"GET",headers:{Authorization:"Bearer "+key,"Content-Length":String(JSON.stringify(body||{}).length)},
+    body:body?JSON.stringify(body):undefined
+  }),env)
+  const data = {build:45,images:{NortGram:"a".repeat(64)}}
+  assert.equal((await call()).status,404)
+  assert.equal((await call(data,env.ADMIN_KEY)).status,403)
+  assert.equal((await call({...data,build:46},env.BUILD_KEY)).status,400)
+  assert.equal((await call({build:45,images:{}},env.BUILD_KEY)).status,400)
+  for(let i=0;i<2;i++) assert.equal((await call(data,env.BUILD_KEY)).status,200)
+  assert.deepEqual(await (await call()).json(),data)
+  assert.equal((await call({...data,images:{NortGram:"b".repeat(64)}},env.BUILD_KEY)).status,409)
+})
+test("catalog downloads, moderation and ownership", async () => {
+  const values = new Map(), meta = new Map()
+  const env = {ADMIN_KEY:"a".repeat(64),BADGES:{
+    get:key=>values.get(key),delete:key=>values.delete(key),
+    put:(key,value,opts)=>{values.set(key,value);meta.set(key,opts?.metadata)},
+    list:({prefix})=>({keys:[...values.keys()].filter(name=>name.startsWith(prefix)).map(name=>({name,metadata:meta.get(name)})),list_complete:true})
+  }}
+  const call=(path,method="GET",body,token,id="42")=>worker.fetch(new Request("https://localhost/v1/"+path,{method,body,headers:{
+    Authorization:"Bearer "+token,"X-NortGram-Account":id,"Content-Length":typeof body==="string"?String(body.length):"2000"
+  }}),env)
+  const base="market/api/"
+  const result=await (await call(base+"plugins")).json()
+  assert.equal(result.items.length,2)
+  for(const item of result.items) {
+    const file=await (await call("market/files/"+item.slug+".js")).arrayBuffer()
+    assert.equal(Buffer.from(await crypto.subtle.digest("SHA-256",file)).toString("hex"), item.file.sha256)
+  }
+  assert.equal((await call(base+"mine")).status,403)
+  assert.equal((await call("market/review")).status,403)
+  const {token}=await (await call("badges/42","PUT",JSON.stringify({role:"member",operation:"invite"}),env.ADMIN_KEY)).json()
+  const form = new FormData()
+  form.append("meta",JSON.stringify({name:"Sample",description:"A long description"}))
+  form.append("file",new Blob(["// @id sample\n// @version 1.0\nconsole.log('test')"]),"sample.js")
+  const {submission}=await (await call(base+"submit","POST",form,token)).json()
+  assert.equal(submission.status,"pending")
+  assert.equal((await call(base+"plugins/sample")).status,404)
+  const review="market/review/"+submission.sid
+  assert.equal((await call(review,"PUT",'{"status":"approved"}',token)).status,403)
+  assert.equal((await call(review,"PUT",'{"status":"approved"}',env.ADMIN_KEY)).status,200)
+  assert.equal((await call(base+"plugins/sample")).status,200)
+  assert.equal((await call(base+"plugins/sample","DELETE",null,token,"43")).status,403)
+  assert.equal((await call(base+"plugins/sample","DELETE",null,token)).status,200)
+  assert.equal((await call(base+"plugins/sample")).status,404)
+})

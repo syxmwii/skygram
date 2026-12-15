@@ -52,7 +52,7 @@ func _internal_deleteMessagesInteractively(account: Account, messageIds: [Messag
             }
         }
 
-        deleteMessagesInteractively(transaction: transaction, stateManager: account.stateManager, postbox: account.postbox, messageIds: messageIds, type: type, removeIfPossiblyDelivered: true)
+        deleteMessagesInteractively(transaction: transaction, stateManager: account.stateManager, postbox: account.postbox, messageIds: messageIds, type: type, removeIfPossiblyDelivered: true, retainAuthor: account.peerId)
         return ephemeralRequests
     }
     |> mapToSignal { ephemeralRequests -> Signal<Void, NoError> in
@@ -82,7 +82,7 @@ func _internal_deleteMessagesInteractively(account: Account, messageIds: [Messag
     }
 }
     
-func deleteMessagesInteractively(transaction: Transaction, stateManager: AccountStateManager?, postbox: Postbox, messageIds initialMessageIds: [MessageId], type: InteractiveMessagesDeletionType, deleteAllInGroup: Bool = false, removeIfPossiblyDelivered: Bool) {
+func deleteMessagesInteractively(transaction: Transaction, stateManager: AccountStateManager?, postbox: Postbox, messageIds initialMessageIds: [MessageId], type: InteractiveMessagesDeletionType, deleteAllInGroup: Bool = false, removeIfPossiblyDelivered: Bool, retainAuthor: PeerId? = nil) {
     let initialMessageIds = ayuGhostMirrorDeletion(transaction: transaction, ids: initialMessageIds)
     var messageIds: [MessageAndThreadId] = []
     if deleteAllInGroup {
@@ -187,7 +187,12 @@ func deleteMessagesInteractively(transaction: Transaction, stateManager: Account
             }
         }
     }
-    _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: messageIds.map(\.messageId))
+    let ids = messageIds.map(\.messageId)
+    let copies = nortGramOwnDeletedCopies(transaction: transaction, mediaBox: postbox.mediaBox, ids: ids, author: retainAuthor)
+    _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: ids)
+    if !copies.isEmpty {
+        let _ = transaction.addMessages(copies, location: .Random)
+    }
     
     stateManager?.notifyDeletedMessages(messageIds: messageIds.map(\.messageId))
     

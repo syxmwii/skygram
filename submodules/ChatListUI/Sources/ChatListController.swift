@@ -8675,7 +8675,7 @@ private final class SkygramUnifiedChats: ViewController {
         let labels = smart
             ? (self.russian ? ["Личные · новые", "Упоминания", "Ответить"] : ["Unread DMs", "Mentions", "To reply"])
             : (self.russian ? ["Все", "Непрочитанные", "Упоминания"] : ["All", "Unread", "Mentions"])
-        self.filters = SkygramSectionTabs(titles: labels, theme: data.theme, glass: !AyuLegacyUILaunch.isEnabled)
+        self.filters = SkygramSectionTabs(titles: labels, symbols: smart ? ["person.crop.circle", "at", "arrowshape.turn.up.left"] : ["tray.full", "envelope.badge", "at"], theme: data.theme, glass: !AyuLegacyUILaunch.isEnabled)
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: data))
         self.title = russian ? "Аккаунты вместе" : "All accounts"
         if let filters {

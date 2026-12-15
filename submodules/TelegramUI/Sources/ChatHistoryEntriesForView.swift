@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import Postbox
 import TelegramCore
+import SGSimpleSettings
 import TemporaryCachedPeerDataManager
 import Emoji
 import AccountContext
@@ -168,8 +169,10 @@ func chatHistoryEntriesForView(
         }
     }
     
+    let showOwnDeleted = AyuGramSettings.shared.extra.retainMyDeletedMessages
     var count = 0
     loop: for entry in view.entries {
+        if !showOwnDeleted && entry.message.ayuHistory?.deletedByMe == true { continue }
         var message = entry.message.withAppliedEphemeralReplacementMessage()
         var isRead = entry.isRead
         

@@ -100,6 +100,8 @@ public protocol CameraProtocol: AnyObject {
     func focus(at point: CGPoint, autoFocus: Bool)
     func setFps(_ fps: Double)
     func setFlashMode(_ flashMode: Camera.FlashMode)
+    // Resolve the recording input on its session queue, including the front MultiCam input.
+    func roundZoomInput(_ completion: @escaping (AVCaptureDevice?, CGFloat) -> Void)
     func setZoomLevel(_ zoomLevel: CGFloat)
     func setZoomDelta(_ zoomDelta: CGFloat)
     func setZoomScale(_ zoomScale: CGFloat)

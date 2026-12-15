@@ -561,6 +561,14 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
         self.flashModePromise.set(flashMode)
     }
 
+    func roundZoomInput(_ completion: @escaping (AVCaptureDevice?, CGFloat) -> Void) {
+        self.sessionQueue.async { [weak self] in
+            let device = self?.activeDevice
+            let neutral = device.map { roundVideoNeutralZoomFactor(device: $0) } ?? 1
+            DispatchQueue.main.async { completion(device, neutral) }
+        }
+    }
+
     func setZoomLevel(_ zoomLevel: CGFloat) {
         self.updateZoom { device in
             return roundVideoNeutralZoomFactor(device: device) * (1.0 + zoomLevel)
@@ -579,7 +587,10 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
                 return
             }
             self.withLockedDevice(device) { device in
-                device.ramp(toVideoZoomFactor: self.clampedZoom(zoomLevel * roundVideoNeutralZoomFactor(device: device), device: device), withRate: Float(rate))
+                let target = self.clampedZoom(zoomLevel * roundVideoNeutralZoomFactor(device: device), device: device)
+                device.cancelVideoZoomRamp()
+                if rate > 0 { device.ramp(toVideoZoomFactor: target, withRate: Float(rate)) }
+                else { device.videoZoomFactor = target }
             }
         }
     }
@@ -1000,7 +1011,7 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
             defer { device.unlockForConfiguration() }
             device.activeFormat = format
             if #available(iOS 15.0, *), device.isVirtualDevice {
-                device.setPrimaryConstituentDeviceSwitchingBehavior(.locked, restrictedSwitchingBehaviorConditions: [])
+                device.setPrimaryConstituentDeviceSwitchingBehavior(roundVideoNeutralZoomFactor(device: device) > 1 ? .auto : .locked, restrictedSwitchingBehaviorConditions: [])
             }
             if device.isLowLightBoostSupported {
                 device.automaticallyEnablesLowLightBoostWhenAvailable = frameRate <= AyuGramRoundVideoQuality.standardFrameRate
@@ -1197,6 +1208,7 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
                 return
             }
             self.withLockedDevice(device) { device in
+                if device.isRampingVideoZoom { device.cancelVideoZoomRamp() }
                 device.videoZoomFactor = self.clampedZoom(value(device), device: device)
             }
         }

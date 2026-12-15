@@ -95,9 +95,15 @@ struct AyuGramSettingsTests {
         #endif
         #if AYUGRAM_EXTRA_SETTINGS
         assert(store.extra == AyuGramExtraSettings(), "New options start with their defaults")
+        assert(!store.extra.retainMyDeletedMessages)
+        store.updateExtra { $0.retainMyDeletedMessages = true }
+        assert(AyuGramSettings(defaults: defaults).extra.retainMyDeletedMessages)
+        store.updateExtra { $0.retainMyDeletedMessages = false }
+        assert(!AyuGramSettings(defaults: defaults).extra.retainMyDeletedMessages)
         assert(store.extra.ignoreCopyProtection && store.extra.allowScreenshots && store.extra.readOnSend && store.extra.offlineAfterSending)
         defaults.set(Data(#"{"allowScreenshots":false}"#.utf8), forKey: "swiftgram.ayuGram.extra.v1")
         let partial = AyuGramSettings(defaults: defaults).extra
+        assert(!partial.retainMyDeletedMessages)
         assert(!partial.allowScreenshots && partial.ignoreCopyProtection && partial.offlineAfterSending && partial.ghostQuickToggle, "Missing keys keep their defaults")
         let privacyBeforeExtra = store.snapshot
         let clientBeforeExtra = store.client

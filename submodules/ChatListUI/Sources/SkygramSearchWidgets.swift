@@ -10,6 +10,27 @@ import UIKit
 import SGSimpleSettings
 import TelegramPresentationData
 import ComponentFlow
+import GlassBackgroundComponent
+
+private final class NortGramWidgetPill: UIView {
+    private let panel = GlassBackgroundView()
+    let icon = UIImageView()
+    var dark = false
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        panel.isUserInteractionEnabled = false
+        icon.contentMode = .scaleAspectFit
+        addSubview(panel)
+        addSubview(icon)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        panel.frame = bounds
+        panel.update(size: bounds.size, cornerRadius: bounds.height / 2, isDark: dark, tintColor: .init(kind: .panel), transition: .immediate)
+        icon.frame = CGRect(x: 10, y: (bounds.height - 16) / 2, width: 16, height: 16)
+    }
+}
 
 /// Compact, horizontally scrolling pills hosted by the search accessory.
 final class SkygramSearchWidgetsView: UIView {
@@ -297,8 +318,8 @@ final class SkygramSearchWidgetsView: UIView {
     }
 
     private static func makePill() -> (UILabel, UILabel, UIView) {
-        let container = UIView()
-        container.layer.cornerRadius = 15.0
+        let container = NortGramWidgetPill(frame: .zero)
+        container.layer.cornerRadius = 17.0
         container.layer.masksToBounds = true
         let title = UILabel()
         title.font = .systemFont(ofSize: 12.0, weight: .medium)
@@ -311,7 +332,7 @@ final class SkygramSearchWidgetsView: UIView {
         title.translatesAutoresizingMaskIntoConstraints = false
         value.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            title.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10.0),
+            title.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 31.0),
             title.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             value.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 6.0),
             value.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10.0),
@@ -363,7 +384,7 @@ final class SkygramSearchWidgetsView: UIView {
         eventPill.2.isHidden = !SkygramWidgetsSettings.events
         contactsPill.2.isHidden = !SkygramWidgetsSettings.contacts
         musicPill.2.isHidden = !SkygramWidgetsSettings.music
-        contactsPill.0.text = "★"
+        contactsPill.0.text = russian ? "Контакты" : "Contacts"
         contactsPill.1.text = russian ? "Контакты" : "Contacts"
         eventPill.0.text = russian ? "Планы" : "Plans"
         let ids = SkygramWidgetsSettings.identifiers
@@ -375,7 +396,7 @@ final class SkygramSearchWidgetsView: UIView {
                 stackView.insertArrangedSubview(pill.2, at: position)
             }
             let size = SkygramWidgetsSettings.size(id)
-            let height = CGFloat(24 + size * 6)
+            let height: CGFloat = 34
             pill.2.constraints.first(where: { $0.firstAttribute == .height && $0.secondItem == nil })?.constant = height
             pill.2.layer.cornerRadius = height * 0.5
             pill.0.font = .systemFont(ofSize: CGFloat(10 + size * 2), weight: .medium)
@@ -396,9 +417,15 @@ final class SkygramSearchWidgetsView: UIView {
         }
         liveChanged()
         let searchTheme = theme.rootController.navigationSearchBar
-        for pill in pills {
-            pill.2.backgroundColor = searchTheme.inputFillColor
-            pill.0.textColor = searchTheme.inputIconColor
+        let icons = ["banknote", "cloud.sun", "wind", "cloud.rain", "clock", "calendar", "calendar.badge.clock", "person.2", "music.note"]
+        for (index, pill) in pills.enumerated() {
+            if let surface = pill.2 as? NortGramWidgetPill {
+                surface.dark = theme.overallDarkAppearance
+                surface.icon.image = UIImage(systemName: icons[index], withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))
+                surface.icon.tintColor = theme.list.itemAccentColor
+                surface.setNeedsLayout()
+            }
+            pill.0.textColor = theme.list.itemSecondaryTextColor
             pill.1.textColor = searchTheme.inputTextColor
         }
         self.updateAccessibility()

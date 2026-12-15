@@ -385,6 +385,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
     public var disableLinkWarning = false
     public var disableGreetingSticker = false
     public var dimDeletedMessages = false
+    public var retainMyDeletedMessages = false
     public var repeatMessage = true
     public var confirmStickers = false
     public var confirmGifs = false
@@ -428,6 +429,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
         self.androidInterface = try container.decodeIfPresent(Bool.self, forKey: .androidInterface) ?? defaults.androidInterface
         self.disableLinkWarning = try container.decodeIfPresent(Bool.self, forKey: .disableLinkWarning) ?? defaults.disableLinkWarning
         self.disableGreetingSticker = try container.decodeIfPresent(Bool.self, forKey: .disableGreetingSticker) ?? defaults.disableGreetingSticker
+        self.retainMyDeletedMessages = try container.decodeIfPresent(Bool.self, forKey: .retainMyDeletedMessages) ?? false
         self.dimDeletedMessages = try container.decodeIfPresent(Bool.self, forKey: .dimDeletedMessages) ?? defaults.dimDeletedMessages
         self.repeatMessage = try container.decodeIfPresent(Bool.self, forKey: .repeatMessage) ?? defaults.repeatMessage
         self.confirmStickers = try container.decodeIfPresent(Bool.self, forKey: .confirmStickers) ?? defaults.confirmStickers

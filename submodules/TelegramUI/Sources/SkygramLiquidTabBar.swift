@@ -646,14 +646,17 @@ private final class SkygramGlassSurface: UIView {
         super.init(frame: frame)
         glass.isUserInteractionEnabled = false
         addSubview(glass)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshContrast), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
     }
+
+    @objc private func refreshContrast() { style(dark: darkMode, radius: radius) }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func style(dark: Bool, radius: CGFloat) {
         layer.cornerRadius = radius
         layer.borderColor = UIColor.white.withAlphaComponent(dark ? 0.24 : 0.4).cgColor
-        layer.borderWidth = 1 / UIScreen.main.scale
+        layer.borderWidth = UIAccessibility.isReduceTransparencyEnabled ? 0 : 1 / UIScreen.main.scale
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOffset = CGSize(width: 0, height: 5)
         layer.shadowOpacity = dark ? 0.2 : 0.09

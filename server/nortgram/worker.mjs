@@ -1,3 +1,4 @@
+import {services} from "./services.mjs"
 const roles = new Set(["owner", "admin", "developer", "support", "tester", "designer", "premium", "early", "member", "none"])
 const reply = (value, status = 200) => Response.json(value, {status, headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})
 async function authorized(request, env) {
@@ -45,6 +46,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     const path = url.pathname
+    if (path.startsWith("/v1/builds/") || path.startsWith("/v1/market/")) return services(request,env,authorized)
     if (path === "/v1/admin" || path === "/v1/admin/list") {
       if (!(await authorized(request,env))) return reply({},403)
       if (request.method !== "GET") return reply({},405)

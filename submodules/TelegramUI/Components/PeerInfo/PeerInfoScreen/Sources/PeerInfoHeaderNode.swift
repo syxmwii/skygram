@@ -3118,13 +3118,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 button = current
             } else {
                 button = UIButton(type: .custom)
-                let effect: UIVisualEffect
-                if #available(iOS 26.0, *) {
-                    effect = UIGlassEffect(style: .regular)
-                } else {
-                    effect = UIBlurEffect(style: .systemUltraThinMaterialDark)
-                }
-                let background = UIVisualEffectView(effect: effect)
+                let background = NortGramProfileAudioSurface(effect: nil)
+                background.configure()
                 background.isUserInteractionEnabled = false
                 background.clipsToBounds = true
                 background.layer.cornerRadius = 20.0
@@ -4173,5 +4168,22 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         let maskAnchorPoint = CGPoint(x: 0.5, y: self.isAvatarExpanded ? 0.37 : 0.5)
         transition.updateAnchorPoint(layer: self.avatarListNode.maskNode.layer, anchorPoint: maskAnchorPoint)
+    }
+}
+
+private final class NortGramProfileAudioSurface: UIVisualEffectView {
+    func configure() {
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshSurface), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
+        refreshSurface()
+    }
+
+    @objc private func refreshSurface() {
+        let solid = UIAccessibility.isReduceTransparencyEnabled
+        layer.borderWidth = solid ? 1 : 0
+        layer.borderColor = UIColor.lightGray.cgColor
+        backgroundColor = solid ? UIColor(white: 0.14, alpha: 1) : .clear
+        if solid { effect = nil }
+        else if #available(iOS 26.0, *) { effect = UIGlassEffect(style: .regular) }
+        else { effect = UIBlurEffect(style: .systemUltraThinMaterialDark) }
     }
 }

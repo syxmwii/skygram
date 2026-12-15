@@ -181,6 +181,9 @@ func ayuGramCompareVersions(_ a: String, _ b: String) -> Int {
 }
 
 private final class AyuGramMarketUploadDelegate: NSObject, URLSessionDataDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
     var progress: ((Double) -> Void)?
     var completion: ((Int, [String: Any]) -> Void)?
     private var data = Data()
@@ -213,8 +216,8 @@ private final class AyuGramMarketUploadDelegate: NSObject, URLSessionDataDelegat
 
 final class AyuGramMarketClient {
     static let shared = AyuGramMarketClient()
-    static let base = AyuGramSecurity.relayURL + "/market"
-    static let site = "https://skygram.invalid"
+    static let base = NortGramBadges.base + "market"
+    static let site = "https://t.me/NortGram"
 
     private let session: URLSession
 
@@ -222,18 +225,21 @@ final class AyuGramMarketClient {
         let configuration = URLSessionConfiguration.default
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 30.0
-        self.session = URLSession(configuration: configuration)
+        self.session = URLSession(configuration: configuration, delegate: NortGramNoRedirect(), delegateQueue: nil)
     }
 
-    private func request(_ path: String, method: String = "GET", accountId: Int64? = nil) -> URLRequest? {
+    private func request(_ path: String, method: String = "GET", account: AccountContext? = nil) -> URLRequest? {
         guard let url = URL(string: AyuGramMarketClient.base + path) else {
             return nil
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30.0)
         request.httpMethod = method
+        request.setValue("NortGram/1.0", forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let accountId, !AyuGramProfileRelay.shared.authorize(&request, accountId: accountId) {
-            return nil
+        if let account {
+            guard let token = nortGramMarketAuthorization(account) else { return nil }
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            request.setValue(String(ayuMarketAccountId(account)), forHTTPHeaderField: "X-NortGram-Account")
         }
         return request
     }
@@ -271,17 +277,18 @@ final class AyuGramMarketClient {
         })
     }
 
-    func mine(accountId: Int64, locale: String, completion: @escaping (Int, Bool, [AyuGramMarketPlugin], [AyuGramMarketSubmission]) -> Void) {
-        self.perform(self.request("/api/mine", accountId: accountId), completion: { status, object in
+    func mine(account: AccountContext, locale: String, completion: @escaping (Int, Bool, [AyuGramMarketPlugin], [AyuGramMarketSubmission]) -> Void) {
+        guard nortGramMarketAuthorization(account) != nil else { completion(200, false, [], []); return }
+        self.perform(self.request("/api/mine", account: account), completion: { status, object in
             let plugins = (object["plugins"] as? [Any] ?? []).compactMap { AyuGramMarketPlugin.from($0) }
             let submissions = (object["submissions"] as? [Any] ?? []).compactMap { AyuGramMarketSubmission.from($0, locale: locale) }
             completion(status, object["verified"] as? Bool ?? false, plugins, submissions)
         })
     }
 
-    func remove(slug: String, accountId: Int64, completion: @escaping (Bool) -> Void) {
+    func remove(slug: String, account: AccountContext, completion: @escaping (Bool) -> Void) {
         let escaped = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
-        self.perform(self.request("/api/plugins/" + escaped, method: "DELETE", accountId: accountId), completion: { status, _ in
+        self.perform(self.request("/api/plugins/" + escaped, method: "DELETE", account: account), completion: { status, _ in
             completion(status == 200)
         })
     }
@@ -326,7 +333,7 @@ final class AyuGramMarketClient {
                 return
             }
             let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard plugin.sha256.isEmpty || digest == plugin.sha256.lowercased() else {
+            guard digest == plugin.sha256.lowercased() else {
                 DispatchQueue.main.async {
                     completion(nil)
                 }
@@ -340,8 +347,9 @@ final class AyuGramMarketClient {
         }).resume()
     }
 
-    func submit(accountId: Int64, file: URL, meta: [String: Any], media: [(Data, String, String)], progress: @escaping (Double) -> Void, completion: @escaping (Int, [String: Any]) -> Void) {
-        guard var request = self.request("/api/submit", method: "POST", accountId: accountId), let fileData = try? Data(contentsOf: file), let metaData = try? JSONSerialization.data(withJSONObject: meta) else {
+    func submit(account: AccountContext, file: URL, meta: [String: Any], media: [(Data, String, String)], progress: @escaping (Double) -> Void, completion: @escaping (Int, [String: Any]) -> Void) {
+        guard nortGramMarketAuthorization(account) != nil else { completion(403, ["error": "unverified"]); return }
+        guard var request = self.request("/api/submit", method: "POST", account: account), let fileData = try? Data(contentsOf: file), let metaData = try? JSONSerialization.data(withJSONObject: meta) else {
             completion(0, [:])
             return
         }
@@ -407,7 +415,7 @@ private final class AyuGramMarketDownloadDelegate: NSObject, URLSessionDownloadD
         var result: URL?
         if let data = try? Data(contentsOf: location), !data.isEmpty {
             let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            if self.expectedSha.isEmpty || digest == self.expectedSha {
+            if digest == self.expectedSha, (downloadTask.response as? HTTPURLResponse)?.statusCode == 200 {
                 let target = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + self.ext)
                 try? FileManager.default.removeItem(at: target)
                 if (try? data.write(to: target, options: .atomic)) != nil {
@@ -1369,14 +1377,14 @@ private final class AyuGramMarketListController: ViewController, UITableViewData
                 self.updateEmpty()
             })
         } else {
-            AyuGramMarketClient.shared.mine(accountId: ayuMarketAccountId(self.context), locale: self.locale, completion: { [weak self] status, verified, plugins, submissions in
+            AyuGramMarketClient.shared.mine(account: self.context, locale: self.locale, completion: { [weak self] status, verified, plugins, submissions in
                 guard let self else {
                     return
                 }
                 self.loading = false
                 self.spinner.stopAnimating()
                 self.refresh.endRefreshing()
-                if status == 200 {
+                if status == 200 || status == 403 {
                     self.mineLoaded = true
                     self.mineVerified = verified
                     self.minePlugins = plugins
@@ -1536,7 +1544,7 @@ private final class AyuGramMarketListController: ViewController, UITableViewData
             cell.textLabel?.font = Font.regular(max(14.0, self.presentationData.listsFontSize.baseDisplaySize - 1.0))
             cell.textLabel?.textColor = theme.list.itemAccentColor
             cell.textLabel?.numberOfLines = 0
-            cell.textLabel?.text = i18n("Ayu.Market.VerifyNeeded", self.locale)
+            cell.textLabel?.text = self.locale.hasPrefix("ru") ? "Подключить профиль NortGram для публикации" : "Connect your NortGram profile to publish"
             return cell
         case let .submission(sub):
             let cell = tableView.dequeueReusableCell(withIdentifier: "text", for: indexPath)
@@ -1577,7 +1585,7 @@ private final class AyuGramMarketListController: ViewController, UITableViewData
         case let .plugin(plugin):
             self.push(AyuGramMarketDetailController(context: self.context, slug: plugin.slug, preview: plugin))
         case .verify:
-            self.push(ayuGramProfileExtrasController(context: self.context))
+            nortGramProfile(context: self.context, present: { [weak self] in self?.present($0, in: .window(.root)) })
         case .submission:
             break
         }
@@ -1811,27 +1819,23 @@ private final class AyuGramMarketDetailController: ViewController, UIScrollViewD
         return plugin.changelog
     }
 
-    private func makeChip(dotColor: UIColor?, text: String, theme: PresentationTheme, fontSize: CGFloat) -> UIView {
-        let pill = UIView()
-        pill.backgroundColor = theme.list.itemBlocksBackgroundColor
-        pill.layer.cornerRadius = 14.0
-        pill.layer.cornerCurve = .continuous
-        var x: CGFloat = 10.0
-        if let dotColor {
-            let dot = UIView(frame: CGRect(x: x, y: 10.0, width: 8.0, height: 8.0))
-            dot.backgroundColor = dotColor
-            dot.layer.cornerRadius = 4.0
-            pill.addSubview(dot)
-            x += 14.0
-        }
+    private func makeChip(symbol: String, dotColor: UIColor?, text: String, theme: PresentationTheme, fontSize: CGFloat) -> UIView {
+        let pill = GlassBackgroundView()
+        let glyph = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)))
+        glyph.tintColor = dotColor ?? theme.list.itemAccentColor
+        glyph.contentMode = .scaleAspectFit
+        glyph.frame = CGRect(x: 10, y: 7, width: 16, height: 16)
+        pill.contentView.addSubview(glyph)
+        let x: CGFloat = 32
         let label = UILabel()
         label.font = Font.medium(max(12.0, fontSize - 4.0))
         label.textColor = theme.list.itemPrimaryTextColor
         label.text = text
         let textWidth = ceil(label.intrinsicContentSize.width)
-        label.frame = CGRect(x: x, y: 0.0, width: textWidth, height: 28.0)
-        pill.addSubview(label)
-        pill.frame = CGRect(x: 0.0, y: 0.0, width: x + textWidth + 10.0, height: 28.0)
+        label.frame = CGRect(x: x, y: 0.0, width: textWidth, height: 30.0)
+        pill.contentView.addSubview(label)
+        pill.frame = CGRect(x: 0.0, y: 0.0, width: x + textWidth + 10.0, height: 30.0)
+        pill.update(size: pill.bounds.size, cornerRadius: 15, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: .immediate)
         return pill
     }
 
@@ -1936,22 +1940,22 @@ private final class AyuGramMarketDetailController: ViewController, UIScrollViewD
             chip.removeFromSuperview()
         }
         self.chipViews = []
-        var chipSpecs: [(UIColor?, String)] = []
-        chipSpecs.append((nil, i18n("Ayu.Market.Downloads", self.locale, "\(plugin.downloads)")))
+        var chipSpecs: [(String, UIColor?, String)] = []
+        if plugin.downloads > 0 { chipSpecs.append(("arrow.down.circle", nil, i18n("Ayu.Market.Downloads", self.locale, "\(plugin.downloads)"))) }
         if plugin.fileSize > 0 {
-            chipSpecs.append((nil, ByteCountFormatter.string(fromByteCount: Int64(plugin.fileSize), countStyle: .file)))
+            chipSpecs.append(("doc", nil, ByteCountFormatter.string(fromByteCount: Int64(plugin.fileSize), countStyle: .file)))
         }
         if plugin.updatedAt > 0.0 {
             let formatter = DateFormatter()
             formatter.dateStyle = .medium
             formatter.timeStyle = .none
-            chipSpecs.append((nil, formatter.string(from: Date(timeIntervalSince1970: plugin.updatedAt))))
+            chipSpecs.append(("calendar", nil, formatter.string(from: Date(timeIntervalSince1970: plugin.updatedAt))))
         }
         if let scan = plugin.scan {
-            chipSpecs.append((ayuMarketVerdictColor(scan.verdict), ayuMarketVerdictText(scan.verdict, locale: self.locale)))
+            chipSpecs.append(("shield", ayuMarketVerdictColor(scan.verdict), ayuMarketVerdictText(scan.verdict, locale: self.locale)))
         }
         for spec in chipSpecs {
-            let chip = self.makeChip(dotColor: spec.0, text: spec.1, theme: theme, fontSize: baseFont)
+            let chip = self.makeChip(symbol: spec.0, dotColor: spec.1, text: spec.2, theme: theme, fontSize: baseFont)
             self.chipsScroll.addSubview(chip)
             self.chipViews.append(chip)
         }
@@ -2334,7 +2338,7 @@ private final class AyuGramMarketDetailController: ViewController, UIScrollViewD
         guard let plugin = self.plugin else {
             return
         }
-        let link = URL(string: AyuGramMarketClient.site + "/p/" + plugin.slug) ?? plugin.pageURL
+        let link = URL(string: "nortgram://marketplace?slug=" + plugin.slug) ?? plugin.pageURL
         guard let link else {
             return
         }
@@ -2396,7 +2400,7 @@ private final class AyuGramMarketDetailController: ViewController, UIScrollViewD
                 guard let self else {
                     return
                 }
-                AyuGramMarketClient.shared.remove(slug: plugin.slug, accountId: ayuMarketAccountId(self.context), completion: { [weak self] ok in
+                AyuGramMarketClient.shared.remove(slug: plugin.slug, account: self.context, completion: { [weak self] ok in
                     if ok {
                         (self?.navigationController as? NavigationController)?.popViewController(animated: true)
                     }
@@ -2545,7 +2549,7 @@ private func ayuMarketSubmitEntries(_ draft: AyuGramMarketDraft, locale: String)
         entries.append(.text(2, 0, lines.joined(separator: "\n")))
     } else {
         entries.append(.pickFile(1, i18n("Ayu.Market.Form.PickFile", locale), ""))
-        entries.append(.text(2, 0, i18n("Ayu.Market.Form.FileHint", locale)))
+        entries.append(.text(2, 0, locale.hasPrefix("ru") ? "Файл .js с @id. После выбора код отправится на сервер NortGram для проверки. Публикация — только после отправки заявки и модерации." : "Choose a .js file with @id. Its code is sent to NortGram for analysis on selection. Publishing requires submission and review."))
     }
     entries.append(.header(9, 1, i18n("Ayu.Market.Form.Info", locale)))
     entries.append(.name(10, draft.name, i18n("Ayu.Market.Form.Name", locale)))
@@ -2565,7 +2569,7 @@ private func ayuMarketSubmitEntries(_ draft: AyuGramMarketDraft, locale: String)
     entries.append(.header(39, 3, i18n("Ayu.Market.Form.Author", locale)))
     let author = draft.authorName + (draft.authorUsername.isEmpty ? "" : " · @" + draft.authorUsername)
     entries.append(.text(40, 3, i18n("Ayu.Market.Form.AuthorHint", locale, author)))
-    let ready = draft.info != nil && !draft.busy && draft.preparing == 0 && draft.description.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10 && draft.scan?.verdict != "danger"
+    let ready = !draft.scanning && draft.info != nil && !draft.busy && draft.preparing == 0 && draft.description.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10 && draft.scan?.verdict != "danger"
     let title = draft.busy ? i18n("Ayu.Market.Form.Sending", locale, "\(Int(draft.progress * 100.0))") : i18n("Ayu.Market.Form.Submit", locale)
     entries.append(.submit(50, title, ready))
     entries.append(.text(51, 4, i18n("Ayu.Market.Form.Rules", locale)))
@@ -2723,11 +2727,7 @@ func ayuGramMarketSubmitController(context: AccountContext, completed: @escaping
     }
     pickFileImpl = {
         let locale = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
-        var types: [UTType] = [.javaScript, .zip, .plainText]
-        if let plugin = UTType(filenameExtension: "plugin") {
-            types.append(plugin)
-        }
-        types.append(.data)
+        let types: [UTType] = [.javaScript]
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
         let delegate = AyuGramPluginPickerDelegate(picked: { url in
             guard let package = try? ayuGramReadPluginPackage(at: url) else {
@@ -2821,7 +2821,7 @@ func ayuGramMarketSubmitController(context: AccountContext, completed: @escaping
         let media = draft.media.enumerated().map { index, item in
             (item.data, item.mime, "media\(index)." + (item.mime == "image/jpeg" ? "jpg" : item.mime == "video/mp4" ? "mp4" : "mov"))
         }
-        AyuGramMarketClient.shared.submit(accountId: ayuMarketAccountId(context), file: fileURL, meta: meta, media: media, progress: { value in
+        AyuGramMarketClient.shared.submit(account: context, file: fileURL, meta: meta, media: media, progress: { value in
             updateState { $0.progress = value }
         }, completion: { status, object in
             updateState { $0.busy = false }
@@ -2838,19 +2838,7 @@ func ayuGramMarketSubmitController(context: AccountContext, completed: @escaping
                 return
             }
             if (object["error"] as? String) == "unverified" {
-                AyuGramProfileRelay.shared.startVerification(accountId: ayuMarketAccountId(context), completion: { result in
-                    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-                    if case let .success(verification) = result {
-                        presentImpl?(textAlertController(context: context, title: i18n("Ayu.ProfileExtras.Verify.Title", locale), text: i18n("Ayu.Market.VerifyCode", locale, verification.code), actions: [
-                            TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
-                            TextAlertAction(type: .defaultAction, title: i18n("Ayu.ProfileExtras.Verify.Action", locale), action: {
-                                ayuGramOpenLink(context: context, url: verification.url.absoluteString)
-                            })
-                        ]))
-                    } else {
-                        alert(i18n("Ayu.Market.Error.unverified", locale))
-                    }
-                })
+                alert(locale.hasPrefix("ru") ? "Для публикации введите код в разделе «Поддержка → Мой профиль NortGram»." : "Enter your profile code under Support → My NortGram Profile before publishing.")
                 return
             }
             alert(ayuMarketErrorText(status, object, locale: locale))
