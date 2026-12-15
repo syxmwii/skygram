@@ -317,7 +317,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             UIView.performWithoutAnimation(change)
             completion?(true)
         } else {
-            UIView.animate(withDuration: 0.4 * SkygramDetail.panelSpeed.durationFactor, delay: 0, usingSpringWithDamping: max(0.86, 1 - 0.14 * SkygramDetail.panelBounce.strength), initialSpringVelocity: 0,
+            UIView.animate(withDuration: 0.34 * SkygramDetail.panelSpeed.durationFactor, delay: 0, usingSpringWithDamping: max(0.91, 1 - 0.09 * SkygramDetail.panelBounce.strength), initialSpringVelocity: 0,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: change, completion: completion)
         }
     }
@@ -351,7 +351,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
             let eased = CABasicAnimation(keyPath: "transform.scale")
             eased.fromValue = value ? fromScale : (bar.layer.animation(forKey: "skygramCollapse") == nil ? 0.84 : fromScale)
             eased.toValue = value ? 0.84 : 1
-            eased.duration = 0.26 * SkygramDetail.panelSpeed.durationFactor
+            eased.duration = 0.24 * SkygramDetail.panelSpeed.durationFactor
             eased.timingFunction = CAMediaTimingFunction(name: .easeOut)
             eased.isRemovedOnCompletion = false
             eased.fillMode = .forwards

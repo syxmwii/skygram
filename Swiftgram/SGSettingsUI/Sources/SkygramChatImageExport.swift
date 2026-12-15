@@ -65,7 +65,7 @@ private enum SkygramImageRenderer {
             let date: NSAttributedString? = showDates ? NSAttributedString(string: formatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp))), attributes: [.font: dateFont, .foregroundColor: UIColor(white: 0.6, alpha: 1.0)]) : nil
             let textWidth = text.map { min(maximumBubbleWidth - bubblePadding * 2.0, ceil($0.boundingRect(with: CGSize(width: maximumBubbleWidth - bubblePadding * 2.0, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).width)) } ?? 0.0
             let dateWidth = date.map { ceil($0.size().width) } ?? 0.0
-            let bubbleWidth = min(maximumBubbleWidth, max(160.0, max(textWidth, dateWidth) + bubblePadding * 2.0))
+            let bubbleWidth = min(maximumBubbleWidth, max(160.0, max(textWidth, dateWidth, ceil(author?.size().width ?? 0)) + bubblePadding * 2.0))
             rows.append(Row(text: text, author: author, date: date, textHeight: textHeight, width: bubbleWidth, outgoing: message.isOutgoing))
         }
         guard !rows.isEmpty else { return nil }
@@ -100,14 +100,19 @@ private enum SkygramImageRenderer {
             var y = horizontalInset
             for (index, row) in rows.enumerated() {
                 let bubbleHeight = heights[index]
-                let x = row.outgoing ? width - horizontalInset - row.width : horizontalInset
+                let x = row.outgoing ? width - horizontalInset - row.width : horizontalInset + 60
                 let rect = CGRect(x: x, y: y, width: row.width, height: bubbleHeight)
                 let path = UIBezierPath(roundedRect: rect, cornerRadius: 26.0)
                 (row.outgoing ? UIColor(red: 0.17, green: 0.32, blue: 0.47, alpha: 1.0) : UIColor(white: 0.13, alpha: 1.0)).setFill()
                 path.fill()
                 var cursor = y + bubblePadding
                 if let author = row.author {
-                    author.draw(at: CGPoint(x: rect.minX + bubblePadding, y: cursor))
+                    author.draw(with: CGRect(x: rect.minX + bubblePadding, y: cursor, width: rect.width - bubblePadding * 2, height: ceil(author.size().height)), options: [.truncatesLastVisibleLine], context: nil)
+                    let badge = CGRect(x: 24, y: rect.maxY - 58, width: 58, height: 58)
+                    UIColor(red: 0.19, green: 0.48, blue: 0.74, alpha: 1).setFill()
+                    UIBezierPath(ovalIn: badge).fill()
+                    let initial = NSAttributedString(string: String(author.string.prefix(1)).uppercased(), attributes: [.font: authorFont, .foregroundColor: UIColor.white])
+                    initial.draw(at: CGPoint(x: badge.midX - initial.size().width / 2, y: badge.midY - initial.size().height / 2))
                     cursor += ceil(author.size().height) + 6.0
                 }
                 if let text = row.text {
@@ -123,18 +128,16 @@ private enum SkygramImageRenderer {
     }
 }
 
-final class SkygramChatImageExportController: ViewController, UITableViewDataSource, UITableViewDelegate {
+final class SkygramChatImageExportController: ViewController {
     private let context: AccountContext
-    private let peerId: EnginePeer.Id
     private let russian: Bool
-    private let table = UITableView(frame: .zero, style: .plain)
     private let messages: [SkygramImageExportMessage]
-    private var showText = true
-    private var showDates = true
+    private let indicator = UIActivityIndicatorView(style: .medium)
+    private let status = UILabel()
+    private var started = false
 
     init(context: AccountContext, peerId: EnginePeer.Id, messages: [EngineMessage]) {
         self.context = context
-        self.peerId = peerId
         let rows = messages.map { message in
             SkygramImageExportMessage(id: message.id.id, text: message.text, author: message.author?.compactDisplayTitle ?? "", timestamp: message.timestamp, isOutgoing: !message.flags.contains(.Incoming), hasMedia: !message.media.isEmpty)
         }
@@ -144,138 +147,66 @@ final class SkygramChatImageExportController: ViewController, UITableViewDataSou
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: data))
         self.title = self.russian ? "Экспорт в изображение" : "Export to image"
         self.statusBar.statusBarStyle = data.theme.rootController.statusBarStyle.style
-        self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: self.russian ? "Поделиться" : "Share", style: .done, target: self, action: #selector(self.sharePressed))
     }
 
-    required init(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func loadDisplayNode() {
         self.displayNode = ASDisplayNode()
-        self.displayNode.backgroundColor = .systemBackground
-        self.table.backgroundColor = .clear
-        self.table.dataSource = self
-        self.table.delegate = self
-        self.table.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
-        self.table.rowHeight = UITableView.automaticDimension
-        self.table.estimatedRowHeight = 60.0
-        self.displayNode.view.addSubview(self.table)
-        self.table.reloadData()
+        let theme = context.sharedContext.currentPresentationData.with { $0.theme }
+        displayNode.backgroundColor = theme.list.blocksBackgroundColor
+        indicator.color = theme.list.itemAccentColor
+        status.textColor = theme.list.itemPrimaryTextColor
+        status.font = .preferredFont(forTextStyle: .body)
+        status.adjustsFontForContentSizeCategory = true
+        status.textAlignment = .center
+        status.numberOfLines = 0
+        status.text = russian ? "Экспортируется…" : "Exporting…"
+        let stack = UIStackView(arrangedSubviews: [indicator, status])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        displayNode.view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: displayNode.view.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: displayNode.view.centerYAnchor),
+            stack.widthAnchor.constraint(lessThanOrEqualTo: displayNode.view.widthAnchor, constant: -40)
+        ])
+        indicator.startAnimating()
     }
 
-    override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
-        super.containerLayoutUpdated(layout, transition: transition)
-        let top = layout.safeInsets.top
-        self.table.frame = CGRect(x: 0.0, y: top, width: layout.size.width, height: max(0.0, layout.size.height - top))
-    }
-
-    func numberOfSections(in tableView: UITableView) -> Int {
-        return 2
-    }
-
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return section == 0 ? 2 : self.messages.count
-    }
-
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        if section == 0 {
-            return self.russian ? "Что показывать" : "What to show"
-        }
-        return self.russian ? "Выбранные сообщения" : "Selected messages"
-    }
-
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
-        let toggle = UISwitch()
-        toggle.addTarget(self, action: #selector(self.toggleChanged(_:)), for: .valueChanged)
-        cell.accessoryView = nil
-        cell.accessoryType = .none
-        cell.textLabel?.font = .systemFont(ofSize: 17.0)
-        if indexPath.section == 0 {
-            if indexPath.row == 0 {
-                cell.textLabel?.text = self.russian ? "Текст сообщений" : "Message text"
-                toggle.isOn = self.showText
-                toggle.tag = 0
-            } else {
-                cell.textLabel?.text = self.russian ? "Даты" : "Dates"
-                toggle.isOn = self.showDates
-                toggle.tag = 1
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !started else { return }
+        started = true
+        let rows = messages
+        let ru = russian
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let image = autoreleasepool {
+                SkygramImageRenderer.render(messages: rows, showText: true, showDates: true, russian: ru)
             }
-            cell.accessoryView = toggle
-            cell.selectionStyle = .none
-        } else {
-            let message = self.messages[indexPath.row]
-            cell.textLabel?.text = self.cellText(message)
-            cell.textLabel?.numberOfLines = 2
-            cell.textLabel?.textColor = .label
-            cell.selectionStyle = .none
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.view.window != nil else { return }
+                self.indicator.stopAnimating()
+                guard let image else {
+                    let text = ru ? "Не удалось создать изображение. Выберите меньше сообщений." : "Could not render the image. Select fewer messages."
+                    self.status.text = text
+                    let data = self.context.sharedContext.currentPresentationData.with { $0 }
+                    self.present(textAlertController(context: self.context, title: nil, text: text, actions: [
+                        TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: { [weak self] in self?.dismiss() })
+                    ]), in: .window(.root))
+                    return
+                }
+                self.status.text = ru ? "Изображение готово" : "Image ready"
+                let activity = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+                activity.popoverPresentationController?.sourceView = self.status
+                activity.popoverPresentationController?.sourceRect = self.status.bounds
+                activity.completionWithItemsHandler = { [weak self] _, _, _, _ in
+                    DispatchQueue.main.async { self?.dismiss() }
+                }
+                self.present(activity, animated: true)
+            }
         }
-        return cell
-    }
-
-    private func cellText(_ message: SkygramImageExportMessage) -> String {
-        let body = message.text.isEmpty ? (message.hasMedia ? (self.russian ? "[медиа]" : "[media]") : "") : message.text
-        let single = body.replacingOccurrences(of: "\n", with: " ")
-        if message.isOutgoing || message.author.isEmpty {
-            return single
-        }
-        return "\(message.author): \(single)"
-    }
-
-    @objc private func toggleChanged(_ sender: UISwitch) {
-        if sender.tag == 0 {
-            self.showText = sender.isOn
-        } else {
-            self.showDates = sender.isOn
-        }
-    }
-
-    @objc private func sharePressed() {
-        let chosen = self.messages
-        guard !chosen.isEmpty else {
-            self.showError(self.russian ? "Выберите хотя бы одно сообщение." : "Select at least one message.")
-            return
-        }
-        guard let image = SkygramImageRenderer.render(messages: chosen, showText: self.showText, showDates: self.showDates, russian: self.russian), let data = image.pngData() else {
-            self.showError(self.russian ? "Не удалось подготовить изображение. Если выбрано много длинных сообщений, выберите меньше." : "Could not prepare the image. If many long messages are selected, select fewer.")
-            return
-        }
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("NortGram-\(UUID().uuidString).png")
-        do {
-            try data.write(to: url, options: .atomic)
-        } catch {
-            self.showError(self.russian ? "Не удалось сохранить изображение." : "Could not save the image.")
-            return
-        }
-        let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        if let view = self.view.window {
-            activity.popoverPresentationController?.sourceView = view
-            activity.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1.0, height: 1.0))
-        }
-        activity.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: url) }
-        self.present(activity, animated: true)
-    }
-
-    private func showEmptyState() {
-        guard self.messages.isEmpty, self.table.backgroundView == nil else {
-            return
-        }
-        let label = UILabel()
-        label.text = self.russian ? "Сообщений для экспорта нет" : "No messages to export"
-        label.textAlignment = .center
-        label.textColor = .secondaryLabel
-        label.numberOfLines = 0
-        label.frame = CGRect(x: 24.0, y: 0.0, width: max(0.0, self.table.bounds.width - 48.0), height: 80.0)
-        self.table.backgroundView = label
-    }
-
-    private func showError(_ text: String) {
-        let data = self.context.sharedContext.currentPresentationData.with { $0 }
-        self.present(textAlertController(context: self.context, title: nil, text: text, actions: [
-            TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})
-        ]), in: .window(.root))
     }
 }
 

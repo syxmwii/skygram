@@ -426,54 +426,58 @@ private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState
         
         let hasCopyableContent = !message.text.isEmpty || richMessageInstantPage != nil || diceEmoji != nil || (resourceAvailable && imageResource != nil)
         if hasCopyableContent && !isCopyProtected && !isExpired && !isPoll {
-            actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
-                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.contextMenu.primaryColor)
-            }, action: { _, f in
-                let copyText = {
-                    if let richMessageInstantPage {
-                        UIPasteboard.general.items = [richMessagePasteboardItem(fromInstantPage: richMessageInstantPage)]
-                    } else if let diceEmoji {
-                        UIPasteboard.general.string = diceEmoji
-                    } else {
-                        let entities = (message.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities
-                        if let restricted = message.attributes.first(where: { $0 is RestrictedContentMessageAttribute }) as? RestrictedContentMessageAttribute, let restrictedText = restricted.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) {
-                            storeMessageTextInPasteboard(restrictedText, entities: nil)
+            if NortGramMenuOption.messageCopy.visible {
+                actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.contextMenu.primaryColor)
+                }, action: { _, f in
+                    let copyText = {
+                        if let richMessageInstantPage {
+                            UIPasteboard.general.items = [richMessagePasteboardItem(fromInstantPage: richMessageInstantPage)]
+                        } else if let diceEmoji {
+                            UIPasteboard.general.string = diceEmoji
                         } else {
-                            storeMessageTextInPasteboard(message.text, entities: entities)
+                            let entities = (message.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities
+                            if let restricted = message.attributes.first(where: { $0 is RestrictedContentMessageAttribute }) as? RestrictedContentMessageAttribute, let restrictedText = restricted.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) {
+                                storeMessageTextInPasteboard(restrictedText, entities: nil)
+                            } else {
+                                storeMessageTextInPasteboard(message.text, entities: entities)
+                            }
                         }
+                        Queue.mainQueue().after(0.2, {
+                            controllerInteraction.displayUndo(.copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied))
+                        })
                     }
-                    Queue.mainQueue().after(0.2, {
-                        controllerInteraction.displayUndo(.copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied))
-                    })
-                }
 
-                if message.text.isEmpty, richMessageInstantPage == nil, diceEmoji == nil, resourceAvailable, let imageResource {
-                    let _ = (context.engine.resources.data(resource: EngineMediaResource(imageResource), incremental: true)
-                    |> take(1)
-                    |> deliverOnMainQueue).startStandalone(next: { data in
-                        if data.isComplete, let imageData = try? Data(contentsOf: URL(fileURLWithPath: data.path)), let image = UIImage(data: imageData) {
-                            UIPasteboard.general.image = image
-                            Queue.mainQueue().after(0.2, {
-                                controllerInteraction.displayUndo(.copy(text: chatPresentationInterfaceState.strings.Conversation_ImageCopied))
-                            })
-                        }
-                    })
-                } else {
-                    copyText()
-                }
-                f(.default)
-            })))
+                    if message.text.isEmpty, richMessageInstantPage == nil, diceEmoji == nil, resourceAvailable, let imageResource {
+                        let _ = (context.engine.resources.data(resource: EngineMediaResource(imageResource), incremental: true)
+                        |> take(1)
+                        |> deliverOnMainQueue).startStandalone(next: { data in
+                            if data.isComplete, let imageData = try? Data(contentsOf: URL(fileURLWithPath: data.path)), let image = UIImage(data: imageData) {
+                                UIPasteboard.general.image = image
+                                Queue.mainQueue().after(0.2, {
+                                    controllerInteraction.displayUndo(.copy(text: chatPresentationInterfaceState.strings.Conversation_ImageCopied))
+                                })
+                            }
+                        })
+                    } else {
+                        copyText()
+                    }
+                    f(.default)
+                })))
+            }
         }
 
         if let replacementMessage {
             let isForwardingDisabled = (replacementMessage.attributes.first(where: { $0 is EphemeralMessageAttribute }) as? EphemeralMessageAttribute)?.isForwardingDisabled ?? false
             if !isForwardingDisabled && !isCopyProtected && !replacementMessage.containsSecretMedia && !replacementMessage.media.contains(where: { $0 is TelegramMediaAction || $0 is TelegramMediaExpiredContent }) {
-                actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuForward, icon: { theme in
-                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.primaryTextColor)
-                }, action: { _, f in
-                    interfaceInteraction.forwardMessages([replacementMessage], nil)
-                    f(.dismissWithoutContent)
-                })))
+                if NortGramMenuOption.messageForward.visible {
+                    actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuForward, icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { _, f in
+                        interfaceInteraction.forwardMessages([replacementMessage], nil)
+                        f(.dismissWithoutContent)
+                    })))
+                }
             }
 
             actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuReport, icon: { theme in
@@ -671,43 +675,45 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             
             if chatPresentationInterfaceState.copyProtectionEnabled {
             } else {
-                actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
-                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.actionSheet.primaryTextColor)
-                }, action: { _, f in
-                    var messageEntities: [MessageTextEntity]?
-                    var restrictedText: String?
-                    for attribute in message.attributes {
-                        if let attribute = attribute as? TextEntitiesMessageAttribute {
-                            messageEntities = attribute.entities
+                if NortGramMenuOption.messageCopy.visible {
+                    actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { _, f in
+                        var messageEntities: [MessageTextEntity]?
+                        var restrictedText: String?
+                        for attribute in message.attributes {
+                            if let attribute = attribute as? TextEntitiesMessageAttribute {
+                                messageEntities = attribute.entities
+                            }
+                            if let attribute = attribute as? RestrictedContentMessageAttribute {
+                                restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }, chatId: message.author?.id.id._internalGetInt64Value()) ?? ""
+                            }
                         }
-                        if let attribute = attribute as? RestrictedContentMessageAttribute {
-                            restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }, chatId: message.author?.id.id._internalGetInt64Value()) ?? ""
-                        }
-                    }
                     
-                    if let restrictedText = restrictedText {
-                        storeMessageTextInPasteboard(restrictedText, entities: nil)
-                    } else {
-                        var translateToLang: String?
-                        if let translationState = chatPresentationInterfaceState.translationState, translationState.isEnabled {
-                            translateToLang = translationState.toLang
-                        }
-                        if controllerInteraction.summarizedMessageIds.contains(message.id), let attribute = message.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute, let summary = attribute.summaryForLang(translateToLang) {
-                            storeMessageTextInPasteboard(summary.text, entities: summary.entities)
-                        } else if let translateToLang, let translation = message.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == translateToLang }) as? TranslationMessageAttribute, !translation.text.isEmpty {
-                            storeMessageTextInPasteboard(translation.text, entities: translation.entities)
+                        if let restrictedText = restrictedText {
+                            storeMessageTextInPasteboard(restrictedText, entities: nil)
                         } else {
-                            storeMessageTextInPasteboard(message.text, entities: messageEntities)
+                            var translateToLang: String?
+                            if let translationState = chatPresentationInterfaceState.translationState, translationState.isEnabled {
+                                translateToLang = translationState.toLang
+                            }
+                            if controllerInteraction.summarizedMessageIds.contains(message.id), let attribute = message.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute, let summary = attribute.summaryForLang(translateToLang) {
+                                storeMessageTextInPasteboard(summary.text, entities: summary.entities)
+                            } else if let translateToLang, let translation = message.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == translateToLang }) as? TranslationMessageAttribute, !translation.text.isEmpty {
+                                storeMessageTextInPasteboard(translation.text, entities: translation.entities)
+                            } else {
+                                storeMessageTextInPasteboard(message.text, entities: messageEntities)
+                            }
                         }
-                    }
                     
-                    Queue.mainQueue().after(0.2, {
-                        let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied)
-                        controllerInteraction.displayUndo(content)
-                    })
+                        Queue.mainQueue().after(0.2, {
+                            let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied)
+                            controllerInteraction.displayUndo(content)
+                        })
                     
-                    f(.default)
-                })))
+                        f(.default)
+                    })))
+                }
             }
             
             if let author = message.author, let addressName = author.addressName {
@@ -1328,7 +1334,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             isReplyThreadHead = messages[0].id == replyThreadMessage.effectiveTopId
         }
         
-        if !isPinnedMessages, !isReplyThreadHead, data.canReply {
+        if SGSimpleSettings.shared.contextShowReply, !isPinnedMessages, !isReplyThreadHead, data.canReply {
             actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuReply, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Reply"), color: theme.actionSheet.primaryTextColor)
             }, action: { c, _ in
@@ -1338,7 +1344,6 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     })
                 })
             })))
-            if !SGSimpleSettings.shared.contextShowReply { sgActions.append(actions.removeLast()) }
         }
 
         if messages.count == 1, canStopOwnLiveLocation(message: message, timestamp: Int32(CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970)) {
@@ -1509,104 +1514,106 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             if !isExpired {
                 if !isPoll {
                     if !isCopyProtected {
-                        actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
-                            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.actionSheet.primaryTextColor)
-                        }, action: { _, f in
-                            if let diceEmoji = diceEmoji {
-                                UIPasteboard.general.string = diceEmoji
-                            } else {
-                                let copyTextWithEntities = {
-                                    if let richMessageInstantPage {
-                                        // Copy a rich message in the new WYSIWYG-editor clipboard formats
-                                        // (fragment + RTF + plain) so it pastes into the composer with full
-                                        // structure and cross-app as RTF — not raw markdown text.
-                                        UIPasteboard.general.items = [richMessagePasteboardItem(fromInstantPage: richMessageInstantPage)]
+                        if NortGramMenuOption.messageCopy.visible {
+                            actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
+                                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.actionSheet.primaryTextColor)
+                            }, action: { _, f in
+                                if let diceEmoji = diceEmoji {
+                                    UIPasteboard.general.string = diceEmoji
+                                } else {
+                                    let copyTextWithEntities = {
+                                        if let richMessageInstantPage {
+                                            // Copy a rich message in the new WYSIWYG-editor clipboard formats
+                                            // (fragment + RTF + plain) so it pastes into the composer with full
+                                            // structure and cross-app as RTF — not raw markdown text.
+                                            UIPasteboard.general.items = [richMessagePasteboardItem(fromInstantPage: richMessageInstantPage)]
+                                            Queue.mainQueue().after(0.2, {
+                                                let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied)
+                                                controllerInteraction.displayUndo(content)
+                                            })
+                                            return
+                                        }
+                                        var messageText = message.text
+                                        var messageEntities: [MessageTextEntity]?
+                                        var restrictedText: String?
+                                        for attribute in message.attributes {
+                                            if let attribute = attribute as? TextEntitiesMessageAttribute {
+                                                messageEntities = attribute.entities
+                                            }
+                                            if let attribute = attribute as? RestrictedContentMessageAttribute {
+                                                restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }, chatId: message.author?.id.id._internalGetInt64Value()) ?? ""
+                                            }
+                                            if let attribute = attribute as? AudioTranscriptionMessageAttribute {
+                                                messageText = attribute.text
+                                            }
+                                        }
+                                    
+                                        if let restrictedText = restrictedText {
+                                            storeMessageTextInPasteboard(restrictedText, entities: nil)
+                                        } else {
+                                            var translateToLang: String?
+                                            if let translationState = chatPresentationInterfaceState.translationState, translationState.isEnabled {
+                                                translateToLang = translationState.toLang
+                                            }
+                                            if controllerInteraction.summarizedMessageIds.contains(message.id), let attribute = message.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute, let summary = attribute.summaryForLang(translateToLang) {
+                                                storeMessageTextInPasteboard(summary.text, entities: summary.entities)
+                                            } else if let translateToLang, let translation = message.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == translateToLang }) as? TranslationMessageAttribute, !translation.text.isEmpty {
+                                                storeMessageTextInPasteboard(translation.text, entities: translation.entities)
+                                            } else {
+                                                storeMessageTextInPasteboard(messageText, entities: messageEntities)
+                                            }
+                                        }
+                                    
                                         Queue.mainQueue().after(0.2, {
                                             let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied)
                                             controllerInteraction.displayUndo(content)
                                         })
-                                        return
                                     }
-                                    var messageText = message.text
-                                    var messageEntities: [MessageTextEntity]?
-                                    var restrictedText: String?
-                                    for attribute in message.attributes {
-                                        if let attribute = attribute as? TextEntitiesMessageAttribute {
-                                            messageEntities = attribute.entities
-                                        }
-                                        if let attribute = attribute as? RestrictedContentMessageAttribute {
-                                            restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }, chatId: message.author?.id.id._internalGetInt64Value()) ?? ""
-                                        }
-                                        if let attribute = attribute as? AudioTranscriptionMessageAttribute {
-                                            messageText = attribute.text
-                                        }
-                                    }
-                                    
-                                    if let restrictedText = restrictedText {
-                                        storeMessageTextInPasteboard(restrictedText, entities: nil)
-                                    } else {
-                                        var translateToLang: String?
-                                        if let translationState = chatPresentationInterfaceState.translationState, translationState.isEnabled {
-                                            translateToLang = translationState.toLang
-                                        }
-                                        if controllerInteraction.summarizedMessageIds.contains(message.id), let attribute = message.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute, let summary = attribute.summaryForLang(translateToLang) {
-                                            storeMessageTextInPasteboard(summary.text, entities: summary.entities)
-                                        } else if let translateToLang, let translation = message.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == translateToLang }) as? TranslationMessageAttribute, !translation.text.isEmpty {
-                                            storeMessageTextInPasteboard(translation.text, entities: translation.entities)
-                                        } else {
-                                            storeMessageTextInPasteboard(messageText, entities: messageEntities)
-                                        }
-                                    }
-                                    
-                                    Queue.mainQueue().after(0.2, {
-                                        let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied)
-                                        controllerInteraction.displayUndo(content)
-                                    })
-                                }
-                                if resourceAvailable {
-                                    for media in message.effectiveMedia {
-                                        if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
-                                            let _ = (context.engine.resources.data(resource: EngineMediaResource(largest.resource), incremental: true)
-                                            |> take(1)
-                                            |> deliverOnMainQueue).startStandalone(next: { data in
-                                                if data.isComplete, let imageData = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
-                                                    if let image = UIImage(data: imageData) {
-                                                        // A rich message is sent with `text: ""`, so `messageText` is
-                                                        // empty even when the bubble is full of content — copying the
-                                                        // bare image would throw the whole document away. Treat a rich
-                                                        // page like non-empty text (`copyTextWithEntities` short-circuits
-                                                        // to the rich clipboard formats). Matches the sibling Copy action
-                                                        // in `chatAnchoredMessageContextMenuItems`, which already gates on
-                                                        // `richMessageInstantPage == nil`.
-                                                        if !messageText.isEmpty || richMessageInstantPage != nil {
-                                                            copyTextWithEntities()
-                                                        } else {
-                                                            UIPasteboard.general.image = image
+                                    if resourceAvailable {
+                                        for media in message.effectiveMedia {
+                                            if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
+                                                let _ = (context.engine.resources.data(resource: EngineMediaResource(largest.resource), incremental: true)
+                                                |> take(1)
+                                                |> deliverOnMainQueue).startStandalone(next: { data in
+                                                    if data.isComplete, let imageData = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                                                        if let image = UIImage(data: imageData) {
+                                                            // A rich message is sent with `text: ""`, so `messageText` is
+                                                            // empty even when the bubble is full of content — copying the
+                                                            // bare image would throw the whole document away. Treat a rich
+                                                            // page like non-empty text (`copyTextWithEntities` short-circuits
+                                                            // to the rich clipboard formats). Matches the sibling Copy action
+                                                            // in `chatAnchoredMessageContextMenuItems`, which already gates on
+                                                            // `richMessageInstantPage == nil`.
+                                                            if !messageText.isEmpty || richMessageInstantPage != nil {
+                                                                copyTextWithEntities()
+                                                            } else {
+                                                                UIPasteboard.general.image = image
                                                             
-                                                            Queue.mainQueue().after(0.2, {
-                                                                let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_ImageCopied)
-                                                                controllerInteraction.displayUndo(content)
-                                                            })
+                                                                Queue.mainQueue().after(0.2, {
+                                                                    let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_ImageCopied)
+                                                                    controllerInteraction.displayUndo(content)
+                                                                })
+                                                            }
+                                                        } else {
+                                                            copyTextWithEntities()
                                                         }
                                                     } else {
                                                         copyTextWithEntities()
                                                     }
-                                                } else {
-                                                    copyTextWithEntities()
-                                                }
-                                            })
-                                            break
-                                        } else {
-                                            copyTextWithEntities()
-                                            break
+                                                })
+                                                break
+                                            } else {
+                                                copyTextWithEntities()
+                                                break
+                                            }
                                         }
+                                    } else {
+                                        copyTextWithEntities()
                                     }
-                                } else {
-                                    copyTextWithEntities()
                                 }
-                            }
-                            f(.default)
-                        })))
+                                f(.default)
+                            })))
+                        }
                     }
                 }
                 
@@ -1628,25 +1635,27 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 
                 let (canTranslate, _) = canTranslateText(context: context, text: translationText, showTranslate: translationSettings.showTranslate, showTranslateIfTopical: showTranslateIfTopical, ignoredLanguages: translationSettings.ignoredLanguages)
                 if canTranslate {
-                    actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuTranslate, icon: { theme in
-                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Translate"), color: theme.actionSheet.primaryTextColor)
-                    }, action: { _, f in
-                        if let richTranslationPage {
-                            controllerInteraction.translateRichMessage(message.id, richTranslationPage, !isCopyProtected)
-                            f(.default)
-                            return
-                        }
-                        
-                        var messageEntities: [MessageTextEntity]?
-                        for attribute in message.attributes {
-                            if let attribute = attribute as? TextEntitiesMessageAttribute {
-                                messageEntities = attribute.entities
+                    if NortGramMenuOption.messageTranslate.visible {
+                        actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuTranslate, icon: { theme in
+                            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Translate"), color: theme.actionSheet.primaryTextColor)
+                        }, action: { _, f in
+                            if let richTranslationPage {
+                                controllerInteraction.translateRichMessage(message.id, richTranslationPage, !isCopyProtected)
+                                f(.default)
+                                return
                             }
-                        }
                         
-                        controllerInteraction.performTextSelectionAction(message, !isCopyProtected, NSAttributedString(string: messageText), messageEntities, .translate)
-                        f(.default)
-                    })))
+                            var messageEntities: [MessageTextEntity]?
+                            for attribute in message.attributes {
+                                if let attribute = attribute as? TextEntitiesMessageAttribute {
+                                    messageEntities = attribute.entities
+                                }
+                            }
+                        
+                            controllerInteraction.performTextSelectionAction(message, !isCopyProtected, NSAttributedString(string: messageText), messageEntities, .translate)
+                            f(.default)
+                        })))
+                    }
                 }
                 
                 if isSpeakSelectionEnabled() && !messageText.isEmpty {
@@ -1960,7 +1969,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             canPin = false
         }
         
-        if canPin {
+        if canPin && SGSimpleSettings.shared.contextShowPin {
             var pinnedSelectedMessageId: EngineMessage.Id?
             for message in messages {
                 if message.tags.contains(.pinned) {
@@ -1982,7 +1991,6 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     interfaceInteraction.pinMessage(messages[0].id, c)
                 })))
             }
-            if !SGSimpleSettings.shared.contextShowPin { sgActions.append(actions.removeLast()) }
         }
         
         if let activePoll, messages[0].forwardInfo == nil {
@@ -2174,12 +2182,14 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
 
         if data.messageActions.options.contains(.forward) {
             if !isCopyProtected {
-                actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuForward, icon: { theme in
-                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.primaryTextColor)
-                }, action: { _, f in
-                    interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], nil)
-                    f(.dismissWithoutContent)
-                })))
+                if NortGramMenuOption.messageForward.visible {
+                    actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuForward, icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { _, f in
+                        interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], nil)
+                        f(.dismissWithoutContent)
+                    })))
+                }
                 if message.id.peerId != context.account.peerId {
                     let action: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SaveToCloud", chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.actionSheet.primaryTextColor)
@@ -2516,13 +2526,15 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     actions.append(.separator)
                 }
 
-                actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuSelect, icon: { theme in
-                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Select"), color: theme.actionSheet.primaryTextColor)
-                }, action: { _, f in
-                    interfaceInteraction.beginMessageSelection(selectAll ? messages.map { $0.id } : [message.id], { transition in
-                        f(.custom(transition))
-                    })
-                })))
+                if NortGramMenuOption.messageSelect.visible {
+                    actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuSelect, icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Select"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { _, f in
+                        interfaceInteraction.beginMessageSelection(selectAll ? messages.map { $0.id } : [message.id], { transition in
+                            f(.custom(transition))
+                        })
+                    })))
+                }
             }
 
             if messages.count > 1 {
@@ -2802,52 +2814,54 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     })))
                 }
                 if !messageText.isEmpty || richMessageMarkdown != nil || (resourceAvailable && isImage) || diceEmoji != nil {
-                    actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
-                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.actionSheet.primaryTextColor)
-                    }, action: { _, f in
-                        if let richMessageInstantPage {
-                            UIPasteboard.general.items = [richMessagePasteboardItem(fromInstantPage: richMessageInstantPage)]
+                    if NortGramMenuOption.messageCopy.visible {
+                        actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
+                            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.actionSheet.primaryTextColor)
+                        }, action: { _, f in
+                            if let richMessageInstantPage {
+                                UIPasteboard.general.items = [richMessagePasteboardItem(fromInstantPage: richMessageInstantPage)]
+                                Queue.mainQueue().after(0.2, {
+                                    let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied)
+                                    controllerInteraction.displayUndo(content)
+                                })
+                                f(.default)
+                                return
+                            }
+                            var messageEntities: [MessageTextEntity]?
+                            var restrictedText: String?
+                            for attribute in message.attributes {
+                                if let attribute = attribute as? TextEntitiesMessageAttribute {
+                                    messageEntities = attribute.entities
+                                }
+                                if let attribute = attribute as? RestrictedContentMessageAttribute {
+                                    restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }, chatId: message.author?.id.id._internalGetInt64Value()) ?? ""
+                                }
+                            }
+                        
+                            if let restrictedText = restrictedText {
+                                storeMessageTextInPasteboard(restrictedText, entities: nil)
+                            } else {
+                                var translateToLang: String?
+                                if let translationState = chatPresentationInterfaceState.translationState, translationState.isEnabled {
+                                    translateToLang = translationState.toLang
+                                }
+                                if controllerInteraction.summarizedMessageIds.contains(message.id), let attribute = message.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute, let summary = attribute.summaryForLang(translateToLang) {
+                                    storeMessageTextInPasteboard(summary.text, entities: summary.entities)
+                                } else if let translateToLang, let translation = message.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == translateToLang }) as? TranslationMessageAttribute, !translation.text.isEmpty {
+                                    storeMessageTextInPasteboard(translation.text, entities: translation.entities)
+                                } else {
+                                    storeMessageTextInPasteboard(message.text, entities: messageEntities)
+                                }
+                            }
+                        
                             Queue.mainQueue().after(0.2, {
                                 let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied)
                                 controllerInteraction.displayUndo(content)
                             })
+                        
                             f(.default)
-                            return
-                        }
-                        var messageEntities: [MessageTextEntity]?
-                        var restrictedText: String?
-                        for attribute in message.attributes {
-                            if let attribute = attribute as? TextEntitiesMessageAttribute {
-                                messageEntities = attribute.entities
-                            }
-                            if let attribute = attribute as? RestrictedContentMessageAttribute {
-                                restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }, chatId: message.author?.id.id._internalGetInt64Value()) ?? ""
-                            }
-                        }
-                        
-                        if let restrictedText = restrictedText {
-                            storeMessageTextInPasteboard(restrictedText, entities: nil)
-                        } else {
-                            var translateToLang: String?
-                            if let translationState = chatPresentationInterfaceState.translationState, translationState.isEnabled {
-                                translateToLang = translationState.toLang
-                            }
-                            if controllerInteraction.summarizedMessageIds.contains(message.id), let attribute = message.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute, let summary = attribute.summaryForLang(translateToLang) {
-                                storeMessageTextInPasteboard(summary.text, entities: summary.entities)
-                            } else if let translateToLang, let translation = message.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == translateToLang }) as? TranslationMessageAttribute, !translation.text.isEmpty {
-                                storeMessageTextInPasteboard(translation.text, entities: translation.entities)
-                            } else {
-                                storeMessageTextInPasteboard(message.text, entities: messageEntities)
-                            }
-                        }
-                        
-                        Queue.mainQueue().after(0.2, {
-                            let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied)
-                            controllerInteraction.displayUndo(content)
-                        })
-                        
-                        f(.default)
-                    })))
+                        })))
+                    }
                 }
                 
                 if message.id.namespace == Namespaces.Message.QuickReplyCloud || message.id.namespace == Namespaces.Message.WelcomeMessageCloud {

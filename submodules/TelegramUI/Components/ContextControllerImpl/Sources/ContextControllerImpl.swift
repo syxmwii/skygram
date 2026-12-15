@@ -12,7 +12,7 @@ import UIKitRuntimeUtils
 import UndoUI
 import TextSelectionNode
 
-private let animationDurationFactor: Double = 1.0
+private var animationDurationFactor: Double { UIAccessibility.isReduceMotionEnabled ? 0.25 : 1.0 }
 
 func convertFrame(_ frame: CGRect, from fromView: UIView, to toView: UIView) -> CGRect {
     let sourceWindowFrame = fromView.convert(frame, to: nil)

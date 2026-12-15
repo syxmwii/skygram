@@ -238,7 +238,7 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
             }
             let value = !strongSelf.switchNode.isOn
             if item.enableInteractiveChanges {
-                strongSelf.switchNode.setOn(value, animated: true)
+                strongSelf.switchNode.setOn(value, animated: !UIAccessibility.isReduceMotionEnabled)
             }
             item.updated(value)
             return true
@@ -601,7 +601,7 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                         transition.updateFrame(node: strongSelf.switchNode, frame: CGRect(origin: CGPoint(x: params.width - params.rightInset - switchSize.width - 15.0, y: floor((contentSize.height - switchSize.height) / 2.0)), size: switchSize))
                         strongSelf.switchGestureNode.frame = strongSelf.switchNode.frame
                         if switchView.isOn != item.value {
-                            switchView.setOn(item.value, animated: animated)
+                            switchView.setOn(item.value, animated: animated && !UIAccessibility.isReduceMotionEnabled)
                         }
                         switchView.isUserInteractionEnabled = item.enableInteractiveChanges
                     }
@@ -772,6 +772,9 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
         if let item = self.item, let switchView = self.switchNode.view as? UISwitch, case .ended = recognizer.state {
             if item.enabled && !item.displayLocked {
                 let value = switchView.isOn
+                if item.enableInteractiveChanges {
+                    switchView.setOn(!value, animated: !UIAccessibility.isReduceMotionEnabled)
+                }
                 item.updated(!value)
             } else {
                 item.activatedWhileDisabled()

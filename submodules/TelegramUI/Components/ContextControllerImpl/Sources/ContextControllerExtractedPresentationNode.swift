@@ -1653,8 +1653,8 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
                 }
             }
 
-            let duration: Double = 0.42
-            let springDamping: CGFloat = 104.0
+            let duration: Double = UIAccessibility.isReduceMotionEnabled ? 0.12 : 0.34
+            let springDamping: CGFloat = UIAccessibility.isReduceMotionEnabled ? 160.0 : 112.0
             
             self.scroller.contentOffset = CGPoint(x: 0.0, y: defaultScrollY)
             

@@ -82,6 +82,7 @@ private enum SGBoolSetting: String {
     case contextShowSaveMedia
     case contextShowMessageReplies
     case contextShowJson
+    case ngmessageCopy, ngmessageForward, ngmessageTranslate, ngmessageSelect, nglistPin, nglistFolders, nglistQuick, nglistStreak, ngchatPin, ngchatQuick, ngchatDesign, ngchatReport, ngchatPhoto, ngchatExport, ngchatDelete, ngchatStreak, ngprofileExport
     case disableScrollToNextChannel
     case disableScrollToNextTopic
     case disableChatSwipeOptions
@@ -242,6 +243,23 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     
     entries.append(.header(id: id.count, section: .contextMenu, text: i18n("Settings.ContextMenu", lang), badge: nil))
     entries.append(.notice(id: id.count, section: .contextMenu, text: i18n("Settings.ContextMenu.Notice", lang)))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngmessageCopy, value: NortGramMenuOption.messageCopy.visible, text: lang.hasPrefix("ru") ? "Копировать" : "Copy", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngmessageForward, value: NortGramMenuOption.messageForward.visible, text: lang.hasPrefix("ru") ? "Переслать" : "Forward", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngmessageTranslate, value: NortGramMenuOption.messageTranslate.visible, text: lang.hasPrefix("ru") ? "Перевести" : "Translate", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngmessageSelect, value: NortGramMenuOption.messageSelect.visible, text: lang.hasPrefix("ru") ? "Выбрать" : "Select", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .nglistPin, value: NortGramMenuOption.listPin.visible, text: lang.hasPrefix("ru") ? "Список чатов · закрепить локально" : "Chat list · pin locally", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .nglistFolders, value: NortGramMenuOption.listFolders.visible, text: lang.hasPrefix("ru") ? "Список чатов · локальные папки" : "Chat list · local folders", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .nglistQuick, value: NortGramMenuOption.listQuick.visible, text: lang.hasPrefix("ru") ? "Список чатов · быстрый ответ" : "Chat list · quick reply", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .nglistStreak, value: NortGramMenuOption.listStreak.visible, text: lang.hasPrefix("ru") ? "Список чатов · огонёк" : "Chat list · streak", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatPin, value: NortGramMenuOption.chatPin.visible, text: lang.hasPrefix("ru") ? "Чат · локальное закрепление" : "Chat · local pin", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatQuick, value: NortGramMenuOption.chatQuick.visible, text: lang.hasPrefix("ru") ? "Чат · быстрый ответ" : "Chat · quick reply", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatDesign, value: NortGramMenuOption.chatDesign.visible, text: lang.hasPrefix("ru") ? "Чат · оформление" : "Chat · appearance", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatReport, value: NortGramMenuOption.chatReport.visible, text: lang.hasPrefix("ru") ? "Чат · итоги общения" : "Chat · highlights", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatPhoto, value: NortGramMenuOption.chatPhoto.visible, text: lang.hasPrefix("ru") ? "Чат · экспорт в изображение" : "Chat · export to image", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatExport, value: NortGramMenuOption.chatExport.visible, text: lang.hasPrefix("ru") ? "Чат · экспорт истории" : "Chat · export history", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatDelete, value: NortGramMenuOption.chatDelete.visible, text: lang.hasPrefix("ru") ? "Чат · удалить за период" : "Chat · delete by date", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngchatStreak, value: NortGramMenuOption.chatStreak.visible, text: lang.hasPrefix("ru") ? "Чат · огонёк" : "Chat · streak", enabled: true))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngprofileExport, value: NortGramMenuOption.profileExport.visible, text: lang.hasPrefix("ru") ? "Профиль · экспорт истории" : "Profile · export history", enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowSaveToCloud, value: SGSimpleSettings.shared.contextShowSaveToCloud, text: i18n("ContextMenu.SaveToCloud", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .contextShowHideForwardName, value: SGSimpleSettings.shared.contextShowHideForwardName, text: strings.Conversation_ForwardOptions_HideSendersNames, enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .rememberForwardOptions, value: SkygramForwardPreferences.remember, text: lang.lowercased().hasPrefix("ru") ? "Запоминать настройки пересылки" : "Remember forwarding options", enabled: true))
@@ -437,6 +455,23 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
             SGSimpleSettings.shared.hideReactions = value
         case .showRepostToStory:
             SGSimpleSettings.shared.showRepostToStoryV2 = value
+        case .ngmessageCopy: NortGramMenuOption.messageCopy.visible = value
+        case .ngmessageForward: NortGramMenuOption.messageForward.visible = value
+        case .ngmessageTranslate: NortGramMenuOption.messageTranslate.visible = value
+        case .ngmessageSelect: NortGramMenuOption.messageSelect.visible = value
+        case .nglistPin: NortGramMenuOption.listPin.visible = value
+        case .nglistFolders: NortGramMenuOption.listFolders.visible = value
+        case .nglistQuick: NortGramMenuOption.listQuick.visible = value
+        case .nglistStreak: NortGramMenuOption.listStreak.visible = value
+        case .ngchatPin: NortGramMenuOption.chatPin.visible = value
+        case .ngchatQuick: NortGramMenuOption.chatQuick.visible = value
+        case .ngchatDesign: NortGramMenuOption.chatDesign.visible = value
+        case .ngchatReport: NortGramMenuOption.chatReport.visible = value
+        case .ngchatPhoto: NortGramMenuOption.chatPhoto.visible = value
+        case .ngchatExport: NortGramMenuOption.chatExport.visible = value
+        case .ngchatDelete: NortGramMenuOption.chatDelete.visible = value
+        case .ngchatStreak: NortGramMenuOption.chatStreak.visible = value
+        case .ngprofileExport: NortGramMenuOption.profileExport.visible = value
         case .contextShowSelectFromUser:
             SGSimpleSettings.shared.contextShowSelectFromUser = value
         case .contextShowSaveToCloud:

@@ -21,7 +21,7 @@ public final class SkygramSectionTabs: UIView {
     public var selectedIndex = 0 {
         didSet {
             if oldValue != selectedIndex {
-                animateSelection = true
+                animateSelection = window != nil
                 setNeedsLayout()
             }
         }
@@ -61,12 +61,12 @@ public final class SkygramSectionTabs: UIView {
             panel.frame = bounds
             panel.update(size: bounds.size, cornerRadius: layer.cornerRadius, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: .immediate)
         }
-        let transition: ComponentTransition = animateSelection && !UIAccessibility.isReduceMotionEnabled ? .easeInOut(duration: 0.22) : .immediate
+        let transition: ComponentTransition = animateSelection && !UIAccessibility.isReduceMotionEnabled ? .easeInOut(duration: 0.19) : .immediate
         animateSelection = false
         let box = bounds.insetBy(dx: 4, dy: 4)
         let size = selector.update(transition: transition, component: AnyComponent(TabSelectorComponent(
             colors: .init(foreground: accent, selection: accent.withAlphaComponent(theme.overallDarkAppearance ? 0.23 : 0.13), normal: theme.list.itemPrimaryTextColor),
-            theme: theme, style: glass ? .glass : .legacy,
+            theme: theme, style: useGlass ? .glass : .legacy,
             customLayout: .init(font: font, spacing: 2, innerSpacing: 10, fillWidth: true, height: box.height),
             items: titles.enumerated().map { TabSelectorComponent.Item(id: $0.offset, title: $0.element) },
             selectedId: selectedIndex, setSelectedId: { [weak self] id in

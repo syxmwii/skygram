@@ -1959,7 +1959,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 }
             ))
             // The accessory reaches 8pt into the search field's bottom padding.
-            searchAccessoryHeight = SkygramSearchWidgetsView.preferredHeight - 8.0 + (hasTopicTags ? ChatListTopicIconTagsComponent.height : 0.0)
+            searchAccessoryHeight = SkygramSearchWidgetsView.slotHeight + (hasTopicTags ? ChatListTopicIconTagsComponent.height : 0.0)
         }
         (self.searchDisplayController?.contentNode as? ChatListSearchContainerNode)?.additionalTopInset = searchAccessoryHeight
 

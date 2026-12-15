@@ -15,7 +15,7 @@ public struct SkygramLocalFolder: Codable, Equatable {
 
 public enum SkygramLocalFolders {
     public static var showAsTabs: Bool {
-        get { UserDefaults.standard.bool(forKey: "skygram.folderTabs") }
+        get { UserDefaults.standard.object(forKey: "skygram.folderTabs") as? Bool ?? true }
         set {
             UserDefaults.standard.set(newValue, forKey: "skygram.folderTabs")
             NotificationCenter.default.post(name: didChange, object: nil)
@@ -56,7 +56,9 @@ public enum SkygramLocalFolders {
     }
     private static func key(_ account: Int64) -> String { "skygram.localFolders.v1.\(account)" }
     private static func read(_ account: Int64) -> [SkygramLocalFolder] {
-        return UserDefaults.standard.data(forKey: key(account)).flatMap { try? JSONDecoder().decode([SkygramLocalFolder].self, from: $0) } ?? []
+        var result = UserDefaults.standard.data(forKey: key(account)).flatMap { try? JSONDecoder().decode([SkygramLocalFolder].self, from: $0) } ?? []
+        for index in result.indices { result[index].peers.removeAll { $0 == 0 } }
+        return result
     }
     public static func folders(account: Int64) -> [SkygramLocalFolder] {
         lock.lock()
@@ -90,7 +92,7 @@ public enum SkygramLocalFolders {
             salt = newSalt
             hash = SkygramLocalFolders.hash(code: code, salt: newSalt)
         }
-        change(account: account) { $0.append(SkygramLocalFolder(id: UUID().uuidString, name: title, color: 0, peers: [peer], passwordSalt: salt, passwordHash: hash)) }
+        change(account: account) { $0.append(SkygramLocalFolder(id: UUID().uuidString, name: title, color: 0, peers: peer == 0 ? [] : [peer], passwordSalt: salt, passwordHash: hash)) }
         return true
     }
 
@@ -188,6 +190,18 @@ public enum SkygramLocalFolders {
         }
         return hash(code: code, salt: salt) == stored
     }
+    public static func updateSelection(_ selected: [Int64], replacing previous: Set<Int64>, id: String, account: Int64) {
+        change(account: account) { folders in
+            guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+            let chosen = Set(selected)
+            folders[index].peers.removeAll { previous.contains($0) && !chosen.contains($0) }
+            var existing = Set(folders[index].peers)
+            for peer in selected where peer != 0 && !previous.contains(peer) && existing.insert(peer).inserted {
+                folders[index].peers.append(peer)
+            }
+        }
+    }
+
     public static func toggle(peer: Int64, id: String, account: Int64) {
         change(account: account) { folders in
             guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
@@ -199,6 +213,20 @@ public enum SkygramLocalFolders {
         change(account: account) { folders in
             guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
             folders[index].color = max(0, min(5, color))
+        }
+    }
+    public static func rename(_ name: String, id: String, account: Int64) {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, title.count <= 50 else { return }
+        change(account: account) { folders in
+            guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+            folders[index].name = title
+        }
+    }
+    public static func move(id: String, by offset: Int, account: Int64) {
+        change(account: account) { folders in
+            guard let index = folders.firstIndex(where: { $0.id == id }), folders.indices.contains(index + offset) else { return }
+            folders.swapAt(index, index + offset)
         }
     }
     public static func moveFirst(id: String, account: Int64) {

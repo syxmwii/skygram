@@ -65,12 +65,15 @@ extension ChatControllerImpl {
             orderedButtons = [self.rightNavigationButton, self.secondaryRightNavigationButton].compactMap { $0?.buttonItem }
         }
         var rightBarButtons = orderedButtons
-        if let selection = presentationInterfaceState.interfaceState.selectionState, presentationInterfaceState.reportReason == nil,
+        if presentationInterfaceState.interfaceState.selectionState == nil {
+            self.nortGramSelectingForExport = false
+        }
+        if self.nortGramSelectingForExport, let selection = presentationInterfaceState.interfaceState.selectionState, presentationInterfaceState.reportReason == nil,
            !presentationInterfaceState.copyProtectionEnabled, !presentationInterfaceState.myCopyProtectionEnabled,
            let peer = self.chatLocation.peerId, peer.namespace != Namespaces.Peer.SecretChat {
             nortGramExportButton.accessibilityLabel = presentationInterfaceState.strings.baseLanguageCode.hasPrefix("ru") ? "Экспорт в изображение" : "Export as image"
             nortGramExportButton.isEnabled = !selection.selectedIds.isEmpty
-            rightBarButtons.append(nortGramExportButton)
+            rightBarButtons.insert(nortGramExportButton, at: 0)
         }
         if let avatar = chatInfoNavigationButton?.buttonItem, secondaryRightNavigationButton?.buttonItem === moreInfoNavigationButton?.buttonItem,
            moreInfoNavigationButton != nil,
@@ -603,7 +606,7 @@ func updateChatPresentationInterfaceStateImpl(
             dateTimeFormat: selfController.presentationData.dateTimeFormat,
             nameDisplayOrder: selfController.presentationData.nameDisplayOrder,
             content: chatTitleContent,
-            labelsWithoutGlass: !selfController.presentationData.chatBubbleCorners.bubbleMode,
+            labelsWithoutGlass: updatedChatPresentationInterfaceState.interfaceState.selectionState != nil || !selfController.presentationData.chatBubbleCorners.bubbleMode,
             leadingIcon: leadingIcon,
             transition: titleTransition,
             ignoreParentTransitionRequests: true

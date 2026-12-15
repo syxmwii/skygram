@@ -8641,94 +8641,21 @@ private func ayuAndroidMoreVerticalIcon() -> UIImage {
     })?.withRenderingMode(.alwaysTemplate) ?? UIImage()
 }
 
-/// Overlay the owning account on the chat avatar, including in smart folders.
-private final class SkygramUnifiedCell: UITableViewCell {
-    private let chat = AvatarNode(font: avatarPlaceholderFont(size: 20))
-    private let owner = AvatarNode(font: avatarPlaceholderFont(size: 10))
-    private let ring = UIView()
-    private let name = UILabel()
-    private let account = UILabel()
-    private let badge = UILabel()
-    private var accountId: AccountRecordId?
-
-    init() {
-        super.init(style: .default, reuseIdentifier: "unified")
-        name.font = Font.semibold(17)
-        account.font = Font.regular(14)
-        badge.font = Font.semibold(13)
-        badge.textAlignment = .center
-        badge.layer.cornerRadius = 11
-        badge.clipsToBounds = true
-        ring.layer.cornerRadius = 13
-        contentView.addSubview(chat.view)
-        contentView.addSubview(ring)
-        ring.addSubview(owner.view)
-        for label in [name, account, badge] { contentView.addSubview(label) }
-        isAccessibilityElement = true
-        accessibilityTraits = .button
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func configure(context: AccountContext, theme: PresentationTheme, peer: EnginePeer, title: String, login: EnginePeer?, label: String, unread: String?, muted: Bool) {
-        backgroundColor = theme.list.plainBackgroundColor
-        ring.backgroundColor = backgroundColor
-        name.textColor = theme.list.itemPrimaryTextColor
-        name.text = title
-        account.textColor = theme.list.itemSecondaryTextColor
-        account.text = label
-        badge.text = unread
-        badge.isHidden = unread == nil
-        badge.backgroundColor = muted ? theme.list.itemSecondaryTextColor : theme.list.itemAccentColor
-        badge.textColor = theme.list.plainBackgroundColor
-        if accountId != context.account.id {
-            // The same peer id may have different cached photos in two accounts.
-            chat.setPeer(context: context, theme: theme, peer: nil)
-            accountId = context.account.id
-        }
-        chat.setPeer(context: context, theme: theme, peer: peer, overrideImage: peer.id == context.account.peerId ? .savedMessagesIcon : nil, emptyColor: theme.list.mediaPlaceholderColor)
-        ring.isHidden = login == nil
-        owner.setPeer(context: context, theme: theme, peer: login, emptyColor: theme.list.mediaPlaceholderColor, displayDimensions: CGSize(width: 24, height: 24))
-        accessibilityLabel = [title, label, unread].compactMap { $0 }.joined(separator: ", ")
-        setNeedsLayout()
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let box = contentView.bounds
-        let left = max(14, safeAreaInsets.left + 8)
-        let right = box.width - max(14, safeAreaInsets.right + 8)
-        let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
-            CGRect(x: rtl ? box.width - x - w : x, y: y, width: max(0, w), height: h)
-        }
-        chat.frame = rect(left, box.midY - 25, 50, 50)
-        ring.frame = rect(left + 30, box.midY + 3, 26, 26)
-        owner.frame = ring.bounds.insetBy(dx: 2, dy: 2)
-        let width = badge.isHidden ? 0 : max(22, ceil(badge.intrinsicContentSize.width) + 12)
-        badge.frame = rect(right - width, box.midY - 11, width, 22)
-        let x = left + 68
-        name.frame = rect(x, box.midY - 22, right - width - x - 6, 23)
-        account.frame = rect(x, box.midY + 2, right - width - x - 6, 20)
-        separatorInset = UIEdgeInsets(top: 0, left: rtl ? 0 : x, bottom: 0, right: rtl ? x : 0)
-    }
-}
-
-private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, UITableViewDelegate {
+private final class SkygramUnifiedChats: ViewController {
     private struct Row {
         let context: AccountContext
         let login: EnginePeer?
-        let chat: EnginePeer
+        let item: EngineChatList.Item
         var account: AccountRecordId { context.account.id }
-        let unread: String?
-        let muted: Bool
         let owner: String
         let peer: EnginePeer.Id
-        let title: String
         let timestamp: Int32
     }
     private let shared: SharedAccountContext
-    private let table = UITableView(frame: .zero, style: .plain)
+    private let list = ListViewImpl()
+    private var displayed: [(AccountRecordId, EnginePeer.Id)] = []
+    private let moreButton = UIButton(type: .system)
+    private let source: AccountContext
     private let updates = MetaDisposable()
     private var rows: [Row] = []
     private var limit = 100
@@ -8742,6 +8669,7 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
     init(context: AccountContext, smart: Bool = false) {
         let data = context.sharedContext.currentPresentationData.with { $0 }
         self.shared = context.sharedContext
+        self.source = context
         self.russian = data.strings.baseLanguageCode.hasPrefix("ru")
         self.smart = smart
         let labels = smart
@@ -8755,15 +8683,14 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
             filters.selectedIndexChanged = { [weak self] _ in self?.changeFolder() }
         }
         self.statusBar.statusBarStyle = data.theme.rootController.statusBarStyle.style
-        self.table.backgroundColor = data.theme.list.plainBackgroundColor
-        self.table.separatorColor = data.theme.list.itemPlainSeparatorColor
-        self.table.rowHeight = 72
+        self.moreButton.setTitle(russian ? "Показать ещё" : "Show more", for: .normal)
+        self.moreButton.setTitleColor(data.theme.list.itemAccentColor, for: .normal)
+        self.moreButton.addTarget(self, action: #selector(self.loadMore), for: .touchUpInside)
+        self.moreButton.isHidden = true
         self.empty.textColor = data.theme.list.itemSecondaryTextColor
         self.empty.textAlignment = .center
         self.empty.text = russian ? "Загрузка…" : "Loading…"
-        self.table.backgroundView = self.empty
-        self.table.dataSource = self
-        self.table.delegate = self
+        self.empty.isUserInteractionEnabled = false
     }
 
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -8774,8 +8701,10 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
 
     override func loadDisplayNode() {
         self.displayNode = ASDisplayNode()
-        self.displayNode.backgroundColor = self.table.backgroundColor
-        self.displayNode.view.addSubview(self.table)
+        self.displayNode.backgroundColor = self.shared.currentPresentationData.with { $0.theme.chatList.backgroundColor }
+        self.displayNode.addSubnode(self.list)
+        self.displayNode.view.addSubview(self.empty)
+        self.displayNode.view.addSubview(self.moreButton)
         if let filters { self.displayNode.view.addSubview(filters) }
         self.displayNodeDidLoad()
         for name in [AyuGramHiddenChats.didChangeNotification, SkygramChatLock.didChange, SkygramLocalFolders.didChange] {
@@ -8787,13 +8716,12 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
     @objc private func refreshPrivacy() {
         self.more = false
         self.rows.removeAll()
-        self.table.reloadData()
+        self.renderRows()
         self.reloadAccounts()
     }
 
     @objc private func changeFolder() {
         self.limit = 100
-        self.table.setContentOffset(.zero, animated: false)
         self.refreshPrivacy()
     }
 
@@ -8804,11 +8732,15 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
         let mentionsOnly = !self.smart && index == 2
         self.empty.text = self.russian ? "Загрузка…" : "Loading…"
         let limit = self.limit
+        let source = self.source
         self.updates.set((self.shared.activeAccountContexts
         |> mapToSignal { _, accounts, _ -> Signal<[([Row], Bool)], NoError> in
-            let sources = accounts.map { id, context, _ -> Signal<([Row], Bool), NoError> in
-                return combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)),
-                                     context.engine.messages.chatList(group: .root, count: limit, includeCounters: true))
+            var contexts = accounts.map { $0.1 }.filter { $0.account.testingEnvironment == source.account.testingEnvironment }
+            if !contexts.contains(where: { $0.account.id == source.account.id }) { contexts.append(source) }
+            let sources = contexts.map { context -> Signal<([Row], Bool), NoError> in
+                let id = context.account.id
+                let loaded = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)),
+                                           context.engine.messages.chatList(group: .root, count: limit, includeCounters: true))
                 |> map { owner, list -> ([Row], Bool) in
                     let name = (owner?.addressName).map { "@" + $0 } ?? owner?.compactDisplayTitle ?? String(context.account.peerId.toInt64())
                     let locked = SkygramChatLock.lockedPeers(account: id.int64).union(SkygramLocalFolders.protectedPeers(account: id.int64))
@@ -8830,17 +8762,12 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
                             guard folder.matches(person: person, unread: item.readCounters?.isUnread == true,
                                                  mention: item.hasUnseenMentions, lastFromPeer: incoming) else { return nil }
                         }
-                        let count = item.readCounters?.count ?? 0
-                        let unread: String?
-                        if count > 0 {
-                            unread = (item.hasUnseenMentions ? "@ " : "") + (count > 999 ? "999+" : String(count))
-                        } else {
-                            unread = item.hasUnseenMentions ? "@" : (item.readCounters?.isUnread == true ? "•" : nil)
-                        }
-                        return Row(context: context, login: owner, chat: peer, unread: unread, muted: item.isMuted, owner: name, peer: peerId, title: peer.compactDisplayTitle, timestamp: item.messages.last?.timestamp ?? 0)
+                        return Row(context: context, login: owner, item: item, owner: name, peer: peerId, timestamp: item.messages.last?.timestamp ?? 0)
                     }
                     return (rows, list.hasEarlier)
                 }
+                // A slow login must not block other accounts from showing their history.
+                return Signal<([Row], Bool), NoError>.single(([], false)) |> then(loaded)
             }
             if sources.isEmpty { return .single([]) }
             return combineLatest(sources)
@@ -8855,7 +8782,7 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
             }
             self.more = groups.contains { $0.1 }
             self.empty.text = self.rows.isEmpty && !self.more ? (self.russian ? "Нет чатов" : "No chats") : nil
-            self.table.reloadData()
+            self.renderRows()
         }))
     }
 
@@ -8867,40 +8794,86 @@ private final class SkygramUnifiedChats: ViewController, UITableViewDataSource, 
             filters.frame = CGRect(x: inset, y: top + 6, width: max(0, layout.size.width - inset - layout.safeInsets.right - 12), height: 44)
             top += 56
         }
-        self.table.frame = CGRect(x: 0, y: top, width: layout.size.width, height: max(0, layout.size.height - top - layout.intrinsicInsets.bottom))
+        let bottom = layout.size.height - layout.intrinsicInsets.bottom
+        let height = max(0, bottom - top)
+        self.moreButton.frame = CGRect(x: 0, y: bottom - 44, width: layout.size.width, height: 44)
+        self.empty.frame = CGRect(x: 0, y: top, width: layout.size.width, height: height)
+        self.list.frame = self.empty.frame
+        self.updateInsets()
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return self.rows.count + (self.more ? 1 : 0)
+    private func updateInsets() {
+        let size = ListViewUpdateSizeAndInsets(size: list.bounds.size, insets: UIEdgeInsets(top: 0, left: view.safeAreaInsets.left, bottom: more ? 44 : 0, right: view.safeAreaInsets.right), duration: 0, curve: .Default(duration: nil))
+        list.transaction(deleteIndices: [], insertIndicesAndItems: [], updateIndicesAndItems: [], options: [.Synchronous, .LowLatency], updateSizeAndInsets: size, updateOpaqueState: nil)
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let theme = self.shared.currentPresentationData.with { $0.theme }
-        if indexPath.row < self.rows.count {
-            let row = self.rows[indexPath.row]
-            let cell = (tableView.dequeueReusableCell(withIdentifier: "unified") as? SkygramUnifiedCell) ?? SkygramUnifiedCell()
-            cell.configure(context: row.context, theme: theme, peer: row.chat, title: row.title, login: row.login, label: row.owner, unread: row.unread, muted: row.muted)
-            return cell
+    @objc private func loadMore() {
+        guard more, !loadingMore else { return }
+        loadingMore = true
+        moreButton.isEnabled = false
+        limit += 100
+        reloadAccounts()
+    }
+
+    private func renderRows() {
+        let presentationData = shared.currentPresentationData.with { $0 }
+        moreButton.isHidden = !more
+        moreButton.isEnabled = !loadingMore
+        moreButton.backgroundColor = presentationData.theme.chatList.backgroundColor
+        let chatListPresentationData = ChatListPresentationData(theme: presentationData.theme, fontSize: presentationData.listsFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameSortOrder: presentationData.nameSortOrder, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: UIAccessibility.isReduceMotionEnabled)
+        var interactions: [AccountRecordId: ChatListNodeInteraction] = [:]
+        func makeInteraction(_ context: AccountContext) -> ChatListNodeInteraction {
+            let account = context.account.id
+            let interaction = ChatListNodeInteraction(context: context, animationCache: context.animationCache, animationRenderer: context.animationRenderer, activateSearch: {}, peerSelected: { [weak self] peer, _, _, _, _ in self?.open(account: account, peer: peer.id) }, disabledPeerSelected: { _, _, _ in }, togglePeerSelected: { _, _ in }, togglePeersSelection: { _, _ in }, additionalCategorySelected: { _ in
+            }, messageSelected: { _, _, _, _ in}, groupSelected: { _ in }, addContact: { _ in }, setPeerIdWithRevealedOptions: { _, _ in }, setItemPinned: { _, _ in }, setPeerMuted: { _, _ in }, setPeerThreadMuted: { _, _, _ in }, deletePeer: { _, _ in }, deletePeerThread: { _, _ in }, setPeerThreadStopped: { _, _, _ in }, setPeerThreadPinned: { _, _, _ in }, setPeerThreadHidden: { _, _, _ in }, updatePeerGrouping: { _, _ in }, togglePeerMarkedUnread: { _, _ in}, toggleArchivedFolderHiddenByDefault: {}, toggleThreadsSelection: { _, _ in }, hidePsa: { _ in }, activateChatPreview: { _, _, _, gesture, _ in
+                gesture?.cancel()
+            }, present: { _ in }, openForumThread: { _, _ in }, openStorageManagement: {}, openPasswordSetup: {}, openPremiumIntro: {}, openPremiumGift: { _, _ in }, openPremiumManagement: {}, openActiveSessions: {
+            }, openBirthdaySetup: {
+            }, performActiveSessionAction: { _, _ in
+            }, performBotConnectionReviewAction: { _, _ in
+            }, openChatFolderUpdates: {}, hideChatFolderUpdates: {
+            }, openStories: { _, _ in
+            }, openStarsTopup: { _ in
+            }, editPeer: { _ in
+            }, openWebApp: { _ in
+            }, openPhotoSetup: {
+            }, openAdInfo: { _, _ in
+            }, openAccountFreezeInfo: {
+            }, openUrl: { _ in
+            })
+            return interaction
         }
-        let cell = tableView.dequeueReusableCell(withIdentifier: "more") ?? UITableViewCell(style: .default, reuseIdentifier: "more")
-        cell.backgroundColor = tableView.backgroundColor
-        cell.textLabel?.textColor = theme.list.itemAccentColor
-        cell.textLabel?.textAlignment = .center
-        cell.textLabel?.text = self.loadingMore ? (self.russian ? "Загрузка…" : "Loading…") : (self.russian ? "Показать ещё" : "Show more")
-        return cell
+        let items: [ChatListItem] = rows.map { row in
+            let entry = row.item
+            let interaction = interactions[row.account] ?? makeInteraction(row.context)
+            interactions[row.account] = interaction
+            let item = ChatListItem(presentationData: chatListPresentationData, context: row.context, chatListLocation: .chatList(groupId: .root), filterData: nil, index: entry.index, content: .peer(ChatListItemContent.PeerData(
+                messages: entry.messages, peer: entry.renderedPeer, threadInfo: nil,
+                combinedReadState: entry.readCounters, isRemovedFromTotalUnreadCount: entry.isMuted,
+                presence: entry.presence, hasUnseenMentions: entry.hasUnseenMentions,
+                hasUnseenReactions: entry.hasUnseenReactions, hasUnseenPollVotes: entry.hasUnseenPollVotes,
+                draftState: nil, mediaDraftContentType: nil, inputActivities: nil, promoInfo: nil,
+                ignoreUnreadBadge: false, displayAsMessage: false, hasFailedMessages: entry.hasFailed,
+                forumTopicData: entry.forumTopicData, topForumTopicItems: entry.topForumTopicItems, autoremoveTimeout: entry.autoremoveTimeout,
+                storyState: nil, requiresPremiumForMessaging: entry.isPremiumRequiredToMessage, displayAsTopicList: entry.displayAsTopicList, tags: [], isSpam: entry.isSpam
+            )), editing: false, hasActiveRevealControls: false, selected: false, header: nil, enabledContextActions: nil, hiddenOffset: false, interaction: interaction, peerSelection: .init(isEnabled: true, disabledReason: nil, isPinned: false))
+            item.nortGramOwner = row.login
+            return item
+        }
+        let next = rows.map { ($0.account, $0.peer) }
+        var common = 0
+        while common < min(next.count, displayed.count), next[common] == displayed[common] { common += 1 }
+        let deletions = (common ..< displayed.count).map { ListViewDeleteItem(index: $0, directionHint: nil) }
+        let insertions = (common ..< items.count).map { ListViewInsertItem(index: $0, previousIndex: nil, item: items[$0], directionHint: nil) }
+        let updates = (0 ..< common).map { ListViewUpdateItem(index: $0, previousIndex: $0, item: items[$0], directionHint: nil) }
+        displayed = next
+        updateInsets()
+        list.transaction(deleteIndices: deletions, insertIndicesAndItems: insertions, updateIndicesAndItems: updates, options: [.Synchronous, .LowLatency], updateSizeAndInsets: nil, updateOpaqueState: nil)
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        guard indexPath.row < self.rows.count else {
-            guard self.more, !self.loadingMore else { return }
-            self.loadingMore = true
-            tableView.reloadRows(at: [indexPath], with: .none)
-            self.limit += 100
-            self.reloadAccounts()
-            return
-        }
-        let row = self.rows[indexPath.row]
+    private func open(account: AccountRecordId, peer: EnginePeer.Id) {
+        list.clearHighlightAnimated(true)
+        guard let row = rows.first(where: { $0.account == account && $0.peer == peer }) else { return }
         guard !SkygramChatLock.isLocked(peer: row.peer.toInt64(), account: row.account.int64),
               !SkygramLocalFolders.protectedPeers(account: row.account.int64).contains(row.peer.toInt64()),
               !AyuGramHiddenChats.shared.isHidden(row.peer.toInt64()) else { return }

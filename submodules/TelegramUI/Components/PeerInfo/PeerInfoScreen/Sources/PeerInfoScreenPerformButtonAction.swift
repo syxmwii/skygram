@@ -1,4 +1,5 @@
 import SGSettingsUI
+import SGSimpleSettings
 import SGStrings
 import Foundation
 import UIKit
@@ -1330,7 +1331,16 @@ extension PeerInfoScreenNode {
                     exportPeerId = chatPeer.id
                     exportTitle = peer.debugDisplayTitle
                 }
-                if canExportChat {
+                if case let .user(user) = chatPeer, user.botInfo == nil, nortGramCanManageBadges(context: strongSelf.context) {
+                    items.append(.action(ContextMenuActionItem(text: presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Бейджи NortGram" : "NortGram badges", icon: { theme in
+                        generateTintedImage(image: UIImage(systemName: "checkmark.seal"), color: theme.contextMenu.primaryColor)
+                    }, action: { [weak self] _, finish in
+                        finish(.dismissWithoutContent)
+                        guard let self else { return }
+                        nortGramAdmin(context: self.context, recipient: chatPeer, push: { [weak self] in self?.controller?.push($0) }, present: { [weak self] in self?.controller?.present($0, in: .window(.root)) })
+                    })))
+                }
+                if canExportChat && NortGramMenuOption.profileExport.visible {
                     let exportItem: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("Ayu.ExportChat", presentationData.strings.baseLanguageCode), icon: { theme in
                         generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Share"), color: theme.contextMenu.primaryColor)
                     }, action: { [weak self] _, f in
@@ -1368,15 +1378,6 @@ extension PeerInfoScreenNode {
                         items.append(exportImageItem)
                         items.append(exportItem)
                     }
-                }
-                if let title = skygramContactNoteTitle(context: strongSelf.context, peer: chatPeer) {
-                    items.insert(.action(ContextMenuActionItem(text: title, icon: { theme in
-                        generateTintedImage(image: UIImage(systemName: "note.text"), color: theme.contextMenu.primaryColor)
-                    }, action: { [weak self] _, finish in
-                        finish(.dismissWithoutContent)
-                        guard let self else { return }
-                        skygramContactNote(context: self.context, peer: chatPeer, present: { self.controller?.present($0, in: .window(.root)) })
-                    })), at: 0)
                 }
                 var floatIsGroup = false
                 var canFloat = true

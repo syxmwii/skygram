@@ -90,11 +90,7 @@ private enum SkygramMusicChrome: Equatable {
 }
 
 var skygramMusicGlass: Bool {
-    guard !AyuLegacyUILaunch.isEnabled else { return false }
-    switch SkygramDesignPart.music.style {
-    case .classic, .iMessage, .telegramX: return true
-    case .materialExpressive, .nothing: return false
-    }
+    return !AyuLegacyUILaunch.isEnabled && !UIAccessibility.isReduceTransparencyEnabled
 }
 
 extension PresentationData {
@@ -687,6 +683,7 @@ final class SkygramMusicController: ViewController {
         self.displayNode = ASDisplayNode()
         let design = self.currentDesign()
         self.displayNode.backgroundColor = design.background
+        searchBar.hasCancelButton = false
         searchBar.textUpdated = { [weak self] text, _ in
             guard let self, !self.settingQuery else { return }
             self.updateQuery(text)

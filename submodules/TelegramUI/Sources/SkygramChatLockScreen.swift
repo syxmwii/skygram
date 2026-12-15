@@ -57,7 +57,7 @@ final class SkygramChatLockScreen: ViewController {
 
         self.iconView.image = UIImage(systemName: "lock.fill")
         self.iconView.contentMode = .scaleAspectFit
-        self.iconView.tintColor = .label
+        self.iconView.tintColor = self.presentationData?.theme.list.itemAccentColor ?? .systemBlue
         view.addSubview(self.iconView)
 
         self.titleLabel.text = self.russian ? "Чат заблокирован" : "Chat is locked"
@@ -66,18 +66,18 @@ final class SkygramChatLockScreen: ViewController {
         self.titleLabel.textColor = .label
         view.addSubview(self.titleLabel)
 
-        self.subtitleLabel.text = self.peerTitle
+        self.subtitleLabel.text = self.russian ? "Подтвердите личность с помощью биометрии или кода устройства." : "Use biometrics or your device passcode to open this chat."
         self.subtitleLabel.font = .systemFont(ofSize: 15.0, weight: .regular)
         self.subtitleLabel.textAlignment = .center
         self.subtitleLabel.textColor = .secondaryLabel
-        self.subtitleLabel.numberOfLines = 2
+        self.subtitleLabel.numberOfLines = 3
         view.addSubview(self.subtitleLabel)
 
         self.button.setTitle(self.russian ? "Разблокировать" : "Unlock", for: .normal)
         self.button.titleLabel?.font = .systemFont(ofSize: 17.0, weight: .semibold)
         self.button.tintColor = .white
         self.button.backgroundColor = self.presentationData?.theme.list.itemAccentColor ?? .systemBlue
-        self.button.layer.cornerRadius = 12.0
+        self.button.layer.cornerRadius = 23.0
         self.button.layer.cornerCurve = .continuous
         self.button.addTarget(self, action: #selector(self.unlockPressed), for: .touchUpInside)
         view.addSubview(self.button)
@@ -108,7 +108,7 @@ final class SkygramChatLockScreen: ViewController {
         let centerY = height / 2.0 - 60.0
         self.iconView.frame = CGRect(x: (width - 44.0) / 2.0, y: centerY - 70.0, width: 44.0, height: 44.0)
         self.titleLabel.frame = CGRect(x: 24.0, y: centerY, width: width - 48.0, height: 26.0)
-        self.subtitleLabel.frame = CGRect(x: 24.0, y: centerY + 32.0, width: width - 48.0, height: 44.0)
+        self.subtitleLabel.frame = CGRect(x: 24.0, y: centerY + 30.0, width: width - 48.0, height: 62.0)
         let buttonWidth = min(width - 96.0, 260.0)
         self.button.frame = CGRect(x: (width - buttonWidth) / 2.0, y: centerY + 96.0, width: buttonWidth, height: 46.0)
         self.cancelButton.frame = CGRect(x: (width - buttonWidth) / 2.0, y: centerY + 152.0, width: buttonWidth, height: 44.0)

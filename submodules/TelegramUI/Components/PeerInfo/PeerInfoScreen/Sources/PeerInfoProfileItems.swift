@@ -224,6 +224,13 @@ func infoItems(
                 interaction.requestLayout(animated)
             }))
         }
+        if let title = skygramContactNoteTitle(context: context, peer: .user(user)) {
+            let note = SkygramContactNotes.note(account: context.account.id.int64, peer: user.id.toInt64())
+            let value = note.map { String($0.prefix(90)).replacingOccurrences(of: "\n", with: " ") } ?? (presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Добавить" : "Add")
+            items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 89321, label: title, text: value, textColor: .accent, action: { _, _ in
+                skygramContactNote(context: context, peer: .user(user), present: { interaction.getController()?.present($0, in: .window(.root)) }, updated: { [weak interaction] in interaction?.requestLayout(false) })
+            }, longTapAction: nil, requestLayout: { animated in interaction.requestLayout(animated) }))
+        }
         let ayuFakeUsernames: [String] = (ayuGramProfileEntry(peerId: user.id)?.usernames ?? []).filter { name in
             return !user.usernames.contains(where: { $0.username.lowercased() == name })
         }

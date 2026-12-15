@@ -1,4 +1,5 @@
 import SGSettingsUI
+import SGSimpleSettings
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -123,17 +124,17 @@ final class ProfileMenuPresenter {
         let strings = self.environment.presentationData.strings
         let peerName = self.peerName
         var result: [ContextMenuItem] = []
-        if entries.contains(where: { entry in
-            guard case let .item(item) = entry else { return false }
-            return item.kind == .ayuItem(.exportChat) || item.kind == .exportChat
-        }), let peer = self.environment.userPeer, peer.id == self.environment.chatPeerId,
-           let title = skygramContactNoteTitle(context: self.environment.context, peer: peer) {
-            result.append(.action(ContextMenuActionItem(text: title, icon: { theme in
-                generateTintedImage(image: UIImage(systemName: "note.text"), color: theme.contextMenu.primaryColor)
+        if entries.contains(where: {
+            guard case let .item(item) = $0 else { return false }
+            return item.kind == .exportChat || item.kind == .ayuItem(.exportChat)
+        }), let peer = self.environment.userPeer, case let .user(user) = peer, user.botInfo == nil,
+           peer.id == self.environment.chatPeerId, nortGramCanManageBadges(context: self.environment.context) {
+            result.append(.action(ContextMenuActionItem(text: strings.baseLanguageCode.hasPrefix("ru") ? "Бейджи NortGram" : "NortGram badges", icon: { theme in
+                generateTintedImage(image: UIImage(systemName: "checkmark.seal"), color: theme.contextMenu.primaryColor)
             }, action: { [weak environment = self.environment] _, finish in
                 finish(.dismissWithoutContent)
                 guard let environment else { return }
-                skygramContactNote(context: environment.context, peer: peer, present: { environment.present($0) })
+                nortGramAdmin(context: environment.context, recipient: peer, push: { [weak environment] in environment?.push($0) }, present: { [weak environment] in environment?.present($0) })
             })))
         }
         for entry in entries {
@@ -141,6 +142,7 @@ final class ProfileMenuPresenter {
             case .separator:
                 result.append(.separator)
             case let .item(item):
+                if !NortGramMenuOption.profileExport.visible && (item.kind == .exportChat || item.kind == .ayuItem(.exportChat)) { continue }
                 let appearance = profileMenuItemAppearance(item, strings: strings, peerName: peerName)
                 let textColor: ContextMenuActionItemTextColor = item.isDestructive ? .destructive : .primary
                 if item.kind == .back {

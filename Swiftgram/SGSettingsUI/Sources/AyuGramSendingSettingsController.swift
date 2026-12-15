@@ -13,7 +13,7 @@ import SGSimpleSettings
 import SGStrings
 
 private enum AyuSendingSection: Int32 {
-    case preview
+    case preview, format
     case text
     case replies
     case input
@@ -22,11 +22,11 @@ private enum AyuSendingSection: Int32 {
 private enum AyuSendingToggle: Equatable {
     case wordReplacement, tidySpaces, antiCaps, capitalizeFirst, hyperlink, skipBots
     case autoQuote, autoQuoteSkipComments, anonymousStickers, withoutVia, keepInlineCaption
-    case sendOnReturn, hideSendAs
+    case sendOnReturn, hideSendAs, formatMessages, formatReplies, markers
 }
 
 private enum AyuSendingLink: Equatable {
-    case sample, rules, hyperlinkTarget
+    case sample, rules, hyperlinkTarget, format
 }
 
 private final class AyuSendingArguments {
@@ -117,8 +117,17 @@ private func ayuSendingEntries(data: PresentationData, accountPeerId: Int64) -> 
     let mention = hasTarget ? targetId.flatMap { settings.hyperlinkTitles["\($0)"] } : nil
 
     var entries: [AyuSendingEntry] = []
-    entries.append(.preview(id: 1, before: sample, after: after, beforeTitle: s("Ayu.Sending.PreviewBefore"), afterTitle: s("Ayu.Sending.PreviewAfter"), unchangedTitle: s("Ayu.Sending.PreviewUnchanged"), mention: mention.map { "→ " + $0 }))
+    entries.append(.preview(id: 1, before: sample, after: after, beforeTitle: s("Ayu.Sending.PreviewBefore"), afterTitle: s("Ayu.Sending.PreviewAfter"), unchangedTitle: NortGramSendStyle.messages && NortGramSendStyle.current != .plain ? NortGramSendStyle.current.title(locale.hasPrefix("ru")) : s("Ayu.Sending.PreviewUnchanged"), mention: mention.map { "→ " + $0 }))
     entries.append(.link(id: 2, section: .preview, link: .sample, symbol: "character.cursor.ibeam", color: AyuGramRowColor.gray, title: s("Ayu.Sending.Sample"), label: settings.previewSample.isEmpty ? s("Ayu.Sending.SampleDefault") : ""))
+
+    let ru = locale.hasPrefix("ru")
+    entries.append(.header(id: 3, section: .format, text: ru ? "Автоформатирование" : "Auto-formatting"))
+    entries.append(.link(id: 4, section: .format, link: .format, symbol: "textformat", color: AyuGramRowColor.indigo, title: ru ? "Стиль при отправке" : "Default text style", label: NortGramSendStyle.current.title(ru)))
+    if NortGramSendStyle.current != .plain {
+        entries.append(.toggle(id: 5, section: .format, key: .formatMessages, symbol: "bubble.left", color: AyuGramRowColor.blue, title: ru ? "Обычные сообщения" : "Messages", subtitle: nil, value: NortGramSendStyle.messages))
+        entries.append(.toggle(id: 6, section: .format, key: .formatReplies, symbol: "arrowshape.turn.up.left", color: AyuGramRowColor.green, title: ru ? "Ответы" : "Replies", subtitle: ru ? "Пересылаемые сообщения сохраняют исходное оформление." : "Forwarded messages keep their original formatting.", value: NortGramSendStyle.replies))
+    }
+    entries.append(.toggle(id: 7, section: .format, key: .markers, symbol: "asterisk", color: AyuGramRowColor.teal, title: ru ? "Разметка символами" : "Single-marker formatting", subtitle: "*bold* · _italic_ · ~strike~", value: SkygramChatFeature.autoFormat.enabled))
 
     entries.append(.header(id: 10, section: .text, text: s("Ayu.Sending.TextHeader")))
     entries.append(.toggle(id: 11, section: .text, key: .wordReplacement, symbol: "arrow.left.arrow.right", color: AyuGramRowColor.indigo, title: s("Ayu.Sending.WordReplacement"), subtitle: s("Ayu.Sending.WordReplacementInfo"), value: settings.wordReplacement))
@@ -177,6 +186,12 @@ public func ayuGramSendingSettingsController(context: AccountContext, searchID: 
 
     let arguments = AyuSendingArguments(toggle: { key, value in
         switch key {
+        case .formatMessages, .formatReplies, .markers:
+            if key == .markers { SkygramChatFeature.autoFormat.enabled = value }
+            else if key == .formatMessages { NortGramSendStyle.messages = value }
+            else { NortGramSendStyle.replies = value }
+            NotificationCenter.default.post(name: AyuGramSending.didChange, object: nil)
+            return
         case .sendOnReturn:
             SGSimpleSettings.shared.sendWithReturnKey = value
             NotificationCenter.default.post(name: AyuGramSending.didChange, object: nil)
@@ -201,7 +216,7 @@ public func ayuGramSendingSettingsController(context: AccountContext, searchID: 
             case .anonymousStickers: settings.anonymousStickers = value
             case .withoutVia: settings.withoutVia = value
             case .keepInlineCaption: settings.keepInlineCaption = value
-            case .sendOnReturn, .hideSendAs: break
+            case .sendOnReturn, .hideSendAs, .formatMessages, .formatReplies, .markers: break
             }
         }
         if key == .hyperlink && value && AyuGramSending.settings.hyperlinkTargets["\(accountPeerId)"] == nil {
@@ -209,6 +224,21 @@ public func ayuGramSendingSettingsController(context: AccountContext, searchID: 
         }
     }, open: { link in
         switch link {
+        case .format:
+            let data = context.sharedContext.currentPresentationData.with { $0 }
+            let ru = data.strings.baseLanguageCode.hasPrefix("ru")
+            let sheet = ActionSheetController(presentationData: data)
+            let choices: [ActionSheetItem] = NortGramSendStyle.allCases.map { style in
+                ActionSheetButtonItem(title: (style == NortGramSendStyle.current ? "✓ " : "") + style.title(ru), color: .accent, action: { [weak sheet] in
+                    sheet?.dismissAnimated()
+                    NortGramSendStyle.current = style
+                    NotificationCenter.default.post(name: AyuGramSending.didChange, object: nil)
+                })
+            }
+            sheet.setItemGroups([ActionSheetItemGroup(items: choices), ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })
+            ])])
+            presentImpl?(sheet)
         case .sample:
             let data = context.sharedContext.currentPresentationData.with { $0 }
             let locale = data.strings.baseLanguageCode
@@ -706,6 +736,9 @@ func skygramSendingSearch(data: PresentationData, accountPeerId: Int64) -> [Skyg
             detail = subtitle ?? ""
         case let .link(_, _, _, _, _, name, _):
             title = name
+        case let .header(_, .format, name):
+            title = name
+            detail = data.strings.baseLanguageCode.hasPrefix("ru") ? "Жирный, курсив, моноширинный" : "Bold, italic, monospace"
         default: return nil
         }
         return SkygramSearchRow(title: title, detail: detail) { context in

@@ -32,7 +32,16 @@ func skygramShowLocalChats(context: AccountContext, host: ChatListMenuHost, peer
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let locale = data.strings.baseLanguageCode
     let ru = locale.hasPrefix("ru")
-    let ids = peerIds.filter { !AyuGramHiddenChats.shared.isHidden($0) }.map { EnginePeer.Id($0) }
+    let account = context.account.id.int64
+    // Snapshot once per refresh. Protected folders have already passed authentication.
+    func visibilityFilter() -> (Int64) -> Bool {
+        let protectedIds: Set<Int64> = protectedFolder ? [] : SkygramLocalFolders.protectedPeers(account: account)
+        let locked = SkygramChatLock.lockedPeers(account: account)
+        return { id in
+            !locked.contains(id) && !protectedIds.contains(id) && !AyuGramHiddenChats.shared.isHidden(id)
+        }
+    }
+    let ids = peerIds.filter(visibilityFilter()).map { EnginePeer.Id($0) }
     let empty = pins ? i18n("Skygram.LocalPins.Empty", locale) : (ru ? "В этой папке пока нет доступных чатов. Чтобы добавить чат, удерживайте его в списке и выберите «Локальные папки»." : "No available chats in this folder. Hold a chat in the chat list and choose Local folders to add it.")
     guard !ids.isEmpty else {
         host.present(textAlertController(context: context, title: title, text: empty, actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]), in: .window(.root))
@@ -42,10 +51,11 @@ func skygramShowLocalChats(context: AccountContext, host: ChatListMenuHost, peer
     |> deliverOnMainQueue).startStandalone(next: { [weak host] peers in
         guard let host, let navigation = host.navigationController as? NavigationController else { return }
         var rows: [SkygramListRow] = []
+        let allowed = visibilityFilter()
         for id in ids {
-            guard let peer = peers[id] ?? nil, !AyuGramHiddenChats.shared.isHidden(id.toInt64()) else { continue }
+            guard let peer = peers[id] ?? nil, allowed(id.toInt64()) else { continue }
             rows.append(SkygramListRow(title: peer.debugDisplayTitle, peer: peer, open: { [weak navigation] in
-                guard let navigation, !AyuGramHiddenChats.shared.isHidden(id.toInt64()) else { return }
+                guard let navigation, visibilityFilter()(id.toInt64()) else { return }
                 context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigation, context: context, chatLocation: .peer(peer)))
             }))
         }
@@ -62,9 +72,12 @@ func skygramShowLocalChats(context: AccountContext, host: ChatListMenuHost, peer
             sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, action: { [weak sheet] in sheet?.dismissAnimated() })])])
             host.present(sheet, in: .window(.root))
         } else {
-            navigation.pushViewController(skygramSearchList(context: context, title: title, placeholder: ru ? "Поиск чатов" : "Search chats", rows: rows, empty: empty, noResults: ru ? "Чаты не найдены" : "No chats found", visibilityChanges: AyuGramHiddenChats.didChangeNotification, visible: { row in
-                guard let peer = row.peer else { return false }
-                return !AyuGramHiddenChats.shared.isHidden(peer.id.toInt64())
+            navigation.pushViewController(skygramSearchList(context: context, title: title, placeholder: ru ? "Поиск чатов" : "Search chats", rows: rows, empty: empty, noResults: ru ? "Чаты не найдены" : "No chats found", visibilityChanges: [AyuGramHiddenChats.didChangeNotification, SkygramChatLock.didChange, SkygramLocalFolders.didChange], makeVisibilityFilter: {
+                let allowed = visibilityFilter()
+                return { row in
+                    guard let peer = row.peer else { return false }
+                    return allowed(peer.id.toInt64())
+                }
             }, matches: skygramChatListMatch))
         }
     })
@@ -638,28 +651,15 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                         
                         if !isSavedMessages, case .chatList = source {
                             let ayuLocale = presentationData.strings.baseLanguageCode
-                            if SkygramChatFeature.localPins.enabled {
+                            if NortGramMenuOption.listPin.visible && SkygramChatFeature.localPins.enabled {
                                 let pins = SkygramLocalPins.peers(account: context.account.id.int64)
                                 let localPinned = pins.contains(peerId.toInt64())
                                 items.append(.action(ContextMenuActionItem(text: i18n(localPinned ? "Skygram.LocalPins.Remove" : "Skygram.LocalPins.Add", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: localPinned ? "pin.slash" : "pin"), color: theme.contextMenu.primaryColor) }, action: { _, f in
                                     SkygramLocalPins.setPinned(!localPinned, account: context.account.id.int64, peer: peerId.toInt64())
                                     f(.default)
                                 })))
-                                items.append(.action(ContextMenuActionItem(text: i18n("Skygram.LocalPins.Title", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "pin.circle"), color: theme.contextMenu.primaryColor) }, action: { _, f in
-                                    f(.default)
-                                    guard let chatListController else { return }
-                                    skygramShowLocalChats(context: context, host: chatListController, peerIds: SkygramLocalPins.peers(account: context.account.id.int64), title: i18n("Skygram.LocalPins.Title", ayuLocale), pins: true)
-                                })))
-                                if localPinned && pins.first != peerId.toInt64() {
-                                    items.append(.action(ContextMenuActionItem(text: ayuLocale.hasPrefix("ru") ? "В начало локальных закреплений" : "Move to top of local pins", icon: { theme in
-                                        generateTintedImage(image: UIImage(systemName: "arrow.up.to.line"), color: theme.contextMenu.primaryColor)
-                                    }, action: { _, f in
-                                        SkygramLocalPins.setPinned(true, account: context.account.id.int64, peer: peerId.toInt64())
-                                        f(.default)
-                                    })))
-                                }
                             }
-                            if SkygramChatFeature.localFolders.enabled {
+                            if NortGramMenuOption.listFolders.visible && SkygramChatFeature.localFolders.enabled {
                                 items.append(.action(ContextMenuActionItem(text: i18n("Skygram.LocalFolders.Title", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "folder"), color: theme.contextMenu.primaryColor) }, action: { _, f in
                                     f(.default)
                                     guard let chatListController else { return }
@@ -668,7 +668,7 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                             }
                             let isBot: Bool
                             if case let .user(user) = peer { isBot = user.botInfo != nil } else { isBot = false }
-                            if !isBot && SkygramSnippets.enabled {
+                            if NortGramMenuOption.listQuick.visible && !isBot && SkygramSnippets.enabled {
                             items.append(.action(ContextMenuActionItem(text: i18n("Skygram.Snippets.QuickSetup", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: "text.bubble"), color: theme.contextMenu.primaryColor) }, action: { _, f in
                                 f(.default)
                                 let accountId = context.account.id.int64
@@ -679,9 +679,9 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                                 }), in: .window(.root))
                             })))
                             }
-                            if peerId.namespace == Namespaces.Peer.CloudUser {
+                            if NortGramMenuOption.listStreak.visible, SkygramStreakSettings.enabled, !isBot, peerId != context.account.peerId, peerId.namespace == Namespaces.Peer.CloudUser {
                                 let streak = SkygramStreakStore.count(account: context.account.id.int64, peer: peerId.toInt64())
-                                if streak > 0 {
+                                if !peerId.isRepliesOrVerificationCodes && !peerId.isTelegramNotifications {
                                     items.append(.action(ContextMenuActionItem(text: ayuLocale.hasPrefix("ru") ? "🔥 Огоньки · \(streak)" : "🔥 Streak · \(streak)", icon: { _ in nil }, action: { [weak chatListController] _, f in
                                         f(.default)
                                         guard let screen = skygramStreakScreen(context: context, peerId: peerId) else { return }

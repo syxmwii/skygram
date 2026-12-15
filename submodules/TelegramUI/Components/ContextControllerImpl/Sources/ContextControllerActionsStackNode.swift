@@ -2453,6 +2453,7 @@ public final class ContextControllerActionsStackNodeImpl: ASDisplayNode, Context
     }
     
     public func animateIn() {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
         for itemContainer in self.itemContainers {
             if let tipNode = itemContainer.tipNode {
                 tipNode.animateIn()

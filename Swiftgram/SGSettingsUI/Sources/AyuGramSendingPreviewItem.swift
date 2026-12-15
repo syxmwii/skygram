@@ -127,6 +127,20 @@ private final class AyuGramSendingPreviewNode: ListViewItemNode {
                 entities.append(MessageTextEntity(range: lower ..< upper, type: .Underline))
             }
         }
+        if length > 0 && NortGramSendStyle.messages {
+            let style: MessageTextEntityType?
+            switch NortGramSendStyle.current {
+            case .plain: style = nil
+            case .bold: style = .Bold
+            case .italic: style = .Italic
+            case .code: style = .Code
+            case .underline: style = .Underline
+            case .strike: style = .Strikethrough
+            }
+            if let style, entities.isEmpty {
+                entities.append(MessageTextEntity(range: 0 ..< length, type: style))
+            }
+        }
         var attributes: [MessageAttribute] = [ReplyMessageAttribute(messageId: replyId, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)]
         if !entities.isEmpty {
             attributes.append(TextEntitiesMessageAttribute(entities: entities))

@@ -3,38 +3,81 @@ import Foundation
 /// A NortGram community label, independent of Telegram verification and permissions.
 public enum NortGramBadges {
     public static let base = "https://nortgram-badges.skytutorial.workers.dev/v1/"
-    public static let roles = ["owner", "admin", "developer", "support", "designer", "tester", "none"]
-    private static var cache: [Int64: (String, Date)] = [:]
+    public static let roles = ["owner", "admin", "developer", "support", "designer", "tester", "early", "premium", "member", "none"]
+    private struct Details: Codable {
+        let grants: [String: Double]
+        let emoji: String?
+        let expires: Double?
+        init(grants: [String: Double]) {
+            self.grants = grants
+            self.emoji = nil
+            self.expires = nil
+        }
+        var active: [String] {
+            let now = Date().timeIntervalSince1970 * 1000
+            return NortGramBadges.roles.filter { role in role != "none" && grants[role].map { $0 == 0 || $0 > now } == true }
+        }
+    }
+    private static var cache: [Int64: (Details, Date)] = [:]
+    private static var lastSuccess: [Int64: Date] = [:]
+    private static let symbols = ["owner":"👑", "admin":"🛡", "developer":"🛠", "support":"🟢", "designer":"🎨", "tester":"🧪", "early":"🌱", "premium":"💎", "member":"🔹"]
     private static var pending: [Int64: [() -> Void]] = [:]
 
     public static func label(_ role: String, ru: Bool) -> String {
         switch role {
-        case "owner": return ru ? "Владелец" : "Owner"
-        case "admin": return ru ? "Админ" : "Admin"
-        case "developer": return ru ? "Разработчик" : "Developer"
-        case "support": return ru ? "✓ Поддержка" : "✓ Support"
-        case "designer": return ru ? "Дизайнер" : "Designer"
-        case "tester": return ru ? "Тестировщик" : "Tester"
-        default: return ru ? "Снять бейдж" : "Remove badge"
+        case "member": return ru ? "Пользователь NortGram" : "NortGram user"
+        case "premium": return "💎 NortGram Premium"
+        case "early": return ru ? "🌱 Ранний пользователь" : "🌱 Early adopter"
+        case "owner": return ru ? "👑 Владелец" : "👑 Owner"
+        case "admin": return ru ? "🛡 Админ" : "🛡 Admin"
+        case "developer": return ru ? "🛠 Разработчик" : "🛠 Developer"
+        case "support": return ru ? "🟢 Поддержка" : "🟢 Support"
+        case "designer": return ru ? "🎨 Дизайнер" : "🎨 Designer"
+        case "tester": return ru ? "🧪 Тестировщик" : "🧪 Tester"
+        default: return ru ? "Снять все бейджи" : "Remove all badges"
         }
     }
 
-    public static func suffix(_ id: Int64, ru: Bool) -> String {
-        guard Thread.isMainThread, SkygramChatFeature.nortBadges.enabled,
-              let (role, expiry) = cache[id], expiry > Date(), role != "none" else { return "" }
-        return " · NG " + label(role, ru: ru)
+    private static func active(_ id: Int64) -> [String] {
+        guard Thread.isMainThread, SkygramChatFeature.nortBadges.enabled else { return [] }
+        guard let last = lastSuccess[id], Date().timeIntervalSince(last) < 3600 else { return [] }
+        return cache[id]?.0.active ?? []
     }
 
-    public static func record(_ role: String, id: Int64) {
-        guard roles.contains(role) else { return }
-        if cache.count > 512 { cache.removeAll() }
-        cache[id] = (role, Date().addingTimeInterval(90))
+    public static func emoji(_ id: Int64) -> Int64? {
+        guard active(id).contains("premium"), let details = cache[id]?.0,
+              let value = details.emoji, let file = Int64(value), file > 0 else { return nil }
+        if let expires = details.expires, expires > 0, expires <= Date().timeIntervalSince1970 * 1000 { return nil }
+        return file
+    }
+
+    public static func invalidate(_ id: Int64) {
+        cache.removeValue(forKey: id)
+        lastSuccess.removeValue(forKey: id)
+    }
+
+    public static func icons(_ id: Int64) -> String {
+        let icons = active(id).prefix(3).compactMap { symbols[$0] }.joined()
+        return icons.isEmpty ? "" : " " + icons
+    }
+
+    public static func suffix(_ id: Int64, ru: Bool) -> String {
+        let values = active(id)
+        guard let role = values.first else { return "" }
+        let extra = values.dropFirst().prefix(2).compactMap { symbols[$0] }.joined()
+        return (role == "member" || role == "premium" ? " · " : " · NG ") + label(role, ru: ru) + extra
+    }
+
+    public static func record(_ grants: [String: Double], id: Int64) {
+        if cache.count > 512 { cache.removeAll(); lastSuccess.removeAll() }
+        lastSuccess[id] = Date()
+        cache[id] = (Details(grants: grants), Date().addingTimeInterval(90))
     }
 
     public static func refresh(_ id: Int64, update: @escaping () -> Void) {
         guard Thread.isMainThread, id > 0, SkygramChatFeature.nortBadges.enabled,
               cache[id].map({ $0.1 <= Date() }) ?? true,
-              let url = URL(string: base + "badges/" + String(id)) else { return }
+              let url = URL(string: base + "badges/" + String(id) + "?details=1") else { return }
         if pending[id] != nil {
             if (pending[id]?.count ?? 0) < 4 { pending[id]?.append(update) }
             return
@@ -43,14 +86,17 @@ public enum NortGramBadges {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.setValue("NortGram/1.0", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { data, response, _ in
-            let role = data.flatMap { try? JSONDecoder().decode([String:String].self, from: $0) }?["role"]
+            let details = data.flatMap { try? JSONDecoder().decode(Details.self, from: $0) }
             DispatchQueue.main.async {
                 let updates = pending.removeValue(forKey: id) ?? []
                 guard cache[id].map({ $0.1 <= Date() }) ?? true else { return }
-                if (response as? HTTPURLResponse)?.statusCode == 200, let role, roles.contains(role) {
-                    record(role, id: id)
+                if (response as? HTTPURLResponse)?.statusCode == 200, let details {
+                    if cache.count > 512 { cache.removeAll(); lastSuccess.removeAll() }
+                    lastSuccess[id] = Date()
+                    cache[id] = (details, Date().addingTimeInterval(90))
                 } else {
-                    cache[id] = ("none", Date().addingTimeInterval(20))
+                    let stale = cache[id]?.0
+                    cache[id] = (stale ?? Details(grants: [:]), Date().addingTimeInterval(20))
                 }
                 updates.forEach { $0() }
             }

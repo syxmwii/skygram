@@ -78,3 +78,37 @@ public enum SkygramSpeechPhrases {
         return result
     }
 }
+
+public enum NortGramSendStyle: String, CaseIterable {
+    case plain, bold, italic, code, underline, strike
+    public static var current: Self {
+        get { Self(rawValue: UserDefaults.standard.string(forKey: "nortgram.send.style") ?? "") ?? .plain }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "nortgram.send.style") }
+    }
+    public static var replies: Bool {
+        get { UserDefaults.standard.object(forKey: "nortgram.send.replies") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "nortgram.send.replies") }
+    }
+    public static var messages: Bool {
+        get { UserDefaults.standard.object(forKey: "nortgram.send.messages") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "nortgram.send.messages") }
+    }
+    public func title(_ ru: Bool) -> String {
+        switch self {
+        case .plain: return ru ? "Обычный" : "Plain"
+        case .bold: return ru ? "Жирный" : "Bold"
+        case .italic: return ru ? "Курсив" : "Italic"
+        case .code: return ru ? "Моноширинный" : "Monospace"
+        case .underline: return ru ? "Подчёркнутый" : "Underline"
+        case .strike: return ru ? "Зачёркнутый" : "Strikethrough"
+        }
+    }
+}
+
+public enum NortGramMenuOption: String, CaseIterable {
+    case messageCopy, messageForward, messageTranslate, messageSelect, listPin, listFolders, listQuick, listStreak, chatPin, chatQuick, chatDesign, chatReport, chatPhoto, chatExport, chatDelete, chatStreak, profileExport
+    public var visible: Bool {
+        get { UserDefaults.standard.object(forKey: "nortgram.menu." + rawValue) as? Bool ?? true }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: "nortgram.menu." + rawValue) }
+    }
+}

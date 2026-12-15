@@ -93,6 +93,7 @@ public final class SearchBarPlaceholderContentView: UIView {
     private var params: Params?
     private var appliedParams: Params?
     
+    public var showsActiveCancel = true
     public var onCancel: (() -> Void)?
     /// VoiceOver label of the close button shown while the search is active.
     public var closeAccessibilityLabel: String? {
@@ -369,7 +370,7 @@ public final class SearchBarPlaceholderContentView: UIView {
         }
         
         var backgroundFrame = CGRect(origin: CGPoint(), size: CGSize(width: params.constrainedSize.width, height: height))
-        if params.isActive {
+        if params.isActive && self.showsActiveCancel {
             backgroundFrame.size.width -= SearchBarPlaceholderContentView.ayuCloseReserve(cancelTitle: self.cancelTitle)
         }
         
@@ -408,7 +409,7 @@ public final class SearchBarPlaceholderContentView: UIView {
                 glassBackgroundView.update(size: backgroundFrame.size, cornerRadius: self.ayuFieldCornerRadius(height: backgroundFrame.height), isDark: isDark, tintColor: .init(kind: params.preferClearGlass ? .clear : .panel), isInteractive: true, transition: ComponentTransition(transition))
             }
             
-            if params.isActive && AyuLegacyUI.isEnabled {
+            if params.isActive && self.showsActiveCancel && AyuLegacyUI.isEnabled {
                 let transition = ComponentTransition(transition)
                 let button: UIButton
                 var isNew = false
@@ -435,7 +436,7 @@ public final class SearchBarPlaceholderContentView: UIView {
                 }
                 transition.setFrame(view: button, frame: buttonFrame)
                 transition.setAlpha(view: button, alpha: 1.0)
-            } else if params.isActive {
+            } else if params.isActive && self.showsActiveCancel {
                 let transition = ComponentTransition(transition)
                 
                 let closeFrame = CGRect(origin: CGPoint(x: params.constrainedSize.width - 44.0, y: 0.0), size: CGSize(width: 44.0, height: 44.0))

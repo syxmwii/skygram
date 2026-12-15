@@ -63,19 +63,24 @@ private enum SearchEntry: ItemListNodeEntry {
     }
 }
 
-public func skygramSearchList(context: AccountContext, title: String, placeholder: String, rows: [SkygramListRow], empty: String, noResults: String, visibilityChanges: Notification.Name? = nil, visible: @escaping (SkygramListRow) -> Bool = { _ in true }, matches: @escaping (String, String) -> Bool) -> ViewController {
+public func skygramSearchList(context: AccountContext, title: String, placeholder: String, rows: [SkygramListRow], empty: String, noResults: String, visibilityChanges: [Notification.Name] = [], makeVisibilityFilter: @escaping () -> ((SkygramListRow) -> Bool) = { { _ in true } }, matches: @escaping (String, String) -> Bool) -> ViewController {
     let query = ValuePromise<String>("", ignoreRepeated: true)
     let args = SearchArguments(context: context, rows: rows, update: { query.set($0) })
     let index = rows.map { [$0.title, $0.detail, $0.keywords].joined(separator: " ") }
     let updates = Signal<Bool, NoError> { subscriber in
+        let observers = visibilityChanges.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in subscriber.putNext(true) }
+        }
         subscriber.putNext(true)
-        guard let visibilityChanges else { return EmptyDisposable }
-        let observer = NotificationCenter.default.addObserver(forName: visibilityChanges, object: nil, queue: .main) { _ in subscriber.putNext(true) }
-        return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+        return ActionDisposable {
+            for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        }
     }
+    |> deliverOnMainQueue
+    |> map { _ in makeVisibilityFilter() }
     let signal = combineLatest(context.sharedContext.presentationData, query.get(), updates)
     |> deliverOnMainQueue
-    |> map { data, text, _ -> (ItemListControllerState, (ItemListNodeState, SearchArguments)) in
+    |> map { data, text, visible -> (ItemListControllerState, (ItemListNodeState, SearchArguments)) in
         let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var entries: [SearchEntry] = [.input(text, placeholder)]
         for i in index.indices where visible(rows[i]) && (term.isEmpty || matches(term, index[i])) {

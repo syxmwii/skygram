@@ -102,7 +102,7 @@ private final class SkygramLocalFoldersScreen: ViewController, UITableViewDataSo
         if folder.isProtected {
             details.append(self.russian ? "запаролена" : "password")
         }
-        details.append(self.russian ? "чатов: \(folder.peers.count)" : "\(folder.peers.count) chats")
+        details.append(self.russian ? "чатов: \(folder.peers.filter { $0 != 0 }.count)" : "\(folder.peers.filter { $0 != 0 }.count) chats")
         configuration.secondaryText = details.joined(separator: " · ")
         cell.contentConfiguration = configuration
         cell.accessoryType = .disclosureIndicator
@@ -112,12 +112,51 @@ private final class SkygramLocalFoldersScreen: ViewController, UITableViewDataSo
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let folder = self.folders[indexPath.row]
-        self.navigationController?.pushViewController(SkygramLocalFolderChatsScreen(context: self.context, folderId: folder.id), animated: true)
+        self.authorize(folder) { [weak self] in
+            guard let self else { return }
+            self.editChats(folder)
+        }
+    }
+
+    private func editChats(_ folder: SkygramLocalFolder) {
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let account = self.account
+        func allowed(_ id: Int64) -> Bool {
+            !AyuGramHiddenChats.shared.isHidden(id) && !SkygramChatLock.isLocked(peer: id, account: account)
+        }
+        let before = Set(folder.peers.filter(allowed))
+        let selection = context.sharedContext.makeContactMultiselectionController(ContactMultiselectionControllerParams(context: context, mode: .chatSelection(.init(title: folder.name, searchPlaceholder: data.strings.ChatListFilter_AddChatsSearchPlaceholder, selectedChats: Set(before.map { EnginePeer.Id($0) }), additionalCategories: nil, chatListFilters: nil)), filters: [], alwaysEnabled: true))
+        selection.navigationPresentation = .modal
+        let _ = (selection.result |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak selection] result in
+            defer { selection?.dismiss() }
+            guard case let .result(ids, _) = result,
+                  let current = SkygramLocalFolders.folders(account: account).first(where: { $0.id == folder.id }),
+                  current.passwordHash == folder.passwordHash else { return }
+            let chosen = ids.compactMap { item -> Int64? in
+                guard case let .peer(peer) = item, allowed(peer.toInt64()) else { return nil }
+                return peer.toInt64()
+            }
+            SkygramLocalFolders.updateSelection(chosen, replacing: Set(before.filter(allowed)), id: folder.id, account: account)
+        })
+        self.push(selection)
+    }
+
+    private func authorize(_ folder: SkygramLocalFolder, perform: @escaping () -> Void) {
+        guard folder.isProtected else { perform(); return }
+        self.present(securePromptController(context: context, text: folder.name, placeholder: russian ? "Код папки" : "Folder code", characterLimit: 64, apply: { [weak self] code in
+            guard let self, let code else { return }
+            if SkygramLocalFolders.verify(code: code, id: folder.id, account: self.account) {
+                perform()
+            } else {
+                self.present(textAlertController(context: self.context, title: nil, text: self.russian ? "Неверный код" : "Invalid code", actions: [TextAlertAction(type: .defaultAction, title: "OK", action: {})]), animated: true)
+            }
+        }), animated: true)
     }
 
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         let folder = self.folders[indexPath.row]
         let data = self.context.sharedContext.currentPresentationData.with { $0 }
+        guard !folder.isProtected else { return nil }
         let delete = UIContextualAction(style: .destructive, title: self.russian ? "Удалить" : "Delete", handler: { [weak self] _, _, completion in
             guard let self else { return completion(false) }
             let alert = textAlertController(context: self.context, title: skygramFolderLabel(folder), text: self.russian ? "Удалить папку? Чаты останутся." : "Delete this folder? Chats will stay.", actions: [
@@ -139,6 +178,26 @@ private final class SkygramLocalFoldersScreen: ViewController, UITableViewDataSo
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: { [weak self] _ in
             guard let self else { return UIMenu(children: []) }
             var children: [UIMenuElement] = []
+            children.append(UIAction(title: self.russian ? "Переименовать" : "Rename", image: UIImage(systemName: "pencil")) { [weak self] _ in
+                guard let self else { return }
+                self.authorize(folder) {
+                    self.present(promptController(context: self.context, text: self.russian ? "Название папки" : "Folder name", value: folder.name, placeholder: "", characterLimit: 50, apply: { value in
+                        if let value { SkygramLocalFolders.rename(value, id: folder.id, account: self.account) }
+                    }), animated: true)
+                }
+            })
+            for offset in [-1, 1] where self.folders.indices.contains(indexPath.row + offset) {
+                children.append(UIAction(title: offset < 0 ? (self.russian ? "Выше" : "Move up") : (self.russian ? "Ниже" : "Move down"), image: UIImage(systemName: offset < 0 ? "arrow.up" : "arrow.down")) { _ in
+                    SkygramLocalFolders.move(id: folder.id, by: offset, account: self.account)
+                })
+            }
+            if folder.isProtected {
+                children.append(UIAction(title: self.russian ? "Снять пароль" : "Remove password", image: UIImage(systemName: "lock.open")) { [weak self] _ in
+                    guard let self else { return }
+                    self.authorize(folder) { SkygramLocalFolders.setPassword(nil, id: folder.id, account: self.account) }
+                })
+                return UIMenu(children: children)
+            }
             children.append(UIAction(title: self.russian ? "Установить пароль" : "Set password", image: UIImage(systemName: folder.isProtected ? "lock.open" : "lock")) { [weak self] _ in
                 guard let self else { return }
                 let apply: (String?) -> Void = { value in
@@ -170,78 +229,5 @@ private final class SkygramLocalFoldersScreen: ViewController, UITableViewDataSo
             })
             return UIMenu(children: children)
         })
-    }
-}
-
-private final class SkygramLocalFolderChatsScreen: ViewController, UITableViewDataSource, UITableViewDelegate {
-    private let context: AccountContext
-    private let folderId: String
-    private let russian: Bool
-    private let table = UITableView(frame: .zero, style: .insetGrouped)
-    private var peers: [EnginePeer] = []
-
-    init(context: AccountContext, folderId: String) {
-        self.context = context
-        self.folderId = folderId
-        let data = context.sharedContext.currentPresentationData.with { $0 }
-        self.russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
-        super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: data))
-        let folder = SkygramLocalFolders.folders(account: context.account.id.int64).first(where: { $0.id == folderId })
-        self.title = folder.map(skygramFolderLabel) ?? (self.russian ? "Папка" : "Folder")
-        self.statusBar.statusBarStyle = data.theme.rootController.statusBarStyle.style
-        self.loadPeers()
-    }
-
-    required init(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private var account: Int64 {
-        return self.context.account.id.int64
-    }
-
-    private func loadPeers() {
-        guard let folder = SkygramLocalFolders.folders(account: self.account).first(where: { $0.id == self.folderId }) else { return }
-        let ids = folder.peers.filter { $0 != 0 }.map { EnginePeer.Id($0) }
-        guard !ids.isEmpty else { return }
-        let _ = (self.context.engine.data.get(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
-        |> deliverOnMainQueue).startStandalone(next: { [weak self] peers in
-            guard let self else { return }
-            self.peers = ids.compactMap { peers[$0] ?? nil }
-            self.table.reloadData()
-        })
-    }
-
-    override func loadDisplayNode() {
-        self.displayNode = ASDisplayNode()
-        self.displayNode.backgroundColor = .systemGroupedBackground
-        self.table.backgroundColor = .clear
-        self.table.dataSource = self
-        self.table.delegate = self
-        self.table.register(UITableViewCell.self, forCellReuseIdentifier: "chat")
-        self.displayNode.view.addSubview(self.table)
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        self.table.frame = self.displayNode.view.bounds
-    }
-
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return self.peers.count
-    }
-
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "chat", for: indexPath)
-        var configuration = cell.defaultContentConfiguration()
-        configuration.text = self.peers[indexPath.row].compactDisplayTitle
-        cell.contentConfiguration = configuration
-        return cell
-    }
-
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        guard let navigationController = self.navigationController as? NavigationController else { return }
-        self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(self.peers[indexPath.row])))
     }
 }

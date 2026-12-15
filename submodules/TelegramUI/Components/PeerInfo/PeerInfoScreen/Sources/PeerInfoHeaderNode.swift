@@ -208,6 +208,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
 
     private func ayuApplyFakeStatus(peer: EnginePeer?) -> EnginePeer? {
         self.ayuFakeStatusGift = nil
+        if case let .user(user) = peer, user.emojiStatus == nil, !user.isVerified, !user.isScam, !user.isFake,
+           let file = NortGramBadges.emoji(user.id.id._internalGetInt64Value()) {
+            return .user(user.withUpdatedEmojiStatus(PeerEmojiStatus(content: .emoji(fileId: file), expirationDate: nil)))
+        }
         guard case let .user(user) = peer, ayuGramProfileExtrasSupported(user.id), let entry = ayuGramProfileEntry(peerId: user.id, refresh: false) else {
             return peer
         }

@@ -215,9 +215,13 @@ final class SkygramWrappedController: ViewController {
         let scope = single?.1 ?? (ru ? "Личные чаты и архив без ботов, скрытых и заблокированных диалогов" : "Private chats and archive excluding bots, hidden and locked chats")
         progress.text = scope + "\n" + (remote ? (ru ? "По истории Telegram" : "Telegram history") : (ru ? "Быстрый подсчёт по локальной истории" : "Quick count from local history"))
         if partial { progress.text = (progress.text ?? "") + (ru ? " · Данные неполные" : " · Incomplete data") }
-        card(String(summary.sent + summary.received), ru ? "Сообщений за период" : "Messages in this period", accent: true)
-        card(String(summary.sent), ru ? "Отправлено" : "Sent")
-        card(String(summary.received), ru ? "Получено" : "Received")
+        let firstResult = stack.arrangedSubviews.count
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        func count(_ value: Int) -> String { formatter.string(from: NSNumber(value: value)) ?? String(value) }
+        card(count(summary.sent + summary.received), ru ? "Сообщений за период" : "Messages in this period", accent: true)
+        card(count(summary.sent), ru ? "Отправлено" : "Sent")
+        card(count(summary.received), ru ? "Получено" : "Received")
         card(String(summary.days.count), ru ? "Дней с перепиской" : "Days with messages")
         if let phrase = summary.favorite {
             card(phrase.key, (ru ? "Частое исходящее сообщение · " : "Frequent outgoing message · ") + String(phrase.value) + "×" + (summary.phraseLimitReached ? " ≈" : ""))
@@ -229,6 +233,16 @@ final class SkygramWrappedController: ViewController {
         if single == nil { card(String(summary.activeChats), ru ? "Активных диалогов" : "Active chats") }
         if single == nil && summary.busiest > 0 {
             card(summary.name, (ru ? "Самый активный диалог · " : "Most active chat · ") + String(summary.busiest))
+        }
+        if !UIAccessibility.isReduceMotionEnabled, isViewLoaded, view.window != nil {
+            for (index, holder) in stack.arrangedSubviews.dropFirst(firstResult).prefix(5).enumerated() {
+                holder.alpha = 0
+                holder.transform = CGAffineTransform(translationX: 0, y: 10)
+                UIView.animate(withDuration: 0.24, delay: Double(index) * 0.035, options: [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction], animations: {
+                    holder.alpha = 1
+                    holder.transform = .identity
+                })
+            }
         }
     }
 
@@ -251,9 +265,11 @@ final class SkygramWrappedController: ViewController {
         let list = context.sharedContext.currentPresentationData.with { $0.theme.list }
         let holder = UIView()
         holder.backgroundColor = accent ? list.itemAccentColor.withAlphaComponent(0.13) : list.itemBlocksBackgroundColor
-        holder.layer.cornerRadius = 16
+        holder.layer.cornerRadius = accent ? 24 : 16
+        holder.layer.cornerCurve = .continuous
         let valueLabel = UILabel()
-        valueLabel.font = .preferredFont(forTextStyle: .title1)
+        let font = accent ? UIFont.monospacedDigitSystemFont(ofSize: 38, weight: .bold) : UIFont.systemFont(ofSize: 22, weight: .semibold)
+        valueLabel.font = UIFontMetrics(forTextStyle: accent ? .largeTitle : .title2).scaledFont(for: font)
         valueLabel.textColor = accent ? list.itemAccentColor : list.itemPrimaryTextColor
         valueLabel.text = value
         let detail = UILabel()

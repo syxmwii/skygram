@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AccountContext
 import Display
@@ -12,7 +13,7 @@ enum SkygramMusicOption: Equatable {
 }
 
 private enum MusicSwitch: Equatable {
-    case history, lyrics, uploads, rememberQueue, autoplay
+    case tab, history, lyrics, uploads, rememberQueue, autoplay
 }
 
 private final class MusicForm {
@@ -66,6 +67,7 @@ private enum MusicEntry: ItemListNodeEntry {
         case let .toggle(_, _, title, option, value):
             return ItemListSwitchItem(presentationData: data, systemStyle: skygramMusicGlass ? .glass : .legacy, title: title, value: value, maximumNumberOfLines: 0, sectionId: section, style: .blocks, updated: { enabled in
                 switch option {
+                case .tab: SkygramMusicPreferences.showTab = enabled
                 case .history: form.service.historyPaused = !enabled
                 case .lyrics: form.service.lyricsEnabled = enabled
                 case .uploads: form.service.automaticTelegramUpload = enabled
@@ -102,6 +104,7 @@ func skygramMusicSettings(context: AccountContext, service: SkygramVMusicService
             } else {
                 rows.append(.link(1, 0, ru ? "Войти" : "Sign in", "", .account))
             }
+            rows.append(.toggle(9, 0, ru ? "Вкладка «Музыка»" : "Music tab", .tab, SkygramMusicPreferences.showTab))
             rows.append(.header(10, 1, ru ? "Воспроизведение" : "Playback"))
             if let snapshot = service.savedQueue {
                 rows.append(.link(11, 1, ru ? "Продолжить" : "Resume", snapshot.tracks[snapshot.index].title, .resume))

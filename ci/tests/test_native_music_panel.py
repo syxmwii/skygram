@@ -89,7 +89,10 @@ class NativeMusicPanelTests(unittest.TestCase):
         self.assertIn('query.get()', shared)
         self.assertIn('iconPeer: row.peer', shared)
         menus = self.read(ROOT / 'submodules/ChatListUI/Sources/ChatContextMenus.swift')
-        self.assertIn('visibilityChanges: AyuGramHiddenChats.didChangeNotification', menus)
+        self.assertIn('visibilityChanges: [AyuGramHiddenChats.didChangeNotification, SkygramChatLock.didChange, SkygramLocalFolders.didChange]', menus)
+        self.assertIn('protectedFolder ? [] : SkygramLocalFolders.protectedPeers(account: account)', menus)
+        self.assertIn('let locked = SkygramChatLock.lockedPeers(account: account)', menus)
+        self.assertIn('guard let navigation, visibilityFilter()(id.toInt64())', menus)
         self.assertIn('protectedFolder: folder.isProtected', menus)
 
     def test_panel_clears_when_playback_stops(self):

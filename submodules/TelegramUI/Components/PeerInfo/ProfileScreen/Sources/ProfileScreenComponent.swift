@@ -1,3 +1,4 @@
+import SGSettingsUI
 import Foundation
 import UIKit
 import Display
@@ -1470,7 +1471,13 @@ final class ProfileScreenComponent: Component {
                 }
                 // The rows' text is built in the sentinel colours, the same in both looks; the cards draw it in `cardColors`
                 // as layers whose colours animate on the look switch (`ProfileInfoRowView.tinted`).
-                let infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
+                var infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
+                if let peer = component.data?.peer, let title = skygramContactNoteTitle(context: component.context, peer: peer) {
+                    let note = SkygramContactNotes.note(account: component.context.account.id.int64, peer: peer.id.toInt64())
+                    let value = note.map { String($0.prefix(90)).replacingOccurrences(of: "\n", with: " ") } ?? (environment.strings.baseLanguageCode.hasPrefix("ru") ? "Добавить" : "Add")
+                    let row = ProfileInfoCardView.Row(id: "ng-private-note", label: title, value: NSAttributedString(string: value, attributes: ProfileInfoCardView.valueAttributes(color: ProfileInfoCardView.Colors.textSentinels.accentAction)), hasTap: true, hasMenu: false, accessibilityLabel: title, accessibilityMoreLabel: environment.strings.Common_More)
+                    infoRows.append((row, ProfileRowInteraction(tap: .none, menu: [])))
+                }
                 var infoInteractions = Dictionary(infoRows.map { ($0.row.id, $0.interaction) }, uniquingKeysWith: { first, _ in first })
                 let infoRowHeights = self.infoCardView.measure(rows: infoRows.map(\.row), width: cardWidth, context: component.context, theme: theme, colors: cardColors, transition: transition)
                 let encryptionKeyImage = component.data?.encryptionKeyFingerprint.flatMap { secretChatKeyImage($0, size: CGSize(width: 24.0, height: 24.0)) }
@@ -4529,6 +4536,12 @@ final class ProfileScreenComponent: Component {
         }
 
         private func infoRowTapped(_ id: String, view: UIView) {
+            if id == "ng-private-note", let component = self.component, let peer = component.data?.peer {
+                skygramContactNote(context: component.context, peer: peer, present: { self.controller?.present($0, in: .window(.root)) }, updated: { [weak self] in
+                    self?.state?.updated(transition: .immediate)
+                })
+                return
+            }
             guard let controller = self.controller, let interaction = self.infoInteractions[id] else {
                 return
             }
@@ -4618,6 +4631,7 @@ final class ProfileScreenComponent: Component {
         /// follows the finger at once; any other change (a swipe let go on its own tab, the wallpaper arriving under a
         /// pinned chat tab) eases over the switch's duration once the screen has appeared.
         private func chatRevealTransition(to reveal: CGFloat) -> ComponentTransition {
+            guard !UIAccessibility.isReduceMotionEnabled else { return .immediate }
             let isSwiping = self.paneContainer?.tabSwipe != nil
             switch self.chatRevealLatch.motion(computed: reveal, isSwiping: isSwiping) {
             case .ease where self.controller?.didAppear ?? false:
@@ -5179,6 +5193,8 @@ final class ProfileScreenComponent: Component {
         /// content the bar now covers fades out, so the bar shows nothing through it (the user's decision of 2026-11-12);
         /// back as the tabs unpin.
         private func runLookSwitch(animated: Bool, animatesLayout: Bool, appliesContentAlpha: Bool) {
+            let animated = animated && !UIAccessibility.isReduceMotionEnabled
+            let animatesLayout = animatesLayout && animated
             let switchTransition: ComponentTransition = animated ? ComponentTransition(animation: .curve(duration: ProfileScreenComponent.lookSwitchDuration, curve: .easeInOut)) : .immediate
             if appliesContentAlpha {
                 self.applyPinnedContentAlpha(transition: switchTransition)

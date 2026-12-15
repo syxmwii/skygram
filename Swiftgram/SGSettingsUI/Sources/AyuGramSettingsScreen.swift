@@ -120,7 +120,7 @@ private enum AyuScreenToggle: Equatable, Codable {
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
-    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
+    case musicTab, checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
     case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
     case styledSurface(SkygramStyledSurface)
     case islandAlerts, islandActivities, islandPrivate
@@ -161,7 +161,7 @@ private enum AyuScreenLink: Equatable {
     case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, tapSounds, snippets, refreshProxies
     case swipeUp, swipeDown, swipeHorizontal
     case localFolders
-    case quickSwipes, nortAdmin, accountArchive
+    case quickSwipes, nortAdmin, nortProfile, accountArchive
     case cacheCleanup
     case spamFilter
     case update, checkUpdates, exportSettings, importSettings, ghostExceptions, sendingSettings, panels, readAllMessages
@@ -455,7 +455,6 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
 
     entries.append(.header(id: 380, section: .sending, text: swipeRussian ? "Отправка сообщений" : "Sending Messages"))
     entries.append(.toggle(id: 390, section: .sending, key: .cancelSendButton, symbol: "xmark.circle.fill", tint: .orange, title: swipeRussian ? "Кнопка отмены отправки" : "Cancel send button", subtitle: nil, value: UserDefaults.standard.object(forKey: "skygram.cancelSendingButton") as? Bool ?? false, enabled: true))
-    entries.append(.toggle(id: 400, section: .sending, key: .chatFeature(.autoFormat), symbol: "bold.italic.underline", tint: .blue, title: swipeRussian ? "Автоформатирование" : "Auto-formatting", subtitle: swipeRussian ? "При отправке *текст* станет жирным, _текст_ — курсивом, ~текст~ — зачёркнутым." : "Send *bold*, _italic_ and ~strikethrough~ automatically.", value: SkygramChatFeature.autoFormat.enabled, enabled: true))
     entries.append(.toggle(id: 410, section: .sending, key: .chatFeature(.groupAccounts), symbol: "person.2", tint: .blue, title: swipeRussian ? "Выбор аккаунта в группах" : "Account picker in groups", subtitle: swipeRussian ? "Открывать группу с другого аккаунта через меню «…». Черновики хранятся отдельно." : "Open a group with another account from the … menu. Drafts stay separate.", value: SkygramChatFeature.groupAccounts.enabled, enabled: true))
     entries.append(.toggle(id: 420, section: .sending, key: .repeatMessage, symbol: "arrow.2.squarepath", tint: .indigo, title: s("Ayu.RepeatMessage"), subtitle: nil, value: extra.repeatMessage, enabled: true))
     entries.append(.link(id: 430, section: .sending, link: .sendingSettings, symbol: "paperplane.fill", tint: .blue, title: s("Ayu.Sending.Title"), label: ""))
@@ -604,6 +603,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.toggle(id: 1500, section: .voice, key: .chatFeature(.timedSpeech), symbol: "waveform", tint: .blue, title: swipeRussian ? "Расшифровка по фразам" : "Transcript by phrase", subtitle: swipeRussian ? "Нажмите на фразу для перехода к примерному времени." : "Tap a phrase to seek to its estimated time.", value: SkygramChatFeature.timedSpeech.enabled, enabled: true))
 
     entries.append(.header(id: 1510, section: .music, text: swipeRussian ? "Плеер" : "Player"))
+    entries.append(.toggle(id: 1515, section: .music, key: .musicTab, symbol: "music.note", tint: .pink, title: swipeRussian ? "Вкладка «Музыка»" : "Music tab", subtitle: nil, value: SkygramMusicPreferences.showTab, enabled: true))
     entries.append(.toggle(id: 1520, section: .music, key: .legacyPlayer, symbol: "music.note", tint: .pink, title: s("Ayu.LegacyPlayer"), subtitle: s("Ayu.LegacyPlayerInfo"), value: extra.legacyPlayer, enabled: true))
     entries.append(.toggle(id: 1530, section: .music, key: .lyricsRomanization, symbol: "character.textbox", tint: .purple, title: s("Ayu.LyricsRomanization"), subtitle: s("Ayu.LyricsRomanizationInfo"), value: extra.lyricsRomanization, enabled: true))
     entries.append(.toggle(id: 1540, section: .music, key: .musicLinkCards, symbol: "music.note.list", tint: .pink, title: s("Ayu.MusicLinkCards"), subtitle: s("Ayu.MusicLinkCardsInfo"), value: extra.musicLinkCards, enabled: true))
@@ -724,7 +724,8 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.header(id: 2490, section: .support, text: swipeRussian ? "Сообщество NortGram" : "NortGram Community"))
     entries.append(.link(id: 2500, section: .support, link: .channel, symbol: "paperplane.fill", tint: .blue, title: swipeRussian ? "Канал NortGram" : "NortGram channel", label: "@NortGram"))
     entries.append(.link(id: 2510, section: .support, link: .developer, symbol: "person.crop.circle.fill", tint: .purple, title: s("Ayu.SupportDeveloper"), label: ""))
-    entries.append(.toggle(id: 2520, section: .support, key: .chatFeature(.nortBadges), symbol: "checkmark.seal", tint: .blue, title: swipeRussian ? "Бейджи NortGram" : "NortGram badges", subtitle: swipeRussian ? "При открытии профиля его числовой ID передаётся серверу NortGram для проверки роли." : "Opening a profile sends its numeric ID to NortGram to check its role.", value: SkygramChatFeature.nortBadges.enabled, enabled: true))
+    entries.append(.toggle(id: 2520, section: .support, key: .chatFeature(.nortBadges), symbol: "checkmark.seal", tint: .blue, title: swipeRussian ? "Бейджи NortGram" : "NortGram badges", subtitle: swipeRussian ? "При открытии чата или профиля числовой ID собеседника передаётся серверу NortGram для проверки бейджей." : "Opening a chat or profile sends its numeric user ID to NortGram to check badges.", value: SkygramChatFeature.nortBadges.enabled, enabled: true))
+    entries.append(.link(id: 2525, section: .support, link: .nortProfile, symbol: "person.crop.circle.badge.checkmark", tint: .blue, title: swipeRussian ? "Мой профиль NortGram" : "My NortGram profile", label: ""))
     entries.append(.link(id: 2530, section: .support, link: .upstreamPro, symbol: "star.fill", tint: .purple, title: "Swiftgram Pro", label: ""))
 
     entries.append(.header(id: 2540, section: .diagnostics, text: swipeRussian ? "Версия и справка" : "Version and Help"))
@@ -924,6 +925,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         }
     case .profileV2:
         settings.updateExtra { $0.profileV2 = value }
+    case .musicTab: SkygramMusicPreferences.showTab = value
     case .legacyPlayer:
         settings.updateExtra { $0.legacyPlayer = value }
     case .lyricsRomanization:
@@ -1143,8 +1145,10 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         present(sheet)
     case .localFolders:
         push(skygramLocalFoldersScreen(context: context))
+    case .nortProfile:
+        nortGramProfile(context: context, present: present)
     case .nortAdmin:
-        nortGramAdmin(context: context, present: present)
+        nortGramAdmin(context: context, push: push, present: present)
     case .quickSwipes:
         push(skygramSwipeSettingsController(context: context))
     case .swipeUp, .swipeDown, .swipeHorizontal:
@@ -1385,9 +1389,28 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         let locale = data.strings.baseLanguageCode
         let config = AyuGramAssistantConfig.current
         present(securePromptController(context: context, text: i18n("Ayu.AIKey", locale), subtitle: config.provider.endpoint, placeholder: config.provider.keyHint.isEmpty ? "API key" : config.provider.keyHint, characterLimit: 1024, apply: { value in
-            guard let key = value?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return }
-            if !config.setKey(key) {
-                ayuHiddenSettingsToast(context: context, text: locale.hasPrefix("ru") ? "Не удалось сохранить ключ. Проверьте ввод и доступ к связке ключей." : "Could not save the key. Check your input and Keychain access.", present: present)
+            guard var key = value?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return }
+            if key.lowercased().hasPrefix("bearer ") { key = String(key.dropFirst(7)).trimmingCharacters(in: .whitespaces) }
+            let ru = locale.hasPrefix("ru")
+            guard !key.isEmpty, ayuGramAssistantClean(key) == key else {
+                ayuHiddenSettingsToast(context: context, text: ru ? "Проверьте символы в ключе." : "Invalid key characters.", present: present)
+                return
+            }
+            let candidate = AyuGramAssistantConfig(provider: config.provider, key: key, model: config.model)
+            func save(_ error: String?) {
+                guard config.provider.id == AyuGramAssistantConfig.current.provider.id, config.key == AyuGramAssistantConfig.current.key else { return }
+                if let error {
+                    ayuHiddenSettingsToast(context: context, text: error, present: present)
+                } else if !config.setKey(key) {
+                    ayuHiddenSettingsToast(context: context, text: ru ? "Не удалось сохранить ключ." : "Could not save key.", present: present)
+                } else {
+                    ayuHiddenSettingsToast(context: context, text: ru ? "Ключ проверен и сохранён." : "Key verified and saved.", present: present)
+                }
+            }
+            if candidate.model.isEmpty, let url = SkygramAIModel.catalogURL(for: candidate.provider.endpoint) {
+                skygramAIModelsTask(config: candidate, url: url, locale: locale) { _, error in save(error) }.resume()
+            } else {
+                skygramTestAI(candidate, locale: locale, completion: save)
             }
         }))
     case .aiRemove, .aiDeleteKey:

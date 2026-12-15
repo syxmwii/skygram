@@ -1,5 +1,6 @@
 import AyuGramProfileExtras
 import SGSimpleSettings
+import SGSettingsUI
 import FetchManagerImpl
 import TelegramUIPreferences
 import Foundation
@@ -171,6 +172,13 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             })
         }
         self.refreshSchedule()
+        for name in [AyuGramSettings.didChange, UIApplication.didBecomeActiveNotification] {
+            scheduleObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                nortGramRefreshPublishedProfile(context: self.context)
+            })
+        }
+        nortGramRefreshPublishedProfile(context: context)
         AyuGramNowPlayingPublisher.shared.attach(context: context)
         AyuGramFakeStatusSync.shared.attach(engine: context.engine, accountPeerId: context.account.peerId)
         
@@ -321,7 +329,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         controllers.append(chatListController)
         let musicController = SkygramMusicController(context: self.context)
-        controllers.append(musicController)
+        if SkygramMusicPreferences.showTab { controllers.append(musicController) }
         self.skygramMusicController = musicController
         
         var restoreSettignsController: (ViewController & SettingsController)?
@@ -567,7 +575,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             controllers.append(newsController)
         }
         controllers.append(self.chatListController!)
-        if let musicController = self.skygramMusicController {
+        if SkygramMusicPreferences.showTab, let musicController = self.skygramMusicController {
             controllers.append(musicController)
         }
         controllers.append(self.accountSettingsController!)

@@ -16,7 +16,7 @@ public func skygramContactNoteTitle(context: AccountContext, peer: EnginePeer) -
     return ru ? "Личная заметка" : "Private note"
 }
 
-public func skygramContactNote(context: AccountContext, peer: EnginePeer, present: (ViewController) -> Void) {
+public func skygramContactNote(context: AccountContext, peer: EnginePeer, present: (ViewController) -> Void, updated: @escaping () -> Void = {}) {
     guard let title = skygramContactNoteTitle(context: context, peer: peer) else { return }
     let account = context.account.id.int64
     let id = peer.id.toInt64()
@@ -25,5 +25,6 @@ public func skygramContactNote(context: AccountContext, peer: EnginePeer, presen
     present(promptController(context: context, text: title, subtitle: info, value: SkygramContactNotes.note(account: account, peer: id) ?? "", placeholder: title, characterLimit: 1000, apply: { value in
         guard let value, skygramContactNoteTitle(context: context, peer: peer) != nil else { return }
         SkygramContactNotes.save(value, account: account, peer: id)
+        updated()
     }))
 }

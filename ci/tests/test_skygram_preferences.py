@@ -18,6 +18,74 @@ class SkygramPreferenceTests(unittest.TestCase):
             script.write_text(source + '\n' + checks, encoding='utf-8')
             subprocess.run([SWIFT, str(script)], check=True, capture_output=True, text=True, timeout=30)
 
+    def test_nortgram_formatting_and_menu_options(self):
+        features = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramChatFeatures.swift').read_text()
+        model = features[features.index('public enum NortGramSendStyle'):].replace('UserDefaults.standard', 'defaults')
+        source = (ROOT / 'submodules/TelegramUI/Sources/ChatControllerNode.swift').read_text()
+        helper = source[source.index('private func nortGramStyledEntities'):source.index('// Single markers supplement')]
+        self.run_swift('''import Foundation
+let suite = "ng-send-" + UUID().uuidString
+let defaults = UserDefaults(suiteName: suite)!
+enum MessageTextEntityType { case Bold, Italic, Underline, Code, Strikethrough, Url, CustomEmoji }
+struct MessageTextEntity: Equatable {
+    let range: Range<Int>
+    let type: MessageTextEntityType
+}
+''' + model + helper, '''
+precondition(NortGramSendStyle.current == .plain)
+NortGramSendStyle.current = .bold
+NortGramSendStyle.replies = false
+precondition(NortGramSendStyle.current == .bold && NortGramSendStyle.messages && !NortGramSendStyle.replies)
+let protected = [MessageTextEntity(range: 2..<4, type: .CustomEmoji), MessageTextEntity(range: 5..<9, type: .Url), MessageTextEntity(range: 9..<12, type: .Code)]
+precondition(nortGramStyledEntities(15, protected, .plain) == protected)
+let styled = nortGramStyledEntities(15, protected, .bold)
+precondition(styled.filter { $0.type != .Bold } == protected)
+precondition(styled.filter { $0.type == .Bold }.map { $0.range } == [0..<2, 4..<5, 12..<15])
+let len = "🙃🎵".utf16.count
+precondition(nortGramStyledEntities(len, [], .italic) == [MessageTextEntity(range: 0..<4, type: .Italic)])
+let crowded = (0..<99).map { MessageTextEntity(range: ($0*2)..<($0*2+1), type:.Url) }
+precondition(nortGramStyledEntities(200, crowded, .bold) == crowded)
+for item in NortGramMenuOption.allCases {
+    precondition(item.visible)
+    item.visible = false
+    precondition(!item.visible)
+}
+defaults.removePersistentDomain(forName: suite)
+''')
+
+    def test_subscription_wrappers_preserve_escaped_tokens(self):
+        source = (ROOT / 'submodules/SettingsUI/Sources/Data and Storage/SkygramXray.swift').read_text()
+        helper = source[source.index('    private static func subscriptionURL'):source.index('    static func show(context:')]
+        self.run_swift('import Foundation\nenum Import {\n' + helper.replace('private static', 'static') + '}', '''
+let raw = "https://example.org/a%2Fb?key=123%2B456"
+for link in [raw, "happ://add/" + raw, "incy://import/https%3A%2F%2Fexample.org%2Fa%252Fb%3Fkey%3D123%252B456"] {
+    precondition(Import.subscriptionURL(link)?.absoluteString == raw)
+}
+for link in ["", "http://example.org", "https://user:pass@example.org", "happ://add/file:///tmp/s", "garbage"] {
+    precondition(Import.subscriptionURL(link) == nil)
+}
+''')
+
+    def test_nortgram_badge_order_expiry_and_opt_in(self):
+        badge = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/NortGramBadges.swift').read_text()
+        self.run_swift('''#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+enum SkygramChatFeature {
+    static var nortBadges = Toggle()
+    struct Toggle { var enabled = false }
+}
+''' + badge, '''
+NortGramBadges.record(["support":0,"member":0,"admin":0,"developer":1,"premium":0], id: 21)
+precondition(NortGramBadges.icons(21).isEmpty)
+SkygramChatFeature.nortBadges.enabled = true
+precondition(NortGramBadges.icons(21) == " 🛡🟢💎")
+precondition(NortGramBadges.suffix(21, ru: true).contains("Админ"))
+precondition(NortGramBadges.icons(22).isEmpty)
+NortGramBadges.invalidate(21)
+precondition(NortGramBadges.icons(21).isEmpty)
+''')
+
     def test_liquid_tab_bar(self):
         layout = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/AyuGramTabBarLayout.swift').read_text()
         layout = layout.split('    public static var settings:')[0].replace('import ObjectiveC', '') + '}'
@@ -230,6 +298,11 @@ for other in [ManagedAudioSessionType.voiceCall, .videoCall, .play(mixWithOthers
         source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramMusicPreferences.swift').read_text()
         self.run_swift(source, """
 enum AyuGramSettings { static let didChange = Notification.Name("test.preferences") }
+enum AyuGramTabBarLayout { static func notifyChanged() {} }
+precondition(SkygramMusicPreferences.showTab)
+SkygramMusicPreferences.showTab = false
+precondition(!SkygramMusicPreferences.showTab)
+SkygramMusicPreferences.showTab = true
 SkygramMusicPreferences.setUploadsLikes(false, account: 121)
 precondition(!SkygramMusicPreferences.uploadsLikes(account: 121))
 precondition(SkygramMusicPreferences.uploadsLikes(account: 122))
@@ -337,6 +410,8 @@ precondition(SkygramLocalPins.peers(account: 1) == [6])
 precondition(SkygramLocalFolders.create(name: " Work ", account: 1, peer: 5))
 precondition(SkygramLocalFolders.create(name: "Friends", account: 1, peer: 6))
 precondition(!SkygramLocalFolders.create(name: "  ", account: 1, peer: 0))
+precondition(SkygramLocalFolders.showAsTabs)
+SkygramLocalFolders.showAsTabs = false
 precondition(SkygramLocalFolders.tabFolders(account: 1).isEmpty)
 SkygramLocalFolders.showAsTabs = true
 let tabs = SkygramLocalFolders.tabFolders(account: 1)
@@ -354,6 +429,15 @@ precondition(updated[0].name == "Friends" && updated[1].peers == [6, 5] && updat
 precondition(SkygramLocalFolders.folders(account: 2).isEmpty)
 SkygramLocalFolders.remove(id: folders[0].id, account: 1)
 precondition(SkygramLocalFolders.folders(account: 1).count == 1)
+precondition(SkygramLocalFolders.create(name: "Empty", account: 1, peer: 0))
+let newFolder = SkygramLocalFolders.folders(account: 1)[1]
+precondition(newFolder.peers.isEmpty)
+SkygramLocalFolders.updateSelection([7, 7, 9], replacing: [], id: newFolder.id, account: 1)
+SkygramLocalFolders.updateSelection([8], replacing: [7], id: newFolder.id, account: 1)
+precondition(SkygramLocalFolders.folders(account: 1)[1].peers == [9, 8])
+SkygramLocalFolders.rename(" Renamed ", id: newFolder.id, account: 1)
+SkygramLocalFolders.move(id: newFolder.id, by: -1, account: 1)
+precondition(SkygramLocalFolders.folders(account: 1).first?.name == "Renamed")
 defaults.removePersistentDomain(forName: suite)
 ''')
 

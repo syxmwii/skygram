@@ -372,6 +372,9 @@ private func ayuGramAssistantFailure(data: Data?, response: URLResponse?, error:
     if status == 401 || status == 403 {
         return locale.hasPrefix("ru") ? "Проверьте API-ключ и доступ к модели (HTTP \(status))." : "Check the API key and model access (HTTP \(status))."
     }
+    if status == 400 || status == 422 {
+        return locale.hasPrefix("ru") ? "Провайдер отклонил запрос (HTTP \(status)). Проверьте ID модели, формат Chat Completions и размер контекста." : "Request rejected (HTTP \(status)). Check the model ID, Chat Completions endpoint and context length."
+    }
     let detail = ayuGramAssistantFailureDetail(data: data, response: response, error: error, locale: locale)
     if error == nil && status != 0 && ayuGramAssistantOverloaded(status: status, message: detail) {
         return i18n("Ayu.AIOverloaded", locale)
@@ -495,7 +498,7 @@ func skygramAIModelsTask(config: AyuGramAssistantConfig, url: URL, locale: Strin
 func skygramTestAI(_ config: AyuGramAssistantConfig, locale: String, completion: @escaping (String?) -> Void) {
     if let failure = config.configurationError(locale) { completion(failure); return }
     guard let url = URL(string: config.provider.endpoint) else { completion(i18n("Ayu.AIError", locale)); return }
-    let body: [String: Any] = ["messages": [["role": "user", "content": "Reply OK"]], "max_tokens": 16]
+    let body: [String: Any] = ["messages": [["role": "user", "content": "Reply with only OK"]]]
     ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: 20, locale: locale, models: [config.model], recordModel: false) { _, failure, _ in
         completion(failure)
     }
@@ -507,15 +510,14 @@ private func ayuGramAssistantPost(config: AyuGramAssistantConfig, url: URL, body
     })
 }
 
-private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: URL, body: [String: Any], timeout: Double, locale: String, models: [String], recordModel: Bool = true, completion: @escaping (String?, String?, Int?) -> Void) {
+private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: URL, body: [String: Any], timeout: Double, locale: String, models: [String], recordModel: Bool = true, compatibleRetry: Bool = true, completion: @escaping (String?, String?, Int?) -> Void) {
     guard let model = models.first else {
         DispatchQueue.main.async {
             completion(nil, i18n("Ayu.AIError", locale), nil)
         }
         return
     }
-    var body = body
-    body["model"] = model
+    let body = body.merging(["model": model]) { _, new in new }
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.timeoutInterval = timeout
@@ -551,6 +553,20 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if !(200..<300).contains(status) { text = nil }
+        // Retry rejected requests once, on the same endpoint. Text-only models may reject
+        // image parts, system roles, temperature or the older max_tokens parameter.
+        if compatibleRetry && [400, 422].contains(status),
+           let messages = body["messages"] as? [[String: Any]], messages.count >= 2 {
+            let plain = messages.compactMap { part -> String? in
+                if let text = part["content"] as? String { return text }
+                return (part["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
+            }.joined(separator: "\n\n")
+            if !plain.isEmpty {
+                let minimal: [String: Any] = ["messages": [["role": "user", "content": plain]]]
+                ayuGramAssistantPostCounted(config: config, url: url, body: minimal, timeout: timeout, locale: locale, models: [model], recordModel: recordModel, compatibleRetry: false, completion: completion)
+                return
+            }
+        }
         if text == nil && models.count > 1 && (error != nil || [404, 408, 429, 500, 502, 503, 504].contains(status)) {
             ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: timeout, locale: locale, models: Array(models.dropFirst()), recordModel: recordModel, completion: completion)
             return

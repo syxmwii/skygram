@@ -71,6 +71,9 @@ func ayuProfileMergedOrbitGifts(real: [ProfileGiftOrbitsView.Gift], entry: AyuGr
 
 func ayuProfileEffectiveEmojiStatus(user: TelegramUser, accountPeerId: EnginePeer.Id) -> PeerEmojiStatus? {
     let peerId = user.id
+    if user.emojiStatus == nil, !user.isVerified, let file = NortGramBadges.emoji(peerId.id._internalGetInt64Value()) {
+        return PeerEmojiStatus(content: .emoji(fileId: file), expirationDate: nil)
+    }
     guard ayuGramProfileExtrasSupported(peerId), let entry = ayuGramProfileEntry(peerId: peerId, refresh: false) else {
         return user.emojiStatus
     }

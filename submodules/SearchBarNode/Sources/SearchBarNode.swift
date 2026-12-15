@@ -1233,7 +1233,7 @@ public class SearchBarNode: ASDisplayNode, UITextFieldDelegate {
         let padding = self.fieldStyle.padding
         var textBackgroundFrame = CGRect(origin: CGPoint(x: contentFrame.minX + padding, y: verticalOffset + textBackgroundHeight), size: CGSize(width: contentFrame.width - padding - (self.hasCancelButton ? cancelButtonSize.width + 11.0 : 0.0), height: textBackgroundHeight))
         if case .glass = self.fieldStyle {
-            textBackgroundFrame.size.width = max(0.0, searchPlaceholderFrame.maxX - SearchBarPlaceholderContentView.ayuCloseReserve(cancelTitle: self.strings?.Common_Cancel) - textBackgroundFrame.minX)
+            textBackgroundFrame.size.width = max(0.0, searchPlaceholderFrame.maxX - (self.hasCancelButton ? SearchBarPlaceholderContentView.ayuCloseReserve(cancelTitle: self.strings?.Common_Cancel) : 0.0) - textBackgroundFrame.minX)
         } else {
             textBackgroundFrame.size.width -= padding
         }
@@ -1298,6 +1298,7 @@ public class SearchBarNode: ASDisplayNode, UITextFieldDelegate {
                 }
             }
             if let inlineSearchPlaceholderContentsView = self.inlineSearchPlaceholderContentsView {
+                inlineSearchPlaceholderContentsView.showsActiveCancel = self.hasCancelButton
                 inlineSearchPlaceholderContentsView.update(size: searchPlaceholderFrame.size, isActive: true, additionalPlaceholderInset: additionalPlaceholderInset, transition: transition)
                 transition.updateFrame(view: inlineSearchPlaceholderContentsView, frame: searchPlaceholderFrame)
                 
@@ -1656,7 +1657,7 @@ public class SearchBarNode: ASDisplayNode, UITextFieldDelegate {
     }
     
     @objc private func textFieldDidChange(_ textField: UITextField) {
-        self.updateIsEmpty()
+        self.updateIsEmpty(animated: !self.hasCancelButton && !UIAccessibility.isReduceMotionEnabled)
         if let textUpdated = self.textUpdated {
             textUpdated(textField.text ?? "", textField.textInputMode?.primaryLanguage)
         }

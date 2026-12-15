@@ -18,6 +18,8 @@ public enum SkygramXray {
         let updated: Date
         let nodes: [Data]
         let usage: String?
+        let title: String?
+        let client: String?
     }
     private struct Route: Codable {
         let server: ProxyServerSettings
@@ -157,32 +159,92 @@ public enum SkygramXray {
         }
     }
 
-    private static func refresh(_ url: URL, completion: @escaping (Bool) -> Void) {
-        guard task == nil, url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil else { completion(false); return }
+    private static func refresh(_ url: URL, client: String, ru: Bool, completion: @escaping (String?) -> Void) {
+        guard task == nil else { completion(ru ? "Обновление уже идёт." : "Already refreshing."); return }
+        guard url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil else {
+            completion(ru ? "Нужна HTTPS-ссылка на подписку." : "Enter an HTTPS subscription URL.")
+            return
+        }
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.urlCache = nil
         config.timeoutIntervalForResource = 35
         let session = URLSession(configuration: config)
-        task = session.dataTask(with: url) { data, response, error in
+        var request = URLRequest(url: url)
+        request.setValue(client + "/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue("text/plain, application/json, */*", forHTTPHeaderField: "Accept")
+        task = session.dataTask(with: request) { data, response, error in
             session.finishTasksAndInvalidate()
             queue.async {
-                var saved = false
-                defer { let result = saved; DispatchQueue.main.async { task = nil; completion(result) } }
-                guard error == nil, let http = response as? HTTPURLResponse, http.url?.scheme == "https", (200...299).contains(http.statusCode),
-                      let data, data.count <= 2097152, let text = String(data: data, encoding: .utf8),
-                      let nodes = invoke("convertShareLinksToXrayJson", ["text": text])?["outbounds"] as? [[String: Any]] else { return }
-                let allowed = ["vless", "vmess", "trojan", "shadowsocks", "hysteria", "hysteria2", "socks"]
-                let valid = nodes.compactMap { node -> Data? in
-                    guard let kind = node["protocol"] as? String, allowed.contains(kind) else { return nil }
-                    return try? JSONSerialization.data(withJSONObject: node, options: [.sortedKeys])
+                func finish(_ message: String?) {
+                    DispatchQueue.main.async { task = nil; completion(message) }
                 }
-                guard !valid.isEmpty, valid.count <= 500 else { return }
+                guard error == nil, let http = response as? HTTPURLResponse, http.url?.scheme == "https" else {
+                    finish(ru ? "Ошибка сети. Проверьте соединение и HTTPS-ссылку." : "Network error. Check connectivity and HTTPS URL.")
+                    return
+                }
+                guard (200...299).contains(http.statusCode) else {
+                    finish((ru ? "Сервер подписки вернул HTTP " : "Subscription server returned HTTP ") + String(http.statusCode))
+                    return
+                }
+                guard let data, !data.isEmpty, data.count <= 2097152, let text = String(data: data, encoding: .utf8) else {
+                    finish(ru ? "Нужен непустой текст UTF-8 до 2 МБ." : "Expected UTF-8 text up to 2 MB.")
+                    return
+                }
+                let decoded = invoke("decodeSubscriptionText", ["text": text])?["text"] as? String ?? text
+                var sources = [decoded]
+                if let configs = try? JSONSerialization.jsonObject(with: Data(decoded.utf8)) as? [[String: Any]] {
+                    guard configs.count <= 500 else {
+                        finish(ru ? "В подписке больше 500 конфигураций." : "Subscription contains more than 500 configurations.")
+                        return
+                    }
+                    sources = configs.compactMap {
+                        guard let bytes = try? JSONSerialization.data(withJSONObject: $0) else { return nil }
+                        return String(data: bytes, encoding: .utf8)
+                    }
+                }
+                let allowed = ["vless", "vmess", "trojan", "shadowsocks", "hysteria", "hysteria2", "socks"]
+                var valid: [Data] = []
+                for source in sources {
+                    let nodes: [[String: Any]]
+                    if let object = try? JSONSerialization.jsonObject(with: Data(source.utf8)) as? [String: Any] {
+                        nodes = object["outbounds"] as? [[String: Any]] ?? [object]
+                    } else {
+                        nodes = invoke("convertShareLinksToXrayJson", ["text": source])?["outbounds"] as? [[String: Any]] ?? []
+                    }
+                    for node in nodes {
+                        guard let kind = node["protocol"] as? String, allowed.contains(kind),
+                              let bytes = try? JSONSerialization.data(withJSONObject: node, options: [.sortedKeys]) else { continue }
+                        valid.append(bytes)
+                    }
+                    if valid.count > 500 { break }
+                }
+                guard !valid.isEmpty, valid.count <= 500 else {
+                    finish(ru ? "Нет поддерживаемых серверов или их больше 500. Попробуйте другой формат подписки." : "Expected 1–500 supported servers. Try another subscription format.")
+                    return
+                }
                 let usage = http.value(forHTTPHeaderField: "subscription-userinfo").map { String($0.prefix(180)) }
-                saved = store(Subscription(url: url, updated: Date(), nodes: valid, usage: usage), "subscription")
+                var title = http.value(forHTTPHeaderField: "profile-title")
+                if let value = title, value.lowercased().hasPrefix("base64:"), let bytes = Data(base64Encoded: String(value.dropFirst(7))) {
+                    title = String(data: bytes, encoding: .utf8)
+                }
+                let sub = Subscription(url: url, updated: Date(), nodes: valid, usage: usage, title: title.map { String($0.prefix(60)) }, client: client)
+                finish(store(sub, "subscription") ? nil : (ru ? "Не удалось сохранить в связке ключей." : "Keychain write failed."))
             }
         }
         task?.resume()
+    }
+
+    private static func subscriptionURL(_ input: String) -> URL? {
+        var raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["happ://add/", "happ://import/", "incy://add/", "incy://import/"] where raw.lowercased().hasPrefix(prefix) {
+            raw = String(raw.dropFirst(prefix.count))
+            if !raw.lowercased().hasPrefix("https://") { raw = raw.removingPercentEncoding ?? raw }
+            break
+        }
+        guard let url = URL(string: raw), url.scheme?.lowercased() == "https", url.host != nil,
+              url.user == nil, url.password == nil else { return nil }
+        return url
     }
 
     static func show(context: AccountContext, page: Int = 0, present: @escaping (ViewController) -> Void) {
@@ -201,11 +263,28 @@ public enum SkygramXray {
                 action()
             }))
         }
-        func update(_ url: URL) {
-            refresh(url) { success in
-                if success { show(context: context, present: present) }
-                else { alert(ru ? "Не удалось обновить подписку. Проверьте HTTPS-ссылку и формат серверов." : "Check the HTTPS subscription URL and server format.") }
+        func update(_ url: URL, client: String) {
+            refresh(url, client: client, ru: ru) { error in
+                guard let error else { show(context: context, present: present); return }
+                present(textAlertController(context: context, title: "Xray", text: error, actions: [
+                    TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                    TextAlertAction(type: .defaultAction, title: ru ? "Повторить" : "Retry", action: { update(url, client: client) })
+                ]))
             }
+        }
+        func chooseFormat(_ url: URL) {
+            let options = ActionSheetController(presentationData: data)
+            var rows: [ActionSheetItem] = [ActionSheetTextItem(title: ru ? "Формат подписки (User-Agent)" : "Subscription format (User-Agent)")]
+            for name in ["NortGram", "Happ", "Incy"] {
+                rows.append(ActionSheetButtonItem(title: name, color: .accent, action: { [weak options] in
+                    options?.dismissAnimated()
+                    update(url, client: name)
+                }))
+            }
+            options.setItemGroups([ActionSheetItemGroup(items: rows), ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak options] in options?.dismissAnimated() })
+            ])])
+            present(options)
         }
         let active = owns(current.effectiveActiveServer)
         var info = ru ? "Xray · прокси NortGram для всех аккаунтов. Не меняет VPN устройства." : "Xray · NortGram proxy for all accounts. Does not change the device VPN."
@@ -213,7 +292,7 @@ public enum SkygramXray {
             info += ru ? "\nНе удалось запустить ядро. Выберите сервер заново." : "\nCore failed to start. Select a server again."
         }
         if let sub = subscription {
-            info += "\n" + (sub.url.host ?? "") + " · " + String(sub.nodes.count) + "\n" + DateFormatter.localizedString(from: sub.updated, dateStyle: .short, timeStyle: .short)
+            info += "\n" + (sub.title ?? sub.url.host ?? "") + " · " + (sub.client ?? "NortGram") + " · " + String(sub.nodes.count) + "\n" + DateFormatter.localizedString(from: sub.updated, dateStyle: .short, timeStyle: .short)
             if let usage = sub.usage {
                 var values: [String: Int64] = [:]
                 for part in usage.split(separator: ";") {
@@ -241,12 +320,13 @@ public enum SkygramXray {
             add(ru ? "Добавить или заменить подписку" : "Add or replace subscription") {
                 present(securePromptController(context: context, text: ru ? "Ссылка подписки" : "Subscription URL", placeholder: "https://", characterLimit: 4096, apply: { text in
                     guard let text else { return }
-                    guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { alert(ru ? "Неверная ссылка" : "Invalid URL"); return }
-                    update(url)
+                    guard let url = subscriptionURL(text) else { alert(ru ? "Неверная ссылка" : "Invalid URL"); return }
+                    chooseFormat(url)
                 }))
             }
             if let sub = subscription {
-                add(ru ? "Обновить серверы" : "Refresh servers") { update(sub.url) }
+                add(ru ? "Обновить серверы" : "Refresh servers") { update(sub.url, client: sub.client ?? "NortGram") }
+                add(ru ? "Изменить формат подписки" : "Change format") { chooseFormat(sub.url) }
                 let startIndex = min(page * 20, sub.nodes.count)
                 for index in startIndex ..< min(startIndex + 20, sub.nodes.count) {
                     let bytes = sub.nodes[index]

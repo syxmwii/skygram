@@ -14,6 +14,8 @@ import ComponentFlow
 /// Compact, horizontally scrolling pills hosted by the search accessory.
 final class SkygramSearchWidgetsView: UIView {
     static let preferredHeight: CGFloat = 40.0
+    static let verticalInset: CGFloat = 6.0
+    static var slotHeight: CGFloat { preferredHeight + 2 * verticalInset }
 
     private let eventPill = SkygramSearchWidgetsView.makePill()
     private let contactsPill = SkygramSearchWidgetsView.makePill()
@@ -580,8 +582,10 @@ final class SkygramSearchAccessoryComponent: Component {
             self.widgets.host = component.host
             self.widgets.showWeather = component.showWeather
             self.widgets.update(theme: component.theme, currency: component.currency, weather: component.weather, russian: component.russian)
-            self.widgets.frame = CGRect(x: 16.0, y: y, width: max(0.0, availableSize.width - 32.0), height: SkygramSearchWidgetsView.preferredHeight)
-            return CGSize(width: availableSize.width, height: y + SkygramSearchWidgetsView.preferredHeight)
+            let verticalInset = SkygramSearchWidgetsView.verticalInset
+            let rowY = floorToScreenPixels(y) + verticalInset
+            self.widgets.frame = CGRect(x: 16.0, y: rowY, width: max(0.0, availableSize.width - 32.0), height: SkygramSearchWidgetsView.preferredHeight)
+            return CGSize(width: availableSize.width, height: self.widgets.frame.maxY + verticalInset)
         }
     }
 

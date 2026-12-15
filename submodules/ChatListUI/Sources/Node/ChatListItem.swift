@@ -476,6 +476,7 @@ private final class ChatListItemTagListComponent: Component {
 }
 
 public class ChatListItem: ListViewItem {
+    var nortGramOwner: EnginePeer?
     public enum EnabledContextActions {
         public struct Actions: OptionSet {
             public var rawValue: Int32
@@ -1663,6 +1664,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     let contextContainer: ContextControllerSourceNode
     let mainContentContainerNode: ASDisplayNode
     
+    private var nortGramOwnerNode: AvatarNode?
     public let avatarContainerNode: ASDisplayNode
     private let communityAvatarShadowNode: ASImageNode
     private var communityAvatarBadgeBackgroundView: GlassBackgroundView?
@@ -4898,6 +4900,22 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     transition.updateBounds(node: strongSelf.avatarNode, bounds: CGRect(origin: CGPoint(), size: avatarFrame.size))
                     transition.updateTransformScale(node: strongSelf.avatarNode, scale: avatarScale)
                     strongSelf.avatarNode.updateSize(size: avatarFrame.size)
+                    if let login = item.nortGramOwner {
+                        let owner = strongSelf.nortGramOwnerNode ?? AvatarNode(font: avatarPlaceholderFont(size: 10))
+                        if owner.supernode == nil {
+                            owner.isUserInteractionEnabled = false
+                            strongSelf.avatarContainerNode.addSubnode(owner)
+                            strongSelf.nortGramOwnerNode = owner
+                        }
+                        owner.frame = CGRect(x: avatarFrame.width - 22, y: avatarFrame.height - 22, width: 23, height: 23)
+                        owner.layer.cornerRadius = 11.5
+                        owner.layer.borderWidth = 1.5
+                        owner.layer.borderColor = item.presentationData.theme.chatList.backgroundColor.cgColor
+                        owner.setPeer(context: item.context, theme: item.presentationData.theme, peer: login, emptyColor: item.presentationData.theme.list.mediaPlaceholderColor, displayDimensions: owner.bounds.size)
+                    } else if let owner = strongSelf.nortGramOwnerNode {
+                        owner.removeFromSupernode()
+                        strongSelf.nortGramOwnerNode = nil
+                    }
                     strongSelf.updateVideoVisibility()
                     
                     var itemPeerId: EnginePeer.Id?

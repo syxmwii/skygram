@@ -312,6 +312,21 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
                                     }
                                 }
                                 if peer.id != self.context.account.peerId {
+                                    if customTitle == nil, let user = peer as? TelegramUser, user.botInfo == nil, peerView.peerId == user.id,
+                                       user.id.namespace == Namespaces.Peer.CloudUser, !user.id.isRepliesOrVerificationCodes, !user.id.isTelegramNotifications {
+                                        let id = user.id.id._internalGetInt64Value()
+                                        NortGramBadges.refresh(id) { [weak self] in
+                                            guard let self, case let .peer(current, _, _, _, _, _, _, _, _)? = self.titleContent, current.peerId == user.id else { return }
+                                            let content = self.titleContent
+                                            self.titleContent = content
+                                            self.setNeedsLayout()
+                                        }
+                                        let streak = SkygramStreakStore.suffix(account: self.context.account.id.int64, peer: user.id.toInt64())
+                                        let suffix = streak + NortGramBadges.icons(id)
+                                        if !suffix.isEmpty {
+                                            segments.append(.text(91, NSAttributedString(string: suffix, font: titleFont, textColor: titleTheme.rootController.navigationBar.primaryTextColor)))
+                                        }
+                                    }
                                     let premiumConfiguration = PremiumConfiguration.with(appConfiguration: self.context.currentAppConfiguration.with { $0 })
                                     if let cachedData = peerView.cachedData as? CachedUserData, let peerStatusSettings = cachedData.peerStatusSettings, peerStatusSettings.contains(.spam) {
                                         titleCredibilityIcon = .spam
@@ -321,6 +336,9 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
                                         titleCredibilityIcon = .scam
                                     } else if !hidePeerStatus, let emojiStatus = peer.emojiStatus {
                                         titleStatusIcon = .emojiStatus(emojiStatus)
+                                     } else if !hidePeerStatus, !peer.isVerified, !peer.isPremium, peer.id.namespace == Namespaces.Peer.CloudUser,
+                                              let file = NortGramBadges.emoji(peer.id.id._internalGetInt64Value()) {
+                                        titleStatusIcon = .emojiStatus(PeerEmojiStatus(content: .emoji(fileId: file), expirationDate: nil))
                                     } else if (peer.isPremium) && !premiumConfiguration.isPremiumDisabled {
                                         titleCredibilityIcon = .premium
                                     }

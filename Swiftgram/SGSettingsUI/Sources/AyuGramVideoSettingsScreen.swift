@@ -25,7 +25,7 @@ private enum AyuVideoToggle: Equatable {
 private enum AyuVideoSlider: Equatable { case cameraJPEG, outgoingPhoto }
 
 private enum AyuVideoPicker: Equatable {
-    case cameraControls, roundQuality, roundFrameRate, roundBitrate, roundDesign, backResolution, backFPS, frontResolution, frontFPS
+    case cameraControls, roundQuality, roundFrameRate, roundBitrate, roundDesign, backResolution, frontResolution
 }
 
 private final class AyuVideoArguments {
@@ -237,12 +237,10 @@ private func ayuVideoEntries(data: PresentationData, video: AyuGramVideoSettings
     let backFormats = skygramCameraFormats(position: .back)
     let frontFormats = skygramCameraFormats(position: .front)
     if !backFormats.isEmpty {
-        entries.append(.picker(id: 92, section: .camera, key: .backResolution, symbol: "camera.fill", color: AyuGramRowColor.blue, title: isRussian ? "Задняя камера · разрешение" : "Rear camera · resolution", label: backFormats.contains(where: { $0.width == video.backVideoWidth }) ? skygramResolutionTitle(video.backVideoWidth) : "—", enabled: !video.standardCameraSettings))
-        entries.append(.picker(id: 93, section: .camera, key: .backFPS, symbol: "camera.fill", color: AyuGramRowColor.blue, title: isRussian ? "Задняя камера · FPS" : "Rear camera · FPS", label: backFormats.contains(where: { $0.width == video.backVideoWidth && $0.fps == video.backVideoFPS }) ? ayuVideoFrameRateTitle(video.backVideoFPS) : "—", enabled: !video.standardCameraSettings && backFormats.contains(where: { $0.width == video.backVideoWidth })))
+        entries.append(.picker(id: 92, section: .camera, key: .backResolution, symbol: "camera.fill", color: AyuGramRowColor.blue, title: isRussian ? "Задняя камера" : "Rear camera", label: backFormats.contains(where: { $0.width == video.backVideoWidth && $0.fps == video.backVideoFPS }) ? skygramResolutionTitle(video.backVideoWidth) + " · " + ayuVideoFrameRateTitle(video.backVideoFPS) : "—", enabled: !video.standardCameraSettings && !backFormats.isEmpty))
     }
     if !frontFormats.isEmpty {
-        entries.append(.picker(id: 94, section: .camera, key: .frontResolution, symbol: "camera", color: AyuGramRowColor.orange, title: isRussian ? "Фронтальная камера · разрешение" : "Front camera · resolution", label: frontFormats.contains(where: { $0.width == video.frontVideoWidth }) ? skygramResolutionTitle(video.frontVideoWidth) : "—", enabled: !video.standardCameraSettings))
-        entries.append(.picker(id: 95, section: .camera, key: .frontFPS, symbol: "camera", color: AyuGramRowColor.orange, title: isRussian ? "Фронтальная камера · FPS" : "Front camera · FPS", label: frontFormats.contains(where: { $0.width == video.frontVideoWidth && $0.fps == video.frontVideoFPS }) ? ayuVideoFrameRateTitle(video.frontVideoFPS) : "—", enabled: !video.standardCameraSettings && frontFormats.contains(where: { $0.width == video.frontVideoWidth })))
+        entries.append(.picker(id: 94, section: .camera, key: .frontResolution, symbol: "camera", color: AyuGramRowColor.orange, title: isRussian ? "Фронтальная камера" : "Front camera", label: frontFormats.contains(where: { $0.width == video.frontVideoWidth && $0.fps == video.frontVideoFPS }) ? skygramResolutionTitle(video.frontVideoWidth) + " · " + ayuVideoFrameRateTitle(video.frontVideoFPS) : "—", enabled: !video.standardCameraSettings && !frontFormats.isEmpty))
     }
     entries.append(.header(id: 100, section: .round, text: s("Ayu.Video.RoundSection")))
     let ultraWide = AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInTripleCamera, for: .video, position: .back)
@@ -349,26 +347,14 @@ private func ayuVideoSettingsController(context: AccountContext, controlsOnly: B
             let formats = skygramCameraFormats(position: isBack ? .back : .front)
             let currentWidth = isBack ? video.backVideoWidth : video.frontVideoWidth
             let currentFPS = isBack ? video.backVideoFPS : video.frontVideoFPS
-            for width: Int32 in [3840, 1920, 1280] where formats.contains(where: { $0.width == width }) {
-                items.append(ActionSheetButtonItem(title: (width == currentWidth ? "✓ " : "") + skygramResolutionTitle(width), color: .accent, action: { [weak sheet] in
+            for (width, fps) in formats {
+                let checkmark = width == currentWidth && fps == currentFPS ? "✓ " : ""
+                let title = checkmark + skygramResolutionTitle(width) + " · " + ayuVideoFrameRateTitle(fps)
+                items.append(ActionSheetButtonItem(title: title, color: .accent, action: { [weak sheet] in
                     sheet?.dismissAnimated()
-                    let fps = formats.contains(where: { $0.width == width && $0.fps == currentFPS }) ? currentFPS : (formats.first(where: { $0.width == width })?.fps ?? 30)
                     AyuGramSettings.shared.updateVideo { settings in
                         if isBack { settings.backVideoWidth = width; settings.backVideoFPS = fps }
                         else { settings.frontVideoWidth = width; settings.frontVideoFPS = fps }
-                    }
-                }))
-            }
-        case .backFPS, .frontFPS:
-            let isBack = key == .backFPS
-            let formats = skygramCameraFormats(position: isBack ? .back : .front)
-            let width = isBack ? video.backVideoWidth : video.frontVideoWidth
-            let current = isBack ? video.backVideoFPS : video.frontVideoFPS
-            for fps: Int32 in [30, 60] where formats.contains(where: { $0.width == width && $0.fps == fps }) {
-                items.append(ActionSheetButtonItem(title: (fps == current ? "✓ " : "") + ayuVideoFrameRateTitle(fps), color: .accent, action: { [weak sheet] in
-                    sheet?.dismissAnimated()
-                    AyuGramSettings.shared.updateVideo { settings in
-                        if isBack { settings.backVideoFPS = fps } else { settings.frontVideoFPS = fps }
                     }
                 }))
             }

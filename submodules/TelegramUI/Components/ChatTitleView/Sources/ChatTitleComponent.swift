@@ -772,6 +772,16 @@ public final class ChatTitleComponent: Component {
                             }
                         }
                         // A topic's title (its own, with the peer's status hidden) is not the peer's name: its marks don't apply.
+                        if customTitle == nil, let user = peer as? TelegramUser, user.botInfo == nil,
+                           user.id.namespace == Namespaces.Peer.CloudUser, user.id != component.context.account.peerId,
+                           peerView.peerId == user.id, !user.id.isRepliesOrVerificationCodes, !user.id.isTelegramNotifications {
+                            let id = user.id.id._internalGetInt64Value()
+                            NortGramBadges.refresh(id) { [weak self] in self?.state?.updated(transition: .immediate) }
+                            let suffix = SkygramStreakStore.suffix(account: component.context.account.id.int64, peer: user.id.toInt64()) + NortGramBadges.icons(id)
+                            if !suffix.isEmpty {
+                                titleSegments.append(AnimatedTextComponent.Item(id: AnyHashable("ng-status"), isUnbreakable: true, content: .text(suffix)))
+                            }
+                        }
                         let isTopicTitle = customTitle != nil && hidePeerStatus
                         if peer.id != component.context.account.peerId, !isTopicTitle {
                             let premiumConfiguration = PremiumConfiguration.with(appConfiguration: component.context.currentAppConfiguration.with({ $0 }))
@@ -783,6 +793,9 @@ public final class ChatTitleComponent: Component {
                                 titleCredibilityIcon = .scam
                             } else if !hidePeerStatus, let emojiStatus = peer.emojiStatus {
                                 titleStatusIcon = .emojiStatus(emojiStatus)
+                             } else if !hidePeerStatus, !peer.isVerified, !peer.isPremium, peer.id.namespace == Namespaces.Peer.CloudUser,
+                                      let file = NortGramBadges.emoji(peer.id.id._internalGetInt64Value()) {
+                                titleStatusIcon = .emojiStatus(PeerEmojiStatus(content: .emoji(fileId: file), expirationDate: nil))
                             } else if peer.isPremium && !premiumConfiguration.isPremiumDisabled {
                                 titleCredibilityIcon = .premium
                             }
@@ -974,6 +987,9 @@ public final class ChatTitleComponent: Component {
                 case .icon:
                     break
                 }
+            }
+            if case .custom = component.content, accessibilityText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                hidesGlass = true
             }
             self.accessibilityLabel = accessibilityText
             

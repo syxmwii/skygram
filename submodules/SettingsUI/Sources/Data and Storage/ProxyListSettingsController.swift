@@ -311,7 +311,7 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
             case let .localDNSNotice(_, text):
                 return ItemListTextItem(presentationData: presentationData, text: .markdown(text), sectionId: self.section)
             case let .xray(title):
-                return ItemListDisclosureItem(presentationData: presentationData, title: title, label: "", sectionId: self.section, style: .blocks, action: arguments.openXray)
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: arguments.openXray)
             case let .autoProxy(_, text, value):
                 return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: text, value: value, enabled: true, sectionId: self.section, style: .blocks, updated: { value in
                     arguments.toggleAutoProxy(value)
@@ -358,7 +358,7 @@ private func proxySettingsControllerEntries(showXray: Bool, theme: PresentationT
     entries.append(.autoProxy(theme, strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Автопрокси · @proxynet" : "Auto proxy · @proxynet", SkygramAutoProxySettings.enabled))
     if showXray {
         let active = SkygramXray.owns(proxySettings.effectiveActiveServer)
-        entries.append(.xray((strings.baseLanguageCode.hasPrefix("ru") ? "Xray · подписка и серверы" : "Xray · subscription and servers") + (active ? " ✓" : "")))
+        entries.append(.xray((strings.baseLanguageCode.hasPrefix("ru") ? "Xray · подписка" : "Xray · subscription") + (active ? " ✓" : "")))
     }
     entries.append(.serversHeader(theme, strings.SocksProxySetup_SavedProxies))
     entries.append(.addServer(theme, strings.SocksProxySetup_AddProxy, state.editing))

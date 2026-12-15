@@ -232,13 +232,22 @@ extension ChatControllerImpl {
         if let title = self.skygramGroupPickerTitle {
             add(title, "person.2") { [weak self] in self?.chooseSkygramGroupAccount() }
         }
-        if self.skygramQuickReply != nil {
+        if NortGramMenuOption.chatPin.visible && SkygramChatFeature.localPins.enabled && peerId != self.context.account.peerId {
+            let account = self.context.account.id.int64
+            let pinned = SkygramLocalPins.peers(account: account).contains(peerId.toInt64())
+            add(pinned ? (russian ? "Открепить локально" : "Unpin locally") : (russian ? "Закрепить локально" : "Pin locally"), pinned ? "pin.slash" : "pin") {
+                SkygramLocalPins.setPinned(!pinned, account: account, peer: peerId.toInt64())
+            }
+        }
+        if NortGramMenuOption.chatQuick.visible && self.skygramQuickReply != nil {
             add(russian ? "Вставить быстрый ответ" : "Insert quick reply", "text.bubble") { [weak self] in
                 self?.insertSkygramReply()
             }
         }
-        add(russian ? "Настроить этот чат" : "Customize this chat", "slider.horizontal.3") { [weak self] in
-            self?.showSkygramDialogOptions()
+        if NortGramMenuOption.chatDesign.visible {
+            add(russian ? "Настроить этот чат" : "Customize this chat", "slider.horizontal.3") { [weak self] in
+                self?.showSkygramDialogOptions()
+            }
         }
         add(russian ? "Информация о чате" : "Chat info", "info.circle") { [weak self] in
             guard let self else { return }
@@ -247,7 +256,7 @@ extension ChatControllerImpl {
         add(russian ? "Поиск" : "Search", "magnifyingglass") { [weak self] in
             self?.beginMessageSearch("")
         }
-        if SkygramChatFeature.wrapped.enabled, peerId.namespace == Namespaces.Peer.CloudUser,
+        if NortGramMenuOption.chatReport.visible, SkygramChatFeature.wrapped.enabled, peerId.namespace == Namespaces.Peer.CloudUser,
            peerId != context.account.peerId, !peerId.isRepliesOrVerificationCodes, !peerId.isTelegramNotifications,
            let user = presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser, user.botInfo == nil,
            let report = SkygramChatExportHooks.report {
@@ -256,33 +265,31 @@ extension ChatControllerImpl {
                 self.push(report(self.context, peerId, EnginePeer(user).compactDisplayTitle))
             }
         }
-        items.append(.separator)
-        add(russian ? "Экспорт в изображение" : "Export to image", "photo") { [weak self] in
-            guard let self else { return }
-            self.nortGramBeginPhotoSelection()
+        if NortGramMenuOption.chatPhoto.visible || NortGramMenuOption.chatExport.visible || NortGramMenuOption.chatDelete.visible { items.append(.separator) }
+        if NortGramMenuOption.chatPhoto.visible {
+            add(russian ? "Экспорт в изображение" : "Export to image", "photo") { [weak self] in
+                guard let self else { return }
+                self.nortGramBeginPhotoSelection()
+            }
         }
-        add(russian ? "Экспорт истории" : "Export history", "square.and.arrow.up") { [weak self] in
-            guard let self else { return }
-            SkygramChatExportHooks.historyExport?(self.context, peerId, nil, { [weak self] controller in
-                self?.present(controller, in: .window(.root))
-            })
+        if NortGramMenuOption.chatExport.visible {
+            add(russian ? "Экспорт истории" : "Export history", "square.and.arrow.up") { [weak self] in
+                guard let self else { return }
+                SkygramChatExportHooks.historyExport?(self.context, peerId, nil, { [weak self] controller in
+                    self?.present(controller, in: .window(.root))
+                })
+            }
         }
-        add(russian ? "Удалить свои сообщения за период…" : "Delete my messages for a period…", "trash", destructive: true) { [weak self] in
-            guard let self else { return }
-            skygramDeleteOwnMessagesAlert(context: self.context, peerId: peerId, present: { [weak self] controller in
-                self?.present(controller, in: .window(.root))
-            })
-        }
-        // Always reachable, including when streaks are disabled or no streak is earned yet.
-        let streakEnabled = SkygramStreakSettings.enabled
-        let streakToggleTitle = russian
-            ? "Серии общений: \(streakEnabled ? "вкл." : "выкл.")"
-            : "Message streaks: \(streakEnabled ? "On" : "Off")"
-        add(streakToggleTitle, "flame") {
-            SkygramStreakSettings.enabled = !SkygramStreakSettings.enabled
+        if NortGramMenuOption.chatDelete.visible {
+            add(russian ? "Удалить свои сообщения за период…" : "Delete my messages for a period…", "trash", destructive: true) { [weak self] in
+                guard let self else { return }
+                skygramDeleteOwnMessagesAlert(context: self.context, peerId: peerId, present: { [weak self] controller in
+                    self?.present(controller, in: .window(.root))
+                })
+            }
         }
         let streak = SkygramStreakStore.count(account: self.context.account.id.int64, peer: peerId.toInt64())
-        if streakEnabled, let user = presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser,
+        if NortGramMenuOption.chatStreak.visible, SkygramStreakSettings.enabled, let user = presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser,
            user.botInfo == nil, peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.account.peerId,
            !peerId.isRepliesOrVerificationCodes, !peerId.isTelegramNotifications {
             add(russian ? "Огоньки за неделю · \(streak)" : "Weekly streak · \(streak)", "flame.fill") { [weak self] in
@@ -291,7 +298,7 @@ extension ChatControllerImpl {
             }
         }
         let source = HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)
-        let menu = makeContextController(presentationData: presentationData, source: .reference(source), items: .single(ContextController.Items(content: .list(items), usesClearGlass: true)), gesture: gesture)
+        let menu = makeContextController(presentationData: presentationData, source: .reference(source), items: .single(ContextController.Items(content: .list(items), usesClearGlass: false)), gesture: gesture)
         presentInGlobalOverlay(menu)
     }
 }
@@ -440,6 +447,7 @@ extension ChatControllerImpl {
         let ru = self.presentationData.strings.baseLanguageCode.hasPrefix("ru")
         let allowed = self.nortGramAllowsImageExport
         if allowed {
+            self.nortGramSelectingForExport = true
             self.chatDisplayNode.dismissTextInput()
             self.updateChatPresentationInterfaceState(animated: true, interactive: true, {
                 $0.updatedInterfaceState { $0.withUpdatedSelectedMessages([]) }.updatedShowCommands(false)

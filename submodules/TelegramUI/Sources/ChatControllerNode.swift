@@ -6171,7 +6171,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     // `chatComposerTextMessages` (TextFormat), shared with the composer harness's send-path oracle.
                     let formatted = !sendWithoutFormatting && !isBusinessLinkSetup && SkygramChatFeature.autoFormat.enabled ? nortGramFormat(effectiveInputText) : effectiveInputText
                     let textMessages = chatComposerTextMessages(effectiveInputText: formatted, businessLinkSetup: isBusinessLinkSetup)
-                    for (text, entities) in textMessages.pieces {
+                    let isReply = effectivePresentationInterfaceState.interfaceState.replyMessageSubject != nil
+                    let applyStyle = !sendWithoutFormatting && !isBusinessLinkSetup && (isReply ? NortGramSendStyle.replies : NortGramSendStyle.messages)
+                    for (text, originalEntities) in textMessages.pieces {
+                        let entities = applyStyle ? nortGramStyledEntities(text.length, originalEntities, NortGramSendStyle.current) : originalEntities
                         do {
                             var attributes: [MessageAttribute] = []
                             if !entities.isEmpty {
@@ -6864,6 +6867,30 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.wrappingNode.contentNode.view.insertSubview(backgroundView, belowSubview: self.inputPanelContainerNode.view)
         }
     }
+}
+
+// Work in Telegram UTF-16 offsets after Markdown parsing, URL detection and splitting.
+private func nortGramStyledEntities(_ length: Int, _ original: [MessageTextEntity], _ style: NortGramSendStyle) -> [MessageTextEntity] {
+    let kind: MessageTextEntityType
+    switch style {
+    case .plain: return original
+    case .bold: kind = .Bold
+    case .italic: kind = .Italic
+    case .code: kind = .Code
+    case .underline: kind = .Underline
+    case .strike: kind = .Strikethrough
+    }
+    var cursor = 0
+    var result: [MessageTextEntity] = []
+    for item in original.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+        if cursor < item.range.lowerBound {
+            result.append(MessageTextEntity(range: cursor ..< item.range.lowerBound, type: kind))
+        }
+        result.append(item)
+        cursor = max(cursor, item.range.upperBound)
+    }
+    if cursor < length { result.append(MessageTextEntity(range: cursor ..< length, type: kind)) }
+    return result.count <= 100 ? result : original
 }
 
 // Single markers supplement Telegram's double-marker syntax. Keep URLs, code,
