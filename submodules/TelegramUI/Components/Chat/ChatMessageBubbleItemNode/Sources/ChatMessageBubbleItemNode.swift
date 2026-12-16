@@ -2161,6 +2161,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
         }
         
+        if item.usesMiniAuthor { hasAvatar = false }
         avatarInset = hasAvatar ? layoutConstants.avatarInset : 0.0
         if isSidePanelOpen {
             avatarInset = 0.0
@@ -3206,7 +3207,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     headerSize.height += 7.0
                 }
                 
-                if incoming && SkygramChatFeature.miniAuthors.enabled && authorNameString != nil && item.content.firstMessage.author?.id == effectiveAuthor?.id && effectiveAuthor != nil {
+                if item.usesMiniAuthor && authorNameString != nil {
                     hasTitleAvatar = true
                 }
                 if isSidePanelOpen && incoming {

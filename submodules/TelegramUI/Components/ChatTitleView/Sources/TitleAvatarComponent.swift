@@ -52,6 +52,7 @@ final class TitleAvatarComponent: Component {
 
         func update(component: TitleAvatarComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
             let size = availableSize
+            self.avatarNode.font = avatarPlaceholderFont(size: max(9, floor(size.width * 0.4)))
             var clipStyle: AvatarNodeClipStyle = .round
             if case let .channel(channel) = component.peer, channel.isForum {
                 clipStyle = .roundedRect

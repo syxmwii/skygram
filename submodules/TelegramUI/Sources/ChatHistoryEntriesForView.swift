@@ -169,10 +169,12 @@ func chatHistoryEntriesForView(
         }
     }
     
-    let showOwnDeleted = AyuGramSettings.shared.extra.retainMyDeletedMessages
+    let historySettings = AyuGramSettings.shared.extra
+    let showOwnDeleted = historySettings.retainMyDeletedMessages
     var count = 0
     loop: for entry in view.entries {
         if !showOwnDeleted && entry.message.ayuHistory?.deletedByMe == true { continue }
+        if historySettings.hideDeletedBotMessages && entry.message.isDeletedBotMessage { continue }
         var message = entry.message.withAppliedEphemeralReplacementMessage()
         var isRead = entry.isRead
         

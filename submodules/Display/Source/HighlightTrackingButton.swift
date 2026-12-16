@@ -62,9 +62,15 @@ public enum SkygramTapSound {
         }
     }
 
+    private static var lastTap: TimeInterval = -.infinity
+
     public static func play() {
         let value = preset
         guard value > 0 else { return }
+        // A control and its containing list can both handle the same tap.
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastTap >= 0.045 else { return }
+        lastTap = now
         if value == 4 {
             guard hasCustomSound, let directory = customDirectory, let name = UserDefaults.standard.string(forKey: customKey) else { return }
             if customSound?.name != name {

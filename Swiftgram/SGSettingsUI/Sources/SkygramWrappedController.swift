@@ -35,6 +35,11 @@ struct SkygramActivitySummary {
         return (Int32((calendar.date(byAdding: .day, value: 1 - days, to: today) ?? today).timeIntervalSince1970), Int32.max)
     }
 
+    var sentShare: Float {
+        let total = sent + received
+        return total == 0 ? 0 : Float(sent) / Float(total)
+    }
+
     var favorite: (key: String, value: Int)? {
         guard let best = phrases.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }), best.value > 1 else { return nil }
         return best
@@ -125,6 +130,8 @@ final class SkygramWrappedController: ViewController {
         meter.progressTintColor = theme.list.itemAccentColor
         stack.addArrangedSubview(meter)
         loadButton.tintColor = theme.list.itemAccentColor
+        loadButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+        loadButton.titleLabel?.adjustsFontSizeToFitWidth = true
         loadButton.backgroundColor = theme.list.itemAccentColor.withAlphaComponent(0.10)
         loadButton.layer.cornerRadius = 20
         loadButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
@@ -155,6 +162,7 @@ final class SkygramWrappedController: ViewController {
     }
 
     @objc private func toggleLoad() {
+        SkygramTapSound.play()
         if loading {
             job?.cancel()
             job = nil
@@ -187,6 +195,7 @@ final class SkygramWrappedController: ViewController {
         task.lastViewed = Date()
         job = task
         chart.isHidden = true
+        scroll.setContentOffset(.zero, animated: false)
         lastPlot = .distantPast
         task.changed = { [weak self] in self?.render() }
         render()
@@ -219,10 +228,33 @@ final class SkygramWrappedController: ViewController {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         func count(_ value: Int) -> String { formatter.string(from: NSNumber(value: value)) ?? String(value) }
-        card(count(summary.sent + summary.received), ru ? "Сообщений за период" : "Messages in this period", accent: true)
-        card(count(summary.sent), ru ? "Отправлено" : "Sent")
-        card(count(summary.received), ru ? "Получено" : "Received")
-        card(String(summary.days.count), ru ? "Дней с перепиской" : "Days with messages")
+        let total = summary.sent + summary.received
+        guard total > 0 else {
+            chart.isHidden = true
+            let hint = remote ? (ru ? "Выберите другой период" : "Try a different period") : (ru ? "Загрузите историю Telegram или выберите другой период" : "Load Telegram history or try another period")
+            card(ru ? "Нет сообщений" : "No messages", hint)
+            return
+        }
+        let days = count(summary.days.count)
+        card(count(total), ru ? "Сообщений за период · активных дней " + days : "Messages · active days " + days, accent: true)
+        let share = Int((summary.sentShare * 100).rounded())
+        let balance = UIProgressView(progressViewStyle: .default)
+        let list = context.sharedContext.currentPresentationData.with { $0.theme.list }
+        balance.progressTintColor = list.itemAccentColor
+        balance.trackTintColor = list.itemAccentColor.withAlphaComponent(0.23)
+        balance.progress = summary.sentShare
+        balance.isAccessibilityElement = false
+        balance.heightAnchor.constraint(equalToConstant: 6).isActive = true
+        balance.layer.cornerRadius = 3
+        balance.clipsToBounds = true
+        stack.addArrangedSubview(balance)
+        let comparison = UIStackView()
+        comparison.axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
+        comparison.distribution = .fillEqually
+        comparison.spacing = 10
+        comparison.addArrangedSubview(makeCard(count(summary.sent), (ru ? "Отправлено" : "Sent") + " · \(share)%"))
+        comparison.addArrangedSubview(makeCard(count(summary.received), (ru ? "Получено" : "Received") + " · \(100 - share)%"))
+        stack.addArrangedSubview(comparison)
         if let phrase = summary.favorite {
             card(phrase.key, (ru ? "Частое исходящее сообщение · " : "Frequent outgoing message · ") + String(phrase.value) + "×" + (summary.phraseLimitReached ? " ≈" : ""))
         }
@@ -234,7 +266,7 @@ final class SkygramWrappedController: ViewController {
         if single == nil && summary.busiest > 0 {
             card(summary.name, (ru ? "Самый активный диалог · " : "Most active chat · ") + String(summary.busiest))
         }
-        if !UIAccessibility.isReduceMotionEnabled, isViewLoaded, view.window != nil {
+        if !UIAccessibility.isReduceMotionEnabled, SkygramStyledSurface.motion.enabled, !context.sharedContext.currentPresentationData.with({ $0.reduceMotion }), isViewLoaded, view.window != nil {
             for (index, holder) in stack.arrangedSubviews.dropFirst(firstResult).prefix(5).enumerated() {
                 holder.alpha = 0
                 holder.transform = CGAffineTransform(translationX: 0, y: 10)
@@ -262,8 +294,15 @@ final class SkygramWrappedController: ViewController {
     }
 
     private func card(_ value: String, _ caption: String, accent: Bool = false) {
+        stack.addArrangedSubview(makeCard(value, caption, accent: accent))
+    }
+
+    private func makeCard(_ value: String, _ caption: String, accent: Bool = false) -> UIView {
         let list = context.sharedContext.currentPresentationData.with { $0.theme.list }
         let holder = UIView()
+        holder.isAccessibilityElement = true
+        holder.accessibilityLabel = caption
+        holder.accessibilityValue = value
         holder.backgroundColor = accent ? list.itemAccentColor.withAlphaComponent(0.13) : list.itemBlocksBackgroundColor
         holder.layer.cornerRadius = accent ? 24 : 16
         holder.layer.cornerCurve = .continuous
@@ -282,7 +321,8 @@ final class SkygramWrappedController: ViewController {
         }
         let labels = UIStackView(arrangedSubviews: [valueLabel, detail])
         labels.axis = .vertical
-        labels.spacing = 4
+        labels.spacing = 5
+        if accent { labels.alignment = .center }
         labels.translatesAutoresizingMaskIntoConstraints = false
         holder.addSubview(labels)
         NSLayoutConstraint.activate([
@@ -291,7 +331,7 @@ final class SkygramWrappedController: ViewController {
             labels.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -18),
             labels.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -16)
         ])
-        stack.addArrangedSubview(holder)
+        return holder
     }
 }
 

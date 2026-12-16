@@ -34,6 +34,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
     
     let dateHeader: ChatMessageDateHeader
     let topicHeader: ChatMessageDateHeader?
+    public let usesMiniAuthor: Bool
     let avatarHeader: ChatMessageAvatarHeader?
 
     public let headers: [ListViewItemHeader]
@@ -240,6 +241,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
             self.topicHeader = nil
         }
         
+        var usesMiniAuthor = false
         if displayAuthorInfo {
             let message = content.firstMessage
             // Without bubbles a service message, expired media included, has no avatar beside it.
@@ -278,6 +280,25 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
                 }
             }
             
+            var drawsStandaloneEmoji = false
+            if presentationData.largeEmoji, message.media.isEmpty, case let .message(_, _, _, attributes, _) = content {
+                switch attributes.contentTypeHint {
+                case .largeEmoji, .animatedEmoji: drawsStandaloneEmoji = true
+                default: break
+                }
+            }
+            if hasAvatar, !drawsStandaloneEmoji, !presentationData.isPreview,
+               message.id.peerId.isGroupOrChannel || bubbleStyle.isBubbleless,
+               SkygramChatFeature.miniAuthors.enabled, message.author != nil,
+               message.author?.id == effectiveAuthor?.id,
+               content.effectivelyIncoming(context.account.peerId, associatedData: associatedData),
+               !message.media.contains(where: { media in
+                   guard let file = media as? TelegramMediaFile else { return media is TelegramMediaAction || media is TelegramMediaDice || media is TelegramMediaExpiredContent }
+                   return file.isSticker || file.isInstantVideo || file.isVideoSticker || file.isAnimatedSticker
+               }) {
+                usesMiniAuthor = true
+                hasAvatar = false
+            }
             if hasAvatar {
                 if let effectiveAuthor = effectiveAuthor {
                     var storyStats: EnginePeerStoryStats?
@@ -295,6 +316,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
                 }
             }
         }
+        self.usesMiniAuthor = usesMiniAuthor
         self.avatarHeader = avatarHeader
         
         var headers: [ListViewItemHeader] = []

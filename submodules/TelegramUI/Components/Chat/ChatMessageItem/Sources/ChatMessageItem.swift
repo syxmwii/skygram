@@ -160,6 +160,7 @@ public protocol ChatMessageItem: ListViewItem, ChatHistoryItemWithHeaders {
     var content: ChatMessageItemContent { get }
     var disableDate: Bool { get }
     var effectiveAuthorId: EnginePeer.Id? { get }
+    var usesMiniAuthor: Bool { get }
     var additionalContent: ChatMessageItemAdditionalContent? { get }
 
     var message: EngineRawMessage { get }

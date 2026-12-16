@@ -15,6 +15,9 @@ import SGStrings
 import ComponentFlow
 import GlassBackgroundComponent
 import Security
+import TelegramUIPreferences
+import WallpaperBackgroundNode
+import TextFormat
 
 private final class SkygramAIRequestDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -197,14 +200,16 @@ private struct AyuGramAssistantMessage {
     let image: UIImage?
     let imagePayload: String?
     let meta: String?
+    let timestamp: Int32?
 
-    init(outgoing: Bool, text: String, failed: Bool, image: UIImage? = nil, imagePayload: String? = nil, meta: String? = nil) {
+    init(outgoing: Bool, text: String, failed: Bool, image: UIImage? = nil, imagePayload: String? = nil, meta: String? = nil, timestamp: Int32? = Int32(Date().timeIntervalSince1970)) {
         self.outgoing = outgoing
         self.text = text
         self.failed = failed
         self.image = image
         self.imagePayload = imagePayload
         self.meta = meta
+        self.timestamp = timestamp
     }
 }
 
@@ -213,6 +218,13 @@ private final class AyuGramAssistantChat {
     var title: String
     var updated: Double
     var messages: [AyuGramAssistantMessage]
+    // Drafts stay in memory and are never included in the provider request or history file.
+    var draft = ""
+    var draftPhoto: (UIImage, String)?
+    var deleted = false
+    var hasDraft: Bool {
+        return self.draftPhoto != nil || !self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     init(id: String, title: String, updated: Double, messages: [AyuGramAssistantMessage]) {
         self.id = id
@@ -250,7 +262,7 @@ private final class AyuGramAssistantStore {
                 guard let text = raw["t"] as? String else {
                     continue
                 }
-                messages.append(AyuGramAssistantMessage(outgoing: (raw["o"] as? Bool) ?? false, text: text, failed: (raw["f"] as? Bool) ?? false, meta: raw["m"] as? String))
+                messages.append(AyuGramAssistantMessage(outgoing: (raw["o"] as? Bool) ?? false, text: text, failed: (raw["f"] as? Bool) ?? false, meta: raw["m"] as? String, timestamp: (raw["ts"] as? NSNumber)?.int32Value))
             }
             if messages.isEmpty {
                 continue
@@ -262,11 +274,12 @@ private final class AyuGramAssistantStore {
 
     private func save() {
         var list: [[String: Any]] = []
-        for chat in self.chats.prefix(100) {
+        for chat in self.chats.lazy.filter({ !$0.messages.isEmpty }).prefix(100) {
             var messages: [[String: Any]] = []
             for message in chat.messages.suffix(200) {
                 let text = message.text.isEmpty && message.image != nil ? "🖼" : message.text
                 var item: [String: Any] = ["o": message.outgoing, "t": text, "f": message.failed]
+                if let timestamp = message.timestamp { item["ts"] = timestamp }
                 if let meta = message.meta {
                     item["m"] = meta
                 }
@@ -285,6 +298,7 @@ private final class AyuGramAssistantStore {
     }
 
     func append(_ message: AyuGramAssistantMessage, to chat: AyuGramAssistantChat) {
+        guard !chat.deleted else { return }
         chat.messages.append(message)
         chat.updated = Date().timeIntervalSince1970
         if chat.title.isEmpty && message.outgoing {
@@ -296,12 +310,24 @@ private final class AyuGramAssistantStore {
         self.save()
     }
 
+    func saveDraft(_ text: String, photo: (UIImage, String)?, in chat: AyuGramAssistantChat) {
+        guard !chat.deleted else { return }
+        chat.draft = text
+        chat.draftPhoto = photo
+        guard chat.messages.isEmpty else { return }
+        self.chats.removeAll(where: { $0 === chat })
+        if chat.hasDraft {
+            chat.updated = Date().timeIntervalSince1970
+            self.chats.insert(chat, at: 0)
+        }
+    }
+
     func select(_ chat: AyuGramAssistantChat) {
         self.current = chat
     }
 
     func startNew() {
-        if !self.current.messages.isEmpty {
+        if !self.current.messages.isEmpty || self.current.hasDraft {
             self.current = AyuGramAssistantChat(id: UUID().uuidString, title: "", updated: Date().timeIntervalSince1970, messages: [])
         }
     }
@@ -312,6 +338,7 @@ private final class AyuGramAssistantStore {
     }
 
     func delete(_ chat: AyuGramAssistantChat) {
+        chat.deleted = true
         self.chats.removeAll(where: { $0 === chat })
         if self.current === chat {
             self.current = AyuGramAssistantChat(id: UUID().uuidString, title: "", updated: Date().timeIntervalSince1970, messages: [])
@@ -373,6 +400,7 @@ private func ayuGramAssistantFailure(data: Data?, response: URLResponse?, error:
         return locale.hasPrefix("ru") ? "Проверьте API-ключ и доступ к модели (HTTP \(status))." : "Check the API key and model access (HTTP \(status))."
     }
     if status == 400 || status == 422 {
+        if let hint = NortGramChatRequest.rejection(data, russian: locale.hasPrefix("ru")) { return hint + " (HTTP \(status))" }
         return locale.hasPrefix("ru") ? "Провайдер отклонил запрос (HTTP \(status)). Проверьте ID модели, формат Chat Completions и размер контекста." : "Request rejected (HTTP \(status)). Check the model ID, Chat Completions endpoint and context length."
     }
     let detail = ayuGramAssistantFailureDetail(data: data, response: response, error: error, locale: locale)
@@ -555,17 +583,9 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
         if !(200..<300).contains(status) { text = nil }
         // Retry rejected requests once, on the same endpoint. Text-only models may reject
         // image parts, system roles, temperature or the older max_tokens parameter.
-        if compatibleRetry && [400, 422].contains(status),
-           let messages = body["messages"] as? [[String: Any]], messages.count >= 2 {
-            let plain = messages.compactMap { part -> String? in
-                if let text = part["content"] as? String { return text }
-                return (part["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
-            }.joined(separator: "\n\n")
-            if !plain.isEmpty {
-                let minimal: [String: Any] = ["messages": [["role": "user", "content": plain]]]
-                ayuGramAssistantPostCounted(config: config, url: url, body: minimal, timeout: timeout, locale: locale, models: [model], recordModel: recordModel, compatibleRetry: false, completion: completion)
-                return
-            }
+        if compatibleRetry && [400, 422].contains(status), let minimal = NortGramChatRequest.retry(body) {
+            ayuGramAssistantPostCounted(config: config, url: url, body: minimal, timeout: timeout, locale: locale, models: [model], recordModel: recordModel, compatibleRetry: false, completion: completion)
+            return
         }
         if text == nil && models.count > 1 && (error != nil || [404, 408, 429, 500, 502, 503, 504].contains(status)) {
             ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: timeout, locale: locale, models: Array(models.dropFirst()), recordModel: recordModel, completion: completion)
@@ -578,7 +598,7 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
             let served = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["model"] as? String) ?? model
             ayuGramLastServedModel = served.isEmpty ? model : served
         }
-        let failure = text == nil ? ayuGramAssistantFailure(data: config.provider.isCustom ? nil : data, response: response, error: error, locale: locale) : nil
+        let failure = text == nil ? ayuGramAssistantFailure(data: config.provider.isCustom && ![400, 422].contains(status) ? nil : data, response: response, error: error, locale: locale) : nil
         DispatchQueue.main.async {
             completion(text, failure, text == nil ? nil : tokens)
         }
@@ -763,9 +783,7 @@ func ayuGramAssistantStreamCompletion(
 }
 
 func ayuGramAssistantMeta(started: Date, tokens: Int?, locale: String) -> String {
-    let formatter = DateFormatter()
-    formatter.dateFormat = "HH:mm"
-    var parts = [formatter.string(from: Date())]
+    var parts: [String] = []
     if let tokens, tokens > 0 {
         parts.append(i18n("Ayu.AITokens", locale, "\(tokens)"))
     }
@@ -784,15 +802,8 @@ func ayuGramAssistantComplete(system: String, prompt: String, maxTokens: Int, lo
         completion(nil, i18n("Ayu.AIError", locale))
         return
     }
-    var userContent: Any = prompt
-    if !images.isEmpty && (config.provider.isCustom || config.provider.id == "gemini") {
-        var parts: [[String: Any]] = [["type": "text", "text": prompt]]
-        for image in images.prefix(4) {
-            parts.append(["type": "image_url", "image_url": ["url": image]])
-        }
-        userContent = parts
-    }
-    let body: [String: Any] = ["messages": [["role": "system", "content": system], ["role": "user", "content": userContent]], "max_tokens": maxTokens, "temperature": 0.8]
+    let supportsImages = config.provider.isCustom || config.provider.id == "gemini"
+    let body = NortGramChatRequest.analysis(system: system, prompt: prompt, images: supportsImages ? images : [], maxTokens: maxTokens, custom: config.provider.isCustom)
     ayuGramAssistantPost(config: config, url: url, body: body, timeout: 60.0, locale: locale, models: ayuGramAssistantModels(config), completion: completion)
 }
 
@@ -1093,7 +1104,7 @@ private func ayuGramAssistantPrepare(image: UIImage) -> (UIImage, String)? {
     return (scaled, "data:image/jpeg;base64," + data.base64EncodedString())
 }
 
-private func ayuGramAssistantInline(_ line: String, font: UIFont, color: UIColor) -> NSAttributedString {
+private func ayuGramAssistantInline(_ line: String, font: UIFont, color: UIColor, linkColor: UIColor) -> NSAttributedString {
     let result = NSMutableAttributedString()
     let chars = Array(line)
     let bold = ayuUIFont(font.pointSize, .semibold)
@@ -1157,7 +1168,7 @@ private func ayuGramAssistantInline(_ line: String, font: UIFont, color: UIColor
             let label = String(chars[index + 1 ..< middle])
             let target = String(chars[(middle + 2) ..< end]).trimmingCharacters(in: .whitespacesAndNewlines)
             if let url = URL(string: target), let scheme = url.scheme?.lowercased(), ["nortgram", "skygram", "ayugram", "tg", "http", "https"].contains(scheme) {
-                result.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: UIColor.systemBlue, .underlineStyle: NSUnderlineStyle.single.rawValue, ayuGramAssistantLinkKey: url]))
+                result.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue, ayuGramAssistantLinkKey: url]))
             } else {
                 result.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: color, .underlineStyle: NSUnderlineStyle.single.rawValue]))
             }
@@ -1171,10 +1182,10 @@ private func ayuGramAssistantInline(_ line: String, font: UIFont, color: UIColor
     return result
 }
 
-func ayuGramAssistantFormatted(_ text: String, color: UIColor) -> NSAttributedString {
+func ayuGramAssistantFormatted(_ text: String, color: UIColor, fontSize: CGFloat = 16.0, linkColor: UIColor = .systemBlue) -> NSAttributedString {
     let result = NSMutableAttributedString()
-    let base = ayuUIFont(16.0)
-    let mono = UIFont.monospacedSystemFont(ofSize: 14.0, weight: .regular)
+    let base = ayuUIFont(fontSize)
+    let mono = UIFont.monospacedSystemFont(ofSize: fontSize - 2, weight: .regular)
     var inCode = false
     var first = true
     var tableHeaders: [String]?
@@ -1198,11 +1209,11 @@ func ayuGramAssistantFormatted(_ text: String, color: UIColor) -> NSAttributedSt
             }
             first = false
             result.append(NSAttributedString(string: "•  ", attributes: [.font: base, .foregroundColor: color]))
-            result.append(ayuGramAssistantInline(cells.first ?? "", font: ayuUIFont(16.0, .semibold), color: color))
+            result.append(ayuGramAssistantInline(cells.first ?? "", font: ayuUIFont(fontSize, .semibold), color: color, linkColor: linkColor))
             for (index, cell) in cells.enumerated() where index > 0 && !cell.isEmpty {
                 let header = index < headers.count ? headers[index].replacingOccurrences(of: "**", with: "") : ""
-                result.append(NSAttributedString(string: "\n     " + (header.isEmpty ? "" : header + ": "), attributes: [.font: ayuUIFont(14.0), .foregroundColor: color.withAlphaComponent(0.55)]))
-                result.append(ayuGramAssistantInline(cell, font: ayuUIFont(15.0), color: color))
+                result.append(NSAttributedString(string: "\n     " + (header.isEmpty ? "" : header + ": "), attributes: [.font: ayuUIFont(fontSize - 2), .foregroundColor: color.withAlphaComponent(0.55)]))
+                result.append(ayuGramAssistantInline(cell, font: ayuUIFont(fontSize - 1), color: color, linkColor: linkColor))
             }
             continue
         }
@@ -1224,9 +1235,9 @@ func ayuGramAssistantFormatted(_ text: String, color: UIColor) -> NSAttributedSt
             }
         }
         if level > 0 && level <= 6 && trimmed.count > level && Array(trimmed)[level] == " " {
-            let size: CGFloat = level == 1 ? 20.0 : (level == 2 ? 18.0 : 17.0)
+            let size: CGFloat = fontSize + (level == 1 ? 4 : (level == 2 ? 2 : 1))
             let content = String(trimmed.dropFirst(level + 1)).replacingOccurrences(of: "**", with: "")
-            result.append(ayuGramAssistantInline(content, font: ayuUIFont(size, .bold), color: color))
+            result.append(ayuGramAssistantInline(content, font: ayuUIFont(size, .bold), color: color, linkColor: linkColor))
             continue
         }
         if trimmed == "---" || trimmed == "***" || trimmed == "___" {
@@ -1236,26 +1247,26 @@ func ayuGramAssistantFormatted(_ text: String, color: UIColor) -> NSAttributedSt
         let indent = String(rawLine.prefix(while: { $0 == " " || $0 == "\t" }))
         if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("+ ") {
             result.append(NSAttributedString(string: indent + "•  ", attributes: [.font: base, .foregroundColor: color]))
-            result.append(ayuGramAssistantInline(String(trimmed.dropFirst(2)), font: base, color: color))
+            result.append(ayuGramAssistantInline(String(trimmed.dropFirst(2)), font: base, color: color, linkColor: linkColor))
             continue
         }
         if trimmed.hasPrefix("> ") {
             result.append(NSAttributedString(string: "▎ ", attributes: [.font: base, .foregroundColor: color.withAlphaComponent(0.5)]))
-            result.append(ayuGramAssistantInline(String(trimmed.dropFirst(2)), font: UIFont.italicSystemFont(ofSize: 16.0), color: color))
+            result.append(ayuGramAssistantInline(String(trimmed.dropFirst(2)), font: UIFont.italicSystemFont(ofSize: fontSize), color: color, linkColor: linkColor))
             continue
         }
         result.append(NSAttributedString(string: indent, attributes: [.font: base, .foregroundColor: color]))
-        result.append(ayuGramAssistantInline(trimmed, font: base, color: color))
+        result.append(ayuGramAssistantInline(trimmed, font: base, color: color, linkColor: linkColor))
     }
-    ayuGramAssistantMarkLinks(result)
+    ayuGramAssistantMarkLinks(result, linkColor: linkColor)
     return result
 }
 
 let ayuGramAssistantLinkKey = NSAttributedString.Key("AyuGramAssistantLink")
 
-private let ayuGramAssistantLinkPattern = try? NSRegularExpression(pattern: "(?:skygram|ayugram|tg|https?)://[^\\s<>\"'«»()\\[\\]]+", options: [.caseInsensitive])
+private let ayuGramAssistantLinkPattern = try? NSRegularExpression(pattern: "(?:nortgram|skygram|ayugram|tg|https?)://[^\\s<>\"'«»()\\[\\]]+", options: [.caseInsensitive])
 
-func ayuGramAssistantMarkLinks(_ text: NSMutableAttributedString) {
+func ayuGramAssistantMarkLinks(_ text: NSMutableAttributedString, linkColor: UIColor = .systemBlue) {
     guard let pattern = ayuGramAssistantLinkPattern else {
         return
     }
@@ -1268,16 +1279,18 @@ func ayuGramAssistantMarkLinks(_ text: NSMutableAttributedString) {
         guard range.length > 0, let url = URL(string: string.substring(with: range)) else {
             continue
         }
-        text.addAttributes([ayuGramAssistantLinkKey: url, .foregroundColor: UIColor.systemBlue, .underlineStyle: NSUnderlineStyle.single.rawValue], range: range)
+        text.addAttributes([ayuGramAssistantLinkKey: url, .foregroundColor: linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue], range: range)
     }
 }
 
 private final class AyuGramAssistantCell: UITableViewCell {
     private let bubble = UIView()
+    private let bubbleImage = UIImageView()
     private let stack = UIStackView()
     private let picture = UIImageView()
     private let label = UILabel()
     private let metaLabel = UILabel()
+    private let authorLabel = UILabel()
     private let canvas = UIView()
     private let canvasShimmer = CAGradientLayer()
     private var canvasWidth: NSLayoutConstraint?
@@ -1286,9 +1299,8 @@ private final class AyuGramAssistantCell: UITableViewCell {
     private var pictureHeightConstraint: NSLayoutConstraint?
     private let dots = UIView()
     private let thinkingGhost = AyuGramGhostView()
-    private let avatar = AyuGramGhostView()
     private var dotLayers: [CALayer] = []
-    private var avatarLeading: NSLayoutConstraint?
+    private var motion = true
     private var leading: NSLayoutConstraint?
     private var trailing: NSLayoutConstraint?
 
@@ -1307,11 +1319,10 @@ private final class AyuGramAssistantCell: UITableViewCell {
         self.thinkingGhost.lookTarget = CGPoint(x: 0.9, y: -0.3)
         self.dots.addSubview(self.thinkingGhost)
         self.dots.isHidden = true
-        self.bubble.layer.cornerRadius = 18.0
-        self.bubble.layer.cornerCurve = .continuous
+        self.bubble.addSubview(self.bubbleImage)
         self.bubble.translatesAutoresizingMaskIntoConstraints = false
         self.stack.axis = .vertical
-        self.stack.spacing = 8.0
+        self.stack.spacing = 3.0
         self.stack.alignment = .leading
         self.stack.translatesAutoresizingMaskIntoConstraints = false
         self.picture.contentMode = .scaleAspectFill
@@ -1319,6 +1330,8 @@ private final class AyuGramAssistantCell: UITableViewCell {
         self.picture.layer.cornerRadius = 12.0
         self.label.numberOfLines = 0
         self.label.font = ayuUIFont(16.0)
+        self.label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        self.metaLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         self.contentView.addSubview(self.bubble)
         self.bubble.addSubview(self.stack)
         self.canvas.layer.cornerRadius = 14.0
@@ -1330,13 +1343,18 @@ private final class AyuGramAssistantCell: UITableViewCell {
         self.canvasShimmer.locations = [0.0, 0.5, 1.0]
         self.canvas.layer.addSublayer(self.canvasShimmer)
         self.metaLabel.font = ayuUIFont(11.0)
+        self.metaLabel.numberOfLines = 0
+        self.metaLabel.textAlignment = .right
         self.metaLabel.isHidden = true
+        self.authorLabel.font = ayuUIFont(13, .semibold)
+        self.stack.addArrangedSubview(self.authorLabel)
         self.stack.addArrangedSubview(self.picture)
         self.stack.addArrangedSubview(self.canvas)
         self.stack.addArrangedSubview(self.label)
         self.label.isUserInteractionEnabled = true
         self.label.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.labelTapped(_:))))
         self.stack.addArrangedSubview(self.metaLabel)
+        self.metaLabel.trailingAnchor.constraint(equalTo: self.stack.trailingAnchor).isActive = true
         self.stack.addArrangedSubview(self.dots)
         let canvasWidth = self.canvas.widthAnchor.constraint(equalToConstant: 64.0)
         canvasWidth.priority = UILayoutPriority(999.0)
@@ -1350,20 +1368,8 @@ private final class AyuGramAssistantCell: UITableViewCell {
         let dotsHeight = self.dots.heightAnchor.constraint(equalToConstant: 22.0)
         dotsHeight.priority = UILayoutPriority(999.0)
         NSLayoutConstraint.activate([dotsWidth, dotsHeight])
-        self.avatar.translatesAutoresizingMaskIntoConstraints = false
-        self.avatar.idle = false
-        self.avatar.isHidden = true
-        self.contentView.addSubview(self.avatar)
-        NSLayoutConstraint.activate([
-            self.avatar.leadingAnchor.constraint(equalTo: self.contentView.leadingAnchor, constant: 10.0),
-            self.avatar.topAnchor.constraint(equalTo: self.contentView.topAnchor, constant: 8.0),
-            self.avatar.widthAnchor.constraint(equalToConstant: 26.0),
-            self.avatar.heightAnchor.constraint(equalToConstant: 26.0)
-        ])
-        self.avatarLeading = self.bubble.leadingAnchor.constraint(equalTo: self.contentView.leadingAnchor, constant: 42.0)
-        self.bubble.layer.borderWidth = 1.0 / UIScreen.main.scale
-        let leading = self.bubble.leadingAnchor.constraint(equalTo: self.contentView.leadingAnchor, constant: 12.0)
-        let trailing = self.bubble.trailingAnchor.constraint(equalTo: self.contentView.trailingAnchor, constant: -12.0)
+        let leading = self.bubble.leadingAnchor.constraint(equalTo: self.contentView.leadingAnchor, constant: 6.0)
+        let trailing = self.bubble.trailingAnchor.constraint(equalTo: self.contentView.trailingAnchor, constant: -6.0)
         self.leading = leading
         self.trailing = trailing
         let pictureWidth = self.picture.widthAnchor.constraint(equalToConstant: 180.0)
@@ -1373,13 +1379,15 @@ private final class AyuGramAssistantCell: UITableViewCell {
         self.pictureWidthConstraint = pictureWidth
         self.pictureHeightConstraint = pictureHeight
         NSLayoutConstraint.activate([
-            self.bubble.topAnchor.constraint(equalTo: self.contentView.topAnchor, constant: 4.0),
-            self.bubble.bottomAnchor.constraint(equalTo: self.contentView.bottomAnchor, constant: -4.0),
-            self.bubble.widthAnchor.constraint(lessThanOrEqualTo: self.contentView.widthAnchor, multiplier: 0.82),
-            self.stack.topAnchor.constraint(equalTo: self.bubble.topAnchor, constant: 9.0),
-            self.stack.bottomAnchor.constraint(equalTo: self.bubble.bottomAnchor, constant: -9.0),
-            self.stack.leadingAnchor.constraint(equalTo: self.bubble.leadingAnchor, constant: 13.0),
-            self.stack.trailingAnchor.constraint(equalTo: self.bubble.trailingAnchor, constant: -13.0),
+            self.bubble.topAnchor.constraint(equalTo: self.contentView.topAnchor, constant: 1.0),
+            self.bubble.bottomAnchor.constraint(equalTo: self.contentView.bottomAnchor, constant: -1.0),
+            self.bubble.widthAnchor.constraint(lessThanOrEqualTo: self.contentView.widthAnchor, multiplier: 0.86),
+            self.bubble.widthAnchor.constraint(lessThanOrEqualToConstant: 540.0),
+            self.bubble.widthAnchor.constraint(greaterThanOrEqualToConstant: 56.0),
+            self.stack.topAnchor.constraint(equalTo: self.bubble.topAnchor, constant: 8.0),
+            self.stack.bottomAnchor.constraint(equalTo: self.bubble.bottomAnchor, constant: -7.0),
+            self.stack.leadingAnchor.constraint(equalTo: self.bubble.leadingAnchor, constant: 16.0),
+            self.stack.trailingAnchor.constraint(equalTo: self.bubble.trailingAnchor, constant: -16.0),
             pictureWidth,
             pictureHeight
         ])
@@ -1393,6 +1401,7 @@ private final class AyuGramAssistantCell: UITableViewCell {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        self.bubbleImage.frame = self.bubble.bounds
         if !self.canvas.isHidden {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -1404,6 +1413,7 @@ private final class AyuGramAssistantCell: UITableViewCell {
     func showGenerating(theme: PresentationTheme, expanded: Bool) {
         self.showTyping(theme: theme)
         self.dots.isHidden = true
+        for dot in self.dotLayers { dot.removeAllAnimations() }
         self.metaLabel.isHidden = true
         self.canvas.isHidden = false
         let dark = theme.overallDarkAppearance
@@ -1411,7 +1421,7 @@ private final class AyuGramAssistantCell: UITableViewCell {
         let light = UIColor(white: dark ? 0.42 : 0.9, alpha: 1.0)
         self.canvas.backgroundColor = base
         self.canvasShimmer.colors = [base.cgColor, light.cgColor, base.cgColor]
-        if self.canvasShimmer.animation(forKey: "shimmer") == nil {
+        if self.motion && self.canvasShimmer.animation(forKey: "shimmer") == nil {
             let move = CABasicAnimation(keyPath: "transform.translation.x")
             move.fromValue = -Self.canvasSide
             move.toValue = Self.canvasSide
@@ -1440,23 +1450,20 @@ private final class AyuGramAssistantCell: UITableViewCell {
         let accent = theme.list.itemAccentColor
         self.thinkingGhost.colors = (theme.overallDarkAppearance ? .white : accent.ayuMix(.white, alpha: 0.55), accent)
         self.thinkingGhost.eyeColor = theme.list.blocksBackgroundColor
-        self.avatar.isHidden = true
-        self.avatarLeading?.isActive = false
-        self.trailing?.isActive = false
-        self.leading?.isActive = true
-        self.bubble.backgroundColor = theme.list.itemPrimaryTextColor.withAlphaComponent(theme.overallDarkAppearance ? 0.07 : 0.045)
-        self.bubble.layer.borderColor = theme.list.itemAccentColor.withAlphaComponent(0.18).cgColor
+        self.thinkingGhost.idle = self.motion
         for (index, dot) in self.dotLayers.enumerated() {
-            dot.backgroundColor = theme.list.itemSecondaryTextColor.cgColor
+            dot.backgroundColor = theme.chat.message.incoming.secondaryTextColor.cgColor
             dot.removeAllAnimations()
-            let jump = CAKeyframeAnimation(keyPath: "transform.translation.y")
-            jump.values = [0.0, -5.0, 0.0, 0.0]
-            jump.keyTimes = [0.0, 0.25, 0.5, 1.0]
+            dot.opacity = 0.65
+            guard self.motion else { continue }
+            let pulse = CAKeyframeAnimation(keyPath: "transform.scale")
+            pulse.values = [0.76, 1.0, 0.76, 0.76]
+            pulse.keyTimes = [0.0, 0.25, 0.5, 1.0]
             let fade = CAKeyframeAnimation(keyPath: "opacity")
             fade.values = [0.35, 1.0, 0.35, 0.35]
             fade.keyTimes = [0.0, 0.25, 0.5, 1.0]
             let group = CAAnimationGroup()
-            group.animations = [jump, fade]
+            group.animations = [pulse, fade]
             group.duration = 1.1
             group.repeatCount = .infinity
             group.beginTime = CACurrentMediaTime() + Double(index) * 0.16
@@ -1466,8 +1473,13 @@ private final class AyuGramAssistantCell: UITableViewCell {
         }
     }
 
+    private(set) var needsHeightUpdate = false
+
     func setWriting(_ text: NSAttributedString) {
         self.label.attributedText = text
+        let available = max(1, min(540, self.contentView.bounds.width * 0.86) - 32)
+        let measured = self.label.sizeThatFits(CGSize(width: available, height: .greatestFiniteMagnitude))
+        self.needsHeightUpdate = abs(ceil(measured.height) - self.label.bounds.height) >= 1.0
     }
 
     @objc private func labelTapped(_ recognizer: UITapGestureRecognizer) {
@@ -1497,8 +1509,9 @@ private final class AyuGramAssistantCell: UITableViewCell {
     }
 
     func animateAppearance() {
+        guard self.motion else { return }
         self.contentView.alpha = 0.0
-        self.contentView.transform = CGAffineTransform(translationX: 0.0, y: 14.0)
+        self.contentView.transform = CGAffineTransform(translationX: 0.0, y: 9.0)
         UIView.animate(withDuration: 0.35, delay: 0.0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
             self.contentView.alpha = 1.0
             self.contentView.transform = .identity
@@ -1507,18 +1520,28 @@ private final class AyuGramAssistantCell: UITableViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
-
+        self.canvasShimmer.removeAllAnimations()
+        self.contentView.layer.removeAllAnimations()
+        for dot in self.dotLayers { dot.removeAllAnimations() }
         self.contentView.alpha = 1.0
         self.contentView.transform = .identity
     }
 
-    func update(message: AyuGramAssistantMessage, theme: PresentationTheme) {
+    func update(message: AyuGramAssistantMessage, data: PresentationData, bubbles: NortGramAssistantBubbles) {
+        let theme = data.theme
+        let colors = message.outgoing ? theme.chat.message.outgoing : theme.chat.message.incoming
+        self.motion = nortGramAssistantMotion(data)
+        self.bubbleImage.image = message.outgoing ? bubbles.outgoing : bubbles.incoming
+        self.authorLabel.isHidden = data.chatBubbleCorners.bubbleMode
+        self.authorLabel.textColor = theme.list.itemAccentColor
+        self.authorLabel.text = message.outgoing ? (data.strings.baseLanguageCode.hasPrefix("ru") ? "Вы" : "You") : i18n("Ayu.Assistant", data.strings.baseLanguageCode)
+        let size = data.chatFontSize.baseDisplaySize
         self.dots.isHidden = true
         for dot in self.dotLayers {
             dot.removeAllAnimations()
         }
         self.label.attributedText = nil
-        self.label.font = ayuUIFont(16.0)
+        self.label.font = ayuUIFont(size)
         self.label.text = message.text
         self.label.isHidden = message.text.isEmpty
         self.picture.image = message.image
@@ -1534,42 +1557,28 @@ private final class AyuGramAssistantCell: UITableViewCell {
             self.pictureHeightConstraint?.constant = 180.0
             self.picture.layer.cornerRadius = 12.0
         }
-        self.metaLabel.text = message.meta
-        self.metaLabel.isHidden = message.meta == nil || message.outgoing
-        self.metaLabel.textColor = theme.list.itemSecondaryTextColor.withAlphaComponent(0.8)
-        let showsAvatar = !message.outgoing && !message.failed
-        self.avatar.isHidden = !showsAvatar
-        if showsAvatar {
-            let accent = theme.list.itemAccentColor
-            self.avatar.colors = (theme.overallDarkAppearance ? .white : accent.ayuMix(.white, alpha: 0.55), accent)
-            self.avatar.eyeColor = theme.list.blocksBackgroundColor
-        }
+        let time = message.timestamp.map { stringForMessageTimestamp(timestamp: $0, dateTimeFormat: data.dateTimeFormat) }
+        let details = [message.meta, time].compactMap { $0 }.joined(separator: " · ")
+        self.metaLabel.text = details
+        self.metaLabel.isHidden = details.isEmpty
+        self.metaLabel.textColor = data.chatBubbleCorners.bubbleMode ? colors.secondaryTextColor : theme.list.itemSecondaryTextColor
         self.leading?.isActive = false
-        self.avatarLeading?.isActive = false
         self.trailing?.isActive = false
-        if message.outgoing {
+        if message.outgoing && data.chatBubbleCorners.bubbleMode {
             self.trailing?.isActive = true
-        } else if showsAvatar {
-            self.avatarLeading?.isActive = true
         } else {
             self.leading?.isActive = true
         }
-        if message.outgoing {
-            self.bubble.backgroundColor = theme.list.itemCheckColors.fillColor
-            self.bubble.layer.borderColor = UIColor.clear.cgColor
-            self.label.textColor = theme.list.itemCheckColors.foregroundColor
-        } else {
-            self.bubble.backgroundColor = message.failed ? theme.list.itemBlocksBackgroundColor : theme.list.itemPrimaryTextColor.withAlphaComponent(theme.overallDarkAppearance ? 0.07 : 0.045)
-            self.bubble.layer.borderColor = (message.failed ? theme.list.itemDestructiveColor.withAlphaComponent(0.4) : theme.list.itemAccentColor.withAlphaComponent(0.18)).cgColor
-            self.label.textColor = message.failed ? theme.list.itemDestructiveColor : theme.list.itemPrimaryTextColor
-            if !message.failed && !message.text.isEmpty {
-                self.label.attributedText = ayuGramAssistantFormatted(message.text, color: theme.list.itemPrimaryTextColor)
-            }
-            if message.failed && !message.text.isEmpty {
-                let failedText = NSMutableAttributedString(string: message.text, attributes: [.font: ayuUIFont(16.0), .foregroundColor: theme.list.itemDestructiveColor])
-                ayuGramAssistantMarkLinks(failedText)
-                self.label.attributedText = failedText
-            }
+        let bodyColor = data.chatBubbleCorners.bubbleMode ? colors.primaryTextColor : theme.list.itemPrimaryTextColor
+        let linkColor = data.chatBubbleCorners.bubbleMode ? colors.linkTextColor : theme.list.itemAccentColor
+        let textColor = message.failed ? theme.list.itemDestructiveColor : bodyColor
+        self.label.textColor = textColor
+        if !message.outgoing && !message.failed && !message.text.isEmpty {
+            self.label.attributedText = ayuGramAssistantFormatted(message.text, color: textColor, fontSize: size, linkColor: linkColor)
+        } else if !message.text.isEmpty {
+            let text = NSMutableAttributedString(string: message.text, attributes: [.font: ayuUIFont(size), .foregroundColor: textColor])
+            ayuGramAssistantMarkLinks(text, linkColor: linkColor)
+            self.label.attributedText = text
         }
     }
 }
@@ -1639,13 +1648,12 @@ private final class AyuGramAssistantChatCell: UITableViewCell {
 
     override func setHighlighted(_ highlighted: Bool, animated: Bool) {
         super.setHighlighted(highlighted, animated: animated)
-        UIView.animate(withDuration: highlighted ? 0.08 : 0.2, animations: {
-            self.contentView.transform = highlighted ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
-        })
+        self.contentView.alpha = highlighted ? 0.7 : 1
     }
 }
 
 private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITableViewDelegate {
+    var motion = true
     private let dim = UIButton(type: .custom)
     private let panel = UIView()
     private let blur = UIVisualEffectView(effect: nil)
@@ -1739,8 +1747,9 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
         self.theme = theme
         self.locale = locale
         let dark = theme.overallDarkAppearance
-        self.blur.effect = UIBlurEffect(style: dark ? .systemThickMaterialDark : .systemThickMaterialLight)
-        self.tint.backgroundColor = theme.list.plainBackgroundColor.withAlphaComponent(dark ? 0.55 : 0.35)
+        let opaque = UIAccessibility.isReduceTransparencyEnabled
+        self.blur.effect = opaque ? nil : UIBlurEffect(style: dark ? .systemThickMaterialDark : .systemThickMaterialLight)
+        self.tint.backgroundColor = theme.list.plainBackgroundColor.withAlphaComponent(opaque ? 1 : (dark ? 0.55 : 0.35))
         self.edge.backgroundColor = (dark ? UIColor.white : UIColor.black).withAlphaComponent(0.08)
         self.heading.textColor = theme.list.itemPrimaryTextColor
         self.heading.text = i18n("Ayu.AIChats", locale)
@@ -1826,6 +1835,14 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
             self.isHidden = false
             self.reload()
         }
+        if !self.motion {
+            self.panel.layer.removeAllAnimations()
+            self.dim.layer.removeAllAnimations()
+            self.dim.alpha = open ? 1.0 : 0.0
+            self.panel.frame.origin.x = open ? 0 : -self.panelWidth - 30
+            self.isHidden = !open
+            return
+        }
         UIView.animate(withDuration: open ? 0.42 : 0.28, delay: 0.0, usingSpringWithDamping: open ? 0.86 : 1.0, initialSpringVelocity: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
             self.dim.alpha = open ? 1.0 : 0.0
             self.panel.frame.origin.x = open ? 0.0 : -self.panelWidth - 30.0
@@ -1841,11 +1858,13 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
     }
 
     @objc private func newPressed() {
+        SkygramTapSound.play()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         self.created?()
     }
 
     @objc private func newDown() {
+        guard self.motion else { return }
         UIView.animate(withDuration: 0.08, animations: {
             self.newButton.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
             self.newButton.alpha = 0.85
@@ -1853,6 +1872,7 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
     }
 
     @objc private func newUp() {
+        guard self.motion else { self.newButton.transform = .identity; self.newButton.alpha = 1; return }
         UIView.animate(withDuration: 0.25, delay: 0.0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
             self.newButton.transform = .identity
             self.newButton.alpha = 1.0
@@ -1872,6 +1892,11 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
     }
 
     private func preview(_ chat: AyuGramAssistantChat) -> String {
+        if chat.hasDraft {
+            let prefix = self.locale.hasPrefix("ru") ? "Черновик" : "Draft"
+            let text = chat.draft.replacingOccurrences(of: "\n", with: " ")
+            return prefix + ": " + (chat.draftPhoto == nil ? "" : "🖼 ") + String(text.prefix(120))
+        }
         guard let message = chat.messages.last(where: { !$0.text.isEmpty }) else {
             return ""
         }
@@ -1943,13 +1968,13 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
     }
 }
 
-private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate, PHPickerViewControllerDelegate {
+private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, UITableViewDelegate, UITextViewDelegate, PHPickerViewControllerDelegate {
     private let context: AccountContext
     private var presentationData: PresentationData
     private let presentController: (ViewController) -> Void
     private let pushController: (ViewController) -> Void
     private let presentNative: (UIViewController) -> Void
-    private let titleUpdated: (String?) -> Void
+    private let titleUpdated: (String?, String?) -> Void
     private var targetChatPeer: (id: EnginePeer.Id, title: String)?
     private var activeChatStream: AyuGramAIStream?
     private var activeChatStreamDisposable: Disposable?
@@ -1961,12 +1986,18 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     private let drawer: AyuGramAssistantDrawer
     private let tableView = UITableView(frame: CGRect(), style: .plain)
     private let inputBar = UIView()
-    private let glow = CAGradientLayer()
-    private let barFade = CAGradientLayer()
+    private let wallpaper: WallpaperBackgroundNode
+    private var bubbles: NortGramAssistantBubbles
     private let capsule = GlassBackgroundView()
-    private var capsuleSize = CGSize()
-    private let separator = UIView()
-    private let field = UITextField()
+    private let attachGlass = GlassBackgroundView()
+    private let actionGlass = GlassBackgroundView()
+    private let field = UITextView()
+    private let placeholder = UILabel()
+    private let voiceMeter = NortGramVoiceMeter()
+    private var meterTimer: Foundation.Timer?
+    private var lastRecordingTime: TimeInterval = 0
+    private let jumpButton = UIButton(type: .system)
+    private var motion: Bool { nortGramAssistantMotion(self.presentationData) }
     private let attachButton = UIButton(type: .system)
     private let micButton = UIButton(type: .system)
     private let sendButton = UIButton(type: .system)
@@ -1976,14 +2007,16 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     private let modelPill = UIView()
     private let modelPillLabel = UILabel()
     private var modelPillTimer: Foundation.Timer?
-    private let emptyView = UIView()
-    private let emptyIcon = UIImageView()
+    private let emptyView = UIScrollView()
+    private let emptyCard = UIView()
+    private let emptyTitle = UILabel()
     private let emptyGhost = AyuGramGhostView()
     private let emptyGhostButton = UIButton(type: .custom)
     private let emptyLabel = UILabel()
     private var suggestionButtons: [UIButton] = []
     private var loading = false
     private var typingChat: AyuGramAssistantChat?
+    private var transcribingChat: AyuGramAssistantChat?
     private var writingChat: AyuGramAssistantChat?
     private var writingRow = 0
     private var writingFull: NSAttributedString?
@@ -1997,17 +2030,22 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     private var recordingFile: URL?
     private var validLayout: (ContainerViewLayout, CGFloat)?
 
-    init(context: AccountContext, presentationData: PresentationData, presentController: @escaping (ViewController) -> Void, pushController: @escaping (ViewController) -> Void, presentNative: @escaping (UIViewController) -> Void, titleUpdated: @escaping (String?) -> Void) {
+    init(context: AccountContext, presentationData: PresentationData, presentController: @escaping (ViewController) -> Void, pushController: @escaping (ViewController) -> Void, presentNative: @escaping (UIViewController) -> Void, titleUpdated: @escaping (String?, String?) -> Void) {
         self.context = context
         self.presentationData = presentationData
         self.presentController = presentController
         self.pushController = pushController
         self.presentNative = presentNative
         self.titleUpdated = titleUpdated
+        self.wallpaper = createWallpaperBackgroundNode(context: context, forChatDisplay: true)
+        self.bubbles = NortGramAssistantBubbles(presentationData)
         self.drawer = AyuGramAssistantDrawer(theme: presentationData.theme, locale: presentationData.strings.baseLanguageCode)
         super.init()
 
         AyuGramAssistantGuide.shared.refresh()
+        self.wallpaper.isUserInteractionEnabled = false
+        self.addSubnode(self.wallpaper)
+        self.tableView.backgroundColor = .clear
 
         self.tableView.dataSource = self
         self.tableView.delegate = self
@@ -2020,13 +2058,18 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.tableView.register(AyuGramAssistantCell.self, forCellReuseIdentifier: "message")
         self.view.addSubview(self.tableView)
 
-        self.emptyIcon.image = UIImage(systemName: "sparkles", withConfiguration: UIImage.SymbolConfiguration(pointSize: 44.0, weight: .medium))
-        self.emptyIcon.contentMode = .center
+        self.emptyView.contentInsetAdjustmentBehavior = .never
+        self.emptyView.keyboardDismissMode = .interactive
+        self.emptyView.showsVerticalScrollIndicator = false
+        self.emptyCard.layer.cornerRadius = 24
+        self.emptyCard.layer.cornerCurve = .continuous
+        self.emptyView.addSubview(self.emptyCard)
+        self.emptyTitle.textAlignment = .center
+        self.emptyTitle.font = ayuUIFont(20, .semibold)
+        self.emptyView.addSubview(self.emptyTitle)
         self.emptyLabel.textAlignment = .center
         self.emptyLabel.numberOfLines = 0
         self.emptyLabel.font = ayuUIFont(15.0)
-        self.emptyView.addSubview(self.emptyIcon)
-        self.emptyIcon.isHidden = true
         self.emptyView.addSubview(self.emptyGhost)
         self.emptyGhostButton.addTarget(self, action: #selector(self.ghostPetted), for: .touchUpInside)
         self.emptyView.addSubview(self.emptyGhostButton)
@@ -2034,9 +2077,17 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         for index in 0 ..< 3 {
             let button = UIButton(type: .system)
             button.tag = index
-            button.titleLabel?.font = ayuUIFont(15.0)
-            button.titleLabel?.lineBreakMode = .byTruncatingTail
-            button.layer.cornerRadius = 18.0
+            var config = UIButton.Configuration.plain()
+            config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 12)
+            config.imagePadding = 12
+            config.titleLineBreakMode = .byWordWrapping
+            config.titleAlignment = .leading
+            let icon = ["lightbulb", "square.and.pencil", "globe"][index]
+            config.image = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
+            ayuButtonFont(&config, size: 15, weight: .medium)
+            button.configuration = config
+            button.contentHorizontalAlignment = .left
+            button.layer.cornerRadius = 15
             button.layer.cornerCurve = .continuous
             button.addTarget(self, action: #selector(self.suggestionPressed(_:)), for: .touchUpInside)
             self.suggestionButtons.append(button)
@@ -2044,27 +2095,32 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         }
         self.view.addSubview(self.emptyView)
 
-        self.field.font = ayuUIFont(16.0)
-        self.field.returnKeyType = .send
         self.field.delegate = self
-        self.field.layer.cornerRadius = 18.0
-        self.field.layer.cornerCurve = .continuous
-        self.field.leftView = UIView(frame: CGRect(x: 0.0, y: 0.0, width: 14.0, height: 1.0))
-        self.field.leftViewMode = .always
-        self.field.rightView = UIView(frame: CGRect(x: 0.0, y: 0.0, width: 14.0, height: 1.0))
-        self.field.rightViewMode = .always
-
-        let symbols = UIImage.SymbolConfiguration(pointSize: 22.0, weight: .regular)
-        self.attachButton.setImage(UIImage(systemName: "photo", withConfiguration: symbols), for: .normal)
+        self.field.textContainerInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
+        self.field.textContainer.lineFragmentPadding = 0
+        self.field.isScrollEnabled = false
+        self.field.showsVerticalScrollIndicator = false
+        self.field.returnKeyType = .default
+        self.placeholder.isUserInteractionEnabled = false
+        self.voiceMeter.isHidden = true
+        self.jumpButton.setImage(UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)), for: .normal)
+        self.jumpButton.layer.cornerRadius = 22
+        self.jumpButton.layer.borderWidth = 1 / UIScreen.main.scale
+        self.jumpButton.isHidden = true
+        self.jumpButton.addTarget(self, action: #selector(self.jumpToLatest), for: .touchUpInside)
+        self.view.addSubview(self.jumpButton)
+        let symbols = UIImage.SymbolConfiguration(pointSize: 21, weight: .regular)
         self.attachButton.addTarget(self, action: #selector(self.attachPressed), for: .touchUpInside)
         self.micButton.setImage(UIImage(systemName: "mic.fill", withConfiguration: symbols), for: .normal)
         self.micButton.addTarget(self, action: #selector(self.micPressed), for: .touchUpInside)
-        self.sendButton.setImage(UIImage(systemName: "arrow.up.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30.0)), for: .normal)
+        self.sendButton.setImage(UIImage(systemName: "arrow.up", withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .bold)), for: .normal)
+        self.sendButton.layer.cornerRadius = 22
+        self.sendButton.isHidden = true
         self.sendButton.addTarget(self, action: #selector(self.sendPressed), for: .touchUpInside)
         self.stopButton.setImage(UIImage(systemName: "stop.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30.0)), for: .normal)
         self.stopButton.addTarget(self, action: #selector(self.stopStreamPressed), for: .touchUpInside)
         self.stopButton.isHidden = true
-        self.targetChatButton.setImage(UIImage(systemName: "paperplane.fill", withConfiguration: symbols), for: .normal)
+        self.targetChatButton.setImage(UIImage(systemName: "bubble.left.and.bubble.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)), for: .normal)
         self.targetChatButton.addTarget(self, action: #selector(self.pickTargetChatPressed), for: .touchUpInside)
         self.targetChatBar.layer.cornerRadius = 14.0
         self.targetChatBar.layer.cornerCurve = .continuous
@@ -2085,14 +2141,12 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.removeButton.addTarget(self, action: #selector(self.removePressed), for: .touchUpInside)
         self.removeButton.isHidden = true
 
-        self.glow.type = .radial
-        self.glow.startPoint = CGPoint(x: 0.5, y: 0.0)
-        self.glow.endPoint = CGPoint(x: 1.0, y: 1.0)
-        self.view.layer.insertSublayer(self.glow, at: 0)
-        self.inputBar.layer.addSublayer(self.barFade)
-        self.capsule.isUserInteractionEnabled = false
-        self.inputBar.addSubview(self.capsule)
-        self.inputBar.addSubview(self.separator)
+        for glass in [self.capsule, self.attachGlass, self.actionGlass] {
+            glass.isUserInteractionEnabled = false
+            self.inputBar.addSubview(glass)
+        }
+        self.inputBar.addSubview(self.placeholder)
+        self.inputBar.addSubview(self.voiceMeter)
         self.inputBar.addSubview(self.preview)
         self.inputBar.addSubview(self.removeButton)
         self.inputBar.addSubview(self.attachButton)
@@ -2117,12 +2171,20 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.view.addSubview(self.drawer)
 
         self.drawer.selected = { [weak self] chat in
+            guard let self else { return }
+            if chat === AyuGramAssistantStore.shared.current {
+                self.drawer.setOpen(false)
+                return
+            }
+            self.saveDraft()
             AyuGramAssistantStore.shared.select(chat)
-            self?.showCurrent()
+            self.showCurrent()
         }
         self.drawer.created = { [weak self] in
+            guard let self else { return }
+            self.saveDraft()
             AyuGramAssistantStore.shared.startNew()
-            self?.showCurrent()
+            self.showCurrent()
         }
         self.drawer.deleted = { [weak self] chat in
             guard let self else {
@@ -2132,15 +2194,20 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             AyuGramAssistantStore.shared.delete(chat)
             self.drawer.reload()
             if wasCurrent {
-                self.reloadMessages()
+                self.showCurrent()
             }
         }
         self.drawer.renameRequested = { [weak self] chat in
             self?.rename(chat)
         }
 
+        self.field.text = AyuGramAssistantStore.shared.current.draft
         self.applyTheme()
-        self.titleUpdated(self.currentTitle)
+        self.setAttachment(AyuGramAssistantStore.shared.current.draftPhoto)
+        for name in [UIAccessibility.reduceMotionStatusDidChangeNotification, UIAccessibility.reduceTransparencyStatusDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(self.accessibilityChanged), name: name, object: nil)
+        }
+        self.refreshTitle()
     }
 
     private var currentTitle: String? {
@@ -2148,11 +2215,37 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         return title.isEmpty ? nil : title
     }
 
+    private func refreshTitle() {
+        let ru = self.locale.hasPrefix("ru")
+        let status: String?
+        if let recorder = self.recorder {
+            if recorder.isRecording {
+                status = ru ? "запись голоса…" : "recording voice…"
+            } else {
+                status = ru ? "запись остановлена" : "recording stopped"
+            }
+        } else if self.transcribingChat === AyuGramAssistantStore.shared.current {
+            status = ru ? "распознаёт голос…" : "transcribing voice…"
+        } else if self.showsTyping && self.generatingImage {
+            status = ru ? "создаёт изображение…" : "creating image…"
+        } else if self.showsTyping || self.writingChat === AyuGramAssistantStore.shared.current {
+            status = ru ? "печатает…" : "typing…"
+        } else {
+            status = nil
+        }
+        self.titleUpdated(self.currentTitle, status)
+    }
+
+    func saveDraft() {
+        let chat = AyuGramAssistantStore.shared.current
+        AyuGramAssistantStore.shared.saveDraft(self.field.text, photo: self.attachment, in: chat)
+    }
+
     private func reloadMessages() {
         self.stopWriting()
         self.appearingRow = nil
         let empty = ayuGramAssistantMessages.isEmpty && !self.showsTyping
-        if empty && self.emptyView.isHidden {
+        if empty && self.emptyView.isHidden && self.motion {
             self.emptyView.alpha = 0.0
             self.emptyView.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
             UIView.animate(withDuration: 0.3, delay: 0.0, options: [.curveEaseOut], animations: {
@@ -2161,13 +2254,20 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             }, completion: nil)
         }
         self.emptyView.isHidden = !empty
+        self.emptyView.contentOffset = .zero
+        self.tableView.contentInset.top = 8
         self.tableView.reloadData()
         self.tableView.layoutIfNeeded()
         self.scrollToBottom(animated: false)
-        self.titleUpdated(self.currentTitle)
+        self.refreshTitle()
     }
 
     private func showCurrent() {
+        self.targetChatPeer = nil
+        self.targetChatBar.isHidden = true
+        self.targetChatButton.tintColor = self.presentationData.theme.chat.inputPanel.inputControlColor
+        self.field.text = AyuGramAssistantStore.shared.current.draft
+        self.setAttachment(AyuGramAssistantStore.shared.current.draftPhoto)
         self.reloadMessages()
         self.drawer.setOpen(false)
     }
@@ -2188,30 +2288,47 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             if !title.isEmpty {
                 AyuGramAssistantStore.shared.rename(chat, title: title)
                 self.drawer.reload()
-                self.titleUpdated(self.currentTitle)
+                self.refreshTitle()
             }
         }))
         self.presentNative(alert)
     }
 
     func toggleChats() {
+        guard self.recorder == nil else { return }
         self.field.resignFirstResponder()
+        if !self.drawer.isOpen { self.saveDraft() }
         self.drawer.setOpen(!self.drawer.isOpen)
     }
 
     deinit {
+        NotificationCenter.default.removeObserver(self)
         self.writingTimer?.invalidate()
-        self.recorder?.stop()
+        self.meterTimer?.invalidate()
+        self.modelPillTimer?.invalidate()
+        self.activeChatStreamDisposable?.dispose()
+        if let recorder = self.recorder {
+            recorder.stop()
+            try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        }
         if let recordingFile = self.recordingFile {
             try? FileManager.default.removeItem(at: recordingFile)
         }
     }
 
+    @objc private func accessibilityChanged() {
+        self.updatePresentationData(self.presentationData)
+    }
+
     func updatePresentationData(_ presentationData: PresentationData) {
+        self.stopWriting()
         self.presentationData = presentationData
+        self.bubbles = NortGramAssistantBubbles(presentationData)
         self.applyTheme()
         self.drawer.update(theme: presentationData.theme, locale: presentationData.strings.baseLanguageCode)
         self.tableView.reloadData()
+        self.relayout()
+        self.refreshTitle()
     }
 
     private var locale: String {
@@ -2220,111 +2337,187 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     private func applyTheme() {
         let theme = self.presentationData.theme
+        let panel = theme.chat.inputPanel
+        let russian = self.locale.hasPrefix("ru")
+        self.wallpaper.isHidden = !self.presentationData.chatBubbleCorners.bubbleMode
+        self.wallpaper.update(wallpaper: self.presentationData.chatWallpaper, animated: false)
+        self.wallpaper.updateBubbleTheme(bubbleTheme: theme, bubbleCorners: self.presentationData.chatBubbleCorners)
+        self.drawer.motion = self.motion
         self.backgroundColor = theme.list.blocksBackgroundColor
-        self.tableView.backgroundColor = .clear
-        self.inputBar.backgroundColor = .clear
-        self.separator.backgroundColor = .clear
         self.field.backgroundColor = .clear
-        self.glow.colors = [theme.list.itemAccentColor.withAlphaComponent(theme.overallDarkAppearance ? 0.22 : 0.14).cgColor, theme.list.itemAccentColor.withAlphaComponent(0.0).cgColor]
-        self.barFade.colors = [theme.list.blocksBackgroundColor.withAlphaComponent(0.0).cgColor, theme.list.blocksBackgroundColor.cgColor]
-        if self.capsuleSize.width > 0.0 {
-            self.capsule.update(size: self.capsuleSize, cornerRadius: self.capsuleSize.height / 2.0, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: .immediate)
-        }
-        self.field.textColor = theme.list.itemPrimaryTextColor
-        self.field.tintColor = theme.list.itemAccentColor
+        self.field.font = ayuUIFont(self.presentationData.chatFontSize.baseDisplaySize)
+        self.field.textColor = panel.inputTextColor
+        self.field.tintColor = panel.panelControlAccentColor
         self.field.keyboardAppearance = theme.overallDarkAppearance ? .dark : .light
-        self.attachButton.tintColor = theme.list.itemSecondaryTextColor
-        self.sendButton.tintColor = theme.list.itemAccentColor
-        self.stopButton.tintColor = theme.list.itemAccentColor
-        self.targetChatButton.tintColor = self.targetChatPeer != nil ? theme.list.itemAccentColor : theme.list.itemSecondaryTextColor
-        self.targetChatBar.backgroundColor = theme.list.itemAccentColor.withAlphaComponent(theme.overallDarkAppearance ? 0.22 : 0.14)
-        self.targetChatLabel.textColor = theme.list.itemPrimaryTextColor
-        self.targetChatClear.tintColor = theme.list.itemSecondaryTextColor
-        self.removeButton.tintColor = theme.list.itemSecondaryTextColor
-        self.indicator.color = theme.list.itemAccentColor
-        self.emptyIcon.tintColor = theme.list.itemAccentColor
+        self.placeholder.text = i18n("Ayu.AIPlaceholder", self.locale)
+        self.placeholder.font = self.field.font
+        self.placeholder.textColor = panel.inputPlaceholderColor
+        self.field.accessibilityLabel = self.placeholder.text
+        self.voiceMeter.apply(self.presentationData)
+        self.jumpButton.backgroundColor = theme.list.itemBlocksBackgroundColor
+        self.jumpButton.layer.borderColor = panel.panelSeparatorColor.cgColor
+        self.jumpButton.tintColor = panel.panelControlAccentColor
+        self.jumpButton.accessibilityLabel = russian ? "К последнему сообщению" : "Jump to latest message"
+        self.sendButton.tintColor = panel.actionControlForegroundColor
+        self.sendButton.backgroundColor = panel.actionControlFillColor
+        self.sendButton.accessibilityLabel = russian ? "Отправить" : "Send"
+        self.stopButton.tintColor = panel.panelControlAccentColor
+        self.stopButton.accessibilityLabel = i18n("Ayu.AIStop", self.locale)
+        self.targetChatButton.tintColor = self.targetChatPeer != nil ? panel.panelControlAccentColor : panel.inputControlColor
+        self.targetChatButton.accessibilityLabel = i18n("Ayu.AIReplyInChat", self.locale)
+        self.targetChatBar.backgroundColor = theme.list.itemBlocksBackgroundColor
+        self.targetChatLabel.textColor = panel.primaryTextColor
+        self.targetChatClear.tintColor = panel.panelControlColor
+        self.targetChatClear.accessibilityLabel = russian ? "Убрать получателя" : "Remove recipient"
+        self.removeButton.tintColor = panel.panelControlDestructiveColor
+        self.removeButton.accessibilityLabel = russian ? "Убрать фото" : "Remove photo"
+        self.indicator.color = panel.panelControlAccentColor
+        self.emptyCard.backgroundColor = theme.list.itemBlocksBackgroundColor
+        self.emptyTitle.text = i18n("Ayu.Assistant", self.locale)
+        self.emptyTitle.textColor = theme.list.itemPrimaryTextColor
+        self.emptyGhost.idle = self.motion
+        self.emptyGhostButton.accessibilityLabel = self.emptyTitle.text
         self.emptyGhost.colors = (theme.overallDarkAppearance ? .white : theme.list.itemAccentColor.ayuMix(.white, alpha: 0.55), theme.list.itemAccentColor)
         self.emptyGhost.eyeColor = theme.list.blocksBackgroundColor
         self.emptyLabel.textColor = theme.list.itemSecondaryTextColor
         self.emptyLabel.text = i18n("Ayu.AIEmpty", self.locale)
         for (index, button) in self.suggestionButtons.enumerated() {
-            button.setTitle(i18n("Ayu.AISuggest\(index + 1)", self.locale), for: .normal)
-            button.setTitleColor(theme.list.itemPrimaryTextColor, for: .normal)
-            button.backgroundColor = theme.list.itemBlocksBackgroundColor
+            button.configuration?.title = i18n("Ayu.AISuggest\(index + 1)", self.locale)
+            button.configuration?.baseForegroundColor = theme.list.itemAccentColor
+            button.backgroundColor = theme.list.itemAccentColor.withAlphaComponent(theme.overallDarkAppearance ? 0.16 : 0.09)
         }
-        self.emptyView.isHidden = !ayuGramAssistantMessages.isEmpty
+        self.emptyView.isHidden = !ayuGramAssistantMessages.isEmpty || self.showsTyping
         self.updateRecordingAppearance()
     }
 
     private func updateRecordingAppearance() {
-        let theme = self.presentationData.theme
+        let panel = self.presentationData.theme.chat.inputPanel
         let recording = self.recorder != nil
-        self.micButton.tintColor = recording ? theme.list.itemDestructiveColor : theme.list.itemSecondaryTextColor
-        self.micButton.setImage(UIImage(systemName: recording ? "stop.circle.fill" : "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22.0, weight: .regular)), for: .normal)
-        self.field.attributedPlaceholder = NSAttributedString(string: i18n(recording ? "Ayu.AIRecording" : "Ayu.AIPlaceholder", self.locale), attributes: [.foregroundColor: recording ? theme.list.itemDestructiveColor : theme.list.itemPlaceholderTextColor])
-        self.field.isEnabled = !recording
+        let russian = self.locale.hasPrefix("ru")
+        self.voiceMeter.isHidden = !recording
+        self.emptyView.isUserInteractionEnabled = !recording
+        self.emptyView.alpha = recording ? 0.55 : 1
+        self.field.isHidden = recording
+        self.targetChatButton.isHidden = recording
+        self.attachButton.tintColor = recording ? panel.panelControlDestructiveColor : panel.panelControlColor
+        self.attachButton.setImage(UIImage(systemName: recording ? "trash" : "paperclip", withConfiguration: UIImage.SymbolConfiguration(pointSize: 21)), for: .normal)
+        self.attachButton.accessibilityLabel = recording ? (russian ? "Отменить запись" : "Cancel recording") : (russian ? "Прикрепить фото" : "Attach photo")
+        self.micButton.tintColor = recording ? panel.panelControlAccentColor : panel.panelControlColor
+        self.micButton.setImage(UIImage(systemName: recording ? "arrow.up.circle.fill" : "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: recording ? 30 : 21)), for: .normal)
+        self.micButton.accessibilityLabel = recording ? (russian ? "Распознать и отправить" : "Transcribe and send") : (russian ? "Записать голос" : "Record voice")
+        self.updateComposer(animated: false)
+    }
+
+    private func updateComposer(animated: Bool) {
+        let action = NortGramAssistantAction(text: self.field.text, hasPhoto: self.attachment != nil, recording: self.recorder != nil, loading: self.loading, streaming: self.activeChatStream != nil)
+        let busy = action == .loading || action == .stopStream
+        let send = action == .send
+        let changed = self.sendButton.isHidden == send
+        self.placeholder.isHidden = action == .recordAndSend || !self.field.text.isEmpty
+        self.sendButton.isHidden = !send
+        self.sendButton.isEnabled = send
+        self.attachButton.isEnabled = !busy
+        self.micButton.isHidden = action != .microphone && action != .recordAndSend
+        self.stopButton.isHidden = action != .stopStream
+        self.actionGlass.isHidden = send
+        self.targetChatButton.isEnabled = !busy && self.attachment == nil
+        if action == .loading {
+            self.indicator.startAnimating()
+        } else {
+            self.indicator.stopAnimating()
+        }
+        if changed && animated && !busy && self.motion {
+            let button = send ? self.sendButton : self.micButton
+            button.layer.animateScale(from: 0.86, to: 1.0, duration: 0.2)
+            button.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.15)
+        }
+    }
+
+    func textViewDidChange(_ textView: UITextView) {
+        self.updateComposer(animated: true)
+        guard textView.bounds.width > 0 else { return }
+        let desired = self.fieldHeight(width: textView.bounds.width)
+        if desired != textView.bounds.height {
+            self.relayout()
+        }
+    }
+
+    private func fieldHeight(width: CGFloat) -> CGFloat {
+        let height = self.field.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let maxHeight = ceil((self.field.font?.lineHeight ?? 20) * 5 + 20)
+        return min(maxHeight, max(44, ceil(height)))
     }
 
     func containerLayoutUpdated(_ layout: ContainerViewLayout, navigationHeight: CGFloat, transition: ContainedViewLayoutTransition) {
+        let follow = self.validLayout == nil || self.isNearBottom
         self.validLayout = (layout, navigationHeight)
         let size = layout.size
+        self.wallpaper.frame = CGRect(origin: .zero, size: size)
+        self.wallpaper.updateLayout(size: size, displayMode: .aspectFill, transition: transition)
         let bottom = layout.insets(options: [.input]).bottom
-        let side = layout.safeInsets.left
-        let previewHeight: CGFloat = self.attachment == nil ? 0.0 : 64.0
-        let barHeight: CGFloat = 52.0 + previewHeight + (self.targetChatPeer == nil ? 0.0 : 32.0)
-        let barFrame = CGRect(x: 0.0, y: size.height - bottom - barHeight, width: size.width, height: barHeight + bottom)
+        let side = max(layout.safeInsets.left, layout.safeInsets.right)
+        let width = max(1, size.width - 2 * side)
+        let previewHeight: CGFloat = self.attachment == nil ? 0 : 68
+        let targetHeight: CGFloat = self.targetChatPeer == nil ? 0 : 44
+        let fieldWidth = max(1, width - 178)
+        let rowHeight = self.fieldHeight(width: fieldWidth)
+        let barHeight = rowHeight + 12 + previewHeight + targetHeight
+        let barFrame = CGRect(x: 0, y: size.height - bottom - barHeight, width: size.width, height: barHeight + bottom)
         transition.updateFrame(view: self.inputBar, frame: barFrame)
-        self.separator.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: 1.0 / UIScreen.main.scale)
-        self.preview.frame = CGRect(x: side + 14.0, y: 8.0, width: 56.0, height: 56.0)
-        self.removeButton.frame = CGRect(x: side + 14.0 + 56.0 - 14.0, y: 0.0, width: 28.0, height: 28.0)
-        let targetBarHeight: CGFloat = self.targetChatPeer == nil ? 0.0 : 32.0
-        let row = previewHeight + targetBarHeight + 6.0
+        self.preview.frame = CGRect(x: side + 16, y: 6, width: 56, height: 56)
+        self.removeButton.frame = CGRect(x: side + 50, y: 0, width: 44, height: 44)
         if self.targetChatPeer != nil {
-            self.targetChatBar.frame = CGRect(x: side + 12.0, y: previewHeight + 2.0, width: size.width - side * 2.0 - 24.0, height: 28.0)
-            self.targetChatClear.frame = CGRect(x: self.targetChatBar.bounds.width - 30.0, y: 0.0, width: 28.0, height: 28.0)
-            self.targetChatLabel.frame = CGRect(x: 10.0, y: 0.0, width: max(0.0, self.targetChatBar.bounds.width - 42.0), height: 28.0)
+            self.targetChatBar.frame = CGRect(x: side + 12, y: previewHeight, width: width - 24, height: 44)
+            self.targetChatClear.frame = CGRect(x: self.targetChatBar.bounds.width - 44, y: 0, width: 44, height: 44)
+            self.targetChatLabel.frame = CGRect(x: 14, y: 0, width: max(0, self.targetChatBar.bounds.width - 58), height: 44)
         }
-        self.attachButton.frame = CGRect(x: side + 12.0, y: row, width: 36.0, height: 40.0)
-        self.targetChatButton.frame = CGRect(x: self.attachButton.frame.maxX, y: row, width: 34.0, height: 40.0)
-        self.sendButton.frame = CGRect(x: size.width - side - 52.0, y: row, width: 40.0, height: 40.0)
+        let row = previewHeight + targetHeight + 6
+        let buttonY = row + rowHeight - 44
+        self.attachButton.frame = CGRect(x: side + 8, y: buttonY, width: 44, height: 44)
+        self.sendButton.frame = CGRect(x: size.width - side - 52, y: buttonY, width: 44, height: 44)
         self.stopButton.frame = self.sendButton.frame
-        self.micButton.frame = CGRect(x: self.sendButton.frame.minX - 38.0, y: row, width: 38.0, height: 40.0)
+        self.micButton.frame = self.sendButton.frame
         self.indicator.center = self.sendButton.center
-        self.field.frame = CGRect(x: self.targetChatButton.frame.maxX + 4.0, y: row + 2.0, width: max(0.0, self.micButton.frame.minX - self.targetChatButton.frame.maxX - 8.0), height: 36.0)
-        let capsuleFrame = CGRect(x: side + 8.0, y: row - 2.0, width: size.width - side * 2.0 - 16.0, height: 44.0)
-        self.capsule.frame = capsuleFrame
-        self.capsuleSize = capsuleFrame.size
-        self.capsule.update(size: capsuleFrame.size, cornerRadius: capsuleFrame.height / 2.0, isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: .immediate)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        self.barFade.frame = CGRect(x: 0.0, y: -24.0, width: size.width, height: 24.0 + row)
-        self.glow.frame = CGRect(x: -size.width * 0.25, y: navigationHeight - 160.0, width: size.width * 1.5, height: 380.0)
-        CATransaction.commit()
+        self.attachGlass.frame = self.attachButton.frame
+        self.actionGlass.frame = self.sendButton.frame
+        self.capsule.frame = CGRect(x: side + 58, y: row, width: max(1, width - 116), height: rowHeight)
+        for glass in [self.attachGlass, self.capsule, self.actionGlass] {
+            glass.update(size: glass.bounds.size, cornerRadius: 22, isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: .immediate)
+        }
+        self.targetChatButton.frame = CGRect(x: self.capsule.frame.maxX - 46, y: buttonY, width: 44, height: 44)
+        self.field.frame = CGRect(x: side + 73, y: row, width: fieldWidth, height: rowHeight)
+        let scrollField = rowHeight >= ceil((self.field.font?.lineHeight ?? 20) * 5 + 20)
+        if self.field.isScrollEnabled != scrollField {
+            self.field.isScrollEnabled = scrollField
+        }
+        self.placeholder.frame = CGRect(x: self.field.frame.minX, y: row, width: fieldWidth, height: rowHeight)
+        self.voiceMeter.frame = self.capsule.frame.insetBy(dx: 14, dy: 0)
         let pillWidth = min(size.width - side * 2.0 - 32.0, 360.0)
         let labelSize = self.modelPillLabel.sizeThatFits(CGSize(width: pillWidth - 28.0, height: 40.0))
         let pillSize = CGSize(width: min(pillWidth, ceil(labelSize.width) + 28.0), height: min(52.0, ceil(labelSize.height) + 16.0))
         self.modelPill.frame = CGRect(x: floor((size.width - pillSize.width) / 2.0), y: barFrame.minY - pillSize.height - 8.0, width: pillSize.width, height: pillSize.height)
         self.modelPillLabel.frame = self.modelPill.bounds.insetBy(dx: 14.0, dy: 8.0)
         let tableFrame = CGRect(x: 0.0, y: navigationHeight, width: size.width, height: max(0.0, barFrame.minY - navigationHeight))
-        transition.updateFrame(view: self.tableView, frame: tableFrame)
+        transition.updateFrame(view: self.tableView, frame: tableFrame.insetBy(dx: side, dy: 0))
+        self.jumpButton.frame = CGRect(x: size.width - side - 54, y: barFrame.minY - 52, width: 44, height: 44)
         self.emptyView.frame = tableFrame
-        self.drawer.frame = CGRect(x: 0.0, y: navigationHeight, width: size.width, height: max(0.0, size.height - navigationHeight))
+        self.drawer.frame = CGRect(x: 0, y: navigationHeight, width: size.width, height: max(0, size.height - navigationHeight))
         self.drawer.layout(size: self.drawer.bounds.size, left: side, bottom: layout.intrinsicInsets.bottom)
-        let width = min(tableFrame.width - 48.0, 340.0)
-        let contentHeight: CGFloat = 60.0 + 12.0 + 44.0 + 16.0 + 3.0 * 44.0
-        var y = max(8.0, floor((tableFrame.height - contentHeight) / 2.0))
-        let x = floor((tableFrame.width - width) / 2.0)
-        self.emptyIcon.frame = CGRect(x: x, y: y, width: width, height: 60.0)
-        self.emptyGhost.frame = CGRect(x: floor((tableFrame.width - 64.0) / 2.0), y: y - 4.0, width: 64.0, height: 64.0)
-        self.emptyGhostButton.frame = self.emptyGhost.frame.insetBy(dx: -10.0, dy: -10.0)
-        y += 72.0
-        self.emptyLabel.frame = CGRect(x: x, y: y, width: width, height: 44.0)
-        y += 60.0
-        for button in self.suggestionButtons {
-            button.frame = CGRect(x: x, y: y, width: width, height: 36.0)
-            y += 44.0
+        let cardWidth = min(max(1, width - 40), 348)
+        let cardHeight: CGFloat = 340
+        let x = floor((size.width - cardWidth) / 2)
+        let y = max(10, floor((tableFrame.height - cardHeight) / 2))
+        self.emptyView.contentSize = CGSize(width: size.width, height: max(tableFrame.height, y + cardHeight + 10))
+        self.emptyCard.frame = CGRect(x: x, y: y, width: cardWidth, height: cardHeight)
+        self.emptyGhost.frame = CGRect(x: floor((size.width - 60) / 2), y: y + 16, width: 60, height: 60)
+        self.emptyGhostButton.frame = self.emptyGhost.frame
+        self.emptyTitle.frame = CGRect(x: x + 12, y: y + 82, width: cardWidth - 24, height: 26)
+        self.emptyLabel.frame = CGRect(x: x + 12, y: y + 109, width: cardWidth - 24, height: 38)
+        for (index, button) in self.suggestionButtons.enumerated() {
+            button.frame = CGRect(x: x + 14, y: y + 154 + CGFloat(index) * 58, width: cardWidth - 28, height: 52)
         }
-        self.scrollToBottom(animated: false)
+        if follow { self.scrollToBottom(animated: false) }
+        self.updateJumpButton()
     }
 
     private func relayout() {
@@ -2343,24 +2536,41 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     private func scrollToBottom(animated: Bool) {
         let count = self.rowCount
-        if count > 0 && self.tableView.numberOfRows(inSection: 0) == count {
-            self.tableView.scrollToRow(at: IndexPath(row: count - 1, section: 0), at: .bottom, animated: animated)
+        guard self.tableView.bounds.height > 0, self.tableView.numberOfRows(inSection: 0) == count else { return }
+        self.tableView.layoutIfNeeded()
+        let top: CGFloat = count == 0 ? 8 : max(8, self.tableView.bounds.height - self.tableView.contentSize.height - 8)
+        if self.tableView.contentInset.top != top {
+            self.tableView.contentInset.top = top
         }
+        if count > 0 {
+            self.tableView.scrollToRow(at: IndexPath(row: count - 1, section: 0), at: .bottom, animated: animated && self.motion)
+        }
+    }
+
+    private var isNearBottom: Bool {
+        let table = self.tableView
+        return table.contentSize.height + table.contentInset.bottom - table.contentOffset.y - table.bounds.height < 72
+    }
+
+    private func updateJumpButton() {
+        self.jumpButton.isHidden = self.isNearBottom || self.rowCount == 0 || !self.modelPill.isHidden
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView === self.tableView { self.updateJumpButton() }
+    }
+
+    @objc private func jumpToLatest() {
+        self.scrollToBottom(animated: self.motion)
     }
 
     private func setLoading(_ value: Bool) {
         self.loading = value
-        let streaming = self.activeChatStream != nil
-        self.stopButton.isHidden = !streaming
-        self.sendButton.isHidden = value || streaming
-        if value && !streaming {
-            self.indicator.startAnimating()
-        } else {
-            self.indicator.stopAnimating()
-        }
+        self.updateComposer(animated: true)
     }
 
     @objc private func stopStreamPressed() {
+        SkygramTapSound.play()
         self.activeChatStream?.cancel()
         self.activeChatStream = nil
         self.activeChatStreamDisposable?.dispose()
@@ -2369,21 +2579,24 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     }
 
     @objc private func clearTargetChatPressed() {
+        SkygramTapSound.play()
         self.targetChatPeer = nil
         self.targetChatBar.isHidden = true
-        self.targetChatButton.tintColor = self.presentationData.theme.list.itemSecondaryTextColor
+        self.targetChatButton.tintColor = self.presentationData.theme.chat.inputPanel.inputControlColor
         self.relayout()
     }
 
     @objc private func pickTargetChatPressed() {
+        SkygramTapSound.play()
         self.openPeerPicker(completion: { [weak self] peerId, title in
             guard let self else {
                 return
             }
+            guard self.attachment == nil, self.recorder == nil else { return }
             self.targetChatPeer = (peerId, title)
             self.targetChatLabel.text = i18n("Ayu.AIReplyInChat", self.locale) + ": " + title
             self.targetChatBar.isHidden = false
-            self.targetChatButton.tintColor = self.presentationData.theme.list.itemAccentColor
+            self.targetChatButton.tintColor = self.presentationData.theme.chat.inputPanel.panelControlAccentColor
             self.relayout()
         })
     }
@@ -2430,17 +2643,20 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         })
     }
 
-    private func setTyping(_ chat: AyuGramAssistantChat?) {
+    private func setTyping(_ chat: AyuGramAssistantChat) {
         self.typingChat = chat
-        guard chat == nil || chat === AyuGramAssistantStore.shared.current else {
-            return
+        self.refreshTitle()
+        guard chat === AyuGramAssistantStore.shared.current else { return }
+        self.appearingRow = self.rowCount - 1
+        UIView.performWithoutAnimation {
+            if self.tableView.numberOfRows(inSection: 0) == self.rowCount - 1 {
+                self.tableView.insertRows(at: [IndexPath(row: self.rowCount - 1, section: 0)], with: .none)
+            } else {
+                self.tableView.reloadData()
+            }
         }
-        if chat != nil {
-            self.appearingRow = self.rowCount - 1
-        }
-        self.tableView.reloadData()
         self.tableView.layoutIfNeeded()
-        self.scrollToBottom(animated: chat != nil)
+        self.scrollToBottom(animated: true)
     }
 
     private func stopWriting() {
@@ -2464,8 +2680,12 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     private func startWriting(text: String, chat: AyuGramAssistantChat) {
         self.stopWriting()
-        let full = ayuGramAssistantFormatted(text, color: self.presentationData.theme.list.itemPrimaryTextColor)
-        guard full.length > 0, chat === AyuGramAssistantStore.shared.current, !UIAccessibility.isReduceMotionEnabled else {
+        guard self.motion, !UIAccessibility.isVoiceOverRunning, !text.isEmpty, chat === AyuGramAssistantStore.shared.current else { return }
+        let data = self.presentationData
+        let color = data.chatBubbleCorners.bubbleMode ? data.theme.chat.message.incoming.primaryTextColor : data.theme.list.itemPrimaryTextColor
+        let linkColor = data.chatBubbleCorners.bubbleMode ? data.theme.chat.message.incoming.linkTextColor : data.theme.list.itemAccentColor
+        let full = ayuGramAssistantFormatted(text, color: color, fontSize: data.chatFontSize.baseDisplaySize, linkColor: linkColor)
+        guard full.length > 0 else {
             return
         }
         self.writingChat = chat
@@ -2492,19 +2712,27 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.writingShown = next
         let indexPath = IndexPath(row: self.writingRow, section: 0)
         let finished = next >= full.length
-        let nearBottom = self.tableView.contentOffset.y + self.tableView.bounds.height >= self.tableView.contentSize.height - 80.0
-        if let cell = self.tableView.cellForRow(at: indexPath) as? AyuGramAssistantCell, let prefix = self.writingPrefix() {
-            cell.setWriting(prefix)
+        let nearBottom = self.isNearBottom && !self.tableView.isDragging && !self.tableView.isDecelerating
+        guard let cell = self.tableView.cellForRow(at: indexPath) as? AyuGramAssistantCell, let prefix = self.writingPrefix() else {
+            self.stopWriting()
+            self.refreshTitle()
+            return
+        }
+        cell.setWriting(prefix)
+        if !finished && !cell.needsHeightUpdate {
+            return
         }
         UIView.performWithoutAnimation {
             self.tableView.beginUpdates()
             self.tableView.endUpdates()
         }
         if nearBottom && self.tableView.numberOfRows(inSection: 0) > indexPath.row {
-            self.tableView.scrollToRow(at: indexPath, at: .bottom, animated: false)
+            self.scrollToBottom(animated: false)
         }
+        self.updateJumpButton()
         if finished {
             self.stopWriting()
+            self.refreshTitle()
         }
     }
 
@@ -2513,6 +2741,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.preview.image = value?.0
         self.preview.isHidden = value == nil
         self.removeButton.isHidden = value == nil
+        self.updateComposer(animated: true)
         self.relayout()
     }
 
@@ -2521,6 +2750,9 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     }
 
     private func append(_ message: AyuGramAssistantMessage, to chat: AyuGramAssistantChat) {
+        guard !chat.deleted else { return }
+        let follow = message.outgoing || (self.isNearBottom && !self.tableView.isDragging && !self.tableView.isDecelerating)
+        let previousOffset = self.tableView.contentOffset
         AyuGramAssistantStore.shared.append(message, to: chat)
         self.drawer.reload()
         guard chat === AyuGramAssistantStore.shared.current else {
@@ -2530,19 +2762,25 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             self.emptyView.isHidden = true
         }
         self.appearingRow = chat.messages.count - 1
-        if !message.outgoing && !message.failed {
+        if follow && !message.outgoing && !message.failed && !message.text.isEmpty {
             self.appearingRow = nil
             self.startWriting(text: message.text, chat: chat)
         }
         self.tableView.reloadData()
         self.tableView.layoutIfNeeded()
-        self.scrollToBottom(animated: true)
-        self.titleUpdated(self.currentTitle)
+        if follow {
+            self.scrollToBottom(animated: true)
+        } else {
+            self.tableView.setContentOffset(previousOffset, animated: false)
+            self.appearingRow = nil
+        }
+        self.updateJumpButton()
+        self.refreshTitle()
     }
 
     private func submit(text: String) {
         let attachment = self.attachment
-        guard !self.loading, !text.isEmpty || attachment != nil else {
+        guard !self.loading, self.recorder == nil, !text.isEmpty || attachment != nil else {
             return
         }
         self.field.text = ""
@@ -2550,10 +2788,8 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         let chat = AyuGramAssistantStore.shared.current
         self.stopWriting()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        self.sendButton.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
-        UIView.animate(withDuration: 0.4, delay: 0.0, usingSpringWithDamping: 0.5, initialSpringVelocity: 0.0, options: [], animations: {
-            self.sendButton.transform = .identity
-        }, completion: nil)
+        chat.draft = ""
+        chat.draftPhoto = nil
         if let target = self.targetChatPeer, attachment == nil, !text.isEmpty {
             self.append(AyuGramAssistantMessage(outgoing: true, text: text, failed: false, meta: "→ " + target.title), to: chat)
             let stream = ayuGramStreamAIReply(context: self.context, peerId: target.id, threadId: nil, replyTo: nil, prompt: text, system: nil)
@@ -2572,6 +2808,11 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         let recentPayload = attachment?.1 ?? chat.messages.suffix(4).last(where: { $0.outgoing && $0.imagePayload != nil })?.imagePayload
         ayuGramAssistantRequest(messages: chat.messages, locale: self.locale, completion: { [weak self] reply, failure, tokens in
             guard let self else {
+                return
+            }
+            guard !chat.deleted else {
+                self.typingChat = nil
+                self.setLoading(false)
                 return
             }
             if let reply, let prompt = ayuGramAssistantImageRequest(reply) {
@@ -2622,36 +2863,36 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             return
         }
         self.generatingImage = true
+        self.refreshTitle()
+        let follow = self.isNearBottom
         let indexPath = IndexPath(row: self.rowCount - 1, section: 0)
         guard let cell = self.tableView.cellForRow(at: indexPath) as? AyuGramAssistantCell else {
             self.canvasExpanded = true
             self.tableView.reloadData()
-            self.scrollToBottom(animated: true)
+            if follow { self.scrollToBottom(animated: true) }
             return
         }
         cell.showGenerating(theme: self.presentationData.theme, expanded: false)
         cell.contentView.layoutIfNeeded()
         self.canvasExpanded = true
-        UIView.animate(withDuration: 0.6, delay: 0.0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
+        UIView.animate(withDuration: self.motion ? 0.4 : 0, delay: 0.0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
             cell.expandCanvas()
             self.tableView.beginUpdates()
             self.tableView.endUpdates()
-        }, completion: { _ in
-            self.scrollToBottom(animated: true)
-        })
-        self.scrollToBottom(animated: true)
+        }, completion: nil)
+        if follow { self.scrollToBottom(animated: true) }
     }
 
     private func showModelPill(_ model: String) {
         let theme = self.presentationData.theme
-        self.modelPill.backgroundColor = theme.list.itemBlocksBackgroundColor.withAlphaComponent(0.96)
+        self.modelPill.backgroundColor = theme.list.itemBlocksBackgroundColor.withAlphaComponent(UIAccessibility.isReduceTransparencyEnabled ? 1 : 0.96)
         self.modelPill.layer.borderWidth = 1.0
         self.modelPill.layer.borderColor = theme.list.itemAccentColor.withAlphaComponent(0.35).cgColor
         self.modelPillLabel.textColor = theme.list.itemPrimaryTextColor
         self.modelPillLabel.text = i18n("Ayu.AIModelChanged", self.locale, model)
         self.modelPill.isHidden = false
         self.relayout()
-        self.modelPill.transform = CGAffineTransform(translationX: 0.0, y: 12.0)
+        self.modelPill.transform = self.motion ? CGAffineTransform(translationX: 0.0, y: 12.0) : .identity
         UIView.animate(withDuration: 0.35, delay: 0.0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
             self.modelPill.alpha = 1.0
             self.modelPill.transform = .identity
@@ -2670,11 +2911,13 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         }, completion: { _ in
             if self.modelPill.alpha == 0.0 {
                 self.modelPill.isHidden = true
+                self.updateJumpButton()
             }
         })
     }
 
     @objc private func modelPillPressed() {
+        SkygramTapSound.play()
         self.hideModelPill()
         if let url = URL(string: "nortgram://aiprovider") {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
@@ -2682,23 +2925,37 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     }
 
     @objc private func ghostPetted() {
+        SkygramTapSound.play()
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-        self.emptyGhost.hop()
+        if self.motion { self.emptyGhost.hop() }
     }
 
     @objc private func sendPressed() {
+        SkygramTapSound.play()
         self.submit(text: (self.field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     @objc private func suggestionPressed(_ button: UIButton) {
-        self.submit(text: i18n("Ayu.AISuggest\(button.tag + 1)", self.locale))
+        SkygramTapSound.play()
+        guard self.recorder == nil else { return }
+        let prompt = i18n("Ayu.AISuggest\(button.tag + 1)", self.locale)
+        let draft = self.field.text ?? ""
+        self.field.text = prompt + (draft.isEmpty ? " " : "\n" + draft)
+        self.textViewDidChange(self.field)
+        self.field.becomeFirstResponder()
     }
 
     @objc private func removePressed() {
+        SkygramTapSound.play()
         self.setAttachment(nil)
     }
 
     @objc private func attachPressed() {
+        SkygramTapSound.play()
+        if self.recorder != nil {
+            self.cancelRecording()
+            return
+        }
         var configuration = PHPickerConfiguration()
         configuration.filter = .images
         configuration.selectionLimit = 1
@@ -2713,17 +2970,21 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else {
             return
         }
+        let chat = AyuGramAssistantStore.shared.current
         let _ = provider.loadObject(ofClass: UIImage.self, completionHandler: { [weak self] object, _ in
             guard let image = object as? UIImage, let prepared = ayuGramAssistantPrepare(image: image) else {
                 return
             }
             DispatchQueue.main.async {
-                self?.setAttachment(prepared)
+                guard chat === AyuGramAssistantStore.shared.current, let self, self.recorder == nil else { return }
+                self.clearTargetChatPressed()
+                self.setAttachment(prepared)
             }
         })
     }
 
     @objc private func micPressed() {
+        SkygramTapSound.play()
         if self.recorder != nil {
             self.finishRecording()
             return
@@ -2731,12 +2992,17 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         guard !self.loading else {
             return
         }
+        let chat = AyuGramAssistantStore.shared.current
         AVAudioSession.sharedInstance().requestRecordPermission({ [weak self] granted in
             DispatchQueue.main.async {
                 guard let self else {
                     return
                 }
+                guard self.view.window != nil, !self.drawer.isOpen, !self.loading, self.recorder == nil,
+                      self.attachment == nil, self.field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      chat === AyuGramAssistantStore.shared.current else { return }
                 if granted {
+                    self.field.text = ""
                     self.startRecording()
                 } else {
                     self.append(AyuGramAssistantMessage(outgoing: false, text: i18n("Ayu.AIMicDenied", self.locale), failed: true))
@@ -2758,45 +3024,88 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
             try session.setActive(true)
             let recorder = try AVAudioRecorder(url: file, settings: settings)
+            recorder.isMeteringEnabled = true
             guard recorder.record(forDuration: 120.0) else {
                 throw NSError(domain: "AyuGramAssistant", code: 1)
             }
             self.recorder = recorder
             self.recordingFile = file
             self.view.endEditing(true)
+            self.lastRecordingTime = 0
+            self.voiceMeter.reset()
             self.updateRecordingAppearance()
+            self.refreshTitle()
+            let timer = Foundation.Timer(timeInterval: 0.05, repeats: true) { [weak self] timer in
+                guard let self, let recorder = self.recorder else { timer.invalidate(); return }
+                if !recorder.isRecording {
+                    timer.invalidate()
+                    self.voiceMeter.update(seconds: self.lastRecordingTime, power: -160)
+                    self.refreshTitle()
+                    return
+                }
+                self.lastRecordingTime = recorder.currentTime
+                recorder.updateMeters()
+                self.voiceMeter.update(seconds: recorder.currentTime, power: recorder.averagePower(forChannel: 0))
+            }
+            self.meterTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
         } catch {
+            try? FileManager.default.removeItem(at: file)
+            try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
             self.append(AyuGramAssistantMessage(outgoing: false, text: i18n("Ayu.AIError", self.locale), failed: true))
         }
     }
 
-    private func finishRecording() {
-        guard let recorder = self.recorder, let file = self.recordingFile else {
-            return
-        }
+    private func stopRecording() -> URL? {
+        guard let recorder = self.recorder, let file = self.recordingFile else { return nil }
+        self.meterTimer?.invalidate()
+        self.meterTimer = nil
         recorder.stop()
         self.recorder = nil
         self.recordingFile = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
         self.updateRecordingAppearance()
+        self.refreshTitle()
+        return file
+    }
+
+    func cancelRecording() {
+        if let file = self.stopRecording() {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private func finishRecording() {
+        guard let file = self.stopRecording() else { return }
+        let chat = AyuGramAssistantStore.shared.current
+        let recipient = self.targetChatPeer?.id
+        self.transcribingChat = chat
+        self.refreshTitle()
         self.setLoading(true)
         ayuGramAssistantTranscribe(file: file, locale: self.locale, completion: { [weak self] text, failure in
             try? FileManager.default.removeItem(at: file)
             guard let self else {
                 return
             }
+            self.transcribingChat = nil
+            self.refreshTitle()
             self.setLoading(false)
+            guard !chat.deleted else { return }
             if let text {
-                self.submit(text: text)
+                if chat !== AyuGramAssistantStore.shared.current {
+                    let draft = [chat.draft, text].filter { !$0.isEmpty }.joined(separator: "\n")
+                    AyuGramAssistantStore.shared.saveDraft(draft, photo: chat.draftPhoto, in: chat)
+                    self.drawer.reload()
+                } else if self.targetChatPeer?.id != recipient || self.attachment != nil || !self.field.text.isEmpty {
+                    self.field.text = [self.field.text ?? "", text].filter { !$0.isEmpty }.joined(separator: "\n")
+                    self.textViewDidChange(self.field)
+                } else {
+                    self.submit(text: text)
+                }
             } else {
-                self.append(AyuGramAssistantMessage(outgoing: false, text: failure ?? "", failed: true))
+                self.append(AyuGramAssistantMessage(outgoing: false, text: failure ?? "", failed: true), to: chat)
             }
         })
-    }
-
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        self.sendPressed()
-        return false
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -2807,12 +3116,12 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath)
         if let cell = cell as? AyuGramAssistantCell {
             if indexPath.row < ayuGramAssistantMessages.count {
-                cell.update(message: ayuGramAssistantMessages[indexPath.row], theme: self.presentationData.theme)
+                cell.update(message: ayuGramAssistantMessages[indexPath.row], data: self.presentationData, bubbles: self.bubbles)
                 if self.writingChat === AyuGramAssistantStore.shared.current, indexPath.row == self.writingRow, let prefix = self.writingPrefix() {
                     cell.setWriting(prefix)
                 }
             } else {
-                cell.update(message: AyuGramAssistantMessage(outgoing: false, text: "", failed: false), theme: self.presentationData.theme)
+                cell.update(message: AyuGramAssistantMessage(outgoing: false, text: "", failed: false, timestamp: nil), data: self.presentationData, bubbles: self.bubbles)
                 if self.generatingImage {
                     cell.showGenerating(theme: self.presentationData.theme, expanded: self.canvasExpanded)
                 } else {
@@ -2857,14 +3166,14 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
                 actions.append(UIAction(title: title, image: UIImage(systemName: "doc.on.doc"), handler: { _ in
                     UIPasteboard.general.string = text
                 }))
-                if !message.outgoing && !message.failed {
+                if !message.outgoing && !message.failed && self.recorder == nil && !self.loading {
                     let sendToChatTitle = i18n("Ayu.AISendToChat", self.locale)
                     actions.append(UIAction(title: sendToChatTitle, image: UIImage(systemName: "paperplane"), handler: { [weak self] _ in
                         guard let self else {
                             return
                         }
                         self.openPeerPicker(completion: { [weak self] peerId, _ in
-                            guard let self else {
+                            guard let self, self.recorder == nil, !self.loading else {
                                 return
                             }
                             let stream = ayuGramStreamTextToChat(context: self.context, peerId: peerId, threadId: nil, replyTo: nil, text: text)
@@ -2882,6 +3191,7 @@ private final class AyuGramAssistantController: ViewController {
     private let context: AccountContext
     private var presentationData: PresentationData
     private var presentationDataDisposable: Disposable?
+    private let header = NortGramAssistantTitleView(frame: .zero)
 
     private var node: AyuGramAssistantNode {
         return self.displayNode as! AyuGramAssistantNode
@@ -2897,6 +3207,7 @@ private final class AyuGramAssistantController: ViewController {
         let locale = presentationData.strings.baseLanguageCode
         self.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
         self.title = i18n("Ayu.Assistant", locale)
+        self.navigationItem.titleView = self.header
         self.navigationItem.backBarButtonItem = UIBarButtonItem(title: presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
         self.updateAssistantButtons()
 
@@ -2905,9 +3216,12 @@ private final class AyuGramAssistantController: ViewController {
             guard let self else {
                 return
             }
-            let previousTheme = self.presentationData.theme
+            let previous = self.presentationData
             self.presentationData = presentationData
-            if previousTheme !== presentationData.theme {
+            if previous.theme !== presentationData.theme || previous.strings !== presentationData.strings ||
+                previous.chatWallpaper != presentationData.chatWallpaper || previous.chatBubbleCorners != presentationData.chatBubbleCorners ||
+                previous.chatFontSize != presentationData.chatFontSize || previous.reduceMotion != presentationData.reduceMotion ||
+                previous.dateTimeFormat != presentationData.dateTimeFormat {
                 self.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
                 self.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentationData), transition: .immediate)
                 self.updateAssistantButtons()
@@ -2937,10 +3251,12 @@ private final class AyuGramAssistantController: ViewController {
     }
 
     @objc private func aiSettingsPressed() {
+        SkygramTapSound.play()
         (self.navigationController as? NavigationController)?.pushViewController(skygramAISettingsController(context: self.context))
     }
 
     @objc private func chatsPressed() {
+        SkygramTapSound.play()
         if self.isNodeLoaded {
             self.node.toggleChats()
         }
@@ -2954,11 +3270,14 @@ private final class AyuGramAssistantController: ViewController {
             (self?.navigationController as? NavigationController)?.pushViewController(controller)
         }, presentNative: { controller in
             context.sharedContext.mainWindow?.presentNative(controller)
-        }, titleUpdated: { [weak self] title in
+        }, titleUpdated: { [weak self] title, status in
             guard let self else {
                 return
             }
-            self.title = title ?? i18n("Ayu.Assistant", self.presentationData.strings.baseLanguageCode)
+            let locale = self.presentationData.strings.baseLanguageCode
+            let name = i18n("Ayu.Assistant", locale)
+            let subtitle = status ?? title ?? i18n("Ayu.AINewChat", locale)
+            self.header.update(data: self.presentationData, name: name, status: subtitle, active: status != nil)
         })
         self.displayNodeDidLoad()
     }
@@ -2967,30 +3286,16 @@ private final class AyuGramAssistantController: ViewController {
         super.containerLayoutUpdated(layout, transition: transition)
 
         self.node.containerLayoutUpdated(layout, navigationHeight: self.navigationLayout(layout: layout).navigationFrame.maxY, transition: transition)
-        self.intro?.frame = self.view.bounds
     }
 
-    private var intro: AyuGramGhostIntroView?
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-
-        guard !ayuGramAssistantIntroShown, !UIAccessibility.isReduceMotionEnabled else {
-            return
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if self.isNodeLoaded {
+            self.node.cancelRecording()
+            self.node.saveDraft()
         }
-        ayuGramAssistantIntroShown = true
-        let locale = self.presentationData.strings.baseLanguageCode
-        let intro = AyuGramGhostIntroView(accent: self.presentationData.theme.list.itemAccentColor, word: "NortGram AI", tagline: i18n("Ayu.AIIntroTagline", locale), steps: [i18n("Ayu.AIIntro1", locale), i18n("Ayu.AIIntro2", locale), i18n("Ayu.AIIntro3", locale), i18n("Ayu.AIIntro4", locale)], completion: { [weak self] in
-            self?.intro = nil
-        })
-        intro.frame = self.view.bounds
-        self.view.addSubview(intro)
-        self.intro = intro
-        intro.play()
     }
 }
-
-private var ayuGramAssistantIntroShown = false
 
 public func ayuGramAssistantController(context: AccountContext) -> ViewController {
     return AyuGramAssistantController(context: context)

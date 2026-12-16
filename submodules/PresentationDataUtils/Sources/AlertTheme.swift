@@ -1,10 +1,26 @@
 import Foundation
+import SGStrings
 import Display
 import AlertUI
 import AccountContext
 import SwiftSignalKit
 import TelegramPresentationData
 import AlertComponent
+
+public enum NortGramBotAction {
+    case open
+    case send
+
+    public func alert(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, cancel: @escaping () -> Void = {}, proceed: @escaping () -> Void) -> ViewController {
+        let strings = (updatedPresentationData?.initial ?? context.sharedContext.currentPresentationData.with { $0 }).strings
+        let locale = strings.baseLanguageCode
+        let action = self == .send ? i18n("Ayu.Send", locale) : strings.Conversation_OpenBotLinkOpen
+        return textAlertController(context: context, updatedPresentationData: updatedPresentationData, title: nil, text: i18n("NortGram.BotWarning", locale), actions: [
+            TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: cancel),
+            TextAlertAction(type: .defaultAction, title: action, action: proceed)
+        ], dismissOnOutsideTap: false)
+    }
+}
 
 public func textAlertController(
     context: AccountContext,

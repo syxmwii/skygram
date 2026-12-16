@@ -22,6 +22,119 @@ class ChatFeatures(unittest.TestCase):
             path.write_text(text)
             subprocess.run([swift, str(path)], check=True, timeout=30)
 
+    def test_bot_warning_targets_and_mentions(self):
+        ui = source("submodules/TelegramUI/Sources/Chat/NortGramBotWarning.swift")
+        cases = ui[ui.index("extension ResolvedUrl"):ui.index("    init(input: NSAttributedString)")]
+        mentions = ui[ui.index("    init(text: String, entities:"):ui.index("extension NSAttributedString")]
+        self.run_swift("""
+import Foundation
+struct TelegramUser { let id: Int; let botInfo: Bool?; let name: String }
+enum EnginePeer {
+    typealias Id = Int
+    case user(TelegramUser), group
+    var id: Int { if case let .user(user) = self { return user.id }; return -1 }
+    var addressName: String? { if case let .user(user) = self { return user.name }; return nil }
+}
+enum ChatPresentationInputQueryResult {
+    case contextRequestResult(EnginePeer?, Int?), mentions([EnginePeer]), other
+}
+enum Navigation { case withBotStartPayload, withAttachBot, withBotApp, chat }
+enum ResolvedUrl {
+    case peer(Any?, Navigation), botStart, groupBotStart, botInvite, startAttach, gameStart, other
+}
+enum Kind { case Mention, BotCommand, TextMention(Int), Code, Url }
+struct MessageTextEntity { let range: Range<Int>; let type: Kind }
+""" + cases + mentions + """
+let guest = TelegramUser(id: 5, botInfo: true, name: "GuestBot")
+let human = TelegramUser(id: 6, botInfo: nil, name: "GuestBot")
+precondition(ResolvedUrl.peer(guest, .chat).nortGramOpensBot)
+precondition(!ResolvedUrl.peer(human, .chat).nortGramOpensBot)
+precondition(!ResolvedUrl.peer(nil, .chat).nortGramOpensBot)
+precondition(!ResolvedUrl.other.nortGramOpensBot)
+for target in [ResolvedUrl.botStart, .groupBotStart, .botInvite, .gameStart, .startAttach, .peer(nil, .withBotApp)] {
+    precondition(target.nortGramOpensBot)
+}
+let text = "🌙 @guestbot /go@Tools @skip"
+let mentions = NortGramBotMentions(text: text, entities: [
+    .init(range: 3..<12, type: .Mention), .init(range: 13..<22, type: .BotCommand),
+    .init(range: 23..<28, type: .Code), .init(range: 33..<55, type: .Mention)
+])
+precondition(mentions.names == ["guestbot", "Tools"])
+precondition(mentions.matchesKnownBot(in: [.contextRequestResult(.user(guest), nil)], selected: []))
+precondition(mentions.matchesKnownBot(in: [], selected: [.user(guest)]))
+precondition(!mentions.matchesKnownBot(in: [.mentions([.user(human), .group])], selected: []))
+let byId = NortGramBotMentions(text: "Name", entities: [.init(range: 0..<4, type: .TextMention(5))])
+precondition(byId.matchesKnownBot(in: [.mentions([.user(guest)])], selected: []))
+precondition(!byId.matchesKnownBot(in: [.mentions([.user(human)])], selected: []))
+""")
+
+    def test_bot_warning_before_side_effects(self):
+        base = "submodules/TelegramUI/Sources/"
+        controller = source(base + "Chat/ChatControllerLoadDisplayNode.swift")
+        inline = controller.split("}, sendContextResult:", 1)[1].split("}, sendBotCommand:", 1)[0]
+        self.assertLess(inline.index("confirmBotAction(.send)"), inline.index("presentPaidMessageAlertIfNeeded"))
+        self.assertLess(inline.index("confirmBotAction(.send)"), inline.index("enqueueChatContextResult"))
+        node = source(base + "ChatControllerNode.swift").split("func sendCurrentMessage(", 1)[1]
+        self.assertLess(node.index("nortGramMentionsBot"), node.index("justSentTextMessage = true"))
+        self.assertIn("textInputPanelNode.inputTextState.content == draft.effectiveInputState.content", node)
+        self.assertIn("textMessageRefused()", node)
+        self.assertIn("guestChatAttribute", node)
+        peers = source("submodules/TelegramCore/Sources/TelegramEngine/Peers/TelegramEnginePeers.swift")
+        check = peers.split("func nortGramMentionsBot(", 1)[1].split("public func resolvePeerByName", 1)[0]
+        self.assertNotIn("network.", check)
+        self.assertNotIn("resolvePeerByName(", check)
+        for lang in ("ru", "en"):
+            strings = source(f"Swiftgram/SGStrings/Strings/{lang}.lproj/SGLocalizable.strings")
+            self.assertEqual(strings.count('"NortGram.BotWarning" ='), 1)
+
+    def test_imessage_portrait_outside_name(self):
+        source_text = source("submodules/TelegramUI/Components/ChatTitleView/Sources/ChatTitleComponent.swift")
+        layout = source_text[source_text.index("struct ChatTitlePortraitLayout {"):source_text.index("public final class ChatNavigationBarTitleView:")]
+        self.run_swift("import Foundation\n" + layout + """
+for height: CGFloat in [44, 56, 60, 68, ChatTitlePortraitLayout.height] {
+    for available: CGFloat in [110, 150, 225, 390] {
+        let width = available - ChatTitlePortraitLayout.leadingSpace(height: height)
+        for label: CGFloat in [16, 20, 32, 38] {
+            let layout = ChatTitlePortraitLayout(width: width, height: height, labelHeight: label)
+            let bounds = CGRect(origin: .zero, size: layout.size)
+            precondition(layout.size.width == available && layout.size.height == height)
+            precondition(bounds.contains(layout.name) && bounds.contains(layout.photo))
+            precondition(layout.photo.width == 44 && layout.photo.height == 44)
+            precondition(layout.name.height >= label && !layout.photo.intersects(layout.name))
+            if height == ChatTitlePortraitLayout.height {
+                precondition(layout.photo.maxY + 4 <= layout.name.minY)
+                precondition(abs(layout.photo.midX - layout.name.midX) <= 0.5)
+            } else {
+                precondition(layout.photo.maxX + 4 <= layout.name.minX)
+            }
+        }
+    }
+}
+""")
+        self.assertIn("self.portraitButton.addSubview(view)", source_text)
+        self.assertIn("self.component?.portraitTapped?()", source_text)
+
+    def test_tailless_chat_bubbles_keep_timestamp(self):
+        data = source("submodules/TelegramPresentationData/Sources/PresentationData.swift")
+        corners = data[data.index("public struct PresentationChatBubbleCorners:"):data.index("    /// The corners the app's presentation data")]
+        self.run_swift("import Foundation\n" + corners + """
+}
+var chat = PresentationChatBubbleCorners(mainRadius: 16, auxiliaryRadius: 5, mergeBubbleCorners: true)
+chat.hasTails = false
+precondition(!chat.hidesMessageStatus)
+let square = PresentationChatBubbleCorners(mainRadius: 6, auxiliaryRadius: 3, mergeBubbleCorners: true, hasTails: false)
+precondition(!square.hidesMessageStatus)
+var feed = square
+feed.hidesMessageStatus = true
+precondition(feed != square && feed.hidesMessageStatus && !feed.hasTails)
+""")
+        for node in ("ChatMessageTextBubbleContentNode", "ChatMessageRichDataBubbleContentNode", "ChatMessageAttachedContentNode"):
+            body = source(f"submodules/TelegramUI/Components/Chat/{node}/Sources/{node}.swift")
+            self.assertNotIn("chatBubbleCorners.hasTails", body)
+            self.assertEqual(body.count("chatBubbleCorners.hidesMessageStatus"), 2 if node == "ChatMessageAttachedContentNode" else 1)
+            self.assertIn("hidesIncomingStatus", body)
+        self.assertIn("hidesMessageStatus: true", source("submodules/TelegramUI/Sources/SharedAccountContext.swift"))
+
     def test_round_zoom_below_preview(self):
         layout = source("submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraLayout.swift")
         geometry = layout[layout.index("func videoMessageCameraPreviewFrameAbovePanel("):layout.index("/// Whether the round preview on a phone")]
@@ -260,6 +373,74 @@ live.clear(owner: a)
 precondition(live.title.isEmpty && live.downloads == 0 && live.deadline == nil)
 """)
 
+    def test_analysis_compatibility_and_privacy(self):
+        self.run_swift(source("Swiftgram/SGSettingsUI/Sources/SkygramAIEndpoint.swift") + r"""
+let body = NortGramChatRequest.analysis(system: "analyze", prompt: String(repeating: "а", count: 10000) + "last question", images: ["data:image/jpeg;base64,private-image"], maxTokens: 300, custom: true)
+precondition(Set(body.keys) == ["messages"])
+let payload = body["messages"] as! [[String: Any]]
+precondition(payload.count == 2 && (payload[1]["content"] as! [[String: Any]]).count == 2)
+let fallback = NortGramChatRequest.retry(body)!
+let parts = fallback["messages"] as! [[String: String]]
+precondition(parts.count == 1 && parts[0]["role"] == "user")
+let text = parts[0]["content"]!
+precondition(text.hasPrefix("analyze") && text.hasSuffix("last question") && text.count <= 9202)
+precondition(!text.contains("private-image") && NortGramChatRequest.retry(fallback) == nil)
+let builtin = NortGramChatRequest.analysis(system: "instructions", prompt: "hi", images: [], maxTokens: 300, custom: false)
+precondition(builtin["max_tokens"] as? Int == 300)
+let error = Data(#"{"error":{"code":"context_length_exceeded","message":"secret user data"}}"#.utf8)
+let message = NortGramChatRequest.rejection(error, russian: true)!
+precondition(message.contains("контекст") && !message.contains("secret"))
+precondition(NortGramChatRequest.rejection(Data("secret".utf8), russian: false) == nil)
+""")
+
+    def test_deleted_bot_visibility_and_migration(self):
+        settings = source("Swiftgram/SGSimpleSettings/Sources/AyuGramSettings.swift")
+        extra = settings.split("public struct AyuGramExtraSettings:", 1)[1].split("public extension AyuGramSettings", 1)[0]
+        core = source("submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramDeletedChats.swift")
+        policy = core.split("public extension Message {", 1)[1].split("/// A chat whose", 1)[0]
+        self.run_swift("""
+import Foundation
+struct AyuGramSettings {
+    static let shared = AyuGramSettings()
+    var snapshot: Self { self }
+    var ghostMode: Bool { false }
+}
+public struct AyuGramExtraSettings:""" + extra + """
+struct TelegramUser { var botInfo: Bool? }
+enum Flag { case AyuLocallyDeleted }
+struct History { let deletedAt: Int? }
+struct Message {
+    var author: Any?
+    var flags: [Flag] = []
+    var ayuHistory: History? = nil
+""" + policy + """
+var settings = try JSONDecoder().decode(AyuGramExtraSettings.self, from: Data("{}".utf8))
+precondition(!settings.hideDeletedBotMessages)
+settings.hideDeletedBotMessages = true
+let saved = try JSONEncoder().encode(settings)
+let loaded = try JSONDecoder().decode(AyuGramExtraSettings.self, from: saved)
+precondition(loaded.hideDeletedBotMessages)
+let bot = TelegramUser(botInfo: true)
+precondition(!Message(author: bot).isDeletedBotMessage)
+precondition(!Message(author: TelegramUser(botInfo: nil), flags: [.AyuLocallyDeleted]).isDeletedBotMessage)
+precondition(Message(author: bot, flags: [.AyuLocallyDeleted]).isDeletedBotMessage)
+precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBotMessage)
+""")
+        self.assertIn("historySettings.hideDeletedBotMessages && entry.message.isDeletedBotMessage", source("submodules/TelegramUI/Sources/ChatHistoryEntriesForView.swift"))
+        self.assertLess(core.index("remaining.append(id)"), core.index("let copies = hideBots"))
+
+    def test_native_style_preview_and_mini_author(self):
+        folder = "Swiftgram/SGSettingsUI/Sources/"
+        for file in ("SkygramVisualStyleController.swift", "SkygramGlassSettingsController.swift"):
+            self.assertIn("AyuGramConversationPreviewItem(", source(folder + file))
+        self.assertIn("makeChatMessagePreviewItem(", source(folder + "AyuGramConversationPreviewItem.swift"))
+        chat = "submodules/TelegramUI/Components/Chat/"
+        item = source(chat + "ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift")
+        self.assertIn("usesMiniAuthor = true\n                hasAvatar = false", item)
+        bubble = source(chat + "ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift")
+        self.assertLess(bubble.index("if item.usesMiniAuthor { hasAvatar = false }"), bubble.index("avatarInset = hasAvatar ?"))
+        self.assertIn("item.usesMiniAuthor && authorNameString != nil", bubble)
+
     def test_ai_custom_providers(self):
         folder = "Swiftgram/SGSettingsUI/Sources/"
         assistant = source(folder + "AyuGramAssistant.swift")
@@ -326,10 +507,61 @@ precondition(live.title.isEmpty && live.downloads == 0 && live.deadline == nil)
         screen = source(folder + "AyuGramSettingsScreen.swift")
         assistant = source(folder + "AyuGramAssistant.swift")
         self.assertNotIn("page == .ai", screen)
-        self.assertIn('word: "NortGram AI"', assistant)
+        self.assertIn("self.navigationItem.titleView = self.header", assistant)
+        self.assertIn('let name = i18n("Ayu.Assistant", locale)', assistant)
+        for language in ("ru", "en"):
+            strings = source(f"Swiftgram/SGStrings/Strings/{language}.lproj/SGLocalizable.strings")
+            self.assertIn('"Ayu.Assistant" = "NortGram AI";', strings)
         self.assertNotIn("inside AyuGram", assistant)
         self.assertIn("securePromptController", screen.split("case .aiKey:")[1].split("case .aiRemove")[0])
         self.assertNotIn("value: config.key", screen)
+
+    def test_assistant_composer(self):
+        ui = source("Swiftgram/SGSettingsUI/Sources/NortGramAssistantUI.swift")
+        action = ui[ui.index("enum NortGramAssistantAction"):ui.index("struct NortGramAssistantBubbles")]
+        self.run_swift("import Foundation\n" + action + r"""
+func button(_ text: String = "", photo: Bool = false, recording: Bool = false,
+            loading: Bool = false, streaming: Bool = false) -> NortGramAssistantAction {
+    NortGramAssistantAction(text: text, hasPhoto: photo, recording: recording, loading: loading, streaming: streaming)
+}
+precondition(button(" \n\t") == .microphone)
+precondition(button(photo: true) == .send)
+precondition(button("👋") == .send)
+precondition(button("later", loading: true) == .loading)
+precondition(button("later", loading: true, streaming: true) == .stopStream)
+precondition(button(recording: true, loading: true) == .recordAndSend)
+""")
+        assistant = source("Swiftgram/SGSettingsUI/Sources/AyuGramAssistant.swift")
+        suggestion = assistant.split("func suggestionPressed(")[1].split("func removePressed(")[0]
+        self.assertIn("self.field.becomeFirstResponder()", suggestion)
+        self.assertNotIn("self.submit(", suggestion)
+
+    def test_assistant_drafts_and_late_reply(self):
+        assistant = source("Swiftgram/SGSettingsUI/Sources/AyuGramAssistant.swift")
+        model = assistant[assistant.index("private struct AyuGramAssistantMessage {"):assistant.index("private var ayuGramAssistantMessages:")]
+        # Isolate all storage from the host, including any real assistant history.
+        model = model[:model.index("private static var file:")] + "private static var file: URL? { nil }\n" + model[model.index("private init()"):]
+        self.run_swift("""
+import Foundation
+struct UIImage {}
+func ayuGramProtectPrivateFile(_ file: URL) {}
+""" + model + """
+private let store = AyuGramAssistantStore.shared
+private let first = store.current
+store.saveDraft("first", photo: (UIImage(), "image"), in: first)
+store.startNew()
+private let second = store.current
+precondition(second !== first && !second.hasDraft && store.chats.first === first)
+store.saveDraft("second", photo: nil, in: second)
+store.select(first)
+precondition(store.current.draft == "first" && store.current.draftPhoto?.1 == "image")
+store.saveDraft("", photo: nil, in: first)
+precondition(store.chats.count == 1 && store.chats.first === second)
+store.append(AyuGramAssistantMessage(outgoing: true, text: "hello", failed: false), to: first)
+store.delete(first)
+store.append(AyuGramAssistantMessage(outgoing: false, text: "late", failed: false), to: first)
+precondition(first.messages.count == 1 && store.chats.count == 1 && store.chats.first === second)
+""")
 
     def test_chat_lock_intervals(self):
         model = source("Swiftgram/SGSimpleSettings/Sources/SkygramChatLock.swift").replace("UserDefaults.standard", "storage")
@@ -545,7 +777,8 @@ precondition(calendar.component(.year, from: end) == 2027)
 precondition(calendar.dateComponents([.day], from: start, to: end).day == 365)
 var summary = SkygramActivitySummary()
 summary.record([(bounds.0, true, "  Доброе  утро "), (bounds.0, false, "тест"), (bounds.0, false, "тест")])
-precondition(summary.favorite == nil)
+precondition(summary.favorite == nil && abs(summary.sentShare - 1.0 / 3.0) < 0.001)
+precondition(SkygramActivitySummary().sentShare == 0)
 summary.record([(bounds.0, true, "доброе утро"), (bounds.0, true, "код 123"), (bounds.0, true, "код 123")])
 precondition(summary.favorite?.key == "доброе утро" && summary.favorite?.value == 2)
 precondition(summary.hours.reduce(0, +) == 6 && summary.days.count == 1)
@@ -606,6 +839,9 @@ let raw = #"{"timezone":"Europe/Kaliningrad","current":{"temperature_2m":2.4,"we
 let value = try JSONDecoder().decode(SkygramForecast.self, from: Data(raw.utf8))
 precondition(value.count == 2 && value.hourly.precipitation_probability[0] == nil)
 precondition(value.temperature.contains("2°"))
+precondition(value.range?.low == 2.1 && value.range?.high == 2.4)
+precondition(value.hourlySymbol(-1) == "—" && value.hourlySymbol(2) == "—")
+precondition(value.condition(russian: true) == "Пасмурно")
 let city = SkygramWidgetsSettings.city
 let other = SkygramWidgetsSettings.City(name: "Other", latitude: 0, longitude: 0, country: nil, admin1: nil)
 SkygramForecast.seed(city, value, 30)

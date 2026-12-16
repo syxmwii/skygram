@@ -1396,7 +1396,8 @@ private final class ItemComponent: Component {
                 title = AyuGramTabBarLayout.customTitle(for: tabBarItem) ?? tabBarItem.title ?? " "
                 badgeValue = tabBarItem.badgeValue
 
-                if let animationName = tabBarItem.animationName {
+                let glyphs = nortGramTabGlyphs(tabBarItem)
+                if glyphs == nil, let animationName = tabBarItem.animationName {
                     if let imageIcon = self.imageIcon {
                         self.imageIcon = nil
                         imageIcon.view?.removeFromSuperview()
@@ -1457,7 +1458,7 @@ private final class ItemComponent: Component {
                         self.imageIcon = imageIcon
                     }
 
-                    let iconImage = component.isSelected ? tabBarItem.selectedImage : tabBarItem.image
+                    let iconImage = component.isSelected ? (glyphs?.selected ?? tabBarItem.selectedImage) : (glyphs?.normal ?? tabBarItem.image)
                     let iconSize = imageIcon.update(
                         transition: iconTransition,
                         component: AnyComponent(Image(

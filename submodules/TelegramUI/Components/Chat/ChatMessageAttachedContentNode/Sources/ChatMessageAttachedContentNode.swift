@@ -767,7 +767,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                 
                 var statusLayoutAndContinue: (CGFloat, (CGFloat) -> (CGSize, (ListViewItemUpdateAnimation) -> ChatMessageDateAndStatusNode))?
                 if case .customChatContents = associatedData.subject {
-                } else if !presentationData.chatBubbleCorners.hasTails {
+                } else if presentationData.chatBubbleCorners.hidesMessageStatus {
                 } else if bubbleStyle.hidesIncomingStatus {
                     // Without bubbles the time is in the author header.
                 } else if case let .messageOptions(_, _, info) = associatedData.subject, case let .link(link) = info, link.isCentered {
@@ -1759,7 +1759,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                 let maxStatusContentWidth: CGFloat = constrainedSize.width - leftInset - rightInset
                 var statusLayoutAndContinue: (CGFloat, (CGFloat) -> (CGSize, (ListViewItemUpdateAnimation) -> ChatMessageDateAndStatusNode))?
                 if case .customChatContents = associatedData.subject {
-                } else if !presentationData.chatBubbleCorners.hasTails {
+                } else if presentationData.chatBubbleCorners.hidesMessageStatus {
                 } else if bubbleStyle.hidesIncomingStatus {
                 } else if case let .messageOptions(_, _, info) = associatedData.subject, case let .link(link) = info, link.isCentered {
                 } else if case let .linear(_, bottom) = position {

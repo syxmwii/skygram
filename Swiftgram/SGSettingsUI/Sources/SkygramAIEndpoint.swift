@@ -53,3 +53,50 @@ struct SkygramAIModel: Equatable {
         }
     }
 }
+
+enum NortGramChatRequest {
+    // Third-party models disagree on sampling and token-limit fields. Keep these
+    // optional parameters out of custom requests, just like the connection test.
+    static func analysis(system: String, prompt: String, images: [String], maxTokens: Int, custom: Bool) -> [String: Any] {
+        var user: Any = prompt
+        if !images.isEmpty {
+            var parts: [[String: Any]] = [["type": "text", "text": prompt]]
+            for image in images.prefix(4) {
+                parts.append(["type": "image_url", "image_url": ["url": image]])
+            }
+            user = parts
+        }
+        let messages: [[String: Any]] = [["role": "system", "content": system], ["role": "user", "content": user]]
+        if custom { return ["messages": messages] }
+        return ["messages": messages, "max_tokens": maxTokens, "temperature": 0.8]
+    }
+
+    static func retry(_ body: [String: Any]) -> [String: Any]? {
+        guard let messages = body["messages"] as? [[String: Any]], messages.count >= 2 else { return nil }
+        let text = messages.compactMap { part -> String? in
+            if let text = part["content"] as? String { return text }
+            return (part["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        }
+        guard let first = text.first, let last = text.last, text.count > 1, !last.isEmpty else { return nil }
+        // Keep the task instructions, the newest lines of the dialog and the question.
+        let instruction = String(first.prefix(3200))
+        let recent = String(text.dropFirst().joined(separator: "\n\n").suffix(6000))
+        let plain = instruction + "\n\n" + recent
+        return ["messages": [["role": "user", "content": plain]]]
+    }
+
+    static func rejection(_ data: Data?, russian: Bool) -> String? {
+        // Never echo provider text, which may contain the key or fragments of a private chat.
+        guard let data, data.count < 65536,
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let error = root["error"] as? [String: Any] ?? root
+        let detail = ["code", "param", "message", "error"].compactMap { error[$0] as? String }.joined(separator: " ").lowercased()
+        if ["context_length", "context length", "too many tokens", "too long", "token limit"].contains(where: detail.contains) {
+            return russian ? "Переписка не помещается в контекст модели. Выберите модель с большим контекстом." : "This conversation exceeds the model’s context. Choose a larger context window."
+        }
+        if detail.contains("model") && ["not found", "invalid", "unknown", "does not exist", "not available"].contains(where: detail.contains) {
+            return russian ? "Проверьте ID модели и доступ к ней в разделе «Поиск и ИИ»." : "Check the model ID and access in Search and AI."
+        }
+        return nil
+    }
+}

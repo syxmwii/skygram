@@ -79,7 +79,8 @@ func openResolvedUrlImpl(
     dismissInput: @escaping () -> Void,
     contentContext: Any?,
     progress: Promise<Bool>?,
-    completion: (() -> Void)?
+    completion: (() -> Void)?,
+    botConfirmed: Bool = false
 ) {
     let updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?
     if case let .chat(_, _, maybeUpdatedPresentationData) = urlContext {
@@ -88,6 +89,20 @@ func openResolvedUrlImpl(
         updatedPresentationData = nil
     }
     let presentationData = updatedPresentationData?.initial ?? context.sharedContext.currentPresentationData.with { $0 }
+    if !botConfirmed, resolvedUrl.nortGramOpensBot {
+        progress?.set(.single(false))
+        let alert = NortGramBotAction.open.alert(context: context, updatedPresentationData: updatedPresentationData, proceed: {
+            openResolvedUrlImpl(
+                resolvedUrl, context: context, urlContext: urlContext, navigationController: navigationController,
+                forceExternal: forceExternal, forceUpdate: forceUpdate, openPeer: openPeer, sendFile: sendFile,
+                sendSticker: sendSticker, sendEmoji: sendEmoji, requestMessageActionUrlAuth: requestMessageActionUrlAuth,
+                joinVoiceChat: joinVoiceChat, present: present, dismissInput: dismissInput, contentContext: contentContext,
+                progress: progress, completion: completion, botConfirmed: true
+            )
+        })
+        present(alert, nil)
+        return
+    }
     switch resolvedUrl {
         case let .externalUrl(url):
             context.sharedContext.openExternalUrl(context: context, urlContext: urlContext, url: url, forceExternal: forceExternal, presentationData: context.sharedContext.currentPresentationData.with { $0 }, navigationController: navigationController, dismissInput: dismissInput)

@@ -724,6 +724,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         return frames
     }
     
+    private let botMentionCheck = MetaDisposable()
     private var lastSendTimestamp = 0.0
     
     private var openStickersBeginWithEmoji: Bool = false
@@ -1387,6 +1388,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     deinit {
+        self.botMentionCheck.dispose()
         self.companionSettingsDisposable?.dispose()
         self.interactiveEmojisDisposable?.dispose()
         self.openStickersDisposable?.dispose()
@@ -5840,25 +5842,30 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 }
 
                 if let resolved = resolveEphemeralBotCommand(text: inputText, peerCommands: peerCommands) {
-                    let replyMessageSubject = self.chatPresentationInterfaceState.interfaceState.replyMessageSubject
-                    self.setupSendActionOnViewUpdate({ [weak self] in
-                        guard let strongSelf = self else {
-                            return
+                    self.controller?.confirmBotAction(.send) { [weak self] in
+                        guard let self, self.chatLocation.peerId == peerId,
+                              self.chatPresentationInterfaceState.interfaceState.effectiveInputState.content == interfaceState.effectiveInputState.content,
+                              self.chatPresentationInterfaceState.interfaceState.replyMessageSubject == interfaceState.replyMessageSubject else { return }
+                        let replyMessageSubject = self.chatPresentationInterfaceState.interfaceState.replyMessageSubject
+                        self.setupSendActionOnViewUpdate({ [weak self] in
+                            guard let strongSelf = self else {
+                                return
+                            }
+                            strongSelf.collapseInput()
+
+                            strongSelf.controller?.updateChatPresentationInterfaceState(animated: true, interactive: false, {
+                                $0.updatedInterfaceState { $0.withUpdatedReplyMessageSubject(nil).withUpdatedSendMessageEffect(nil).withUpdatedPostSuggestionState(nil).withUpdatedComposeInputState(ChatTextInputState(inputText: NSAttributedString(string: ""))).withUpdatedComposeDisableUrlPreviews([]) }
+                            })
+                        }, nil)
+
+                        var attributes: [MessageAttribute] = [
+                            EphemeralOutgoingMessageAttribute(botPeerId: resolved.botPeerId, randomId: 0, state: .sending)
+                        ]
+                        if !resolved.entities.isEmpty {
+                            attributes.append(TextEntitiesMessageAttribute(entities: resolved.entities))
                         }
-                        strongSelf.collapseInput()
-
-                        strongSelf.controller?.updateChatPresentationInterfaceState(animated: true, interactive: false, {
-                            $0.updatedInterfaceState { $0.withUpdatedReplyMessageSubject(nil).withUpdatedSendMessageEffect(nil).withUpdatedPostSuggestionState(nil).withUpdatedComposeInputState(ChatTextInputState(inputText: NSAttributedString(string: ""))).withUpdatedComposeDisableUrlPreviews([]) }
-                        })
-                    }, nil)
-
-                    var attributes: [MessageAttribute] = [
-                        EphemeralOutgoingMessageAttribute(botPeerId: resolved.botPeerId, randomId: 0, state: .sending)
-                    ]
-                    if !resolved.entities.isEmpty {
-                        attributes.append(TextEntitiesMessageAttribute(entities: resolved.entities))
+                        let _ = self.sendMessages([.message(text: resolved.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: self.chatLocation.threadId, replyToMessageId: replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], nil, nil, nil, false, false)
                     }
-                    let _ = self.sendMessages([.message(text: resolved.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: self.chatLocation.threadId, replyToMessageId: replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], nil, nil, nil, false, false)
                 } else {
                     sendNormally()
                 }
@@ -5868,13 +5875,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
-    func sendCurrentMessage(silentPosting: Bool? = nil, scheduleTime: Int32? = nil, repeatPeriod: Int32? = nil, postpone: Bool = false, messageEffect: ChatSendMessageEffect? = nil, sendWithoutFormatting: Bool = false, completion: @escaping () -> Void = {}) {
+    func sendCurrentMessage(silentPosting: Bool? = nil, scheduleTime: Int32? = nil, repeatPeriod: Int32? = nil, postpone: Bool = false, messageEffect: ChatSendMessageEffect? = nil, sendWithoutFormatting: Bool = false, botChecked: Bool = false, completion: @escaping () -> Void = {}) {
         guard let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode else {
             return
         }
-        self.historyNode.justSentTextMessage = true
         
-        if let richTextInputNode = textInputPanelNode.richTextInputNode, richTextInputNode.isInputFirstResponder {
+        if !botChecked, let richTextInputNode = textInputPanelNode.richTextInputNode, richTextInputNode.isInputFirstResponder {
             richTextInputNode.applyAutocorrection()
         }
         
@@ -5883,7 +5889,53 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         if let textInputPanelNode = self.textInputPanelNode {
             effectivePresentationInterfaceState = effectivePresentationInterfaceState.updatedInterfaceState { $0.withUpdatedEffectiveInputState(textInputPanelNode.inputTextState) }
         }
-        let ayuOutgoingText = effectivePresentationInterfaceState.interfaceState.effectiveInputState.inputText.string
+        let input = effectivePresentationInterfaceState.interfaceState.effectiveInputState.inputText
+        let ayuOutgoingText = input.string
+        self.botMentionCheck.set(nil)
+        let draft = effectivePresentationInterfaceState.interfaceState
+        if !botChecked, draft.editMessage == nil, self.chatLocation.peerId != nil, let controller = self.controller {
+            let replyingToGuest = draft.replyMessageSubject != nil && (
+                effectivePresentationInterfaceState.replyMessage?.guestChatAttribute != nil ||
+                (effectivePresentationInterfaceState.replyMessage?.author as? TelegramUser)?.botInfo?.flags.contains(.isGuestChat) == true
+            )
+            let directBot = (effectivePresentationInterfaceState.renderedPeer?.peer as? TelegramUser)?.botInfo != nil
+            let hasMention = ayuOutgoingText.contains("@") || input.containsNortGramPeerMention
+            if directBot || replyingToGuest || hasMention {
+                let location = self.chatLocation
+                let resume: () -> Void = { [weak self, weak textInputPanelNode] in
+                    guard let self, let textInputPanelNode, self.inputPanelNode === textInputPanelNode,
+                          self.chatLocation == location, textInputPanelNode.inputTextState.content == draft.effectiveInputState.content,
+                          self.chatPresentationInterfaceState.interfaceState.replyMessageSubject == draft.replyMessageSubject,
+                          self.chatPresentationInterfaceState.interfaceState.forwardMessageIds == draft.forwardMessageIds,
+                          self.chatPresentationInterfaceState.interfaceState.editMessage == nil else { return }
+                    self.sendCurrentMessage(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, postpone: postpone, messageEffect: messageEffect, sendWithoutFormatting: sendWithoutFormatting, botChecked: true, completion: completion)
+                }
+                let showWarning: () -> Void = { [weak controller, weak textInputPanelNode] in
+                    controller?.confirmBotAction(.send, cancel: {
+                        _ = textInputPanelNode?.textMessageRefused()
+                    }, proceed: resume)
+                }
+                if directBot || replyingToGuest {
+                    showWarning()
+                    return
+                }
+                let mentions = NortGramBotMentions(input: input)
+                if mentions.matchesKnownBot(in: effectivePresentationInterfaceState.inputQueryResults.values, selected: controller.nortGramSelectedBots) {
+                    showWarning()
+                    return
+                }
+                if !mentions.names.isEmpty || !mentions.ids.isEmpty {
+                    self.botMentionCheck.set((self.context.engine.peers.nortGramMentionsBot(names: mentions.names, ids: mentions.ids)
+                    |> deliverOnMainQueue).startStrict(next: { [weak self, weak textInputPanelNode] found in
+                        guard let self, self.chatLocation == location, self.view.window != nil,
+                              textInputPanelNode?.inputTextState.content == draft.effectiveInputState.content else { return }
+                        if found { showWarning() } else { resume() }
+                    }))
+                    return
+                }
+            }
+        }
+        self.historyNode.justSentTextMessage = true
         AyuGramEffectsView.shared?.celebrateIfNeeded(text: ayuOutgoingText)
         if effectivePresentationInterfaceState.interfaceState.editMessage == nil,
            effectivePresentationInterfaceState.interfaceState.postSuggestionState == nil,
@@ -5942,7 +5994,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     }
                     actions.append(contentsOf: [
                         TextAlertAction(type: .genericAction, title: strings.RichText_SendWithoutFormatting, action: { [weak self] in
-                            self?.sendCurrentMessage(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, postpone: postpone, messageEffect: messageEffect, sendWithoutFormatting: true, completion: completion)
+                            self?.sendCurrentMessage(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, postpone: postpone, messageEffect: messageEffect, sendWithoutFormatting: true, botChecked: botChecked, completion: completion)
                         }),
                         TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: {})
                     ])

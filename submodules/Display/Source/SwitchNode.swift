@@ -205,11 +205,13 @@ open class SwitchNode: ASDisplayNode {
     }
     
     @objc func switchValueChanged(_ view: UISwitch) {
+        SkygramTapSound.play()
         self._isOn = view.isOn
         self.valueUpdated?(view.isOn)
     }
 
     @objc private func materialSwitchValueChanged(_ view: AyuMaterialSwitchView) {
+        SkygramTapSound.play()
         self._isOn = view.isOn
         self.valueUpdated?(view.isOn)
     }

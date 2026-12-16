@@ -150,6 +150,13 @@ final class MentionChatInputContextPanelNode: ChatInputContextPanelNode {
             if let strongSelf = self, let interfaceInteraction = strongSelf.interfaceInteraction {
                 switch strongSelf.mode {
                     case .input:
+                        if case let .user(user) = peer, user.botInfo != nil, let controller = interfaceInteraction.chatController() as? ChatControllerImpl {
+                            controller.nortGramSelectedBots.removeAll { $0.id == peer.id }
+                            controller.nortGramSelectedBots.append(peer)
+                            if controller.nortGramSelectedBots.count > 32 {
+                                controller.nortGramSelectedBots.removeFirst()
+                            }
+                        }
                         interfaceInteraction.updateTextInputStateAndMode { textInputState, inputMode in
                             var mentionQueryRange: NSRange?
                             inner: for (range, type, _) in textInputStateContextQueryRangeAndType(textInputState) {

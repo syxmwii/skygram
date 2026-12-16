@@ -3,6 +3,12 @@ import Postbox
 import SwiftSignalKit
 import SGSimpleSettings
 
+public extension Message {
+    var isDeletedBotMessage: Bool {
+        (flags.contains(.AyuLocallyDeleted) || ayuHistory?.deletedAt != nil) && (author as? TelegramUser)?.botInfo != nil
+    }
+}
+
 /// A chat whose whole history was deleted while Save Deleted Messages kept copies of it.
 /// Its kept messages are never pruned until the chat is removed from the list.
 public struct AyuGramDeletedChat: Codable, Equatable {
@@ -127,12 +133,15 @@ public extension TelegramEngine {
                 ids.append(chat.peerId)
             }
             var result: [(peerId: EnginePeer.Id, peer: EnginePeer?, count: Int, deletedAt: Int32, texts: [(text: String, key: String)])] = []
+            let hideBots = AyuGramSettings.shared.extra.hideDeletedBotMessages
             var remaining: [Int64] = []
             for id in ids {
                 let peerId = PeerId(id)
-                let copies = ayuGramDeletedCopies(transaction: transaction, peerId: peerId)
-                guard !copies.isEmpty else { continue }
+                let stored = ayuGramDeletedCopies(transaction: transaction, peerId: peerId)
+                guard !stored.isEmpty else { continue }
                 remaining.append(id)
+                let copies = hideBots ? stored.filter { !$0.isDeletedBotMessage } : stored
+                guard !copies.isEmpty else { continue }
                 let deletedAt = copies.compactMap { $0.ayuHistory?.deletedAt }.max() ?? copies.last?.timestamp ?? 0
                 let texts = copies.reversed().map { message -> (text: String, key: String) in
                     let author = message.author?.debugDisplayTitle ?? ""
@@ -154,7 +163,8 @@ public extension TelegramEngine {
     func ayuGramKeptDeletedEntries(peerId: EnginePeer.Id) -> Signal<[AyuGramHistoryEntry], NoError> {
         return self.account.postbox.transaction { transaction -> [AyuGramHistoryEntry] in
             let peerTitle = String((transaction.getPeer(peerId)?.debugDisplayTitle ?? "").prefix(256))
-            return ayuGramDeletedCopies(transaction: transaction, peerId: peerId).reversed().map { message -> AyuGramHistoryEntry in
+            let hideBots = AyuGramSettings.shared.extra.hideDeletedBotMessages
+            return ayuGramDeletedCopies(transaction: transaction, peerId: peerId).reversed().filter { !hideBots || !$0.isDeletedBotMessage }.map { message -> AyuGramHistoryEntry in
                 var text = ayuGramContentText(text: message.text, attributes: message.attributes)
                 if text.isEmpty {
                     for media in message.media {

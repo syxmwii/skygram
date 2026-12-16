@@ -107,7 +107,8 @@ public final class AlertWebpagePreviewComponent: Component {
                     mainRadius: component.presentationData.chatBubbleCorners.mainRadius,
                     auxiliaryRadius: component.presentationData.chatBubbleCorners.auxiliaryRadius,
                     mergeBubbleCorners: component.presentationData.chatBubbleCorners.mergeBubbleCorners,
-                    hasTails: false
+                    hasTails: false,
+                    hidesMessageStatus: true
                 ),
                 animatedEmojiScale: 1.0,
                 isPreview: true

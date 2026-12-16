@@ -239,6 +239,41 @@ public extension TelegramEngine {
             return _internal_inactiveChannelList(network: self.account.network)
         }
 
+        /// Check already known peers without transmitting draft mentions to a server.
+        public func nortGramMentionsBot(names: Set<String>, ids: Set<PeerId>) -> Signal<Bool, NoError> {
+            return self.account.postbox.transaction { transaction -> Bool in
+                for id in ids {
+                    if (transaction.getPeer(id) as? TelegramUser)?.botInfo != nil {
+                        return true
+                    }
+                }
+                guard !names.isEmpty else { return false }
+                let normalized = Set(names.map { $0.lowercased() })
+                func matches(_ user: TelegramUser?) -> Bool {
+                    guard let user, user.botInfo != nil else { return false }
+                    if let name = user.username, normalized.contains(name.lowercased()) { return true }
+                    return user.usernames.contains { $0.flags.contains(.isActive) && normalized.contains($0.username.lowercased()) }
+                }
+                for entry in transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentInlineBots) {
+                    if matches(transaction.getPeer(RecentPeerItemId(entry.id).peerId) as? TelegramUser) { return true }
+                }
+                for name in names.union(normalized) {
+                    let key = ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: name))
+                    if let id = transaction.retrieveItemCacheEntry(id: key)?.get(CachedResolvedByNamePeer.self)?.peerId,
+                       matches(transaction.getPeer(id) as? TelegramUser) {
+                        return true
+                    }
+                }
+                // A bot picked from local chats may never have been resolved by username.
+                for name in normalized where name.count >= 3 {
+                    if transaction.searchPeers(query: name, predicate: nil).contains(where: { matches($0.peer as? TelegramUser) }) {
+                        return true
+                    }
+                }
+                return false
+            }
+        }
+
         public func resolvePeerByName(name: String, referrer: String?, ageLimit: Int32 = 2 * 60 * 60 * 24) -> Signal<ResolvePeerResult, NoError> {
             return _internal_resolvePeerByName(account: self.account, name: name, referrer: referrer, ageLimit: ageLimit)
             |> mapToSignal { result -> Signal<ResolvePeerResult, NoError> in

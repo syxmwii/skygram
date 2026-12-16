@@ -2862,10 +2862,9 @@ public final class SharedAccountContextImpl: SharedAccountContext {
 
     public func makeChatMessageFeedItem(context: AccountContext, messages: [EngineMessage], presentationData: PresentationData, accountPeer: EnginePeer?, actions: ChatMessageFeedItemActions) -> ListViewItem {
         // Not a preview: a preview hides a link preview's action button (Instant View), and the feed shows it.
-        // No tails: the text and link preview content nodes draw no status line (views, time) then, and the row
-        // shows both in its channel line instead; the bubble's shape does not matter, it draws no background.
+        // The channel line already shows views and time, so suppress the message's own status line.
         let corners = presentationData.chatBubbleCorners
-        let feedCorners = PresentationChatBubbleCorners(mainRadius: corners.mainRadius, auxiliaryRadius: corners.auxiliaryRadius, mergeBubbleCorners: corners.mergeBubbleCorners, hasTails: false, serifMessageText: corners.serifMessageText)
+        let feedCorners = PresentationChatBubbleCorners(mainRadius: corners.mainRadius, auxiliaryRadius: corners.auxiliaryRadius, mergeBubbleCorners: corners.mergeBubbleCorners, hasTails: false, hidesMessageStatus: true, serifMessageText: corners.serifMessageText)
         let theme: PresentationTheme
         if let cached = self.chatMessageFeedItemTheme, cached.base === presentationData.theme {
             theme = cached.theme

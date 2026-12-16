@@ -5432,6 +5432,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
         if !isSecondary, let highlightedItemIndex = self.highlightedItemIndex {
             for itemNode in self.itemNodes {
                 if itemNode.index == highlightedItemIndex {
+                    SkygramTapSound.play()
                     itemNode.selected()
                     break
                 }

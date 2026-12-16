@@ -528,6 +528,7 @@
 "Ayu.ConfirmGifs" = "Confirm sending GIFs";
 "Ayu.ConfirmSticker" = "Send this sticker?";
 "Ayu.ConfirmGif" = "Send this GIF?";
+"NortGram.BotWarning" = "Avoid opening unfamiliar bots or sending messages through them. Telegram may block or delete your account for serious violations of its rules.";
 "Ayu.Send" = "Send";
 "Ayu.ImportLocally" = "Import locally";
 "Ayu.ImportLocallyInfo" = "You can import the chat on this device only: the messages appear in this chat for you alone and are not sent to Telegram.";

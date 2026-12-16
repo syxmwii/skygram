@@ -234,3 +234,48 @@ public enum SkygramStyledSurface: String, Equatable, Codable {
         }
     }
 }
+
+private let nortGramTabImageCache = NSCache<NSString, UIImage>()
+
+// Both tab bars keep Telegram's item identity, badges, avatar and gesture handling.
+public func nortGramTabGlyphs(_ item: UITabBarItem) -> (normal: UIImage, selected: UIImage)? {
+    let style = SkygramDesignPart.tabBar.style
+    let pack = SkygramDetail.iconPack
+    guard pack != 0 || style != .classic, let id = AyuGramTabBarLayout.id(of: item) else { return nil }
+    let symbol: String
+    switch id {
+    case AyuGramTabBarLayout.contacts: symbol = "person.2"
+    case AyuGramTabBarLayout.calls: symbol = "phone"
+    case AyuGramTabBarLayout.news: symbol = "newspaper"
+    case AyuGramTabBarLayout.chats: symbol = style == .iMessage ? "message" : "bubble.left.and.bubble.right"
+    case "music": symbol = "music.note"
+    default: return nil
+    }
+    let material = pack == 2 || (pack == 0 && style == .materialExpressive)
+    let nothing = pack == 3 || (pack == 0 && style == .nothing)
+    let configuration = UIImage.SymbolConfiguration(pointSize: material ? 21 : 20, weight: material ? .bold : (nothing ? .light : .regular))
+    func glyph(_ selected: Bool) -> UIImage? {
+        let name = selected && !nothing ? symbol + ".fill" : symbol
+        let key = "\(pack).\(style.rawValue).\(name)" as NSString
+        if pack != 4, let cached = nortGramTabImageCache.object(forKey: key) { return cached }
+        var image: UIImage?
+        if pack == 4 {
+            if let bytes = SkygramIconPack.bitmap(name) ?? SkygramIconPack.bitmap(symbol) {
+                image = UIImage(data: bytes, scale: 3)
+            } else if let names = SkygramIconPack.installed?.symbols, let custom = names[name] ?? names[symbol] {
+                image = UIImage(systemName: custom, withConfiguration: configuration)
+            }
+        }
+        guard let source = image ?? UIImage(systemName: name, withConfiguration: configuration) ?? UIImage(systemName: symbol, withConfiguration: configuration),
+              source.size.width > 0, source.size.height > 0 else { return nil }
+        let scale = min(26 / source.size.width, 24 / source.size.height)
+        let size = CGSize(width: source.size.width * scale, height: source.size.height * scale)
+        let result = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28)).image { _ in
+            source.draw(in: CGRect(x: (28 - size.width) / 2, y: (28 - size.height) / 2, width: size.width, height: size.height))
+        }.withRenderingMode(.alwaysTemplate)
+        if pack != 4 { nortGramTabImageCache.setObject(result, forKey: key) }
+        return result
+    }
+    guard let normal = glyph(false), let selected = glyph(true) else { return nil }
+    return (normal, selected)
+}

@@ -466,6 +466,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var peerInputActivitiesPromise = Promise<[(EnginePeer, PeerInputActivity)]>()
     var interactiveEmojiSyncDisposable = MetaDisposable()
     
+    // The mention menu inserts plain @username text and then discards its peers.
+    var nortGramSelectedBots: [EnginePeer] = []
     var recentlyUsedInlineBotsValue: [Peer] = []
     var recentlyUsedInlineBotsDisposable: Disposable?
     
@@ -3793,47 +3795,50 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 if let messageId, Namespaces.Message.allEphemeral.contains(messageId.namespace) {
                     return
                 }
-                strongSelf.chatDisplayNode.setupSendActionOnViewUpdate({}, nil)
-                var postAsReply = false
-                if !command.contains("@") {
-                    switch strongSelf.chatLocation {
-                        case let .peer(peerId):
-                            if (peerId.namespace == Namespaces.Peer.CloudChannel || peerId.namespace == Namespaces.Peer.CloudGroup) {
+                strongSelf.confirmBotAction(.send) { [weak self] in
+                    guard let strongSelf = self, canSendMessagesToChat(strongSelf.presentationInterfaceState) else { return }
+                    strongSelf.chatDisplayNode.setupSendActionOnViewUpdate({}, nil)
+                    var postAsReply = false
+                    if !command.contains("@") {
+                        switch strongSelf.chatLocation {
+                            case let .peer(peerId):
+                                if (peerId.namespace == Namespaces.Peer.CloudChannel || peerId.namespace == Namespaces.Peer.CloudGroup) {
+                                    postAsReply = true
+                                }
+                            case .replyThread:
                                 postAsReply = true
+                            case .customChatContents:
+                                postAsReply = true
+                        }
+
+                        if let messageId = messageId, let message = strongSelf.chatDisplayNode.historyNode.messageInCurrentHistoryView(messageId)?._asMessage() {
+                            if let author = message.author as? TelegramUser, author.botInfo != nil {
+                            } else {
+                                postAsReply = false
                             }
-                        case .replyThread:
-                            postAsReply = true
-                        case .customChatContents:
-                            postAsReply = true
-                    }
-                    
-                    if let messageId = messageId, let message = strongSelf.chatDisplayNode.historyNode.messageInCurrentHistoryView(messageId)?._asMessage() {
-                        if let author = message.author as? TelegramUser, author.botInfo != nil {
-                        } else {
-                            postAsReply = false
                         }
                     }
-                }
-                
-                strongSelf.chatDisplayNode.setupSendActionOnViewUpdate({
-                    if let strongSelf = self {
-                        strongSelf.chatDisplayNode.collapseInput()
-                        
-                        strongSelf.updateChatPresentationInterfaceState(animated: true, interactive: false, {
-                            $0.updatedInterfaceState { $0.withUpdatedReplyMessageSubject(nil).withUpdatedSendMessageEffect(nil).withUpdatedPostSuggestionState(nil).withUpdatedComposeInputState(ChatTextInputState(inputText: NSAttributedString(string: ""))).withUpdatedComposeDisableUrlPreviews([]) }
-                        })
+
+                    strongSelf.chatDisplayNode.setupSendActionOnViewUpdate({
+                        if let strongSelf = self {
+                            strongSelf.chatDisplayNode.collapseInput()
+
+                            strongSelf.updateChatPresentationInterfaceState(animated: true, interactive: false, {
+                                $0.updatedInterfaceState { $0.withUpdatedReplyMessageSubject(nil).withUpdatedSendMessageEffect(nil).withUpdatedPostSuggestionState(nil).withUpdatedComposeInputState(ChatTextInputState(inputText: NSAttributedString(string: ""))).withUpdatedComposeDisableUrlPreviews([]) }
+                            })
+                        }
+                    }, nil)
+                    var attributes: [MessageAttribute] = []
+                    let entities = generateTextEntities(command, enabledTypes: .all)
+                    if !entities.isEmpty {
+                        attributes.append(TextEntitiesMessageAttribute(entities: entities))
                     }
-                }, nil)
-                var attributes: [MessageAttribute] = []
-                let entities = generateTextEntities(command, enabledTypes: .all)
-                if !entities.isEmpty {
-                    attributes.append(TextEntitiesMessageAttribute(entities: entities))
+                    var replyToMessageId: EngineMessageReplySubject?
+                    if postAsReply, let messageId {
+                        replyToMessageId = EngineMessageReplySubject(messageId: messageId, quote: nil, innerSubject: nil)
+                    }
+                    strongSelf.sendMessages([.message(text: command, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: strongSelf.chatLocation.threadId, replyToMessageId: replyToMessageId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
                 }
-                var replyToMessageId: EngineMessageReplySubject?
-                if postAsReply, let messageId {
-                    replyToMessageId = EngineMessageReplySubject(messageId: messageId, quote: nil, innerSubject: nil)
-                }
-                strongSelf.sendMessages([.message(text: command, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: strongSelf.chatLocation.threadId, replyToMessageId: replyToMessageId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
             }
         }, openInstantPage: { [weak self] message, associatedData in
             if let strongSelf = self, strongSelf.isNodeLoaded, let navigationController = strongSelf.effectiveNavigationController, let message = strongSelf.chatDisplayNode.historyNode.messageInCurrentHistoryView(message.id) {
@@ -8658,6 +8663,17 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var suspendedNavigationBarLayout: ContainerViewLayout?
     var additionalNavigationBarBackgroundHeight: CGFloat = 0.0
     var additionalNavigationBarHitTestSlop: CGFloat = 0.0
+
+    override public func navigationLayout(layout: ContainerViewLayout) -> NavigationLayout {
+        var result = super.navigationLayout(layout: layout)
+        if self.displayNavigationBar, layout.orientation == .portrait,
+           let title = self.chatTitleView, self.navigationItem.titleView === title,
+           let height = title.portraitHeaderHeight, height > result.defaultContentHeight {
+            result.navigationFrame.size.height += height - result.defaultContentHeight
+            result.defaultContentHeight = height
+        }
+        return result
+    }
 
     override public func updateNavigationBarLayout(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         if self.suspendNavigationBarLayout {

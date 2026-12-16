@@ -2618,7 +2618,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     self.attachmentButtonIcon.image = PresentationResourcesChat.chatInputPanelEditAttachmentButtonImage(interfaceState.theme)
                     self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                 } else {
-                    self.attachmentButtonIcon.image = PresentationResourcesChat.chatInputPanelAttachmentButtonImage(interfaceState.theme)
+                    self.attachmentButtonIcon.image = self.attachmentGlyph(theme: interfaceState.theme)
                     self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                 }
                
@@ -2665,7 +2665,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                         self.attachmentButtonIcon.image = PresentationResourcesChat.chatInputPanelEditAttachmentButtonImage(interfaceState.theme)
                         self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                     } else {
-                        self.attachmentButtonIcon.image = PresentationResourcesChat.chatInputPanelAttachmentButtonImage(interfaceState.theme)
+                        self.attachmentButtonIcon.image = self.attachmentGlyph(theme: interfaceState.theme)
                         self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                     }
                 }
@@ -3872,6 +3872,10 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             inputCornerRadius = SkygramDesignPart.composerRoundness.map { maximum * CGFloat($0) / 100.0 } ?? min(inputTokens.shapes.input, maximum)
         }
         self.textInputContainerBackgroundView.update(size: textInputContainerBackgroundFrame.size, cornerRadius: inputCornerRadius, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: isTextInputGlassInteractive, isVisible: !(self.legacyChrome && !isAgentLayout), transition: textInputContainerBackgroundTransition)
+        let outlined = !self.legacyChrome && !isAgentLayout && SkygramDesignPart.composer.style == .iMessage
+        self.textInputContainerBackgroundView.layer.borderColor = outlined ? interfaceState.theme.chat.inputPanel.inputStrokeColor.cgColor : nil
+        self.textInputContainerBackgroundView.layer.borderWidth = outlined ? 1 : 0
+        if outlined { self.textInputContainerBackgroundView.layer.cornerRadius = inputCornerRadius }
         if isTextInputGlassInteractive != self.isTextInputGlassInteractive {
             self.isTextInputGlassInteractive = isTextInputGlassInteractive
             // UIKit's stretch (`_UIFlexInteraction`) follows neither change of the effect on an effect view: it stays
@@ -4939,6 +4943,20 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
 
     /// The attachment button's icon changing (the paperclip, the bin of a recorded voice message): the old one goes out
     /// of focus as the new one comes into it with a small bounce.
+    private func attachmentGlyph(theme: PresentationTheme) -> UIImage? {
+        let style = SkygramDesignPart.composer.style
+        let config = UIImage.SymbolConfiguration(pointSize: 21, weight: style == .nothing ? .light : .medium)
+        let symbol: String
+        switch style {
+        case .iMessage: symbol = "plus"
+        case .materialExpressive: symbol = "plus.circle.fill"
+        case .nothing: symbol = "paperclip"
+        case .telegramX, .classic: return PresentationResourcesChat.chatInputPanelAttachmentButtonImage(theme)
+        }
+        return UIImage(systemName: symbol, withConfiguration: config)?.withRenderingMode(.alwaysTemplate)
+            ?? PresentationResourcesChat.chatInputPanelAttachmentButtonImage(theme)
+    }
+
     func animateAttachmentIconReplacement(previousImage: UIImage) {
         let icon = self.attachmentButtonIcon
         let outgoing = UIImageView(image: previousImage)

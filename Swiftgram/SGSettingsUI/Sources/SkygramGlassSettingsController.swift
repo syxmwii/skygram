@@ -9,6 +9,7 @@ import SGItemListUI
 import SGSimpleSettings
 
 private final class SkygramGlassArguments {
+    let context: AccountContext
     let update: (Bool) -> Void
     let updateTint: (Bool) -> Void
     let updateMessages: (Bool) -> Void
@@ -17,7 +18,8 @@ private final class SkygramGlassArguments {
     let updateGifts: (Bool) -> Void
     let openEffects: () -> Void
     let openReplacement: () -> Void
-    init(update: @escaping (Bool) -> Void, updateTint: @escaping (Bool) -> Void, updateMessages: @escaping (Bool) -> Void, updateSystem: @escaping (Bool) -> Void, updateProfile: @escaping (Bool) -> Void, updateGifts: @escaping (Bool) -> Void, openEffects: @escaping () -> Void, openReplacement: @escaping () -> Void) {
+    init(context: AccountContext, update: @escaping (Bool) -> Void, updateTint: @escaping (Bool) -> Void, updateMessages: @escaping (Bool) -> Void, updateSystem: @escaping (Bool) -> Void, updateProfile: @escaping (Bool) -> Void, updateGifts: @escaping (Bool) -> Void, openEffects: @escaping () -> Void, openReplacement: @escaping () -> Void) {
+        self.context = context
         self.update = update
         self.updateTint = updateTint
         self.updateMessages = updateMessages
@@ -30,7 +32,7 @@ private final class SkygramGlassArguments {
 }
 
 private enum SkygramGlassEntry: ItemListNodeEntry {
-    case preview(text: String, usesGlass: Bool, nativeGlass: Bool)
+    case preview(PresentationData, Bool, SkygramGlassReplacement, Bool)
     case messages(title: String, value: Bool, enabled: Bool)
     case effects(title: String)
     case inlineButtons(title: String, value: Bool)
@@ -61,8 +63,9 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
     }
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         switch self {
-        case let .preview(text, usesGlass, nativeGlass):
-            return SkygramGlassPreviewItem(data: presentationData, title: text, usesGlass: usesGlass, nativeGlass: nativeGlass, sectionId: section)
+        case let .preview(data, _, _, _):
+            let args = arguments as! SkygramGlassArguments
+            return AyuGramConversationPreviewItem(context: args.context, data: presentationData, settings: AyuGramAppearance.shared.effectiveSettings(for: .conversation), sectionId: section, previewData: data)
         case let .messages(title, value, enabled):
             let arguments = arguments as! SkygramGlassArguments
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: value, enabled: enabled, sectionId: section, style: .blocks, updated: arguments.updateMessages)
@@ -110,7 +113,7 @@ public func skygramGlassSettingsController(context: AccountContext, searchID: In
             NotificationCenter.default.removeObserver(effectsObserver)
         }
     }
-    let arguments = SkygramGlassArguments(update: { SkygramGlassSettings.inlineButtons = $0 }, updateTint: { SkygramGlassSettings.inlineButtonsTint = $0 }, updateMessages: { value in
+    let arguments = SkygramGlassArguments(context: context, update: { SkygramGlassSettings.inlineButtons = $0 }, updateTint: { SkygramGlassSettings.inlineButtonsTint = $0 }, updateMessages: { value in
         AyuGramSettings.shared.updateEffects { $0.glassBubbles = value }
     }, updateSystem: { SkygramGlassSettings.systemInlineButtons = $0 }, updateProfile: { SkygramGlassSettings.profilePills = $0 }, updateGifts: { SkygramGlassSettings.giftProgress = $0 }, openEffects: {
         pushController?(ayuGramEffectsController(context: context))
@@ -158,7 +161,7 @@ private func skygramGlassEntries(data: PresentationData) -> [SkygramGlassEntry] 
     let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
     let effects = AyuGramSettings.shared.effects
     let entries: [SkygramGlassEntry] = [
-        .preview(text: russian ? "Пример сообщения" : "Message preview", usesGlass: effects.enabled && effects.glassBubbles, nativeGlass: false),
+        .preview(data, effects.enabled && effects.glassBubbles, SkygramGlassSettings.replacement, SkygramGlassSettings.inlineButtons),
         .messages(title: russian ? "Сообщения" : "Messages", value: effects.glassBubbles, enabled: effects.enabled),
         .effects(title: russian ? "Стиль, размытие и прозрачность" : "Style, blur and transparency"),
         .profile(title: russian ? "Значки в профиле" : "Profile badges", value: SkygramGlassSettings.profilePills),

@@ -18,7 +18,9 @@ import PresentationDataUtils
 // Only the compact state and its menu are hosted above it.
 @available(iOS 13.0, *)
 func skygramMenuSymbol(_ symbol: String) -> UIImage? {
-    let pack = SkygramDetail.iconPack
+    let choice = SkygramDetail.iconPack
+    let style = SkygramDesignPart.tabBar.style
+    let pack = choice != 0 ? choice : (style == .materialExpressive ? 2 : (style == .nothing ? 3 : 0))
     if pack == 4 {
         if let bytes = SkygramIconPack.bitmap(symbol), let image = UIImage(data: bytes, scale: 3) {
             return image.withRenderingMode(.alwaysTemplate)
@@ -251,9 +253,10 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    @objc private func expand() { setCollapsed(false) }
+    @objc private func expand() { SkygramTapSound.play(); setCollapsed(false) }
 
     @objc private func openSearch() {
+        SkygramTapSound.play()
         guard collapsed, let target = root?.liquidSearchTarget else { expand(); return }
         setCollapsed(false) { [weak self, weak target] in
             guard let self, let target, self.root?.liquidSearchTarget === target,
@@ -394,6 +397,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func toggleMenu() {
+        SkygramTapSound.play()
         if backdrop.superview != nil && backdrop.isUserInteractionEnabled { closeMenu(); return }
         dismissImmediately()
         backdrop.isUserInteractionEnabled = true
@@ -576,6 +580,7 @@ final class SkygramLiquidTabBar: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func selected(_ sender: UIButton) {
+        SkygramTapSound.play()
         guard actions.indices.contains(sender.tag) else { return }
         let action = actions[sender.tag]
         closeMenu()

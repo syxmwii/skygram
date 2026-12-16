@@ -78,7 +78,7 @@ extension ChatControllerImpl {
         if let avatar = chatInfoNavigationButton?.buttonItem, secondaryRightNavigationButton?.buttonItem === moreInfoNavigationButton?.buttonItem,
            moreInfoNavigationButton != nil,
            case let .peer(peerId) = presentationInterfaceState.chatLocation,
-           peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.account.peerId, !peerId.isReplies,
+           peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.account.peerId, !peerId.isRepliesOrVerificationCodes,
            (SkygramStyledSurface.title.enabled && SkygramDesignPart.chatTitle.style == .iMessage && SkygramChatFeature.titlePortrait.enabled) || SkygramDetail.centerPortrait.enabled {
             rightBarButtons.removeAll { $0 === avatar }
             if SkygramDetail.headerSearch.enabled, rightBarButtons.count == 1 {

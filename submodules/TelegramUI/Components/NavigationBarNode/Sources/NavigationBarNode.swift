@@ -550,7 +550,8 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
             return
         }
         let size = layout.size
-        let nominalHeight = NavigationBarNode.nominalHeight
+        // An expanded chat title gets its own vertical space. The back and action buttons keep their normal row.
+        let nominalHeight = titleView is NavigationBarGlassPillTitleView ? max(NavigationBarNode.nominalHeight, layout.defaultHeight) : NavigationBarNode.nominalHeight
 
         var leftTitleInset: CGFloat = layout.leftInset
         var rightTitleInset: CGFloat = layout.rightInset

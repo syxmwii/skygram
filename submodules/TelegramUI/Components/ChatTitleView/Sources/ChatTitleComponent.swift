@@ -89,7 +89,45 @@ func makeChatTitleGlassPillContentWrapper(size: CGSize) -> UIView {
     return ChatTitleGlassPillContentWrapperView(frame: CGRect(origin: CGPoint(), size: size))
 }
 
+private func chatTitlePortraitPeer(context: AccountContext, content: ChatTitleContent, leadingIcon: ChatTitleLeadingIcon?) -> EnginePeer? {
+    guard (SkygramStyledSurface.title.enabled && SkygramDesignPart.chatTitle.style == .iMessage && SkygramChatFeature.titlePortrait.enabled) || SkygramDetail.centerPortrait.enabled,
+          leadingIcon == nil, case let .peer(peerView, nil, _, _, false, _, _, _, _) = content,
+          peerView.peerId.namespace == Namespaces.Peer.CloudUser, peerView.peerId != context.account.peerId,
+          !peerView.peerId.isRepliesOrVerificationCodes, let peer = peerView.peer else { return nil }
+    return EnginePeer(peer)
+}
+
+// Only the name and its icons belong to the glass. Keep the photo in its own 44 pt hit target.
+struct ChatTitlePortraitLayout {
+    static let height: CGFloat = 92
+    let size: CGSize
+    let photo: CGRect
+    let name: CGRect
+
+    static func leadingSpace(height: CGFloat) -> CGFloat {
+        return height < Self.height ? 48 : 0
+    }
+
+    init(width: CGFloat, height: CGFloat, labelHeight: CGFloat) {
+        let leading = Self.leadingSpace(height: height)
+        self.size = CGSize(width: width + leading, height: height)
+        if leading > 0 {
+            self.photo = CGRect(x: 0, y: floor((height - 44) / 2), width: 44, height: 44)
+            self.name = CGRect(x: leading, y: floor((height - 44) / 2), width: width, height: 44)
+        } else {
+            self.photo = CGRect(x: floor((width - 44) / 2), y: 2, width: 44, height: 44)
+            self.name = CGRect(x: 0, y: 50, width: width, height: min(height - 52, max(28, ceil(labelHeight) + 6)))
+        }
+    }
+}
+
 public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTitleView {
+    public var portraitHeaderHeight: CGFloat? {
+        guard let data = self.contentData, self.portraitAction != nil,
+              chatTitlePortraitPeer(context: data.context, content: data.content, leadingIcon: data.leadingIcon) != nil else { return nil }
+        return ChatTitlePortraitLayout.height
+    }
+
     private final class ContentData: Equatable {
         let context: AccountContext
         let theme: PresentationTheme
@@ -462,6 +500,7 @@ public final class ChatTitleComponent: Component {
         
         private var backgroundView: GlassBackgroundView?
         private let centeredAvatar = ComponentView<Empty>()
+        private let portraitButton = UIButton(type: .custom)
         private let contentContainer: UIView
         /// While a navigation transition draws the pill, the pill is hidden and what it shows is lent to the transition
         /// (`lendGlassPillContent`); it is taken back when the pill is attached again.
@@ -634,6 +673,7 @@ public final class ChatTitleComponent: Component {
             // tap, and the profile opened only some of the time.
             recognizer.maximumTapMovement = chatTitleTapMovement
             self.contentContainer.addGestureRecognizer(recognizer)
+            self.portraitButton.addTarget(self, action: #selector(self.openPortrait), for: .touchUpInside)
         }
         
         required init?(coder: NSCoder) {
@@ -665,16 +705,15 @@ public final class ChatTitleComponent: Component {
             }))
         }
         
+        @objc private func openPortrait() {
+            self.component?.portraitTapped?()
+        }
+
         @objc private func onTapGesture(_ recognizer: TapLongTapOrDoubleTapGestureRecognizer) {
-            if let (gesture, point) = recognizer.lastRecognizedGestureAndLocation {
+            if let (gesture, _) = recognizer.lastRecognizedGestureAndLocation {
                 switch gesture {
                 case .tap:
-                    if let avatar = self.centeredAvatar.view, avatar.superview === self.contentContainer,
-                       avatar.frame.insetBy(dx: -8, dy: -1).contains(point), let expand = self.component?.portraitTapped {
-                        expand()
-                    } else {
-                        self.component?.tapped()
-                    }
+                    self.component?.tapped()
                 case .longTap:
                     self.component?.longTapped()
                 default:
@@ -1229,9 +1268,13 @@ public final class ChatTitleComponent: Component {
                 }
             }
             
-            // Keep transient states (typing, recording, reconnecting) and accessibility
-            // descriptions intact. An idle one-to-one conversation can use the second line.
-            var portraitPeer: EnginePeer?
+            // Keep the portrait stable while typing, recording or reconnecting changes the subtitle.
+            let portraitPeer: EnginePeer?
+            if component.portraitTapped != nil, availableSize.height >= 44, availableSize.width >= 110 {
+                portraitPeer = chatTitlePortraitPeer(context: component.context, content: component.content, leadingIcon: component.leadingIcon)
+            } else {
+                portraitPeer = nil
+            }
             if SkygramDetail.hidePresence.enabled, component.activities?.items.isEmpty != false,
                case let .peer(peerView, nil, _, _, false, _, _, _, _) = component.content,
                peerView.peerId.namespace == Namespaces.Peer.CloudUser {
@@ -1240,18 +1283,10 @@ public final class ChatTitleComponent: Component {
                 default: break
                 }
             }
-            if (headerStyle == .iMessage && SkygramChatFeature.titlePortrait.enabled) || SkygramDetail.centerPortrait.enabled, availableSize.height >= 44, availableSize.width >= 110,
-               case let .peer(peerView, nil, _, _, false, _, _, _, _) = component.content,
-               peerView.peerId.namespace == Namespaces.Peer.CloudUser,
-               peerView.peerId != component.context.account.peerId, !peerView.peerId.isReplies,
-               let peer = peerView.peer, component.activities?.items.isEmpty != false,
-               component.leadingIcon == nil {
+            if portraitPeer != nil, component.activities?.items.isEmpty != false {
                 switch component.networkState {
-                case .online, .none:
-                    portraitPeer = EnginePeer(peer)
-                    state = .none
-                default:
-                    break
+                case .online, .none: state = .none
+                default: break
                 }
             }
 
@@ -1507,10 +1542,12 @@ public final class ChatTitleComponent: Component {
                 titleRightIconsWidth += statusIconSize.width + statusIconsSpacing
             }
             
-            let maxTitleWidth = max(0, availableSize.width - titleLeftIconsWidth - titleRightIconsWidth - containerSideInset * 2.0)
+            let portraitInset = portraitPeer == nil ? 0 : ChatTitlePortraitLayout.leadingSpace(height: availableSize.height)
+            let labelWidth = max(0, availableSize.width - portraitInset - containerSideInset * 2.0)
+            let maxTitleWidth = max(0, labelWidth - titleLeftIconsWidth - titleRightIconsWidth)
             let titleFont: UIFont
             if portraitPeer != nil {
-                titleFont = Font.semibold(SkygramDetail.largeTitle.enabled ? 15 : 13)
+                titleFont = Font.semibold(SkygramDetail.largeTitle.enabled ? 16 : 14)
             } else if SkygramDetail.largeTitle.enabled {
                 titleFont = Font.semibold(19)
             } else if let styledTypography {
@@ -1538,7 +1575,7 @@ public final class ChatTitleComponent: Component {
             )
             
             let _ = subtitleNode.transitionToState(state, animation: transition.animation.isImmediate || !animateTitle || portraitPeer != nil ? .none : .slide)
-            let subtitleSize = subtitleNode.updateLayout(CGSize(width: availableSize.width - containerSideInset * 2.0, height: 100.0), alignment: .center)
+            let subtitleSize = subtitleNode.updateLayout(CGSize(width: labelWidth, height: 100.0), alignment: .center)
             
             var minSubtitleWidth: CGFloat?
             let activityMeasureSubtitleNode: ChatTitleActivityNode
@@ -1550,43 +1587,55 @@ public final class ChatTitleComponent: Component {
             }
             let measureTypingTextString = NSAttributedString(string: component.strings.Conversation_typing, font: subtitleFont, textColor: .black)
             let _ = activityMeasureSubtitleNode.transitionToState(.typingText(measureTypingTextString, .black), animation: .none)
-            let activityMeasureSubtitleSize = activityMeasureSubtitleNode.updateLayout(CGSize(width: availableSize.width - containerSideInset * 2.0, height: 100.0), alignment: .center)
+            let activityMeasureSubtitleSize = activityMeasureSubtitleNode.updateLayout(CGSize(width: labelWidth, height: 100.0), alignment: .center)
             minSubtitleWidth = activityMeasureSubtitleSize.width
             
             var contentSize = titleSize
             contentSize.width += titleLeftIconsWidth + titleRightIconsWidth
             contentSize.width = max(contentSize.width, subtitleSize.width)
-            if let minSubtitleWidth {
-                contentSize.width = max(contentSize.width, minSubtitleWidth)
+            if portraitPeer != nil {
+                contentSize.width = min(labelWidth, max(44, contentSize.width))
+            } else {
+                if let minSubtitleWidth {
+                    contentSize.width = max(contentSize.width, minSubtitleWidth)
+                }
+                contentSize.width = max(min(150.0, labelWidth), contentSize.width)
             }
-            contentSize.width = max(min(150.0, availableSize.width - containerSideInset * 2.0), contentSize.width)
             contentSize.height += subtitleSize.height
             
-            let containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: 44.0)
-            let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: floorToScreenPixels((availableSize.height - containerSize.height) * 0.5)), size: containerSize)
-            
-            var titleY = floor((containerFrame.height - contentSize.height) * 0.5)
+            let pillWidth = contentSize.width + containerSideInset * 2
+            let containerFrame: CGRect
+            let resultSize: CGSize
             if let portraitPeer {
-                let side = min(30, max(0, containerFrame.height - titleSize.height - 1))
-                let size = CGSize(width: side, height: side)
+                let layout = ChatTitlePortraitLayout(width: pillWidth, height: availableSize.height, labelHeight: contentSize.height)
+                containerFrame = layout.name
+                resultSize = layout.size
                 let _ = self.centeredAvatar.update(
                     transition: .immediate,
                     component: AnyComponent(TitleAvatarComponent(context: component.context, theme: component.theme, peer: portraitPeer, imageOverride: nil)),
                     environment: {},
-                    containerSize: size
+                    containerSize: layout.photo.size
                 )
                 if let view = self.centeredAvatar.view {
-                    if view.superview == nil {
+                    if self.portraitButton.superview == nil {
+                        self.addSubview(self.portraitButton)
+                    }
+                    if view.superview !== self.portraitButton {
                         view.isUserInteractionEnabled = false
                         view.accessibilityElementsHidden = true
-                        self.contentContainer.addSubview(view)
+                        self.portraitButton.addSubview(view)
                     }
-                    view.frame = CGRect(origin: CGPoint(x: floor((containerFrame.width - side) * 0.5), y: 1), size: size)
-                    titleY = view.frame.maxY
+                    self.portraitButton.accessibilityLabel = component.strings.baseLanguageCode.hasPrefix("ru") ? "Открыть фото профиля" : "Open profile photo"
+                    transition.setFrame(view: self.portraitButton, frame: layout.photo)
+                    view.frame = CGRect(origin: .zero, size: layout.photo.size)
                 }
             } else {
+                self.portraitButton.removeFromSuperview()
                 self.centeredAvatar.view?.removeFromSuperview()
+                containerFrame = CGRect(x: 0, y: floorToScreenPixels((availableSize.height - 44) * 0.5), width: pillWidth, height: 44)
+                resultSize = CGSize(width: pillWidth, height: availableSize.height)
             }
+            let titleY = floor((containerFrame.height - contentSize.height) * 0.5)
             let titleFrame = CGRect(origin: CGPoint(x: titleLeftIconsWidth + floor((containerFrame.width - titleSize.width - titleLeftIconsWidth - titleRightIconsWidth) * 0.5), y: titleY), size: titleSize)
             if let titleView = self.title.view {
                 if titleView.superview == nil {
@@ -1607,7 +1656,7 @@ public final class ChatTitleComponent: Component {
             if self.lentExpansionLabels?.status == nil {
                 transition.setFrame(view: subtitleNode.view, frame: subtitleViewFrame)
             }
-            self.expansionLayout = ExpansionLayout(titleFrame: titleFrame, statusFrame: subtitleViewFrame, statusTextSize: subtitleSize, containerFrame: component.displayBackground ? CGRect(origin: CGPoint(), size: containerFrame.size) : containerFrame)
+            self.expansionLayout = ExpansionLayout(titleFrame: titleFrame, statusFrame: subtitleViewFrame, statusTextSize: subtitleSize, containerFrame: component.displayBackground && !AyuLegacyUI.isEnabled ? CGRect(origin: CGPoint(), size: containerFrame.size) : containerFrame)
             
             let leadingIconsLayout = chatTitleLeadingIconsLayout(titleFrame: titleFrame, lockIconSize: leftIconSize, lockIconSpacing: leftTitleIconSpacing, verificationIconSize: verifiedIconSize, verificationIconSpacing: statusIconsSpacing, lockIconIsOutermost: leadingEmojiStatus != nil || leadingAvatar != nil)
             
@@ -1742,7 +1791,7 @@ public final class ChatTitleComponent: Component {
                 self.contentContainer.layer.cornerRadius = 0.0
             }
             
-            return CGSize(width: containerSize.width, height: availableSize.height)
+            return resultSize
         }
     }
     

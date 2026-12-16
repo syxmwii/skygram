@@ -96,6 +96,13 @@ func skygramVisualCorners(_ corners: PresentationChatBubbleCorners) -> Presentat
     return editedCorners(result)
 }
 
+public func skygramStylePreviewData(_ data: PresentationData, dark: Bool) -> PresentationData {
+    guard dark != data.theme.overallDarkAppearance else { return data }
+    let base = dark ? defaultDarkPresentationTheme : defaultPresentationTheme
+    let theme = skygramVisualTheme(base, bubbleless: !data.chatBubbleCorners.bubbleMode)
+    return data.withUpdated(theme: theme).withUpdated(chatWallpaper: skygramVisualWallpaper(base.chat.defaultWallpaper, theme: theme))
+}
+
 func skygramVisualWallpaper(_ wallpaper: TelegramWallpaper, theme: PresentationTheme) -> TelegramWallpaper {
     let style = SkygramDesignPart.messages.style.legacyStyle
     if style == .material {
@@ -257,10 +264,10 @@ private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: 
 
 /// A palette over the user's light or dark Telegram theme. Layouts that use their own renderer keep their existing appearance.
 func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) -> PresentationTheme {
-    if bubbleless && !SkygramDesignPart.enabled { return theme }
+    // Plain messages keep Telegram’s contrast, but should not disable the rest of the interface style.
     let global = DesignStyle.current
     let base = skygramPalette(theme, design: global)
-    guard SkygramDesignPart.enabled else { return base }
+    guard SkygramDesignPart.enabled || bubbleless else { return base }
     // Always resolve each palette from the original Telegram theme, including Classic.
     var palettes = [global: base]
     func resolve(_ part: SkygramDesignPart) -> PresentationTheme {
@@ -272,7 +279,7 @@ func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) ->
     }
     let tab = resolve(.tabBar).rootController.tabBar
     let messages = bubbleless ? theme.chat : resolve(.messages).chat
-    let composer = bubbleless && SkygramDesignPart.composer.selection == nil ? theme.chat : resolve(.composer).chat
+    let composer = resolve(.composer).chat
     let chat = messages.withUpdated(inputPanel: composer.inputPanel, inputMediaPanel: composer.inputMediaPanel, inputButtonPanel: composer.inputButtonPanel)
     let navigation = resolve(.navigation).rootController
     let menu = resolve(.menu)

@@ -52,6 +52,7 @@ public final class SwitchComponent: Component {
         }
         
         @objc func valueChanged(_ sender: Any) {
+            SkygramTapSound.play()
             self.component?.valueUpdated(self.switchView.isOn)
         }
         

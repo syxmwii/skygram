@@ -38,6 +38,7 @@ swift_library(
         "//submodules/Media/ConvertOpusToAAC:ConvertOpusToAAC",
         "//submodules/PresentationDataUtils:PresentationDataUtils",
         "//submodules/TelegramStringFormatting:TelegramStringFormatting",
+        "//submodules/TextFormat:TextFormat",
         "//submodules/LocalizedPeerData:LocalizedPeerData",
         "//submodules/OverlayStatusController:OverlayStatusController",
         "//submodules/AccountContext:AccountContext",

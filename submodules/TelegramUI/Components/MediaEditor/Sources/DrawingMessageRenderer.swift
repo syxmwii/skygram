@@ -218,6 +218,7 @@ public final class DrawingMessageRenderer {
                 auxiliaryRadius: presentationData.chatBubbleCorners.auxiliaryRadius,
                 mergeBubbleCorners: presentationData.chatBubbleCorners.mergeBubbleCorners,
                 hasTails: !self.isLink,
+                hidesMessageStatus: self.isLink,
                 serifMessageText: presentationData.chatBubbleCorners.serifMessageText
             )
             

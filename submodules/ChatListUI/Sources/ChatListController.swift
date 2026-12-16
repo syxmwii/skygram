@@ -209,6 +209,17 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         return ChatListSideListExpansionSource(titleView: titleView, barView: barView as? ChatListNavigationBar.View, avatarButtonNode: avatar?.button, avatarView: avatar?.avatar, isDark: self.presentationData.theme.overallDarkAppearance)
     }
     
+    private func confirmBotSelection(_ peer: EnginePeer, open: @escaping () -> Void) {
+        guard case let .user(user) = peer, user.botInfo != nil else {
+            open()
+            return
+        }
+        let alert = NortGramBotAction.open.alert(context: self.context, updatedPresentationData: nil, cancel: { [weak self] in
+            self?.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
+        }, proceed: open)
+        self.present(alert, in: .window(.root))
+    }
+
     /// Offers a tap to `interceptPeerSelection`, resolved to the parent's thread (`chatSideListResolvedSelection`).
     private func interceptsSelection(peer: EnginePeer, threadId: Int64?, messageId: EngineMessage.Id?, isListRow: Bool) -> Bool {
         guard let interceptPeerSelection = self.interceptPeerSelection else {
@@ -1289,7 +1300,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             }
             let _ = interceptPeerSelection(parentPeerId, nil, nil)
         }
-        self.chatListDisplayNode.mainContainerNode.peerSelected = { [weak self] peer, threadId, animated, activateInput, promoInfo in
+        let openListPeer: (EnginePeer, Int64?, Bool, Bool, ChatListNodeEntryPromoInfo?) -> Void = { [weak self] peer, threadId, animated, activateInput, promoInfo in
             Task { @MainActor [weak self] in
                 guard let self else {
                     return
@@ -1451,6 +1462,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                     }
                 })
             }
+        }
+        self.chatListDisplayNode.mainContainerNode.peerSelected = { [weak self] peer, threadId, animated, activateInput, promoInfo in
+            self?.confirmBotSelection(peer) { openListPeer(peer, threadId, animated, activateInput, promoInfo) }
         }
 
         self.chatListDisplayNode.mainContainerNode.openCommunity = { [weak self] communityId in
@@ -1634,7 +1648,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             context.sharedContext.openExternalUrl(context: context, urlContext: .generic, url: url, forceExternal: !url.hasPrefix("tg://") && !url.contains("?start="), presentationData: context.sharedContext.currentPresentationData.with({$0}), navigationController: self.navigationController as? NavigationController, dismissInput: {})
         }
         
-        self.chatListDisplayNode.requestOpenMessageFromSearch = { [weak self] peer, threadId, messageId, deactivateOnAction in
+        let openSearchMessage: (EnginePeer, Int64?, EngineMessage.Id, Bool) -> Void = { [weak self] peer, threadId, messageId, deactivateOnAction in
             if let strongSelf = self {
                 if strongSelf.interceptsSelection(peer: peer, threadId: threadId, messageId: messageId, isListRow: false) {
                     if deactivateOnAction {
@@ -1669,8 +1683,11 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 }))
             }
         }
+        self.chatListDisplayNode.requestOpenMessageFromSearch = { [weak self] peer, threadId, messageId, deactivateOnAction in
+            self?.confirmBotSelection(peer) { openSearchMessage(peer, threadId, messageId, deactivateOnAction) }
+        }
         
-        self.chatListDisplayNode.requestOpenPeerFromSearch = { [weak self] peer, threadId, dismissSearch in
+        let openSearchPeer: (EnginePeer, Int64?, Bool) -> Void = { [weak self] peer, threadId, dismissSearch in
             if let strongSelf = self {
                 if strongSelf.interceptsSelection(peer: peer, threadId: threadId, messageId: nil, isListRow: false) {
                     if dismissSearch {
@@ -1710,6 +1727,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                     }
                 }))
             }
+        }
+        self.chatListDisplayNode.requestOpenPeerFromSearch = { [weak self] peer, threadId, dismissSearch in
+            self?.confirmBotSelection(peer) { openSearchPeer(peer, threadId, dismissSearch) }
         }
         
         self.chatListDisplayNode.dismissSearch = { [weak self] in

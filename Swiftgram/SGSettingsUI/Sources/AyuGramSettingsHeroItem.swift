@@ -35,7 +35,7 @@ private final class NortGramFavoriteButton: UIControl {
         addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(hold(_:))))
     }
     required init?(coder: NSCoder) { fatalError() }
-    @objc private func tap() { action?.toggle() }
+    @objc private func tap() { SkygramTapSound.play(); action?.toggle() }
     @objc private func hold(_ gesture: UILongPressGestureRecognizer) {
         if gesture.state == .began { action?.unpin() }
     }
@@ -92,8 +92,16 @@ func ayuGramRowIcon(_ symbol: String, color: UIColor) -> UIImage {
         UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: radius).fill()
         let configuration = UIImage.SymbolConfiguration(pointSize: 14.0, weight: style == .nothing ? .light : (style == .material ? .bold : .semibold))
         let outline = symbol.replacingOccurrences(of: ".fill", with: "")
-        let preferred = style == .nothing || pack == 1 ? outline : symbol
-        guard let glyph = (UIImage(systemName: preferred, withConfiguration: configuration) ?? UIImage(systemName: symbol, withConfiguration: configuration))?.withTintColor(.white, renderingMode: .alwaysOriginal) else {
+        var preferred = style == .nothing || pack == 1 ? outline : symbol
+        var custom: UIImage?
+        if pack == 4 {
+            if let bytes = SkygramIconPack.bitmap(symbol) {
+                custom = UIImage(data: bytes, scale: 3)
+            } else if let mapped = SkygramIconPack.installed?.symbols[symbol] {
+                preferred = mapped
+            }
+        }
+        guard let glyph = (custom ?? UIImage(systemName: preferred, withConfiguration: configuration) ?? UIImage(systemName: symbol, withConfiguration: configuration))?.withTintColor(.white, renderingMode: .alwaysOriginal) else {
             return
         }
         let fitted = glyph.size.width > 0.0 && glyph.size.height > 0.0 ? min(1.0, min(19.0 / glyph.size.width, 19.0 / glyph.size.height)) : 1.0

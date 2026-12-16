@@ -10,7 +10,7 @@ import SGItemListUI
 import SGSimpleSettings
 import SGStrings
 
-private enum AyuAppearanceSection: Int32, SGItemListSection { case preview, media, visibility, dim, blur, rows, newYear, effects, amount, size, reset, personal, glass, icons, oled }
+private enum AyuAppearanceSection: Int32, SGItemListSection { case preview, media, visibility, dim, blur, rows, personal, icons, oled, glass, newYear, effects, amount, size, reset }
 private enum AyuAppearanceToggle: Hashable { case enabled, motion, newYear, newYearAuto, particles, particlesInChats, seasonal, drift, fireworks, parallax, adaptiveIcons, oled }
 private enum AyuAppearanceSlider: Hashable { case dim, blur, rows, amount, size, glass }
 private enum AyuAppearanceAction: Hashable { case photo, video, wallpaper, reset, particleKind, particleMix, selectKind(Int32), previewKind(Int32), font, badge, effects, iconColor }
@@ -26,7 +26,10 @@ private enum AyuAppearanceEntry: ItemListNodeEntry {
     var stableId: Int {
         switch self { case .preview: return 0; case let .setting(value): return value.stableId + 1; case let .kindOption(id, _, _, _): return id }
     }
-    static func < (lhs: AyuAppearanceEntry, rhs: AyuAppearanceEntry) -> Bool { lhs.stableId < rhs.stableId }
+    static func < (lhs: AyuAppearanceEntry, rhs: AyuAppearanceEntry) -> Bool {
+        if lhs.section != rhs.section { return lhs.section < rhs.section }
+        return lhs.stableId < rhs.stableId
+    }
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         switch self {
         case let .preview(scope, settings):
@@ -192,14 +195,15 @@ public func ayuGramAppearanceController(context: AccountContext, scope: AyuGramA
             .action(id: 2, section: .media, actionType: .video, text: i18n("Ayu.ChooseVideo", locale), kind: .generic),
             .toggle(id: 3, section: .visibility, settingName: .enabled, value: scope == .chatList ? settings.chatList : settings.conversations, text: i18n("Ayu.ShowBackground", locale), enabled: true),
             .toggle(id: 4, section: .visibility, settingName: .motion, value: settings.animateVideo, text: data.strings.WallpaperPreview_Motion, enabled: settings.isVideo),
-            .header(id: 5, section: .dim, text: i18n("Ayu.BackgroundDimming", locale), badge: nil),
+            .header(id: 5, section: .dim, text: i18n("Ayu.BackgroundDimming", locale) + " · " + String(Int((settings.dim * 100).rounded())) + "%", badge: nil),
             .rangedPercentageSlider(id: 6, section: .dim, settingName: .dim, value: Int32((settings.dim * 100).rounded()), minimum: 20, maximum: 90),
-            .header(id: 7, section: .blur, text: data.strings.WallpaperPreview_Blurred, badge: nil),
+            .header(id: 7, section: .blur, text: data.strings.WallpaperPreview_Blurred + " · " + String(Int((settings.blur * 100).rounded())) + "%", badge: nil),
             .rangedPercentageSlider(id: 8, section: .blur, settingName: .blur, value: Int32((settings.blur * 100).rounded()), minimum: 0, maximum: 100)
         ]
+        if !settings.isVideo { settingsEntries.removeAll { $0.stableId == 4 } }
         if scope == .chatList {
             settingsEntries += [
-                .header(id: 9, section: .rows, text: i18n("Ayu.RowOpacity", locale), badge: nil),
+                .header(id: 9, section: .rows, text: i18n("Ayu.RowOpacity", locale) + " · " + String(Int((settings.rowOpacity * 100).rounded())) + "%", badge: nil),
                 .rangedPercentageSlider(id: 10, section: .rows, settingName: .rows, value: Int32((settings.rowOpacity * 100).rounded()), minimum: 35, maximum: 100)
             ]
             let stored = AyuGramAppearance.shared.settings
@@ -225,7 +229,7 @@ public func ayuGramAppearanceController(context: AccountContext, scope: AyuGramA
                 .header(id: 46, section: .size, text: i18n("Ayu.ParticlesSize", locale) + " · " + String(Int((effects.size * 100).rounded())) + "%", badge: nil),
                 .rangedPercentageSlider(id: 47, section: .size, settingName: .size, value: Int32((effects.size * 100).rounded()), minimum: 50, maximum: 200),
                 .notice(id: 48, section: .size, text: i18n("Ayu.ParticlesSliderHint", locale)),
-                .disclosure(id: 50, section: .reset, link: .wallpaper, text: i18n("Ayu.ConversationBackground", locale))
+                .disclosure(id: 50, section: .media, link: .wallpaper, text: i18n("Ayu.ConversationBackground", locale))
             ]
             if expanded {
                 let options: [(Int32, String)] = [(1, "Ayu.ParticlesFlakes"), (0, "Ayu.ParticlesSnow"), (2, "Ayu.ParticlesSakura"), (3, "Ayu.ParticlesStars"), (4, "Ayu.ParticlesLeaves"), (5, "Ayu.ParticlesRain"), (-1, "Ayu.ParticlesSeasonal")]
@@ -276,8 +280,17 @@ public func ayuGramAppearanceController(context: AccountContext, scope: AyuGramA
             settingsEntries.append(.toggle(id: 75, section: .oled, settingName: .oled, value: AyuGramOLEDMode.isEnabled, text: i18n("Ayu.OLED", locale), enabled: true))
             settingsEntries.append(.notice(id: 76, section: .oled, text: i18n("Ayu.OLED.Info", locale)))
         }
-        let entries: [AyuAppearanceEntry] = ([.preview(scope, settings)] + settingsEntries.map(AyuAppearanceEntry.setting) + kindOptions).sorted(by: { $0.stableId < $1.stableId })
-        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(scope == .chatList ? data.strings.Appearance_Title : data.strings.Wallpaper_Title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
+        let hasBackground = settings.fileName != nil && (scope == .chatList ? settings.chatList : settings.conversations)
+        if !hasBackground {
+            settingsEntries.removeAll { (4...10).contains($0.stableId) }
+        }
+        if scope == .chatList && !settings.effects.particles {
+            settingsEntries.removeAll { (17...27).contains($0.stableId) || $0.stableId == 40 || (44...48).contains($0.stableId) }
+            kindOptions.removeAll()
+        }
+        let entries: [AyuAppearanceEntry] = ([.preview(scope, settings)] + settingsEntries.map(AyuAppearanceEntry.setting) + kindOptions).sorted()
+        let title = locale.hasPrefix("ru") ? "Фон, шрифты и эффекты" : "Backgrounds, fonts and effects"
+        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(scope == .chatList ? title : data.strings.Wallpaper_Title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         return (state, (ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks), arguments))
     }
     let controller = ItemListController(context: context, state: signal)

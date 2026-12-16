@@ -330,6 +330,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         controllers.append(chatListController)
         let musicController = SkygramMusicController(context: self.context)
         if SkygramMusicPreferences.showTab { controllers.append(musicController) }
+        AyuGramTabBarLayout.tag(musicController.tabBarItem, id: "music")
         self.skygramMusicController = musicController
         
         var restoreSettignsController: (ViewController & SettingsController)?
@@ -1330,16 +1331,33 @@ private final class SkygramActivityCapsule: UIButton {
     private var dismissed = false
     private var lastKind = ""
     private var foreground = UIApplication.shared.applicationState == .active
-    private var previousText = ""
+    private let symbol = UIImageView()
+    private let summaryLabel = UILabel()
+    private let disclosure = UIImageView(image: UIImage(systemName: "chevron.down"))
+    private let detailLabels = (0..<4).map { _ in UILabel() }
+    private var lastLayout: CGRect = .zero
 
     init(context: AccountContext) {
         self.context = context
         self.live = SkygramLiveStatus.status(context.account.id.int64)
         super.init(frame: .zero)
         backgroundColor = .black
-        setTitleColor(.white, for: .normal)
-        titleLabel?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        titleLabel?.lineBreakMode = .byTruncatingTail
+        layer.cornerCurve = .continuous
+        layer.borderWidth = 1 / UIScreen.main.scale
+        layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        symbol.contentMode = .scaleAspectFit
+        disclosure.contentMode = .scaleAspectFit
+        disclosure.tintColor = .lightGray
+        addSubview(symbol)
+        addSubview(disclosure)
+        for label in [summaryLabel] + detailLabels {
+            label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+            label.textColor = .white
+            label.lineBreakMode = .byTruncatingTail
+            label.isAccessibilityElement = false
+            addSubview(label)
+        }
+        isAccessibilityElement = true
         clipsToBounds = true
         isHidden = true
         addTarget(self, action: #selector(pressed), for: .touchUpInside)
@@ -1376,6 +1394,7 @@ private final class SkygramActivityCapsule: UIButton {
     }
 
     @objc private func pressed() {
+        SkygramTapSound.play()
         expanded.toggle()
         render()
     }
@@ -1411,17 +1430,17 @@ private final class SkygramActivityCapsule: UIButton {
         }
         var rows: [(String, String, String)] = []
         if let since = live.recordedSince {
-            rows.append(("record", "● " + time(now.timeIntervalSince(since)), ru ? "Запись" : "Recording"))
+            rows.append(("record", time(now.timeIntervalSince(since)), ru ? "Запись" : "Recording"))
         }
         let count = activeDownloads + live.downloads
-        if count > 0 { rows.append(("download", "↓ " + String(count), ru ? "Загрузки" : "Downloads")) }
+        if count > 0 { rows.append(("download", String(count), ru ? "Загрузки" : "Downloads")) }
         if let end = live.deadline, end > now {
-            rows.append(("timer", "◷ " + time(ceil(end.timeIntervalSince(now))), ru ? "Таймер сна" : "Sleep timer"))
+            rows.append(("timer", time(ceil(end.timeIntervalSince(now))), ru ? "Таймер сна" : "Sleep timer"))
         } else if live.endOfTrack {
-            rows.append(("timer", "◷ ♫", ru ? "До конца трека" : "End of track"))
+            rows.append(("timer", "♫", ru ? "До конца трека" : "End of track"))
         }
         if !live.title.isEmpty {
-            rows.append(("music", live.playing ? "♫  ▂▅▃▆" : "♫  Ⅱ", SkygramDetail.islandPrivate.enabled ? (ru ? "Музыка" : "Music") : live.title))
+            rows.append(("music", live.playing ? (ru ? "Играет" : "Playing") : (ru ? "Пауза" : "Paused"), SkygramDetail.islandPrivate.enabled ? (ru ? "Музыка" : "Music") : live.title))
         }
         let kind = rows.first?.0 ?? ""
         if kind != lastKind || !enabled {
@@ -1440,38 +1459,66 @@ private final class SkygramActivityCapsule: UIButton {
         }
         guard visible, let first = rows.first else {
             isHidden = true
-            previousText = ""
-            setTitle(nil, for: .normal)
+            layer.removeAllAnimations()
+            lastLayout = .zero
+            summaryLabel.text = nil
+            detailLabels.forEach { $0.text = nil }
+            accessibilityHint = nil
             accessibilityLabel = nil
             return
         }
-        let full = rows.map { $0.1 + "  " + $0.2 }.joined(separator: "\n")
-        let title = expanded ? full : first.1 + (rows.count > 1 ? "  +\(rows.count - 1)" : "")
+        let full = rows.map { $0.2 + ", " + $0.1 }.joined(separator: ". ")
         accessibilityLabel = full
-        accessibilityHint = ru ? "Нажмите для раскрытия, смахните вверх, чтобы скрыть. Удерживайте для паузы музыки." : "Tap to expand, swipe up to hide, hold to pause music."
-        let height: CGFloat = expanded ? CGFloat(22 * rows.count + 20) : 32
-        let width: CGFloat = min(availableWidth - 32, expanded ? 292 : (rows.count > 1 ? 128 : 100))
+        accessibilityValue = expanded ? (ru ? "Развёрнуто" : "Expanded") : (ru ? "Свёрнуто" : "Collapsed")
+        let canToggle = !live.title.isEmpty && live.recordedSince == nil
+        accessibilityHint = (ru ? "Нажмите, чтобы изменить размер. Смахните вверх, чтобы скрыть." : "Tap to resize. Swipe up to hide.") + (canToggle ? (ru ? " Удерживайте для управления музыкой." : " Hold to control playback.") : "")
+        let icon: String
+        switch kind {
+        case "record": icon = "mic.fill"; symbol.tintColor = .systemRed
+        case "download": icon = "arrow.down.circle.fill"; symbol.tintColor = .systemTeal
+        case "timer": icon = "moon.fill"; symbol.tintColor = .systemOrange
+        default: icon = live.playing ? "waveform" : "pause.fill"; symbol.tintColor = .systemGreen
+        }
+        symbol.image = UIImage(systemName: icon)
+        let short = first.1 + (rows.count > 1 ? "  +\(rows.count - 1)" : "")
+        summaryLabel.text = expanded ? first.2 : short
+        let compactWidth = ceil((short as NSString).size(withAttributes: [.font: summaryLabel.font as Any]).width) + 66
+        let height: CGFloat = expanded ? CGFloat(26 * rows.count + 24) : 34
+        let width: CGFloat = min(availableWidth - 32, expanded ? 324 : max(100, compactWidth))
         let target = CGRect(x: floor((availableWidth - width) / 2), y: top, width: width, height: height)
         let entering = isHidden
-        if entering || frame != target { superview?.bringSubviewToFront(self) }
+        if entering || lastLayout != target { superview?.bringSubviewToFront(self) }
         isHidden = false
         let animate = !UIAccessibility.isReduceMotionEnabled && SkygramStyledSurface.motion.enabled && context?.sharedContext.currentPresentationData.with({ $0.reduceMotion }) != true
         if entering {
-            frame = animate ? CGRect(x: target.midX - 40, y: top - 40, width: 80, height: 24) : target
+            frame = animate ? CGRect(x: target.midX - 40, y: top - 28, width: 80, height: 24) : target
             alpha = animate ? 0 : 1
         }
-        if previousText != title || entering {
-            titleLabel?.numberOfLines = expanded ? rows.count : 1
-            titleLabel?.textAlignment = .center
-            setTitle(title, for: .normal)
-            previousText = title
+        for (index, label) in detailLabels.enumerated() {
+            label.isHidden = !expanded || index >= rows.count
+            if label.isHidden { label.text = nil; continue }
+            let row = rows[index]
+            label.text = index == 0 ? row.1 : row.1 + "   " + row.2
+            label.textAlignment = index == 0 ? .right : .left
+            label.textColor = index == 0 ? symbol.tintColor : .lightGray
         }
-        guard entering || frame != target else { return }
-        UIView.animate(withDuration: animate ? 0.42 : 0, delay: 0, usingSpringWithDamping: 0.83, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+        guard entering || lastLayout != target else { return }
+        lastLayout = target
+        let expanded = self.expanded
+        UIView.animate(withDuration: animate ? 0.32 : 0, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             self.frame = target
             self.alpha = 1
             self.layer.cornerRadius = min(height / 2, 24)
-            self.layoutIfNeeded()
+            let y: CGFloat = expanded ? 12 : 5
+            self.symbol.frame = CGRect(x: 12, y: y + 3, width: 18, height: 18)
+            self.disclosure.bounds = CGRect(x: 0, y: 0, width: 11, height: 11)
+            self.disclosure.center = CGPoint(x: width - 18, y: y + 12)
+            self.disclosure.transform = expanded ? CGAffineTransform(rotationAngle: .pi) : .identity
+            self.summaryLabel.frame = CGRect(x: 37, y: y, width: max(0, width - (expanded ? 146 : 64)), height: 24)
+            for (index, label) in self.detailLabels.enumerated() {
+                let left: CGFloat = index == 0 ? max(37, width - 106) : 37
+                label.frame = CGRect(x: left, y: y + CGFloat(index * 26), width: max(0, width - left - 32), height: 24)
+            }
         }
     }
 }

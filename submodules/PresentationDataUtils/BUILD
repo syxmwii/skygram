@@ -12,6 +12,7 @@ swift_library(
     deps = [
         "//submodules/AnimatedCountLabelNode:AnimatedCountLabelNode",
         "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
+        "//Swiftgram/SGStrings:SGStrings",
         "//submodules/AsyncDisplayKit:AsyncDisplayKit",
         "//submodules/ComponentFlow:ComponentFlow",
         "//submodules/SegmentedControlNode:SegmentedControlNode",

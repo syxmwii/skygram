@@ -15,10 +15,14 @@ final class AyuGramConversationPreviewItem: ListViewItem, ItemListItem {
     let context: AccountContext
     let data: ItemListPresentationData
     let settings: AyuGramAppearanceSettings
+    let previewData: PresentationData?
+    let previewDark: Bool?
     let sectionId: ItemListSectionId
     var isAlwaysPlain: Bool { true }
 
-    init(context: AccountContext, data: ItemListPresentationData, settings: AyuGramAppearanceSettings, sectionId: ItemListSectionId) {
+    init(context: AccountContext, data: ItemListPresentationData, settings: AyuGramAppearanceSettings, sectionId: ItemListSectionId, previewData: PresentationData? = nil, previewDark: Bool? = nil) {
+        self.previewData = previewData
+        self.previewDark = previewDark
         self.context = context
         self.data = data
         self.settings = settings
@@ -87,7 +91,8 @@ private final class AyuGramConversationPreviewNode: ListViewItemNode {
 
     func update(_ item: AyuGramConversationPreviewItem, params: ListViewItemLayoutParams) -> ListViewItemNodeLayout {
         let context = item.context
-        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let current = item.previewData ?? context.sharedContext.currentPresentationData.with { $0 }
+        let presentationData = item.previewDark.map { skygramStylePreviewData(current, dark: $0) } ?? current
         let theme = presentationData.theme
         let width = max(160.0, params.width - params.leftInset - params.rightInset - 32.0)
 

@@ -119,7 +119,7 @@ private enum AyuScreenToggle: Equatable, Codable {
     case offlineAfterSending, readOnSend, quickToggle
     case ignoreProtection, screenshots, ignoreIOSRestrictions, sensitiveContent, nsfwFilter, loudWarning
     case history, premium
-    case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, retainMine, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
+    case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, retainMine, hideDeletedBots, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
     case musicTab, checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
     case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
@@ -481,6 +481,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.header(id: 290, section: .history, text: s("Ayu.History")))
     entries.append(.toggle(id: 300, section: .history, key: .history, symbol: "clock.arrow.circlepath", tint: .teal, title: s("Ayu.History"), subtitle: nil, value: privacy.messageHistory, enabled: true))
     entries.append(.toggle(id: 305, section: .history, key: .retainMine, symbol: "trash.slash.fill", tint: .indigo, title: swipeRussian ? "Показывать сообщения, удалённые мной" : "Show messages I deleted", subtitle: swipeRussian ? "Сохранять на этом устройстве свои сообщения при удалении. Повторное удаление стирает копию." : "Keep a local copy of your own messages when deleting them. Delete again to remove the copy.", value: extra.retainMyDeletedMessages, enabled: true))
+    entries.append(.toggle(id: 307, section: .history, key: .hideDeletedBots, symbol: "eye.slash.fill", tint: .gray, title: swipeRussian ? "Не показывать удалённые сообщения от ботов" : "Hide deleted messages from bots", subtitle: swipeRussian ? "Скрывает копии в чатах и истории удалений. Их можно вернуть, выключив настройку." : "Hides copies in chats and deletion history. Turn off to show them again.", value: extra.hideDeletedBotMessages, enabled: true))
     entries.append(.toggle(id: 310, section: .history, key: .dimDeleted, symbol: "circle.lefthalf.filled", tint: .red, title: s("Ayu.DimDeleted"), subtitle: nil, value: extra.dimDeletedMessages, enabled: true))
     entries.append(.link(id: 320, section: .history, link: .history, symbol: "trash.fill", tint: .red, title: s("Ayu.ViewDeleted"), label: ""))
 
@@ -554,14 +555,14 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.link(id: 830, section: .aiStyle, link: .aiTypingSpeed, symbol: "gauge.medium", tint: .blue, title: s("Ayu.AITypingSpeed"), label: speedLabel))
 
     entries.append(.header(id: 840, section: .appearance, text: s("Skygram.Appearance.Title")))
-    entries.append(.link(id: 850, section: .appearance, link: .visualStyle, symbol: "paintpalette.fill", tint: .purple, title: locale.lowercased().hasPrefix("ru") ? "Стиль интерфейса" : "Interface style", label: ""))
+    entries.append(.link(id: 850, section: .appearance, link: .visualStyle, symbol: "paintpalette.fill", tint: .purple, title: swipeRussian ? "Стиль интерфейса" : "Interface style", label: DesignStyle.current == .classic ? "Telegram" : DesignStyle.current.title))
     let messageStyle = data.chatBubbleCorners.bubbleMode ? (swipeRussian ? "Пузыри" : "Bubbles") : (swipeRussian ? "Без пузырей" : "Plain")
     entries.append(.link(id: 855, section: .appearance, link: .messageStyle, symbol: "text.alignleft", tint: .blue, title: swipeRussian ? "Стиль сообщений" : "Message Style", label: messageStyle))
     let schedule = SkygramSchedule.current
     entries.append(.toggle(id: 860, section: .appearance, key: .styleSchedule, symbol: "sunrise.fill", tint: .orange, title: swipeRussian ? "Стиль по расписанию" : "Scheduled style", subtitle: nil, value: schedule.enabled, enabled: true))
     entries.append(.link(id: 870, section: .appearance, link: .editSchedule, symbol: "clock.fill", tint: .indigo, title: swipeRussian ? "Дневной и ночной стиль" : "Day and night styles", label: String(format: "%02d:00 / %02d:00", schedule.dayHour, schedule.nightHour)))
     if hasAppearance {
-        entries.append(.link(id: 880, section: .appearance, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
+        entries.append(.link(id: 880, section: .appearance, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: swipeRussian ? "Фон, шрифты и эффекты" : "Backgrounds, fonts and effects", label: ""))
     }
     entries.append(.link(id: 890, section: .appearance, link: .glass, symbol: "sparkles", tint: .teal, title: s("Skygram.Glass.Title"), label: ""))
     if hasAppearance {
@@ -816,6 +817,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .disableLinkWarning: settings.updateExtra { $0.disableLinkWarning = value }
     case .disableGreeting: settings.updateExtra { $0.disableGreetingSticker = value }
     case .retainMine: settings.updateExtra { $0.retainMyDeletedMessages = value }
+    case .hideDeletedBots: settings.updateExtra { $0.hideDeletedBotMessages = value }
     case .dimDeleted: settings.updateExtra { $0.dimDeletedMessages = value }
     case .repeatMessage: settings.updateExtra { $0.repeatMessage = value }
     case .confirmStickers: settings.updateExtra { $0.confirmStickers = value }

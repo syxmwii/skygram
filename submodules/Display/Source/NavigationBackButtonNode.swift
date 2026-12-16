@@ -119,6 +119,7 @@ public class NavigationBackButtonNode: ASControlNode {
         self.touchCount = max(0, self.touchCount - touches.count)
         
         if previousTouchCount != 0 && self.touchCount == 0 && self.isEnabled && self.touchInsideApparentBounds(touches.first!) {
+            SkygramTapSound.play()
             self.pressed()
         }
     }

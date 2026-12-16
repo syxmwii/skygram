@@ -522,6 +522,7 @@ final class TabBarControllerNode: ASDisplayNode {
                                 return
                             }
                             if let index = self.tabBarItems.firstIndex(where: { AnyHashable(ObjectIdentifier($0.item)) == itemId }) {
+                                if !isLongTap { SkygramTapSound.play() }
                                 self.itemSelected(index, isLongTap, [])
                             }
                         },

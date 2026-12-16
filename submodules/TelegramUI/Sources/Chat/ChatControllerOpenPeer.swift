@@ -137,6 +137,17 @@ extension ChatControllerImpl {
     }
     
     func openPeer(peer: EnginePeer?, navigation: ChatControllerInteractionNavigateToPeer, fromMessage: MessageReference?, fromReactionMessageId: EngineMessage.Id? = nil, expandAvatar: Bool = false, peerTypes: ReplyMarkupButtonAction.PeerTypes? = nil, skipAgeVerification: Bool = false) {
+        let open: () -> Void = { [weak self] in
+            self?.openPeerAfterBotWarning(peer: peer, navigation: navigation, fromMessage: fromMessage, fromReactionMessageId: fromReactionMessageId, expandAvatar: expandAvatar, peerTypes: peerTypes, skipAgeVerification: skipAgeVerification)
+        }
+        if case let .user(user)? = peer, user.botInfo != nil, user.id != self.chatLocation.peerId {
+            self.confirmBotAction(.open, proceed: open)
+        } else {
+            open()
+        }
+    }
+
+    private func openPeerAfterBotWarning(peer: EnginePeer?, navigation: ChatControllerInteractionNavigateToPeer, fromMessage: MessageReference?, fromReactionMessageId: EngineMessage.Id? = nil, expandAvatar: Bool = false, peerTypes: ReplyMarkupButtonAction.PeerTypes? = nil, skipAgeVerification: Bool = false) {
         let _ = self.presentVoiceMessageDiscardAlert(action: { [weak self] in
             guard let self else {
                 return
@@ -247,7 +258,7 @@ extension ChatControllerImpl {
                                         }
                                         if require && !skipAgeVerification {
                                             presentAgeVerification(context: self.context, parentController: self, completion: {
-                                                self.openPeer(peer: peer, navigation: navigation, fromMessage: fromMessage, fromReactionMessageId: fromReactionMessageId, expandAvatar: expandAvatar, peerTypes: peerTypes)
+                                                self.openPeerAfterBotWarning(peer: peer, navigation: navigation, fromMessage: fromMessage, fromReactionMessageId: fromReactionMessageId, expandAvatar: expandAvatar, peerTypes: peerTypes, skipAgeVerification: skipAgeVerification)
                                             })
                                         } else {
                                             if case let .channel(channel) = peer, channel.isForumOrMonoForum {

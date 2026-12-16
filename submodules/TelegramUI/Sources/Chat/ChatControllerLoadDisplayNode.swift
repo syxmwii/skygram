@@ -2558,65 +2558,33 @@ extension ChatControllerImpl {
                 strongSelf.interfaceInteraction?.displaySlowmodeTooltip(node.view, rect)
                 return false
             }
-            strongSelf.presentPaidMessageAlertIfNeeded(completion: { [weak self] postpone in
-                guard let strongSelf = self else {
-                    return
-                }
-                strongSelf.enqueueChatContextResult(results, result, postpone: postpone)
-            })
+            strongSelf.confirmBotAction(.send) { [weak self] in
+                guard let self, canSendMessagesToChat(self.presentationInterfaceState) else { return }
+                self.presentPaidMessageAlertIfNeeded(completion: { [weak self] postpone in
+                    self?.enqueueChatContextResult(results, result, postpone: postpone)
+                })
+            }
             return true
         }, sendBotCommand: { [weak self] botPeer, command in
-            if let strongSelf = self, canSendMessagesToChat(strongSelf.presentationInterfaceState) {
-                if let peer = strongSelf.presentationInterfaceState.renderedPeer?.peer {
-                    let messageText: String
-                    if let addressName = botPeer.addressName {
-                        if peer is TelegramUser {
-                            messageText = command
-                        } else {
-                            messageText = command + "@" + addressName
-                        }
-                    } else {
-                        messageText = command
-                    }
-                            
-                    let sendNormally: () -> Void = { [weak self] in
-                        guard let strongSelf = self else {
-                            return
-                        }
-                        let replyMessageSubject = strongSelf.presentationInterfaceState.interfaceState.replyMessageSubject
-                        strongSelf.chatDisplayNode.setupSendActionOnViewUpdate({
-                            if let strongSelf = self {
-                                strongSelf.chatDisplayNode.collapseInput()
-
-                                strongSelf.updateChatPresentationInterfaceState(animated: true, interactive: false, {
-                                    $0.updatedInterfaceState { $0.withUpdatedReplyMessageSubject(nil).withUpdatedSendMessageEffect(nil).withUpdatedPostSuggestionState(nil).withUpdatedComposeInputState(ChatTextInputState(inputText: NSAttributedString(string: ""))).withUpdatedComposeDisableUrlPreviews([]) }
-                                })
+            guard let self, canSendMessagesToChat(self.presentationInterfaceState) else { return }
+            self.confirmBotAction(.send) { [weak self] in
+                if let strongSelf = self, canSendMessagesToChat(strongSelf.presentationInterfaceState) {
+                    if let peer = strongSelf.presentationInterfaceState.renderedPeer?.peer {
+                        let messageText: String
+                        if let addressName = botPeer.addressName {
+                            if peer is TelegramUser {
+                                messageText = command
+                            } else {
+                                messageText = command + "@" + addressName
                             }
-                        }, nil)
-                        var attributes: [EngineMessage.Attribute] = []
-                        let entities = generateTextEntities(messageText, enabledTypes: .all)
-                        if !entities.isEmpty {
-                            attributes.append(TextEntitiesMessageAttribute(entities: entities))
-                        }
-                        strongSelf.sendMessages([.message(text: messageText, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: strongSelf.chatLocation.threadId, replyToMessageId: replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
-                        strongSelf.interfaceInteraction?.updateShowCommands { _ in
-                            return false
-                        }
-                    }
-
-                    guard let peerId = strongSelf.chatLocation.peerId else {
-                        sendNormally()
-                        return
-                    }
-
-                    let _ = (strongSelf.context.engine.peers.peerCommands(id: peerId)
-                    |> take(1)
-                    |> deliverOnMainQueue).startStandalone(next: { [weak self] peerCommands in
-                        guard let strongSelf = self else {
-                            return
+                        } else {
+                            messageText = command
                         }
 
-                        if let resolved = resolveEphemeralBotCommand(text: messageText, peerCommands: peerCommands, forcedBotPeerId: botPeer.id) {
+                        let sendNormally: () -> Void = { [weak self] in
+                            guard let strongSelf = self else {
+                                return
+                            }
                             let replyMessageSubject = strongSelf.presentationInterfaceState.interfaceState.replyMessageSubject
                             strongSelf.chatDisplayNode.setupSendActionOnViewUpdate({
                                 if let strongSelf = self {
@@ -2627,21 +2595,56 @@ extension ChatControllerImpl {
                                     })
                                 }
                             }, nil)
-
-                            var attributes: [EngineMessage.Attribute] = [
-                                EphemeralOutgoingMessageAttribute(botPeerId: resolved.botPeerId, randomId: 0, state: .sending)
-                            ]
-                            if !resolved.entities.isEmpty {
-                                attributes.append(TextEntitiesMessageAttribute(entities: resolved.entities))
+                            var attributes: [EngineMessage.Attribute] = []
+                            let entities = generateTextEntities(messageText, enabledTypes: .all)
+                            if !entities.isEmpty {
+                                attributes.append(TextEntitiesMessageAttribute(entities: entities))
                             }
-                            strongSelf.sendMessages([.message(text: resolved.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: strongSelf.chatLocation.threadId, replyToMessageId: replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+                            strongSelf.sendMessages([.message(text: messageText, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: strongSelf.chatLocation.threadId, replyToMessageId: replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
                             strongSelf.interfaceInteraction?.updateShowCommands { _ in
                                 return false
                             }
-                        } else {
-                            sendNormally()
                         }
-                    })
+
+                        guard let peerId = strongSelf.chatLocation.peerId else {
+                            sendNormally()
+                            return
+                        }
+
+                        let _ = (strongSelf.context.engine.peers.peerCommands(id: peerId)
+                        |> take(1)
+                        |> deliverOnMainQueue).startStandalone(next: { [weak self] peerCommands in
+                            guard let strongSelf = self else {
+                                return
+                            }
+
+                            if let resolved = resolveEphemeralBotCommand(text: messageText, peerCommands: peerCommands, forcedBotPeerId: botPeer.id) {
+                                let replyMessageSubject = strongSelf.presentationInterfaceState.interfaceState.replyMessageSubject
+                                strongSelf.chatDisplayNode.setupSendActionOnViewUpdate({
+                                    if let strongSelf = self {
+                                        strongSelf.chatDisplayNode.collapseInput()
+
+                                        strongSelf.updateChatPresentationInterfaceState(animated: true, interactive: false, {
+                                            $0.updatedInterfaceState { $0.withUpdatedReplyMessageSubject(nil).withUpdatedSendMessageEffect(nil).withUpdatedPostSuggestionState(nil).withUpdatedComposeInputState(ChatTextInputState(inputText: NSAttributedString(string: ""))).withUpdatedComposeDisableUrlPreviews([]) }
+                                        })
+                                    }
+                                }, nil)
+
+                                var attributes: [EngineMessage.Attribute] = [
+                                    EphemeralOutgoingMessageAttribute(botPeerId: resolved.botPeerId, randomId: 0, state: .sending)
+                                ]
+                                if !resolved.entities.isEmpty {
+                                    attributes.append(TextEntitiesMessageAttribute(entities: resolved.entities))
+                                }
+                                strongSelf.sendMessages([.message(text: resolved.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: strongSelf.chatLocation.threadId, replyToMessageId: replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+                                strongSelf.interfaceInteraction?.updateShowCommands { _ in
+                                    return false
+                                }
+                            } else {
+                                sendNormally()
+                            }
+                        })
+                    }
                 }
             }
         }, sendShortcut: { [weak self] shortcutId in
@@ -2717,7 +2720,9 @@ extension ChatControllerImpl {
             })
         }, sendBotStart: { [weak self] payload in
             if let strongSelf = self, canSendMessagesToChat(strongSelf.presentationInterfaceState) {
-                strongSelf.startBot(payload)
+                strongSelf.confirmBotAction(.open) { [weak self] in
+                    self?.startBot(payload)
+                }
             }
         }, botSwitchChatWithPayload: { [weak self] peerId, payload in
             // The location may be a forum topic or a comment thread, not only a plain peer; the
@@ -4429,7 +4434,13 @@ extension ChatControllerImpl {
             if let strongSelf = self {
                 // nil: this arrives from ChatPanelInterfaceInteraction (menu / inline-bot panels),
                 // which have no inline loading state and whose sources never raise the panel anyway.
-                strongSelf.controllerInteraction?.openWebView(buttonText, url, simple, source, nil)
+                if case .inline = source {
+                    strongSelf.confirmBotAction(.open) { [weak self] in
+                        self?.controllerInteraction?.openWebView(buttonText, url, simple, source, nil)
+                    }
+                } else {
+                    strongSelf.controllerInteraction?.openWebView(buttonText, url, simple, source, nil)
+                }
             }
         }, updateShowWebView: { [weak self] f in
             if let strongSelf = self {

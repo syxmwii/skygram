@@ -675,6 +675,35 @@ struct SkygramForecast: Decodable {
         }
     }
 
+    var range: (low: Double, high: Double)? {
+        let samples = hourly.temperature_2m.prefix(count).compactMap { $0 }
+        guard let low = samples.min(), let high = samples.max() else { return nil }
+        return (low, high)
+    }
+
+    func condition(russian: Bool) -> String {
+        switch current.weather_code {
+        case 0: return russian ? "Ясно" : "Clear"
+        case 1, 2: return russian ? "Переменная облачность" : "Partly cloudy"
+        case 3: return russian ? "Пасмурно" : "Overcast"
+        case 45, 48: return russian ? "Туман" : "Fog"
+        case 51...57: return russian ? "Морось" : "Drizzle"
+        case 61...67, 80...82: return russian ? "Дождь" : "Rain"
+        case 71...77, 85, 86: return russian ? "Снег" : "Snow"
+        case 95...99: return russian ? "Гроза" : "Thunderstorm"
+        default: return russian ? "Сейчас" : "Now"
+        }
+    }
+
+    func hourlySymbol(_ index: Int) -> String {
+        guard (0..<count).contains(index), let code = hourly.weather_code[index] else { return "—" }
+        if let day = hourly.is_day, day.indices.contains(index), day[index] == 0 {
+            if code == 0 { return "🌙" }
+            if code == 1 || code == 2 { return "☁️" }
+        }
+        return Self.symbol(code)
+    }
+
     var temperature: String { Self.symbol(current.weather_code) + String(format: " %.0f°", current.temperature_2m) }
 
     // A single location in memory, shared between the search pills and the forecast.
@@ -763,7 +792,6 @@ final class SkygramForecastController: ViewController {
     }
 
     private func render() {
-        scroll.setContentOffset(.zero, animated: false)
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let theme = data.theme.list
         func row(_ fields: [String], hero: Bool = false) {
@@ -777,14 +805,17 @@ final class SkygramForecastController: ViewController {
             let backing = UIView()
             backing.backgroundColor = hero ? theme.itemAccentColor.withAlphaComponent(0.13) : theme.itemBlocksBackgroundColor
             backing.layer.cornerRadius = hero ? 26 : 16
+            backing.layer.cornerCurve = .continuous
+            backing.frame = group.bounds
             backing.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             group.insertSubview(backing, at: 0)
             for (index, text) in fields.enumerated() {
                 let label = UILabel()
                 label.text = text
                 label.textColor = hero && index == 0 ? theme.itemAccentColor : theme.itemPrimaryTextColor
-                label.font = hero && index == 0 ? Font.semibold(42) : Font.regular(16)
-                label.numberOfLines = hero ? 0 : 1
+                label.font = hero && index == 0 ? UIFont.monospacedDigitSystemFont(ofSize: 50, weight: .medium) : .preferredFont(forTextStyle: hero && index == 1 ? .headline : .subheadline)
+                label.adjustsFontForContentSizeCategory = true
+                label.numberOfLines = 0
                 label.textAlignment = .center
                 label.adjustsFontSizeToFitWidth = !hero
                 group.addArrangedSubview(label)
@@ -796,9 +827,15 @@ final class SkygramForecastController: ViewController {
             else if task != nil { row([ru ? "Обновление…" : "Updating…"]) }
             let wind = String(format: "%.1f", forecast.current.wind_speed_10m / 3.6)
             let humidity = forecast.current.relative_humidity_2m
-            row([forecast.temperature, ru ? "Ветер \(wind) м/с · Влажность \(humidity)%" : "Wind \(wind) m/s · Humidity \(humidity)%"], hero: true)
+            var overview = [forecast.temperature, forecast.condition(russian: ru)]
+            if let range = forecast.range {
+                let interval = ru ? "Ближайшие часы" : "Coming hours"
+                overview.append(interval + String(format: "   ↓ %.0f°   ↑ %.0f°", range.low, range.high))
+            }
+            row(overview, hero: true)
+            row([ru ? "Ветер \(wind) м/с" : "Wind \(wind) m/s", ru ? "Влажность \(humidity)%" : "Humidity \(humidity)%"])
             let format = DateFormatter()
-            format.timeZone = TimeZone(identifier: forecast.timezone)
+            format.timeZone = TimeZone(identifier: forecast.timezone) ?? .current
             format.dateFormat = "HH:mm"
             var localCalendar = Calendar(identifier: .gregorian)
             localCalendar.timeZone = format.timeZone
@@ -821,24 +858,62 @@ final class SkygramForecastController: ViewController {
                 stack.addArrangedSubview(chart)
                 selector.changed?(metric)
             }
-            row([ru ? "Местное время" : "Local time", ru ? "Осадки" : "Rain"])
-            let hours = forecast.hourly
-            for index in 0..<forecast.count {
-                let date = Date(timeIntervalSince1970: hours.time[index])
-                if index > 0 && !localCalendar.isDate(date, inSameDayAs: Date(timeIntervalSince1970: hours.time[index - 1])) {
-                    row([ru ? "Следующий день" : "Next day"])
+            if forecast.count > 0 {
+                let title = UILabel()
+                title.text = ru ? "Прогноз по часам" : "Hourly forecast"
+                title.font = .preferredFont(forTextStyle: .headline)
+                title.textColor = theme.itemPrimaryTextColor
+                title.adjustsFontForContentSizeCategory = true
+                stack.addArrangedSubview(title)
+                let strip = UIScrollView()
+                strip.showsHorizontalScrollIndicator = false
+                strip.backgroundColor = theme.itemBlocksBackgroundColor
+                strip.layer.cornerRadius = 18
+                strip.layer.cornerCurve = .continuous
+                let hours = UIStackView()
+                hours.spacing = 6
+                hours.translatesAutoresizingMaskIntoConstraints = false
+                strip.addSubview(hours)
+                NSLayoutConstraint.activate([
+                    hours.topAnchor.constraint(equalTo: strip.contentLayoutGuide.topAnchor, constant: 12),
+                    hours.bottomAnchor.constraint(equalTo: strip.contentLayoutGuide.bottomAnchor, constant: -12),
+                    hours.leadingAnchor.constraint(equalTo: strip.contentLayoutGuide.leadingAnchor, constant: 12),
+                    hours.trailingAnchor.constraint(equalTo: strip.contentLayoutGuide.trailingAnchor, constant: -12),
+                    hours.heightAnchor.constraint(equalTo: strip.frameLayoutGuide.heightAnchor, constant: -24)
+                ])
+                let start = Date(timeIntervalSince1970: forecast.hourly.time[0])
+                for index in 0..<forecast.count {
+                    let date = Date(timeIntervalSince1970: forecast.hourly.time[index])
+                    let nextDay = !localCalendar.isDate(start, inSameDayAs: date)
+                    let time = format.string(from: date) + (nextDay ? " +1" : "")
+                    let rain = forecast.hourly.precipitation_probability[index].map { "\($0)%" } ?? "—"
+                    let temp = forecast.hourly.temperature_2m[index].map { String(format: "%.0f°", $0) } ?? "—"
+                    let column = UIStackView()
+                    column.axis = .vertical
+                    column.spacing = 7
+                    column.alignment = .center
+                    column.isAccessibilityElement = true
+                    column.accessibilityLabel = [time, forecast.hourlySymbol(index), temp, (ru ? "Осадки " : "Rain ") + rain].joined(separator: ", ")
+                    column.widthAnchor.constraint(greaterThanOrEqualToConstant: 62).isActive = true
+                    for (i, text) in [time, forecast.hourlySymbol(index), temp, rain].enumerated() {
+                        let label = UILabel()
+                        label.text = text
+                        label.font = .preferredFont(forTextStyle: i == 1 ? .title2 : (i == 2 ? .headline : .caption1))
+                        label.adjustsFontForContentSizeCategory = true
+                        label.textColor = i == 3 ? theme.itemAccentColor : (i == 0 ? theme.itemSecondaryTextColor : theme.itemPrimaryTextColor)
+                        column.addArrangedSubview(label)
+                    }
+                    hours.addArrangedSubview(column)
                 }
-                let time = format.string(from: date)
-                let rain = hours.precipitation_probability[index].map { "\($0)%" } ?? "—"
-                let temp = hours.temperature_2m[index].map { String(format: "%.0f°", $0) } ?? "—"
-                row([time, SkygramForecast.symbol(hours.weather_code[index] ?? -1), temp, rain])
+                stack.addArrangedSubview(strip)
             }
             row(["Open-Meteo · " + forecast.timezone])
         } else {
             row([task != nil ? (ru ? "Загрузка прогноза…" : "Loading forecast…") : (ru ? "Не удалось получить прогноз" : "Forecast unavailable")])
         }
         if task == nil {
-            let button = UIButton(type: .system)
+            let button = HighlightTrackingButton(frame: .zero)
+            button.setTitleColor(theme.itemAccentColor, for: .normal)
             button.setTitle(ru ? "Обновить прогноз" : "Refresh forecast", for: .normal)
             button.tintColor = theme.itemAccentColor
             button.addTarget(self, action: #selector(reloadForecast), for: .touchUpInside)
