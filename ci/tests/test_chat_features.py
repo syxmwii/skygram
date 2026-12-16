@@ -27,12 +27,18 @@ class ChatFeatures(unittest.TestCase):
         geometry = layout[layout.index("func videoMessageCameraPreviewFrameAbovePanel("):layout.index("/// Whether the round preview on a phone")]
         self.run_swift("""
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 func floorToScreenPixels(_ value: CGFloat) -> CGFloat { floor(value * 3) / 3 }
 """ + geometry + """
-for (frame, top, panel) in [(CGRect(x: 12, y: 145, width: 369, height: 369), 70.0, 756.0),
-                            (CGRect(x: 12, y: 92, width: 358, height: 358), 12, 272),
-                            (CGRect(x: 44, y: 110, width: 369, height: 369), 24, 408),
-                            (CGRect(x: 12, y: 34, width: 296, height: 296), 32, 305)] {
+let cases: [(CGRect, CGFloat, CGFloat)] = [
+    (CGRect(x: 12, y: 145, width: 369, height: 369), 70, 756),
+    (CGRect(x: 12, y: 92, width: 358, height: 358), 12, 272),
+    (CGRect(x: 44, y: 110, width: 369, height: 369), 24, 408),
+    (CGRect(x: 12, y: 34, width: 296, height: 296), 32, 305)
+]
+for (frame, top, panel) in cases {
     let layout = videoMessageCameraZoomLayout(preview: frame, topY: top, panelTop: panel)!
     precondition(layout.preview.minY >= top && layout.preview.width == layout.preview.height)
     precondition(abs(layout.preview.midX - frame.midX) < 0.5)
