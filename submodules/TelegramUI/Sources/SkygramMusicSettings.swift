@@ -9,7 +9,7 @@ import SwiftSignalKit
 import TelegramPresentationData
 
 enum SkygramMusicOption: Equatable {
-    case account, refresh, signOut, resume, sleep, statistics, downloads, cache, clearHistory, login
+    case account, refresh, signOut, resume, sleep, statistics, downloads, cache, clearHistory, importPlaylist, login
 }
 
 private enum MusicSwitch: Equatable {
@@ -104,6 +104,9 @@ func skygramMusicSettings(context: AccountContext, service: SkygramVMusicService
             } else {
                 rows.append(.link(1, 0, ru ? "Войти" : "Sign in", "", .account))
             }
+            let progress = service.importProgress.map { "\($0.done) / \($0.total)" }
+            let importTitle = progress == nil ? (ru ? "Импорт плейлиста" : "Import playlist") : (ru ? "Остановить импорт" : "Stop import")
+            rows.append(.link(8, 0, importTitle, progress ?? "Spotify, SoundCloud, Yandex", .importPlaylist))
             rows.append(.toggle(9, 0, ru ? "Вкладка «Музыка»" : "Music tab", .tab, SkygramMusicPreferences.showTab))
             rows.append(.header(10, 1, ru ? "Воспроизведение" : "Playback"))
             if let snapshot = service.savedQueue {

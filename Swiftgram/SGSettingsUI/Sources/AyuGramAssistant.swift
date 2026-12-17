@@ -96,6 +96,8 @@ struct AyuGramAssistantProvider {
     let model: String
     let keyHint: String
     let needsKey: Bool
+    let accountURL: String?
+    let usesAnthropicMessages: Bool
 
     var isCustom: Bool { id.hasPrefix("custom:") }
     private static let serversKey = "skygram.assistant.servers"
@@ -106,7 +108,7 @@ struct AyuGramAssistantProvider {
     static var all: [AyuGramAssistantProvider] {
         builtins + servers.map { endpoint in
             let title = String(endpoint.dropFirst("https://".count).dropLast("/chat/completions".count))
-            return AyuGramAssistantProvider(id: "custom:" + endpoint, title: title, endpoint: endpoint, model: "", keyHint: "API key", needsKey: false)
+            return AyuGramAssistantProvider(id: "custom:" + endpoint, title: title, endpoint: endpoint, model: "", keyHint: "API key", needsKey: false, accountURL: nil, usesAnthropicMessages: false)
         }
     }
 
@@ -125,6 +127,7 @@ struct AyuGramAssistantProvider {
     func remove() -> Bool {
         guard isCustom, AyuGramAssistantConfig.current.provider.id == id,
               ayuGramAssistantStoreKey("", provider: id) else { return false }
+        for connection in NortGramAIConnections.all(providerID: id) { NortGramAIConnections.remove(connection) }
         UserDefaults.standard.removeObject(forKey: "ayugram.assistant.model." + id)
         AyuGramAssistantConfig.providerIndex = 0
         UserDefaults.standard.set(Self.servers.filter { $0 != endpoint }, forKey: Self.serversKey)
@@ -132,10 +135,14 @@ struct AyuGramAssistantProvider {
     }
 
     private static let builtins: [AyuGramAssistantProvider] = [
-        AyuGramAssistantProvider(id: "pollinations", title: "Pollinations", endpoint: "https://text.pollinations.ai/openai", model: "openai", keyHint: "", needsKey: false),
-        AyuGramAssistantProvider(id: "groq", title: "Groq", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", keyHint: "gsk_...", needsKey: true),
-        AyuGramAssistantProvider(id: "gemini", title: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-flash-latest", keyHint: "AIza...", needsKey: true),
-        AyuGramAssistantProvider(id: "openrouter", title: "OpenRouter", endpoint: "https://openrouter.ai/api/v1/chat/completions", model: "meta-llama/llama-3.3-70b-instruct:free", keyHint: "sk-or-...", needsKey: true)
+        AyuGramAssistantProvider(id: "pollinations", title: "Pollinations", endpoint: "https://text.pollinations.ai/openai", model: "openai", keyHint: "", needsKey: false, accountURL: nil, usesAnthropicMessages: false),
+        AyuGramAssistantProvider(id: "nortgram", title: "NortGram AI", endpoint: "https://vmusic.space:8443/v1/chat/completions", model: "nortgram", keyHint: "", needsKey: false, accountURL: "https://t.me/NortGram", usesAnthropicMessages: false),
+        AyuGramAssistantProvider(id: "openai", title: "ChatGPT / OpenAI API", endpoint: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", keyHint: "sk-...", needsKey: true, accountURL: "https://platform.openai.com/api-keys", usesAnthropicMessages: false),
+        AyuGramAssistantProvider(id: "anthropic", title: "Claude / Anthropic API", endpoint: "https://api.anthropic.com/v1/messages", model: "claude-3-5-haiku-latest", keyHint: "sk-ant-...", needsKey: true, accountURL: "https://console.anthropic.com/settings/keys", usesAnthropicMessages: true),
+        AyuGramAssistantProvider(id: "deepseek", title: "DeepSeek API", endpoint: "https://api.deepseek.com/chat/completions", model: "deepseek-chat", keyHint: "sk-...", needsKey: true, accountURL: "https://platform.deepseek.com/api_keys", usesAnthropicMessages: false),
+        AyuGramAssistantProvider(id: "groq", title: "Groq", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", keyHint: "gsk_...", needsKey: true, accountURL: "https://console.groq.com/keys", usesAnthropicMessages: false),
+        AyuGramAssistantProvider(id: "gemini", title: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-flash-latest", keyHint: "AIza...", needsKey: true, accountURL: "https://aistudio.google.com/apikey", usesAnthropicMessages: false),
+        AyuGramAssistantProvider(id: "openrouter", title: "OpenRouter", endpoint: "https://openrouter.ai/api/v1/chat/completions", model: "meta-llama/llama-3.3-70b-instruct:free", keyHint: "sk-or-...", needsKey: true, accountURL: "https://openrouter.ai/keys", usesAnthropicMessages: false)
     ]
 }
 
@@ -143,22 +150,37 @@ struct AyuGramAssistantConfig {
     let provider: AyuGramAssistantProvider
     let key: String
     let model: String
+    let connection: NortGramAIConnection?
 
     private static let providerKey = "ayugram.assistant.provider"
+
+    private static let providerIDKey = "nortgram.assistant.providerID.v2"
 
     static var providerIndex: Int {
         get {
             let defaults = UserDefaults.standard
-            if !defaults.bool(forKey: "skygram.assistant.providerMigration.v1") {
-                defaults.set(max(0, defaults.integer(forKey: providerKey) - 1), forKey: providerKey)
-                defaults.set(true, forKey: "skygram.assistant.providerMigration.v1")
+            let providers = AyuGramAssistantProvider.all
+            let fallback = providers.firstIndex { $0.id == "nortgram" } ?? 0
+            if let id = defaults.string(forKey: providerIDKey) {
+                return providers.firstIndex { $0.id == id } ?? fallback
             }
-            let value = defaults.integer(forKey: providerKey)
-            return value >= 0 && value < AyuGramAssistantProvider.all.count ? value : 0
+            // Older versions stored the position in a shorter list.
+            var index = fallback
+            if defaults.object(forKey: providerKey) != nil {
+                let old = ["pollinations", "groq", "gemini", "openrouter"] + providers.filter { $0.isCustom }.map { $0.id }
+                let offset = defaults.bool(forKey: "skygram.assistant.providerMigration.v1") ? 0 : 1
+                let value = max(0, defaults.integer(forKey: providerKey) - offset)
+                if old.indices.contains(value), let migrated = providers.firstIndex(where: { $0.id == old[value] }) {
+                    index = migrated
+                }
+            }
+            defaults.set(providers[index].id, forKey: providerIDKey)
+            return index
         }
         set {
-            UserDefaults.standard.set(true, forKey: "skygram.assistant.providerMigration.v1")
-            UserDefaults.standard.set(newValue, forKey: providerKey)
+            let providers = AyuGramAssistantProvider.all
+            guard providers.indices.contains(newValue) else { return }
+            UserDefaults.standard.set(providers[newValue].id, forKey: providerIDKey)
             NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
         }
     }
@@ -167,9 +189,13 @@ struct AyuGramAssistantConfig {
         let providers = AyuGramAssistantProvider.all
         let index = providerIndex
         let provider = providers[providers.indices.contains(index) ? index : 0]
-        let key = ayuGramAssistantClean(ayuGramAssistantStoredKey(provider.id))
+        if provider.id == "nortgram" {
+            return AyuGramAssistantConfig(provider: provider, key: "", model: provider.model, connection: nil)
+        }
+        let connection = NortGramAIConnections.selected(providerID: provider.id)
+        let key = ayuGramAssistantClean(connection.map { NortGramAIConnections.secret(for: $0) ?? "" } ?? ayuGramAssistantStoredKey(provider.id))
         let model = UserDefaults.standard.string(forKey: "ayugram.assistant.model." + provider.id) ?? ""
-        return AyuGramAssistantConfig(provider: provider, key: key, model: model.isEmpty ? provider.model : model)
+        return AyuGramAssistantConfig(provider: provider, key: key, model: model.isEmpty ? provider.model : model, connection: connection)
     }
 
     func setKey(_ value: String) -> Bool {
@@ -396,6 +422,11 @@ private func ayuGramAssistantOverloaded(status: Int, message: String) -> Bool {
 
 private func ayuGramAssistantFailure(data: Data?, response: URLResponse?, error: Error?, locale: String) -> String {
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    if status == 503, response?.url?.host == "vmusic.space",
+       let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       (json["error"] as? [String: Any])?["message"] as? String == "ai_not_configured" {
+        return locale.hasPrefix("ru") ? "NortGram AI ещё не подключён. Выберите другого провайдера в настройках ИИ." : "NortGram AI is not configured yet. Choose another provider in AI settings."
+    }
     if status == 401 || status == 403 {
         return locale.hasPrefix("ru") ? "Проверьте API-ключ и доступ к модели (HTTP \(status))." : "Check the API key and model access (HTTP \(status))."
     }
@@ -430,6 +461,47 @@ private func ayuGramAssistantFailureDetail(data: Data?, response: URLResponse?, 
         return "HTTP \(status)"
     }
     return i18n("Ayu.AIError", locale)
+}
+
+private func ayuGramAssistantRequestBody(config: AyuGramAssistantConfig, body: [String: Any], model: String, stream: Bool = false) -> [String: Any] {
+    guard config.provider.usesAnthropicMessages else {
+        var result = body.merging(["model": model]) { _, new in new }
+        if stream { result["stream"] = true }
+        return result
+    }
+    let source = body["messages"] as? [[String: Any]] ?? []
+    let system = source.first(where: { ($0["role"] as? String) == "system" })?["content"] as? String
+    let messages = source.filter { ($0["role"] as? String) != "system" }
+    var result: [String: Any] = ["model": model, "max_tokens": 2048, "messages": messages]
+    if let system, !system.isEmpty { result["system"] = system }
+    if stream { result["stream"] = true }
+    return result
+}
+
+private func ayuGramAssistantApplyHeaders(_ request: inout URLRequest, config: AyuGramAssistantConfig, streaming: Bool = false) {
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    if streaming { request.setValue("text/event-stream", forHTTPHeaderField: "Accept") }
+    guard !config.key.isEmpty else { return }
+    if config.provider.usesAnthropicMessages {
+        request.setValue(config.key, forHTTPHeaderField: "x-api-key")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+    } else {
+        request.setValue("Bearer " + config.key, forHTTPHeaderField: "Authorization")
+        if config.provider.id == "gemini" {
+            request.setValue(config.key, forHTTPHeaderField: "x-goog-api-key")
+        }
+    }
+}
+
+private func ayuGramAssistantText(_ object: [String: Any], provider: AyuGramAssistantProvider) -> String? {
+    if provider.usesAnthropicMessages {
+        let parts = object["content"] as? [[String: Any]] ?? []
+        return parts.compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    if let choices = object["choices"] as? [[String: Any]], let message = choices.first?["message"] as? [String: Any], let content = message["content"] as? String {
+        return content.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    return nil
 }
 
 final class AyuGramAssistantGuide {
@@ -545,19 +617,13 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
         }
         return
     }
-    let body = body.merging(["model": model]) { _, new in new }
+    let body = ayuGramAssistantRequestBody(config: config, body: body, model: model)
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.timeoutInterval = timeout
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    if !config.key.isEmpty {
-        request.setValue("Bearer " + config.key, forHTTPHeaderField: "Authorization")
-        if config.provider.id == "gemini" {
-            request.setValue(config.key, forHTTPHeaderField: "x-goog-api-key")
-        }
-    }
+    ayuGramAssistantApplyHeaders(&request, config: config)
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-    let session = config.provider.isCustom ? skygramDirectAI : ayuGramAISession
+    let session = skygramDirectAI
     session.dataTask(with: request, completionHandler: { data, response, error in
         var text: String?
         var tokens: Int?
@@ -570,9 +636,7 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
                     tokens = sum > 0 ? sum : nil
                 }
             }
-            if let choices = object["choices"] as? [[String: Any]], let message = choices.first?["message"] as? [String: Any], let content = message["content"] as? String {
-                text = content.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+            text = ayuGramAssistantText(object, provider: config.provider)
         } else if config.provider.id == "pollinations", let data, let raw = String(data: data, encoding: .utf8), (response as? HTTPURLResponse)?.statusCode == 200 {
             text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -633,7 +697,7 @@ func ayuGramAssistantStreamCompletion(
         ["role": "user", "content": prompt]
     ]
     let models = ayuGramAssistantModels(config)
-    let supportsSSE = config.provider.isCustom || (config.provider.needsKey && !config.key.isEmpty)
+    let supportsSSE = config.provider.id == "nortgram" || config.provider.isCustom || (config.provider.needsKey && !config.key.isEmpty)
     if !supportsSSE {
         var cancelled = false
         let body: [String: Any] = ["messages": payload]
@@ -673,28 +737,27 @@ func ayuGramAssistantStreamCompletion(
 
     let task = Task {
         let model = models.first ?? config.model
-        var body: [String: Any] = [
-            "model": model,
-            "messages": payload,
-            "stream": true
-        ]
+        let body = ayuGramAssistantRequestBody(config: config, body: ["messages": payload], model: model, stream: true)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 90.0
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        if !config.key.isEmpty {
-            request.setValue("Bearer " + config.key, forHTTPHeaderField: "Authorization")
-            if config.provider.id == "gemini" {
-                request.setValue(config.key, forHTTPHeaderField: "x-goog-api-key")
-            }
-        }
+        ayuGramAssistantApplyHeaders(&request, config: config, streaming: true)
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         var collected = ""
         do {
-            let session = config.provider.isCustom ? skygramDirectAI : ayuGramAISession
+            let session = skygramDirectAI
             let (bytes, response) = try await session.bytes(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if config.provider.id == "nortgram" && !(200..<300).contains(status) {
+                var details = Data()
+                for try await byte in bytes {
+                    if details.count >= 4096 { break }
+                    details.append(byte)
+                }
+                let failure = ayuGramAssistantFailure(data: details, response: response, error: nil, locale: locale)
+                DispatchQueue.main.async { onComplete(nil, failure) }
+                return
+            }
             if config.provider.isCustom && !(200..<300).contains(status) && ![400, 422].contains(status) {
                 let failure = ayuGramAssistantFailure(data: nil, response: response, error: nil, locale: locale)
                 DispatchQueue.main.async { onComplete(nil, failure) }
@@ -722,28 +785,27 @@ func ayuGramAssistantStreamCompletion(
                         if jsonPart == "[DONE]" {
                             break
                         }
-                        if let data = jsonPart.data(using: .utf8),
-                           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                           let choices = object["choices"] as? [[String: Any]],
-                           let delta = choices.first?["delta"] as? [String: Any],
-                           let content = delta["content"] as? String,
-                           !content.isEmpty {
-                            collected.append(content)
-                            DispatchQueue.main.async {
-                                onDelta(content)
-                            }
+                    if let data = jsonPart.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                        let content: String?
+                        if config.provider.usesAnthropicMessages {
+                            content = ((object["delta"] as? [String: Any])?["text"] as? String) ?? ((object["content_block"] as? [String: Any])?["text"] as? String)
+                        } else {
+                            content = ((object["choices"] as? [[String: Any]])?.first?["delta"] as? [String: Any])?["content"] as? String
                         }
+                        if let content, !content.isEmpty {
+                            collected.append(content)
+                            DispatchQueue.main.async { onDelta(content) }
+                        }
+                    }
                     }
                 }
                 if collected.isEmpty, !json.isEmpty,
                    let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-                   let choices = object["choices"] as? [[String: Any]],
-                   let message = choices.first?["message"] as? [String: Any],
-                   let content = message["content"] as? String, !content.isEmpty {
+                   let content = ayuGramAssistantText(object, provider: config.provider), !content.isEmpty {
                     collected = content
                     DispatchQueue.main.async { onDelta(content) }
                 }
-                if config.provider.isCustom && collected.isEmpty {
+                if (config.provider.id == "nortgram" || config.provider.isCustom) && collected.isEmpty {
                     DispatchQueue.main.async { onComplete(nil, i18n("Ayu.AIError", locale)) }
                     return
                 }
@@ -757,7 +819,7 @@ func ayuGramAssistantStreamCompletion(
             }
         } catch {
             if Task.isCancelled { return }
-            if config.provider.isCustom || !collected.isEmpty {
+            if config.provider.id == "nortgram" || config.provider.isCustom || !collected.isEmpty {
                 let failure = error.localizedDescription
                 DispatchQueue.main.async { onComplete(nil, failure) }
                 return
@@ -766,8 +828,8 @@ func ayuGramAssistantStreamCompletion(
         if Task.isCancelled {
             return
         }
-        body.removeValue(forKey: "stream")
-        ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: 90.0, locale: locale, models: models, completion: { text, failure, _ in
+        let fallbackBody: [String: Any] = ["messages": payload]
+        ayuGramAssistantPostCounted(config: config, url: url, body: fallbackBody, timeout: 90.0, locale: locale, models: models, completion: { text, failure, _ in
             if let text, !text.isEmpty {
                 let cleaned = ayuGramRemoveEmoji(text)
                 onDelta(cleaned)
@@ -882,6 +944,10 @@ private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale
         return
     }
     let history = Array(messages.filter({ !$0.failed }).suffix(20))
+    if config.provider.id == "nortgram", history.last?.imagePayload != nil {
+        completion(nil, locale.hasPrefix("ru") ? "NortGram AI принимает только текст. Для изображения выберите провайдера с поддержкой фото." : "NortGram AI accepts text only. Select an image-capable provider for photos.", nil)
+        return
+    }
     var system = "You are a capable general-purpose assistant that lives inside NortGram, a Telegram client. Help with anything the user asks: everyday questions, advice, explanations, writing, translation, studying, coding, math, ideas and so on. Never refuse an ordinary question and never steer the conversation to NortGram or its settings unless the user asks about the app. Answer in the language of the user's last message. Be direct and concrete: lead with the answer, no filler, no restating the question. Stay strictly within this conversation: answer the latest message, use earlier messages only as context, and never bring up people, companies, banks, services or topics that nobody mentioned. If something is unclear, ask one short question instead of guessing. You can draw and edit pictures. Whenever the user wants a picture made, drawn, generated, shown or edited, including follow-ups such as naming the subject after asking for a picture, asking where the picture is, or asking for another one, reply with only one line in exactly this form and nothing else: [[IMAGE: a detailed English description of the picture to draw, with subject, style, setting and lighting]]. The app then draws it. Never describe a picture in words instead of drawing it, never say you cannot draw, and never claim the picture is shown somewhere else. Never use emoji or emoticons. Formatting: short paragraphs, bold for key terms, bullet lists for several items; never use tables." + AyuGramAssistantPreferences.promptSuffix
     let guide = AyuGramAssistantGuide.shared.text
     if !guide.isEmpty, let question = history.last(where: { $0.outgoing })?.text, AyuGramAssistantGuide.shared.relevant(question) {

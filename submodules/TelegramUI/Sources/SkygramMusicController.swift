@@ -878,6 +878,12 @@ final class SkygramMusicController: ViewController {
 
     private func refresh() {
         guard self.isNodeLoaded else { return }
+        if let previewID, service.importPreview?.id != previewID {
+            guard service.playlists.contains(where: { $0.id == previewID }) else { self.dismiss(); return }
+            self.previewID = nil
+            self.collection = nil
+            self.selectedPlaylistId = previewID
+        }
         if selectedPlaylistId != nil && selectedPlaylist == nil {
             self.dismiss()
             return
@@ -1171,6 +1177,7 @@ final class SkygramMusicController: ViewController {
             case .statistics: self.showListeningStatistics()
             case .downloads: self.showDownloadManager()
             case .cache: self.showMusicCache()
+            case .importPlaylist: self.showImportPlaylist()
             case .clearHistory:
                 let sheet = MusicMenu(title: self.russian ? "Очистить историю прослушивания?" : "Clear listening history?", message: self.russian ? "Статистика и избранное сохранятся." : "Statistics and favorites will be kept.")
                 sheet.add(self.russian ? "Очистить" : "Clear", color: .destructive) { [weak self] in
@@ -1242,6 +1249,59 @@ final class SkygramMusicController: ViewController {
 
     private func showLogin() {
         musicPresenter.push(skygramMusicSettings(context: context, service: service, login: true, perform: { _ in }))
+    }
+
+    private func showImportPlaylist() {
+        let ru = russian
+        if let progress = service.importProgress {
+            let sheet = MusicMenu(title: progress.uploading ? (ru ? "Загрузка в Telegram" : "Uploading to Telegram") : (ru ? "Поиск треков" : "Matching tracks"),
+                                  message: "\(progress.done) / \(progress.total)")
+            sheet.add(ru ? "Остановить" : "Stop", color: .destructive) { [weak self] in self?.service.cancelPlaylistImport() }
+            presentList(sheet)
+            return
+        }
+        if let preview = service.importPreview {
+            let screen = SkygramMusicController(context: context, detailTitle: preview.name)
+            screen.collection = preview
+            screen.previewID = preview.id
+            musicPresenter.push(screen)
+            return
+        }
+        musicPresenter.present(promptController(context: context, text: ru ? "Импорт плейлиста" : "Import playlist",
+            subtitle: ru ? "Публичная ссылка Spotify, SoundCloud или Яндекс Музыки. До 180 треков, у Spotify могут быть доступны только первые 50. Сначала покажем совпадения." : "Public Spotify, SoundCloud or Yandex Music link. Up to 180 songs. Spotify may return only the first 50. Review matches before saving.",
+            value: nil, placeholder: "https://…", characterLimit: 2048, apply: { [weak self] value in
+                guard let self, let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                self.service.previewPlaylist(value) { [weak self] ready in
+                    guard let self, self.musicPresenter.viewIfLoaded?.window != nil else { return }
+                    if ready { self.showImportPlaylist() }
+                    else { self.notifyMusic(ru ? "Не удалось найти треки. Проверьте ссылку и доступность плейлиста." : "No tracks found. Check the link and playlist availability.") }
+                }
+            }), in: .window(.root))
+    }
+
+    private var previewID: String?
+
+    private func confirmImport(_ playlist: SkygramVMusicPlaylist) {
+        guard service.importPreview == playlist else { return }
+        let ru = russian
+        let message = ru ? "Последний вариант загружает музыку в ваш профиль Telegram. Она может быть видна другим людям." : "The last save option uploads music to your Telegram profile. It may be visible to others."
+        let menu = MusicMenu(title: playlist.name, message: message)
+        func save(_ like: Bool, _ telegram: Bool) {
+            self.service.saveImport(playlist, like: like, telegram: telegram) { [weak self] success, count in
+                guard let self else { return }
+                if success {
+                    let suffix = telegram ? " · Telegram \(count)/\(playlist.tracks.count)" : ""
+                    self.notifyMusic((ru ? "Плейлист сохранён" : "Playlist saved") + suffix)
+                } else {
+                    self.notifyMusic(ru ? "Не удалось сохранить. Обновите библиотеку и проверьте лимиты (30 плейлистов, 500 лайков)." : "Could not save. Refresh the library and check limits (30 playlists, 500 likes).")
+                }
+            }
+        }
+        menu.add(ru ? "Только плейлист" : "Playlist only") { save(false, false) }
+        menu.add(ru ? "Плейлист и избранное" : "Playlist and favorites") { save(true, false) }
+        menu.add(ru ? "Плейлист, избранное и Telegram" : "Playlist, favorites and Telegram") { save(true, true) }
+        menu.add(ru ? "Отменить импорт" : "Discard import", color: .destructive) { [weak self] in self?.service.cancelPlaylistImport() }
+        presentList(menu)
     }
 
     private func notifyMusic(_ message: String) {
@@ -1323,6 +1383,11 @@ final class SkygramMusicController: ViewController {
                     self.openPlaylist(self.downloadsID, title: downloads)
                 }
                 link(ru ? "Новый плейлист" : "New playlist", "plus.circle.fill", accent: true) { [weak self] in self?.namePlaylist(nil, adding: nil) }
+                let importing = service.importProgress
+                let importTitle = importing.map { $0.uploading ? (ru ? "Загрузка в Telegram" : "Uploading to Telegram") : (ru ? "Поиск треков" : "Matching tracks") }
+                    ?? (service.importPreview == nil ? (ru ? "Импорт плейлиста" : "Import playlist") : (ru ? "Проверить треки" : "Review tracks"))
+                let progress = importing.map { "\($0.done) / \($0.total)" } ?? ""
+                link(importTitle, importing == nil ? "square.and.arrow.down" : "stop.circle", progress, enabled: !service.favoriteBusy) { [weak self] in self?.showImportPlaylist() }
                 header(ru ? "Плейлисты" : "Playlists", 1)
             }
             if service.playlists.isEmpty {
@@ -1344,10 +1409,17 @@ final class SkygramMusicController: ViewController {
         } else {
             let downloads = selectedPlaylist?.id == downloadsID
             if let playlist = selectedPlaylist {
-                let title = (downloads || collection != nil) ? (ru ? "Действия с треками" : "Track actions") : (ru ? "Управление плейлистом" : "Playlist actions")
-                link(title, "ellipsis.circle", batchTitle ?? tracksCountText(displayed.count), accent: true) { [weak self] in
-                    guard let self, let current = self.selectedPlaylist, current.id == playlist.id else { return }
-                    self.showPlaylistActions(current)
+                if previewID == playlist.id {
+                    let count = "\(playlist.tracks.count) / \(service.importTotal)" + (service.importLimited ? (ru ? " · часть списка" : " · partial list") : "")
+                    link(ru ? "Сохранить плейлист" : "Save playlist", "square.and.arrow.down", count, accent: true, enabled: !service.favoriteBusy) { [weak self] in self?.confirmImport(playlist) }
+                } else if let transfer = service.importProgress, transfer.uploading {
+                    link(ru ? "Загрузка в Telegram" : "Uploading to Telegram", "stop.circle", "\(transfer.done) / \(transfer.total)") { [weak self] in self?.showImportPlaylist() }
+                } else {
+                    let title = (downloads || collection != nil) ? (ru ? "Действия с треками" : "Track actions") : (ru ? "Управление плейлистом" : "Playlist actions")
+                    link(title, "ellipsis.circle", batchTitle ?? tracksCountText(displayed.count), accent: true) { [weak self] in
+                        guard let self, let current = self.selectedPlaylist, current.id == playlist.id else { return }
+                        self.showPlaylistActions(current)
+                    }
                 }
                 if displayed.isEmpty {
                     let filtered = !searchBar.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

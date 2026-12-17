@@ -1,4 +1,5 @@
 import SGSimpleSettings
+import AppBundle
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -322,9 +323,25 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
                                             self.setNeedsLayout()
                                         }
                                         let streak = SkygramStreakStore.suffix(account: self.context.account.id.int64, peer: user.id.toInt64())
-                                        let suffix = streak + NortGramBadges.icons(id)
+                                        let suffix = streak
                                         if !suffix.isEmpty {
                                             segments.append(.text(91, NSAttributedString(string: suffix, font: titleFont, textColor: titleTheme.rootController.navigationBar.primaryTextColor)))
+                                        }
+                                        let roles = NortGramBadges.activeRoles(id).prefix(3)
+                                        if !roles.isEmpty {
+                                            let badges = NSMutableAttributedString(string: "")
+                                            for role in roles {
+                                                if let image = UIImage(named: NortGramBadges.assetName(for: role), in: getAppBundle(), compatibleWith: nil) {
+                                                    let attachment = NSTextAttachment()
+                                                    attachment.image = image
+                                                    attachment.bounds = CGRect(x: 0.0, y: titleFont.descender * 0.35, width: titleFont.lineHeight, height: titleFont.lineHeight)
+                                                    badges.append(NSAttributedString(attachment: attachment))
+                                                    badges.append(NSAttributedString(string: " "))
+                                                }
+                                            }
+                                            if badges.length > 0 {
+                                                segments.append(.text(92, badges))
+                                            }
                                         }
                                     }
                                     let premiumConfiguration = PremiumConfiguration.with(appConfiguration: self.context.currentAppConfiguration.with { $0 })

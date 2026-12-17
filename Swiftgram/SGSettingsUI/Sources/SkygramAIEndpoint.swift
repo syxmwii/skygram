@@ -1,3 +1,6 @@
+#if canImport(Security)
+import Security
+#endif
 import Foundation
 
 enum SkygramAIEndpoint {
@@ -98,5 +101,151 @@ enum NortGramChatRequest {
             return russian ? "Проверьте ID модели и доступ к ней в разделе «Поиск и ИИ»." : "Check the model ID and access in Search and AI."
         }
         return nil
+    }
+}
+
+/// A named AI connection. Metadata is kept in UserDefaults, while the secret is
+/// always kept in the Keychain. This lets users keep separate work and personal
+/// API accounts without putting credentials in settings backups or chat drafts.
+struct NortGramAIConnection: Equatable {
+    let id: String
+    let providerID: String
+    var name: String
+    var createdAt: Double
+}
+
+enum NortGramAIConnections {
+    private static let metadataKey = "nortgram.ai.connections.v1"
+    private static let selectedKey = "nortgram.ai.selectedConnection.v1"
+    private static let keychainService = "nortgram.ai.connection"
+
+    private static var metadata: [[String: Any]] {
+        guard let data = UserDefaults.standard.data(forKey: metadataKey),
+              let value = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return value
+    }
+
+    static func all(providerID: String) -> [NortGramAIConnection] {
+        metadata.compactMap { item in
+            guard let id = item["id"] as? String, let provider = item["provider"] as? String,
+                  provider == providerID, let name = item["name"] as? String else { return nil }
+            return NortGramAIConnection(id: id, providerID: provider, name: name,
+                                        createdAt: item["createdAt"] as? Double ?? 0)
+        }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    static func selectedID(providerID: String) -> String? {
+        (UserDefaults.standard.dictionary(forKey: selectedKey) as? [String: String])?[providerID]
+    }
+
+    static func selected(providerID: String) -> NortGramAIConnection? {
+        let list = all(providerID: providerID)
+        if let id = selectedID(providerID: providerID), let item = list.first(where: { $0.id == id }) { return item }
+        return list.first
+    }
+
+    @discardableResult
+    static func add(providerID: String, name: String, secret: String) -> NortGramAIConnection? {
+        let cleanName = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(48))
+        let cleanSecret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty, !cleanSecret.isEmpty, cleanSecret.count <= 4096 else { return nil }
+        let item = NortGramAIConnection(id: UUID().uuidString.lowercased(), providerID: providerID,
+                                        name: cleanName, createdAt: Date().timeIntervalSince1970)
+        guard storeSecret(cleanSecret, id: item.id) else { return nil }
+        var values = metadata
+        values.append(["id": item.id, "provider": item.providerID, "name": item.name, "createdAt": item.createdAt])
+        saveMetadata(values)
+        select(item)
+        return item
+    }
+
+    static func select(_ connection: NortGramAIConnection) {
+        var values = UserDefaults.standard.dictionary(forKey: selectedKey) as? [String: String] ?? [:]
+        values[connection.providerID] = connection.id
+        UserDefaults.standard.set(values, forKey: selectedKey)
+    }
+
+    static func remove(_ connection: NortGramAIConnection) {
+        deleteSecret(id: connection.id)
+        saveMetadata(metadata.filter { ($0["id"] as? String) != connection.id })
+        if selectedID(providerID: connection.providerID) == connection.id {
+            var values = UserDefaults.standard.dictionary(forKey: selectedKey) as? [String: String] ?? [:]
+            values.removeValue(forKey: connection.providerID)
+            UserDefaults.standard.set(values, forKey: selectedKey)
+        }
+    }
+
+    static func secret(for connection: NortGramAIConnection) -> String? {
+#if canImport(Security)
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: keychainService,
+                                    kSecAttrAccount as String: connection.id,
+                                    kSecReturnData as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+#else
+        return nil
+#endif
+    }
+
+    @discardableResult
+    static func updateSecret(_ secret: String, for connection: NortGramAIConnection) -> Bool {
+#if canImport(Security)
+        let value = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value.count <= 4096 else { return false }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: keychainService,
+                                    kSecAttrAccount as String: connection.id]
+        let attributes: [String: Any] = [kSecValueData as String: Data(value.utf8)]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound { return storeSecret(value, id: connection.id) }
+        return status == errSecSuccess
+#else
+        return false
+#endif
+    }
+
+    @discardableResult
+    static func removeSecret(for connection: NortGramAIConnection) -> Bool {
+#if canImport(Security)
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: keychainService,
+                                    kSecAttrAccount as String: connection.id]
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+#else
+        return false
+#endif
+    }
+
+    private static func saveMetadata(_ value: [[String: Any]]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: value) else { return }
+        UserDefaults.standard.set(data, forKey: metadataKey)
+    }
+
+    private static func storeSecret(_ secret: String, id: String) -> Bool {
+#if canImport(Security)
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: keychainService,
+                                    kSecAttrAccount as String: id]
+        let attributes: [String: Any] = [kSecValueData as String: Data(secret.utf8),
+                                         kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        let status = SecItemAdd(query.merging(attributes) { _, value in value } as CFDictionary, nil)
+        return status == errSecSuccess
+#else
+        return false
+#endif
+    }
+
+    private static func deleteSecret(id: String) {
+#if canImport(Security)
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: keychainService,
+                                    kSecAttrAccount as String: id]
+        SecItemDelete(query as CFDictionary)
+#endif
     }
 }

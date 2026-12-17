@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+if [ "${RENEWED_LINEAGE:-}" = /etc/letsencrypt/live/vmusic.space ]; then
+    systemctl try-restart nortgram-ai
+fi

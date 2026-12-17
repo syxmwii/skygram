@@ -128,6 +128,35 @@ private struct SkygramSoundCloudResponse: Decodable {
     let entries: [Entry]
 }
 enum SkygramMusicSearchSource { case youtube, soundCloud }
+private struct SkygramImportBatch: Decodable { let tracks: [SkygramVMusicTrack] }
+
+private struct SkygramImportSource {
+    let name: String
+    let items: [[String: Any]]
+    let total: Int
+    let limited: Bool
+
+    static func parse(_ object: [String: Any]) -> Self? {
+        guard let items = object["items"] as? [[String: Any]], !items.isEmpty else { return nil }
+        let name = (object["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return Self(name: name.isEmpty ? "Playlist" : String(name.prefix(70)), items: Array(items.prefix(180)),
+                    total: object["total"] as? Int ?? items.count, limited: items.count > 180 || object["limited"] as? Bool == true)
+    }
+
+    static func yandex(_ data: Data) -> Self? {
+        guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let result = json["result"] as? [String: Any], let tracks = result["tracks"] as? [[String: Any]] else { return nil }
+        let items: [[String: Any]] = tracks.prefix(180).compactMap { row in
+            guard let track = row["track"] as? [String: Any], let title = track["title"] as? String, !title.isEmpty,
+                  let artists = track["artists"] as? [[String: Any]] else { return nil }
+            let artist = artists.compactMap { $0["name"] as? String }.joined(separator: ", ")
+            guard !artist.isEmpty else { return nil }
+            return ["title": String(title.prefix(220)), "artist": String(artist.prefix(150)),
+                    "length": ((track["durationMs"] as? NSNumber)?.doubleValue ?? 0) / 1000]
+        }
+        return parse(["name": result["title"] as? String ?? "Яндекс Музыка", "items": items, "total": tracks.count, "limited": tracks.count > 180])
+    }
+}
 private struct SkygramVMusicResolved: Decodable { let path: String; let hls: Bool }
 struct SkygramVMusicPlaylist: Codable, Equatable {
     var id: String
@@ -821,8 +850,9 @@ final class SkygramVMusicService: NSObject {
         let accountId = context.account.id
         self.activeAccount.set((context.sharedContext.activeAccountContexts
         |> deliverOnMainQueue).start(next: { [weak self] primary, _, _ in
-            guard let self, self.panelVisible, let primary, primary.account.id != accountId else { return }
-            self.closePanel()
+            guard let self, primary?.account.id != accountId else { return }
+            self.cancelPlaylistImport()
+            if self.panelVisible { self.closePanel() }
         }))
         self.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main, using: { [weak self] notification in
             guard let self, notification.object as? AVPlayerItem === self.player.currentItem else { return }
@@ -967,6 +997,7 @@ final class SkygramVMusicService: NSObject {
                   let token = account.token, SkygramVMusicKeychain.save(token, account: self.keychainAccount) else {
                 self.changed(); completion(false); return
             }
+            self.cancelPlaylistImport()
             self.authToken = token
             self.accountName = account.user.username
             self.favorites = Array((account.profile.liked ?? []).reversed())
@@ -995,6 +1026,7 @@ final class SkygramVMusicService: NSObject {
     }
 
     func logout() {
+        cancelPlaylistImport()
         historyEdit += 1
         stopDownloadBatch()
         guard let token = authToken else { return }
@@ -1033,6 +1065,170 @@ final class SkygramVMusicService: NSObject {
         }
         task.resume()
         return task
+    }
+
+    private var importRevision = 0
+    private var importTask: URLSessionDataTask?
+    private(set) var importProgress: (done: Int, total: Int, uploading: Bool)?
+    private(set) var importPreview: SkygramVMusicPlaylist?
+    private(set) var importTotal = 0
+    private(set) var importLimited = false
+
+    func cancelPlaylistImport() {
+        importRevision &+= 1
+        importTask?.cancel()
+        importTask = nil
+        importProgress = nil
+        importPreview = nil
+        changed()
+    }
+
+    private func importRequest(_ url: URL, body: [String: Any]?, revision: Int, completion: @escaping (Data?) -> Void) {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
+        request.httpShouldHandleCookies = false
+        if let body {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        }
+        let task = session.dataTask(with: request) { [weak self] data, response, _ in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.importRevision == revision else { return }
+                self.importTask = nil
+                guard (response as? HTTPURLResponse)?.statusCode == 200, let data, data.count <= 8_000_000 else {
+                    completion(nil)
+                    return
+                }
+                completion(data)
+            }
+        }
+        importTask = task
+        task.resume()
+    }
+
+    func previewPlaylist(_ input: String, completion: @escaping (Bool) -> Void) {
+        guard importProgress == nil, !accountLoading, !favoriteBusy else { completion(false); return }
+        cancelPlaylistImport()
+        let revision = importRevision
+        let token = authToken
+        importProgress = (0, 0, false)
+        changed()
+        func finish(_ playlist: SkygramVMusicPlaylist?) {
+            guard self.importRevision == revision else { return }
+            self.importProgress = nil
+            self.importPreview = self.authToken == token ? playlist : nil
+            self.changed()
+            completion(self.importPreview != nil)
+        }
+        func resolve(_ source: SkygramImportSource, offset: Int, found: [SkygramVMusicTrack]) {
+            guard self.importRevision == revision, self.authToken == token else { finish(nil); return }
+            let end = min(offset + 3, source.items.count)
+            guard end > offset else {
+                var seen = Set<String>()
+                let tracks = found.filter { $0.streamId != nil && $0.length > 0 && seen.insert($0.key).inserted }
+                self.importTotal = max(source.total, source.items.count)
+                self.importLimited = source.limited
+                let id = (token == nil ? "local-" : "") + UUID().uuidString
+                finish(tracks.isEmpty ? nil : SkygramVMusicPlaylist(id: id, name: source.name, tracks: tracks))
+                return
+            }
+            self.importProgress = (offset, source.items.count, false)
+            self.changed()
+            let batch = Array(source.items[offset ..< end])
+            self.importRequest(URL(string: "https://vmusic.space/v1/import/resolve")!, body: ["items": batch], revision: revision) { data in
+                guard let data, let response = try? JSONDecoder().decode(SkygramImportBatch.self, from: data) else { finish(nil); return }
+                resolve(source, offset: end, found: found + response.tracks)
+            }
+        }
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var link = URLComponents(string: value), link.scheme == "https", link.user == nil, link.password == nil, link.port == nil else { finish(nil); return }
+        link.query = nil
+        link.fragment = nil
+        guard let url = link.string else { finish(nil); return }
+        importRequest(URL(string: "https://vmusic.space/v1/import/playlist")!, body: ["url": url], revision: revision) { data in
+            guard let data, let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { finish(nil); return }
+            if object["regionRestricted"] as? Bool == true {
+                guard let endpoint = object["sourceURL"] as? String, let url = URL(string: endpoint),
+                      url.scheme == "https", url.host == "api.music.yandex.ru", url.user == nil, url.password == nil, url.port == nil,
+                      url.path.hasPrefix("/users/") || url.path.hasPrefix("/playlist/") else { finish(nil); return }
+                self.importRequest(url, body: nil, revision: revision) { raw in
+                    guard let raw, let source = SkygramImportSource.yandex(raw) else { finish(nil); return }
+                    resolve(source, offset: 0, found: [])
+                }
+            } else if let source = SkygramImportSource.parse(object) {
+                resolve(source, offset: 0, found: [])
+            } else { finish(nil) }
+        }
+    }
+
+    func saveImport(_ playlist: SkygramVMusicPlaylist, like: Bool, telegram: Bool, completion: @escaping (Bool, Int) -> Void) {
+        guard importPreview == playlist, !favoriteBusy, !accountLoading, importProgress == nil,
+              !telegram || like, !playlist.tracks.isEmpty, playlist.tracks.count <= 180,
+              !hasSession || (accountName != nil && serverPlaylists.count < 30) else { completion(false, 0); return }
+        let newLikes = like ? playlist.tracks.filter { !isFavorite($0) } : []
+        guard !hasSession || newLikes.isEmpty || favorites.count + newLikes.count <= 500 else { completion(false, 0); return }
+        let revision = importRevision
+        let token = authToken
+        func upload(_ index: Int, _ count: Int) {
+            guard self.importRevision == revision, self.authToken == token else { return }
+            guard telegram, index < playlist.tracks.count else {
+                self.importProgress = nil
+                self.changed()
+                completion(true, count)
+                return
+            }
+            self.importProgress = (index, playlist.tracks.count, true)
+            self.changed()
+            let track = playlist.tracks[index]
+            let key = "nortgram.music.import.uploaded." + self.keychainAccount
+            if UserDefaults.standard.stringArray(forKey: key)?.contains(track.key) == true {
+                DispatchQueue.main.async { upload(index + 1, count + 1) }
+                return
+            }
+            self.downloadAndSaveToTelegram(track, allowed: { [weak self] in self?.importRevision == revision }) { success in
+                if success {
+                    let saved = UserDefaults.standard.stringArray(forKey: key) ?? []
+                    UserDefaults.standard.set(Array((saved + [track.key]).suffix(2000)), forKey: key)
+                }
+                DispatchQueue.main.async { upload(index + 1, count + (success ? 1 : 0)) }
+            }
+        }
+        guard let token else {
+            guard playlist.id.hasPrefix("local-") else { completion(false, 0); return }
+            localPlaylists.insert(playlist, at: 0)
+            saveLocalPlaylists()
+            favorites.insert(contentsOf: newLikes, at: 0)
+            if let data = try? JSONEncoder().encode(favorites) { UserDefaults.standard.set(data, forKey: favoritesKey) }
+            importPreview = nil
+            upload(0, 0)
+            return
+        }
+        guard !playlist.id.hasPrefix("local-"), let encoded = try? JSONEncoder().encode(playlist),
+              var object = (try? JSONSerialization.jsonObject(with: encoded)) as? [String: Any],
+              let likes = try? JSONEncoder().encode(newLikes), let rows = try? JSONSerialization.jsonObject(with: likes) else {
+            completion(false, 0); return
+        }
+        object["cover"] = "0"
+        object["description"] = ""
+        var body: [String: Any] = ["playlists": ["add": [object]]]
+        if !newLikes.isEmpty { body["liked"] = ["add": rows] }
+        favoriteBusy = true
+        changed()
+        request(path: "/v2/profile", body: body, token: token) { [weak self] result in
+            guard let self, self.authToken == token else { return }
+            self.favoriteBusy = false
+            defer { self.changed() }
+            guard case let .success(data) = result, let account = try? JSONDecoder().decode(SkygramVMusicAccount.self, from: data) else {
+                completion(false, 0); return
+            }
+            self.favorites = Array((account.profile.liked ?? []).reversed())
+            self.applyPlaylists(account, data: data)
+            guard self.importRevision == revision else { return }
+            guard self.serverPlaylists.first(where: { $0.id == playlist.id })?.tracks.map({ $0.key }) == playlist.tracks.map({ $0.key }),
+                  !like || playlist.tracks.allSatisfy({ self.isFavorite($0) }) else { completion(false, 0); return }
+            self.importPreview = nil
+            upload(0, 0)
+        }
     }
 
     func play(_ tracks: [SkygramVMusicTrack], at index: Int, offset: Double = 0) {
@@ -1602,6 +1798,7 @@ final class SkygramVMusicService: NSObject {
     }
 
     func clearCache() {
+        if importProgress?.uploading == true { cancelPlaylistImport() }
         meter.reset()
         meterURL = nil
         meterTrack = nil
@@ -1694,25 +1891,26 @@ final class SkygramVMusicService: NSObject {
         changed()
     }
 
-    func downloadAndSaveToTelegram(_ track: SkygramVMusicTrack, automatic: Bool = false) {
-        guard !automatic || automaticTelegramUpload else { return }
-        guard !uploadingTracks.contains(track.key) else { return }
+    func downloadAndSaveToTelegram(_ track: SkygramVMusicTrack, automatic: Bool = false, allowed: @escaping () -> Bool = { true }, completion: @escaping (Bool) -> Void = { _ in }) {
+        guard !automatic || automaticTelegramUpload else { completion(false); return }
+        guard !uploadingTracks.contains(track.key) else { completion(false); return }
         uploadingTracks.insert(track.key)
         downloadError = false
         changed()
         download(track) { [weak self] url in
             guard let self else { return }
-            guard self.isFavorite(track), !automatic || self.automaticTelegramUpload else { self.uploadingTracks.remove(track.key); self.changed(); return }
+            guard allowed(), self.isFavorite(track), !automatic || self.automaticTelegramUpload else { self.uploadingTracks.remove(track.key); self.changed(); completion(false); return }
             guard let url, ["m4a", "mp3"].contains(url.pathExtension) else {
                 self.uploadingTracks.remove(track.key)
                 self.downloadError = true
                 self.changed()
+                completion(false)
                 return
             }
             let id = Int64.random(in: Int64.min ... Int64.max)
             let uploadURL = FileManager.default.temporaryDirectory.appendingPathComponent("skygram-vmusic-\(UUID().uuidString).\(url.pathExtension)")
             do { try FileManager.default.copyItem(at: url, to: uploadURL) }
-            catch { self.uploadingTracks.remove(track.key); self.downloadError = true; self.changed(); return }
+            catch { self.uploadingTracks.remove(track.key); self.downloadError = true; self.changed(); completion(false); return }
             let resource = LocalFileReferenceMediaResource(localFilePath: uploadURL.path, randomId: id)
             let mime = url.pathExtension == "mp3" ? "audio/mpeg" : "audio/mp4"
             let duration = track.length.isFinite ? Int(max(0, min(track.length, Double(Int32.max)))) : 0
@@ -1721,6 +1919,7 @@ final class SkygramVMusicService: NSObject {
             let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: size, attributes: attributes, alternativeRepresentations: [])
             let disposable = MetaDisposable()
             self.uploadDisposables.add(disposable)
+            var adding = false
             let uploadAndSave = self.context.engine.peers.uploadSavedMusic(file: file)
             |> filter { event in
                 if case .result = event { return true }
@@ -1729,7 +1928,8 @@ final class SkygramVMusicService: NSObject {
             |> take(1)
             |> deliverOnMainQueue
             |> mapToSignal { [weak self] event -> Signal<Never, StandaloneUploadMediaError> in
-                guard let self, case let .result(result) = event, case let .media(reference) = result, let uploaded = reference.media as? TelegramMediaFile, self.isFavorite(track), !automatic || self.automaticTelegramUpload else { return .complete() }
+                guard let self, case let .result(result) = event, case let .media(reference) = result, let uploaded = reference.media as? TelegramMediaFile, allowed(), self.isFavorite(track), !automatic || self.automaticTelegramUpload else { return .complete() }
+                adding = true
                 return self.context.engine.peers.addSavedMusic(file: .standalone(media: uploaded))
                 |> mapError { _ in .generic }
                 |> deliverOnMainQueue
@@ -1745,6 +1945,9 @@ final class SkygramVMusicService: NSObject {
             disposable.set(uploadAndSave.start(error: { [weak self] _ in
                 self?.downloadError = true
                 self?.changed()
+                completion(false)
+            }, completed: {
+                completion(adding)
             }))
         }
     }

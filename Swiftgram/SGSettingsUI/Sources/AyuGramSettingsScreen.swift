@@ -116,7 +116,7 @@ private enum AyuScreenPage: Equatable, CaseIterable {
 
 private enum AyuScreenToggle: Equatable, Codable {
     case ghost, read, online, typing, recording, uploading, stories
-    case offlineAfterSending, readOnSend, quickToggle
+    case offlineAfterSending, alwaysOnline, readOnSend, quickToggle
     case ignoreProtection, screenshots, ignoreIOSRestrictions, sensitiveContent, nsfwFilter, loudWarning
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, retainMine, hideDeletedBots, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
@@ -156,7 +156,7 @@ private struct SkygramFavoriteSettings {
 }
 
 private enum AyuScreenLink: Equatable {
-    case aiAdd, aiRemove, aiDeleteKey, aiTest, aiModels
+    case aiAdd, aiRemove, aiDeleteKey, aiTest, aiModels, aiConnections
     case skygramProfiles, wrappedReport, editSchedule, typingStyle, weatherCity
     case history, appearance, effects, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
     case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, messageStyle, tapSounds, snippets, refreshProxies
@@ -529,10 +529,14 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
 
     entries.append(.header(id: 670, section: .provider, text: swipeRussian ? "Подключение ИИ" : "AI Connection"))
     entries.append(.link(id: 680, section: .provider, link: .aiProvider, symbol: "server.rack", tint: .teal, title: s("Ayu.AIProvider"), label: ai.provider.title))
-    entries.append(.link(id: 690, section: .provider, link: .aiKey, symbol: "key.fill", tint: .orange, title: s("Ayu.AIKey"), label: ai.key.isEmpty ? (ai.provider.needsKey ? s("Ayu.AIKeyNone") : (swipeRussian ? "Необязательно" : "Optional")) : "••••"))
-    entries.append(.link(id: 700, section: .provider, link: .aiModel, symbol: "cpu", tint: .indigo, title: s("Ayu.AIModel"), label: ai.model.isEmpty ? (swipeRussian ? "Указать ID" : "Set ID") : ai.model))
-    if SkygramAIModel.catalogURL(for: ai.provider.endpoint) != nil {
-        entries.append(.link(id: 710, section: .provider, link: .aiModels, symbol: "list.bullet", tint: .blue, title: swipeRussian ? "Доступные модели" : "Available models", label: ""))
+    if ai.provider.id != "nortgram" {
+        let accounts = NortGramAIConnections.all(providerID: ai.provider.id)
+        entries.append(.link(id: 685, section: .provider, link: .aiConnections, symbol: "person.crop.circle.badge.checkmark", tint: .green, title: swipeRussian ? "Аккаунт провайдера" : "Provider account", label: ai.connection?.name ?? (accounts.isEmpty ? (swipeRussian ? "Не подключён" : "Not connected") : String(accounts.count))))
+        entries.append(.link(id: 690, section: .provider, link: .aiKey, symbol: "key.fill", tint: .orange, title: s("Ayu.AIKey"), label: ai.key.isEmpty ? (ai.provider.needsKey ? s("Ayu.AIKeyNone") : (swipeRussian ? "Необязательно" : "Optional")) : "••••"))
+        entries.append(.link(id: 700, section: .provider, link: .aiModel, symbol: "cpu", tint: .indigo, title: s("Ayu.AIModel"), label: ai.model.isEmpty ? (swipeRussian ? "Указать ID" : "Set ID") : ai.model))
+        if SkygramAIModel.catalogURL(for: ai.provider.endpoint) != nil {
+            entries.append(.link(id: 710, section: .provider, link: .aiModels, symbol: "list.bullet", tint: .blue, title: swipeRussian ? "Доступные модели" : "Available models", label: ""))
+        }
     }
     entries.append(.link(id: 720, section: .provider, link: .aiTest, symbol: "checkmark.circle", tint: .green, title: swipeRussian ? "Проверить подключение" : "Test connection", label: ""))
     entries.append(.link(id: 730, section: .provider, link: .aiAdd, symbol: "plus.circle", tint: .blue, title: swipeRussian ? "Добавить провайдера ИИ" : "Add AI provider", label: ""))
@@ -542,7 +546,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     if ai.provider.isCustom {
         entries.append(.link(id: 750, section: .provider, link: .aiRemove, symbol: "trash", tint: .red, title: swipeRussian ? "Удалить провайдера" : "Remove provider", label: ""))
     }
-    entries.append(.footer(id: 760, section: .provider, text: s("Ayu.AIFooter")))
+    entries.append(.footer(id: 760, section: .provider, text: ai.provider.id == "nortgram" ? (swipeRussian ? "Текст запросов передаётся через сервер NortGram провайдеру ИИ. Пока серверный ключ не добавлен, выберите другой сервис." : "Request text is sent through NortGram to the AI provider. Choose another service until the server key is configured.") : s("Ayu.AIFooter")))
 
     entries.append(.header(id: 770, section: .aiStyle, text: swipeRussian ? "Ответы ассистента" : "Assistant Replies"))
     entries.append(.link(id: 780, section: .aiStyle, link: .aiLanguage, symbol: "globe", tint: .green, title: s("Ayu.AILanguage"), label: AyuGramAssistantPreferences.language.isEmpty ? s("Ayu.AILanguageAuto") : AyuGramAssistantPreferences.language))
@@ -673,6 +677,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
 
     entries.append(.header(id: 1710, section: .behavior, text: s("Ayu.BehaviorSection")))
     entries.append(.toggle(id: 1720, section: .behavior, key: .offlineAfterSending, symbol: "moon.fill", tint: .indigo, title: s("Ayu.OfflineAfterSending"), subtitle: s("Ayu.OfflineAfterSendingInfo"), value: extra.offlineAfterSending, enabled: true))
+    entries.append(.toggle(id: 1725, section: .behavior, key: .alwaysOnline, symbol: "person.crop.circle.badge.checkmark", tint: .green, title: swipeRussian ? "Всегда онлайн" : "Always online", subtitle: swipeRussian ? "Использует нативное присутствие Telegram, пока приложение может работать в фоне. iOS может приостановить или завершить приложение." : "Uses Telegram's native presence while the app can run in the background. iOS may still suspend or terminate the app.", value: extra.alwaysOnline && !privacy.suppressOnline, enabled: !privacy.suppressOnline))
     entries.append(.toggle(id: 1730, section: .behavior, key: .readOnSend, symbol: "arrowshape.turn.up.left.fill", tint: .blue, title: s("Ayu.ReadOnSend"), subtitle: s("Ayu.ReadOnSendInfo"), value: extra.readOnSend, enabled: true))
     let silentLabels = ["Ayu.SilentNever", "Ayu.SilentInGhost", "Ayu.SilentAlways"]
     entries.append(.link(id: 1740, section: .behavior, link: .silentSending, symbol: "bell.slash.fill", tint: .gray, title: s("Ayu.SilentSending"), label: s(silentLabels[Int(max(0, min(2, extra.silentSending)))])))
@@ -789,6 +794,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .stories: settings.update { $0.storyPrivacy = value }
     case .history: settings.update { $0.messageHistory = value }
     case .offlineAfterSending: settings.updateExtra { $0.offlineAfterSending = value }
+    case .alwaysOnline: settings.updateExtra { $0.alwaysOnline = value }
     case .readOnSend: settings.updateExtra { $0.readOnSend = value }
     case .quickToggle: settings.updateExtra { $0.ghostQuickToggle = value }
     case .ignoreProtection: settings.updateExtra { $0.ignoreCopyProtection = value }
@@ -1430,6 +1436,63 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
             ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])
         ])
         present(sheet)
+    case .aiConnections:
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let locale = data.strings.baseLanguageCode
+        let ru = locale.hasPrefix("ru")
+        let config = AyuGramAssistantConfig.current
+        let connections = NortGramAIConnections.all(providerID: config.provider.id)
+        let sheet = ActionSheetController(presentationData: data)
+        var items: [ActionSheetItem] = []
+        for connection in connections {
+            let selected = config.connection?.id == connection.id
+            items.append(ActionSheetButtonItem(title: (selected ? "✓ " : "") + connection.name, color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                NortGramAIConnections.select(connection)
+                NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+            }))
+        }
+        items.append(ActionSheetButtonItem(title: ru ? "Добавить аккаунт" : "Add account", color: .accent, action: { [weak sheet] in
+            sheet?.dismissAnimated()
+            present(promptController(context: context, text: ru ? "Название подключения" : "Connection name", subtitle: ru ? "Например: рабочий аккаунт" : "For example: work account", value: nil, placeholder: config.provider.title, characterLimit: 48, apply: { name in
+                guard let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                present(securePromptController(context: context, text: (ru ? "Ключ API для " : "API key for ") + config.provider.title, subtitle: config.provider.accountURL ?? config.provider.endpoint, placeholder: config.provider.keyHint.isEmpty ? "API key" : config.provider.keyHint, characterLimit: 4096, apply: { secret in
+                    guard let secret, !secret.isEmpty, ayuGramAssistantClean(secret) == secret else {
+                        ayuHiddenSettingsToast(context: context, text: ru ? "Проверьте символы в ключе." : "Invalid key characters.", present: present)
+                        return
+                    }
+                    guard let connection = NortGramAIConnections.add(providerID: config.provider.id, name: name, secret: secret) else {
+                        ayuHiddenSettingsToast(context: context, text: ru ? "Не удалось сохранить подключение." : "Could not save the connection.", present: present)
+                        return
+                    }
+                    NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+                    ayuHiddenSettingsToast(context: context, text: (ru ? "Подключено как " : "Connected as ") + connection.name, present: present)
+                }))
+            }))
+        }))
+        if !connections.isEmpty {
+            items.append(ActionSheetButtonItem(title: ru ? "Удалить выбранное подключение" : "Remove selected connection", color: .destructive, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                guard let connection = config.connection else { return }
+                present(textAlertController(context: context, title: ru ? "Удалить подключение?" : "Remove connection?", text: connection.name, actions: [
+                    TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                    TextAlertAction(type: .destructiveAction, title: data.strings.Common_Delete, action: {
+                        NortGramAIConnections.remove(connection)
+                        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+                    })
+                ]))
+            }))
+        }
+        if let accountURL = config.provider.accountURL {
+            items.append(ActionSheetButtonItem(title: ru ? "Открыть страницу ключей" : "Open API key page", color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                ayuGramOpenLink(context: context, url: accountURL)
+            }))
+        }
+        items.append(ActionSheetTextItem(title: ru ? "Официальный вход ChatGPT, Claude и DeepSeek не выдаёт сторонним приложениям доступ к их веб-сессиям. NortGram использует официальный API-ключ провайдера и хранит его только в Keychain." : "Official ChatGPT, Claude and DeepSeek sign-in does not grant third-party apps access to web sessions. NortGram uses the provider API key and keeps it only in the Keychain."))
+        items.append(ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() }))
+        sheet.setItemGroups([ActionSheetItemGroup(items: items)])
+        present(sheet)
     case .aiAdd:
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let ru = data.strings.baseLanguageCode.hasPrefix("ru")
@@ -1453,15 +1516,24 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
                 ayuHiddenSettingsToast(context: context, text: ru ? "Проверьте символы в ключе." : "Invalid key characters.", present: present)
                 return
             }
-            let candidate = AyuGramAssistantConfig(provider: config.provider, key: key, model: config.model)
+            let candidate = AyuGramAssistantConfig(provider: config.provider, key: key, model: config.model, connection: config.connection)
             func save(_ error: String?) {
                 guard config.provider.id == AyuGramAssistantConfig.current.provider.id, config.key == AyuGramAssistantConfig.current.key else { return }
                 if let error {
                     ayuHiddenSettingsToast(context: context, text: error, present: present)
-                } else if !config.setKey(key) {
-                    ayuHiddenSettingsToast(context: context, text: ru ? "Не удалось сохранить ключ." : "Could not save key.", present: present)
                 } else {
-                    ayuHiddenSettingsToast(context: context, text: ru ? "Ключ проверен и сохранён." : "Key verified and saved.", present: present)
+                    let saved: Bool
+                    if let connection = config.connection {
+                        saved = NortGramAIConnections.updateSecret(key, for: connection)
+                    } else {
+                        saved = config.setKey(key)
+                    }
+                    if !saved {
+                        ayuHiddenSettingsToast(context: context, text: ru ? "Не удалось сохранить ключ." : "Could not save key.", present: present)
+                    } else {
+                        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+                        ayuHiddenSettingsToast(context: context, text: ru ? "Ключ проверен и сохранён." : "Key verified and saved.", present: present)
+                    }
                 }
             }
             if candidate.model.isEmpty, let url = SkygramAIModel.catalogURL(for: candidate.provider.endpoint) {
@@ -1481,7 +1553,15 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         present(textAlertController(context: context, title: title, text: detail, actions: [
             TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
             TextAlertAction(type: .destructiveAction, title: data.strings.Common_Delete, action: {
-                let success = remove ? config.provider.remove() : config.setKey("")
+                let success: Bool
+                if remove {
+                    success = config.provider.remove()
+                } else if let connection = config.connection {
+                    success = NortGramAIConnections.removeSecret(for: connection)
+                    if success { NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil) }
+                } else {
+                    success = config.setKey("")
+                }
                 if !success { ayuHiddenSettingsToast(context: context, text: ru ? "Не удалось удалить ключ." : "Could not delete the key.", present: present) }
             })
         ]))
@@ -1939,6 +2019,7 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("hidestories", .stories, "Ayu.HideStories", false),
     ("savehistory", .history, "Ayu.History", false),
     ("offlineaftersending", .offlineAfterSending, "Ayu.OfflineAfterSending", false),
+    ("alwaysonline", .alwaysOnline, "Всегда онлайн", false),
     ("readonsend", .readOnSend, "Ayu.ReadOnSend", false),
     ("scheduleinghost", .scheduleInGhost, "Ayu.ScheduleInGhost", false),
     ("ignoreprotection", .ignoreProtection, "Ayu.IgnoreProtection", false),

@@ -39,7 +39,7 @@ public enum NortGramBadges {
     }
 
     private static func active(_ id: Int64) -> [String] {
-        guard Thread.isMainThread, SkygramChatFeature.nortBadges.enabled else { return [] }
+        guard SkygramChatFeature.nortBadges.enabled else { return [] }
         guard let last = lastSuccess[id], Date().timeIntervalSince(last) < 3600 else { return [] }
         return cache[id]?.0.active ?? []
     }
@@ -54,6 +54,17 @@ public enum NortGramBadges {
     public static func invalidate(_ id: Int64) {
         cache.removeValue(forKey: id)
         lastSuccess.removeValue(forKey: id)
+    }
+
+    /// Active server roles in priority order. UI surfaces can render the
+    /// same role with a vector asset instead of a text emoji.
+    public static func activeRoles(_ id: Int64) -> [String] {
+        return active(id)
+    }
+
+    public static func assetName(for role: String) -> String {
+        let suffix = role.prefix(1).uppercased() + role.dropFirst()
+        return "NortGramBadge" + suffix
     }
 
     public static func icons(_ id: Int64) -> String {

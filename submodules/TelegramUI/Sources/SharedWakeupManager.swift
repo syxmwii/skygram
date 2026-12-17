@@ -77,6 +77,7 @@ public final class SharedWakeupManager {
     private var ayuKeepAliveActive: Bool = false
     private var ayuNotifier: AyuGramBackgroundNotifier?
     private var ayuNotifierDisposable: Disposable?
+    private var ayuSettingsObserver: NSObjectProtocol?
     private var activeExplicitExtensionTimer: SwiftSignalKit.Timer?
     private var activeExplicitExtensionTask: UIBackgroundTaskIdentifier?
     private var allowBackgroundTimeExtensionDeadline: Double?
@@ -134,6 +135,9 @@ public final class SharedWakeupManager {
         })
         let ayuNotifier = AyuGramBackgroundNotifier(presentationData: presentationData)
         self.ayuNotifier = ayuNotifier
+        self.ayuSettingsObserver = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.checkTasks()
+        }
         self.ayuNotifierDisposable = (activeAccounts
         |> deliverOnMainQueue).startStrict(next: { [weak ayuNotifier] primary, accounts in
             ayuNotifier?.update(primary: primary?.id, accounts: accounts)
@@ -169,7 +173,11 @@ public final class SharedWakeupManager {
             guard let strongSelf = self else {
                 return
             }
+            let enteringBackground = strongSelf.inForeground && !value
             strongSelf.inForeground = value
+            if enteringBackground && strongSelf.wantsBackgroundPresence && !strongSelf.ayuKeepAliveActive && !strongSelf.hasActiveAudioSession {
+                strongSelf.allowBackgroundTimeExtension(timeout: 20.0, extendNow: true)
+            }
             AyuGramBackgroundLean.update(isActive: !value)
             strongSelf.ayuKeepAlive?.update(inForeground: value)
             if value {
@@ -395,6 +403,9 @@ public final class SharedWakeupManager {
         self.inForegroundDisposable?.dispose()
         self.hasActiveAudioSessionDisposable?.dispose()
         self.ayuNotifierDisposable?.dispose()
+        if let ayuSettingsObserver = self.ayuSettingsObserver {
+            NotificationCenter.default.removeObserver(ayuSettingsObserver)
+        }
         self.tasksDisposable?.dispose()
         self.pendingMediaUploadsDisposable?.dispose()
         self.pendingStoryUploadsDisposable?.dispose()
@@ -1172,22 +1183,30 @@ public final class SharedWakeupManager {
         }*/
     }
     
+    private var wantsBackgroundPresence: Bool {
+        return AyuGramSettings.shared.extra.alwaysOnline
+            && !AyuGramSettings.shared.storedSnapshot.suppressOnline
+            && !AyuGramSettings.shared.snapshot.suppressOnline
+            && ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+    }
+
     private func updateAccounts(hasTasks: Bool, endTaskAfterTransactionsComplete: UIBackgroundTaskIdentifier?) {
         let hasBackgroundLocationTask = self.accountsAndTasks.contains(where: { $0.2.backgroundLocation })
         
+        let alwaysOnline = self.wantsBackgroundPresence
         if self.inForeground || self.hasActiveAudioSession || self.isInBackgroundExtension || self.backgroundProcessingTaskId != nil || self.backgroundStoryProcessingTaskId != nil || hasBackgroundLocationTask || (hasTasks && self.currentExternalCompletion != nil) || self.activeExplicitExtensionTimer != nil || self.silenceAudioRenderer != nil || self.ayuKeepAliveActive {
             Logger.shared.log("Wakeup", "enableBeginTransactions: true (active)")
             
             for (account, primary, tasks) in self.accountsAndTasks {
                 account.postbox.setCanBeginTransactions(true)
                 
-                if self.inForeground || !tasks.isEmpty || (self.activeExplicitExtensionTimer != nil && primary) || self.ayuKeepAliveActive {
+                if self.inForeground || (alwaysOnline && primary) || !tasks.isEmpty || (self.activeExplicitExtensionTimer != nil && primary) || self.ayuKeepAliveActive {
                     account.shouldBeServiceTaskMaster.set(.single(.always))
                 } else {
                     account.shouldBeServiceTaskMaster.set(.single(.never))
                 }
                 account.shouldExplicitelyKeepWorkerConnections.set(.single(tasks.backgroundAudio || tasks.backgroundLocation || tasks.importantTasks.pendingStoryCount != 0 || tasks.importantTasks.pendingMessageCount != 0))
-                account.shouldKeepOnlinePresence.set(.single(primary && self.inForeground))
+                account.shouldKeepOnlinePresence.set(.single(primary && (self.inForeground || alwaysOnline)))
                 account.applicationInForeground.set(.single(self.inForeground))
                 account.shouldKeepBackgroundDownloadConnections.set(.single(tasks.backgroundDownloads))
             }

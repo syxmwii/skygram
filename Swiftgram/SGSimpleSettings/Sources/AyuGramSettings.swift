@@ -371,6 +371,9 @@ public struct AyuGramExtraSettings: Codable, Equatable {
     public var allowScreenshots = true
     /// While online status is hidden, report offline after each sent message.
     public var offlineAfterSending = true
+    /// Ask Telegram's native account presence manager to keep reporting online
+    /// when the app is backgrounded. iOS may still suspend or terminate the app.
+    public var alwaysOnline = false
     /// While read receipts are hidden, a sent message still reads that chat.
     public var readOnSend = true
     /// Ghost Mode item in the Chats tab long-press menu.
@@ -419,6 +422,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
         self.ignoreIOSRestrictions = try container.decodeIfPresent(Bool.self, forKey: .ignoreIOSRestrictions) ?? defaults.ignoreIOSRestrictions
         self.allowScreenshots = try container.decodeIfPresent(Bool.self, forKey: .allowScreenshots) ?? defaults.allowScreenshots
         self.offlineAfterSending = try container.decodeIfPresent(Bool.self, forKey: .offlineAfterSending) ?? defaults.offlineAfterSending
+        self.alwaysOnline = try container.decodeIfPresent(Bool.self, forKey: .alwaysOnline) ?? defaults.alwaysOnline
         self.readOnSend = try container.decodeIfPresent(Bool.self, forKey: .readOnSend) ?? defaults.readOnSend
         self.ghostQuickToggle = try container.decodeIfPresent(Bool.self, forKey: .ghostQuickToggle) ?? defaults.ghostQuickToggle
         self.silentSending = try container.decodeIfPresent(Int32.self, forKey: .silentSending) ?? defaults.silentSending
