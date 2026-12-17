@@ -2794,8 +2794,8 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         return createGroupControllerImpl(context: context, peerIds: peerIds, initialTitle: initialTitle, mode: mode, completion: completion)
     }
 
-    public func makeCreateChannelController(context: AccountContext, completion: @escaping (EnginePeer.Id, @escaping () -> Void) -> Void) -> ViewController {
-        return createChannelController(context: context, mode: .community, completion: completion)
+    public func makeCreateChannelController(context: AccountContext, completion: ((EnginePeer.Id, @escaping () -> Void) -> Void)?) -> ViewController {
+        return createChannelController(context: context, mode: completion == nil ? .generic : .community, completion: completion)
     }
     
     public func openRequestedPeerSelection(context: AccountContext, botId: EnginePeer.Id?, botName: String, peerType: ReplyMarkupButtonRequestPeerType, maxQuantity: Int32, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void, completion: @escaping ([EnginePeer.Id]) -> Void) {

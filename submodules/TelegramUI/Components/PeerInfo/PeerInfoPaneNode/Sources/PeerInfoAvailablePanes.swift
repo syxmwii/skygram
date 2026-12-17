@@ -31,6 +31,18 @@ public func peerInfoAvailablePanes(_ states: [(PeerInfoPaneKey, PeerInfoPaneLoad
     }
 }
 
+/// Keep the profile's default tab. Put the wall beside media, before the file tabs.
+/// Only My Profile offers setup without an attached channel.
+public func peerInfoPanesWithWall(_ panes: [PeerInfoPaneKey]?, isMyProfile: Bool, hasChannel: Bool) -> [PeerInfoPaneKey]? {
+    guard var result = panes, (isMyProfile || hasChannel), !result.contains(.wall) else {
+        return panes
+    }
+    let index = result.firstIndex(of: .media).map { $0 + 1 }
+        ?? result.prefix { $0 == .stories || $0 == .gifts }.count
+    result.insert(.wall, at: min(result.count, max(1, index)))
+    return result
+}
+
 /// Whether the profile has stories, for its tabs: the cached answer when there is one. A story list never cached (nil)
 /// is unknown while the screen waits for it (today's screen, whose `ready` waits on it), and no stories otherwise (v2:
 /// the user's decision of 2026-11-12, "If a profile's story list has never been cached, then don't wait"); Posts is then
@@ -118,7 +130,7 @@ public func profileLatePostsPinStep(previousPaneKey: PeerInfoPaneKey?, currentPa
 /// which keep their own background (the user's decision of 2026-11-12).
 public func profilePaneUsesProfileColor(_ key: PeerInfoPaneKey) -> Bool {
     switch key {
-    case .savedMessages, .savedMessagesChats, .polls:
+    case .savedMessages, .savedMessagesChats, .polls, .wall:
         return false
     default:
         return true

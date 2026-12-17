@@ -175,7 +175,7 @@ public final class PeerInfoChatPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScro
     private var presentationData: PresentationData
     private var presentationDataDisposable: Disposable?
         
-    public init(context: AccountContext, chatLocation: ChatLocation, tag: EngineMessage.Tags?, hideTopPanels: Bool = false, externalWallpaper: ChatExternalWallpaper? = nil, navigationController: @escaping () -> NavigationController?) {
+    public init(context: AccountContext, chatLocation: ChatLocation, tag: EngineMessage.Tags?, hideTopPanels: Bool = false, isProfileWall: Bool = false, externalWallpaper: ChatExternalWallpaper? = nil, navigationController: @escaping () -> NavigationController?) {
         self.context = context
         self.navigationController = navigationController
         self.externalWallpaper = externalWallpaper
@@ -196,7 +196,7 @@ public final class PeerInfoChatPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScro
         
         self.coveringView = UIView()
         
-        self.chatController = context.sharedContext.makeChatController(context: context, chatLocation: chatLocation, subject: tag.flatMap { .tag($0) }, botStart: nil, mode: .standard(.embedded(invertDirection: true)), params: (hideTopPanels || externalWallpaper != nil) ? ChatControllerParams(hideTopPanels: hideTopPanels, externalWallpaper: externalWallpaper) : nil)
+        self.chatController = context.sharedContext.makeChatController(context: context, chatLocation: chatLocation, subject: tag.flatMap { .tag($0) }, botStart: nil, mode: .standard(.embedded(invertDirection: true)), params: (hideTopPanels || isProfileWall || externalWallpaper != nil) ? ChatControllerParams(hideTopPanels: hideTopPanels, isProfileWall: isProfileWall, externalWallpaper: externalWallpaper) : nil)
         self.chatController.navigation_setNavigationController(navigationController())
         
         super.init()
@@ -232,7 +232,7 @@ public final class PeerInfoChatPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScro
                 if tag == .polls {
                     return PeerInfoStatusData(text: strings.SharedMedia_PollCount(Int32(count)), isActivity: false, key: .polls)
                 } else {
-                    return PeerInfoStatusData(text: strings.Conversation_Messages(Int32(count)), isActivity: false, key: .savedMessages)
+                    return PeerInfoStatusData(text: strings.Conversation_Messages(Int32(count)), isActivity: false, key: isProfileWall ? .wall : .savedMessages)
                 }
             } else {
                 return nil

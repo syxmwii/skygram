@@ -7,6 +7,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
+SWIFT_GEOMETRY_IMPORTS = """import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+"""
+
 
 def source(path):
     return (ROOT / path).read_text()
@@ -21,6 +27,30 @@ class ChatFeatures(unittest.TestCase):
             path = Path(folder) / "main.swift"
             path.write_text(text)
             subprocess.run([swift, str(path)], check=True, timeout=30)
+
+    def test_native_wall_panes(self):
+        base = "submodules/TelegramUI/Components/PeerInfo/PeerInfoPaneNode/Sources/"
+        panes = source(base + "PeerInfoPaneNode.swift")
+        keys = panes[panes.index("public enum PeerInfoPaneKey"):panes.index("public struct PeerInfoStatusData")]
+        core = source("submodules/TelegramCore/Sources/SyncCore/SyncCore_CachedUserData.swift")
+        tabs = core[core.index("public enum TelegramProfileTab"):core.index("extension TelegramProfileTab")]
+        available = source(base + "PeerInfoAvailablePanes.swift")
+        wall = available[available.index("public func peerInfoPanesWithWall"):available.index("/// Whether the profile has stories")]
+        colors = available[available.index("public func profilePaneUsesProfileColor"):]
+        swipe = source(base + "PeerInfoTabSwipe.swift").replace("import UIKit", "")
+        self.run_swift(SWIFT_GEOMETRY_IMPORTS + tabs + keys + wall + colors + swipe + """
+precondition(PeerInfoPaneKey.storyArchive.rawValue == 16 && PeerInfoPaneKey.wall.tab == nil)
+precondition(peerInfoPanesWithWall(nil, isMyProfile: true, hasChannel: true) == nil)
+precondition(peerInfoPanesWithWall([], isMyProfile: false, hasChannel: false) == [])
+precondition(peerInfoPanesWithWall([], isMyProfile: false, hasChannel: true) == [.wall])
+precondition(peerInfoPanesWithWall([.stories, .gifts, .storyArchive], isMyProfile: true, hasChannel: false) == [.stories, .gifts, .wall, .storyArchive])
+let panes: [PeerInfoPaneKey] = [.media, .wall, .files, .music]
+precondition(peerInfoPanesWithWall([.media, .files, .music], isMyProfile: false, hasChannel: true) == panes)
+precondition(peerInfoPanesWithWall(panes, isMyProfile: false, hasChannel: true) == panes)
+precondition(peerInfoTabSwipe(availablePanes: panes, currentKey: .media, transitionFraction: -0.5)?.neighbour == .wall)
+precondition(peerInfoTabSwipe(availablePanes: panes, currentKey: .wall, transitionFraction: 0.5)?.neighbour == .media)
+precondition(PeerInfoPaneKey.wall.isChat && !profilePaneUsesProfileColor(.wall))
+""")
 
     def test_bot_warning_targets_and_mentions(self):
         ui = source("submodules/TelegramUI/Sources/Chat/NortGramBotWarning.swift")
@@ -90,7 +120,7 @@ precondition(!byId.matchesKnownBot(in: [.mentions([.user(human)])], selected: []
     def test_imessage_portrait_outside_name(self):
         source_text = source("submodules/TelegramUI/Components/ChatTitleView/Sources/ChatTitleComponent.swift")
         layout = source_text[source_text.index("struct ChatTitlePortraitLayout {"):source_text.index("public final class ChatNavigationBarTitleView:")]
-        self.run_swift("import Foundation\n" + layout + """
+        self.run_swift(SWIFT_GEOMETRY_IMPORTS + layout + """
 for height: CGFloat in [44, 56, 60, 68, ChatTitlePortraitLayout.height] {
     for available: CGFloat in [110, 150, 225, 390] {
         let width = available - ChatTitlePortraitLayout.leadingSpace(height: height)
@@ -138,11 +168,7 @@ precondition(feed != square && feed.hidesMessageStatus && !feed.hasTails)
     def test_round_zoom_below_preview(self):
         layout = source("submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraLayout.swift")
         geometry = layout[layout.index("func videoMessageCameraPreviewFrameAbovePanel("):layout.index("/// Whether the round preview on a phone")]
-        self.run_swift("""
-import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
+        self.run_swift(SWIFT_GEOMETRY_IMPORTS + """
 func floorToScreenPixels(_ value: CGFloat) -> CGFloat { floor(value * 3) / 3 }
 """ + geometry + """
 let cases: [(CGRect, CGFloat, CGFloat)] = [

@@ -4,6 +4,17 @@ import PeerInfoPaneNode
 /// The profile's tabs, all or nothing (the user's decision, 2026-11-12): until every kind of shared media is known, no
 /// tabs at all; then all of them at once. Today's `peerInfoAvailableMediaPanes` rule, for today's screen and v2.
 final class PeerInfoAvailablePanesTests: XCTestCase {
+    func test_wallVisibilityAndOrder() {
+        XCTAssertNil(peerInfoPanesWithWall(nil, isMyProfile: true, hasChannel: true))
+        XCTAssertEqual(peerInfoPanesWithWall([], isMyProfile: false, hasChannel: false), [])
+        XCTAssertEqual(peerInfoPanesWithWall([], isMyProfile: false, hasChannel: true), [.wall])
+        XCTAssertEqual(peerInfoPanesWithWall([.stories, .gifts, .storyArchive], isMyProfile: true, hasChannel: false), [.stories, .gifts, .wall, .storyArchive])
+        let tabs: [PeerInfoPaneKey] = [.music, .media, .wall, .files]
+        XCTAssertEqual(peerInfoPanesWithWall([.music, .media, .files], isMyProfile: false, hasChannel: true), tabs)
+        XCTAssertEqual(peerInfoPanesWithWall(tabs, isMyProfile: false, hasChannel: true), tabs)
+        XCTAssertNil(PeerInfoPaneKey.wall.tab)
+    }
+
     func test_availablePanes_allOrNothing() {
         // Any kind still loading before the first full load: no tabs at all, not the ones already known.
         XCTAssertNil(peerInfoAvailablePanes([(.media, .present), (.files, .loading), (.links, .empty)], loadedOnce: false))
@@ -99,7 +110,7 @@ final class PeerInfoAvailablePanesTests: XCTestCase {
         for key: PeerInfoPaneKey in [.stories, .media, .files, .music, .voice, .links, .gifs, .groupsInCommon, .similarBots, .similarChannels, .gifts, .botPreview, .members, .storyArchive] {
             XCTAssertTrue(profilePaneUsesProfileColor(key), "\(key)")
         }
-        for key: PeerInfoPaneKey in [.savedMessages, .savedMessagesChats, .polls] {
+        for key: PeerInfoPaneKey in [.savedMessages, .savedMessagesChats, .polls, .wall] {
             XCTAssertFalse(profilePaneUsesProfileColor(key), "\(key)")
         }
     }

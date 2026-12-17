@@ -57,7 +57,7 @@ final class PeerInfoNavigationButtonSetsTests: XCTestCase {
 
     // The more/search/sort slot is one item: no set may show two of its keys.
     func test_noSetHoldsTwoSlotKeys() {
-        let panes: [PeerInfoPaneKey?] = [nil, .botPreview, .members, .stories, .gifts, .media, .savedMessagesChats, .savedMessages, .files, .music, .voice, .links, .gifs, .polls, .groupsInCommon, .similarChannels, .similarBots, .storyArchive]
+        let panes: [PeerInfoPaneKey?] = [nil, .botPreview, .members, .stories, .gifts, .media, .savedMessagesChats, .savedMessages, .files, .music, .voice, .links, .gifs, .polls, .groupsInCommon, .similarChannels, .similarBots, .storyArchive, .wall]
         for paneKey in panes {
             for bits in 0 ..< 64 {
                 let sets = self.sets({

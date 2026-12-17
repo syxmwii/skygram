@@ -1241,6 +1241,7 @@ public struct ChatControllerParams {
     public let forcedNavigationBarTheme: PresentationTheme?
     public let forcedWallpaper: TelegramWallpaper?
     public let hideTopPanels: Bool
+    public let isProfileWall: Bool
     /// An embedded chat's wallpaper, owned by its host (`ChatExternalWallpaper`).
     public let externalWallpaper: ChatExternalWallpaper?
 
@@ -1249,12 +1250,14 @@ public struct ChatControllerParams {
         forcedNavigationBarTheme: PresentationTheme? = nil,
         forcedWallpaper: TelegramWallpaper? = nil,
         hideTopPanels: Bool = false,
+        isProfileWall: Bool = false,
         externalWallpaper: ChatExternalWallpaper? = nil
     ) {
         self.forcedTheme = forcedTheme
         self.forcedNavigationBarTheme = forcedNavigationBarTheme
         self.forcedWallpaper = forcedWallpaper
         self.hideTopPanels = hideTopPanels
+        self.isProfileWall = isProfileWall
         self.externalWallpaper = externalWallpaper
     }
 }
@@ -1663,7 +1666,7 @@ public protocol SharedAccountContext: AnyObject {
     func makeProxySettingsController(context: AccountContext) -> ViewController
     func makeLocalizationListController(context: AccountContext) -> ViewController
     func makeCreateGroupController(context: AccountContext, peerIds: [EnginePeer.Id], initialTitle: String?, mode: CreateGroupMode, completion: ((EnginePeer.Id, @escaping () -> Void) -> Void)?) -> ViewController
-    func makeCreateChannelController(context: AccountContext, completion: @escaping (EnginePeer.Id, @escaping () -> Void) -> Void) -> ViewController
+    func makeCreateChannelController(context: AccountContext, completion: ((EnginePeer.Id, @escaping () -> Void) -> Void)?) -> ViewController
     func openRequestedPeerSelection(context: AccountContext, botId: EnginePeer.Id?, botName: String, peerType: ReplyMarkupButtonRequestPeerType, maxQuantity: Int32, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void, completion: @escaping ([EnginePeer.Id]) -> Void)
     func makeChatRecentActionsController(context: AccountContext, peer: EnginePeer, adminPeerId: EnginePeer.Id?, starsState: StarsRevenueStats?) -> ViewController
     func makePrivacyAndSecurityController(context: AccountContext) -> ViewController

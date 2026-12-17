@@ -189,7 +189,7 @@ extension HarnessSharedAccountContext {
     public func makeCreateGroupController(context: AccountContext, peerIds: [EnginePeer.Id], initialTitle: String?, mode: CreateGroupMode, completion: ((EnginePeer.Id, @escaping () -> Void) -> Void)?) -> ViewController {
         fatalError("harness: SharedAccountContext.makeCreateGroupController is not provided")
     }
-    public func makeCreateChannelController(context: AccountContext, completion: @escaping (EnginePeer.Id, @escaping () -> Void) -> Void) -> ViewController {
+    public func makeCreateChannelController(context: AccountContext, completion: ((EnginePeer.Id, @escaping () -> Void) -> Void)?) -> ViewController {
         fatalError("harness: SharedAccountContext.makeCreateChannelController is not provided")
     }
     public func openRequestedPeerSelection(context: AccountContext, botId: EnginePeer.Id?, botName: String, peerType: ReplyMarkupButtonRequestPeerType, maxQuantity: Int32, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void, completion: @escaping ([EnginePeer.Id]) -> Void) {

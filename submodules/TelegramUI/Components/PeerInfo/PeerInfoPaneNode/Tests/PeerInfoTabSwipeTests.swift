@@ -24,7 +24,12 @@ final class PeerInfoTabSwipeTests: XCTestCase {
         XCTAssertNil(peerInfoTabSwipe(availablePanes: self.panes, currentKey: .files, transitionFraction: -0.3))
     }
 
-    func testTheChatTabsAreSavedAndPolls() {
+    func testWallSharesTheChatWallpaper() {
+        XCTAssertEqual(peerInfoTabSwipe(availablePanes: [.media, .wall], currentKey: .media, transitionFraction: -0.5), PeerInfoTabSwipe(neighbour: .wall, fraction: 0.5))
+        XCTAssertTrue(PeerInfoPaneKey.wall.isChat)
+    }
+
+    func testChatTabs() {
         XCTAssertTrue(PeerInfoPaneKey.savedMessages.isChat)
         XCTAssertTrue(PeerInfoPaneKey.polls.isChat)
         XCTAssertFalse(PeerInfoPaneKey.savedMessagesChats.isChat)

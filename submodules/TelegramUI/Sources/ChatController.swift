@@ -511,6 +511,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var forcedTheme: PresentationTheme?
     var forcedNavigationBarTheme: PresentationTheme?
     var forcedWallpaper: TelegramWallpaper?
+    let isProfileWall: Bool
     var hideTopPanels: Bool = false
     /// Shown in the bubble-free mode even with Bubble Mode on (`chatForcesBubbleFreeMode`).
     let forcesBubbleFreeMode: Bool
@@ -797,6 +798,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.forcedTheme = params?.forcedTheme
         self.forcedNavigationBarTheme = params?.forcedNavigationBarTheme
         self.forcedWallpaper = params?.forcedWallpaper
+        self.isProfileWall = params?.isProfileWall == true
         self.hideTopPanels = params?.hideTopPanels ?? false
         self.forcesBubbleFreeMode = chatForcesBubbleFreeMode(peerId: chatLocation.peerId)
 
@@ -6953,13 +6955,16 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
         
         // `chatReadsHeld`: the app is opening a tapped notification, which may be for another chat.
+        // A neighbouring profile pane can be loaded offscreen. Only opening the
+        // actual channel should advance its read position.
+        let isProfileWall = self.isProfileWall
         self.canReadHistoryDisposable = (combineLatest(
             context.sharedContext.applicationBindings.applicationInForeground,
             self.canReadHistory.get(),
             self.hasBrowserOrAppInFront.get(),
             context.sharedContext.applicationBindings.chatReadsHeld
         ) |> map { inForeground, globallyEnabled, hasBrowserOrWebAppInFront, chatReadsHeld in
-            return inForeground && globallyEnabled && !hasBrowserOrWebAppInFront && !chatReadsHeld
+            return !isProfileWall && inForeground && globallyEnabled && !hasBrowserOrWebAppInFront && !chatReadsHeld
         } |> deliverOnMainQueue).startStrict(next: { [weak self] value in
             if let strongSelf = self, strongSelf.canReadHistoryValue != value {
                 strongSelf.canReadHistoryValue = value
@@ -8530,6 +8535,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
     
     func saveInterfaceState(includeScrollState: Bool = true) {
+        // The channel's actual draft and reading position belong to its full chat.
+        if self.isProfileWall { return }
         if case .messageOptions = self.subject {
             return
         }

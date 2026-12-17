@@ -5,7 +5,7 @@ public extension PeerInfoPaneKey {
     /// The tabs that are an embedded chat (Saved, Polls): pinned, they show the profile chat's wallpaper.
     var isChat: Bool {
         switch self {
-        case .savedMessages, .polls:
+        case .savedMessages, .polls, .wall:
             return true
         default:
             return false

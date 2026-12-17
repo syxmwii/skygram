@@ -587,6 +587,8 @@ private final class PeerInfoPendingPane {
                 expandIfNeeded()
             }
             paneNode = chatPaneNode
+        case .wall:
+            paneNode = PeerInfoWallPaneNode(context: context, peerId: peerId, channel: data.personalChannel?.peer.peer, wallpaper: chatExternalWallpaper, navigationController: chatControllerInteraction.navigationController, expandIfNeeded: expandIfNeeded)
         case .polls:
             let chatPaneNode = PeerInfoChatPaneNode(context: context, chatLocation: .peer(id: peerId), tag: .polls, externalWallpaper: chatExternalWallpaper, navigationController: chatControllerInteraction.navigationController)
             chatPaneNode.expandIfNeeded = {
@@ -1083,11 +1085,27 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
         let previousAvailablePanes = self.currentAvailablePanes
         let availablePanes = data?.availablePanes ?? []
         self.currentAvailablePanes = data?.availablePanes
+
+        // The channel may be linked, replaced or removed while this profile stays open.
+        let hadWall = previousAvailablePanes?.contains(.wall) == true
+        let hasWall = availablePanes.contains(.wall)
+        let previousChannel = self.currentParams?.data?.personalChannel?.peer.peer
+        let channel = data?.personalChannel?.peer.peer
+        if hadWall && (!hasWall || previousChannel?.id != channel?.id || previousChannel?.compactDisplayTitle != channel?.compactDisplayTitle) {
+            self.pendingPanes.removeValue(forKey: .wall)?.pane.removeFromContainer()
+            self.currentPanes.removeValue(forKey: .wall)?.removeFromContainer()
+            if self.pendingSwitchToPaneKey == .wall && !hasWall {
+                self.pendingSwitchToPaneKey = nil
+            }
+            if hasWall, self.currentPaneKey == .wall, self.pendingSwitchToPaneKey == nil {
+                self.pendingSwitchToPaneKey = .wall
+            }
+        }
         
         let previousPaneKeys = Set<PeerInfoPaneKey>(self.currentPanes.keys)
         
         let previousCurrentPaneKey = self.currentPaneKey
-        var updateCurrentPaneStatus = false
+        var updateCurrentPaneStatus = self.currentPaneKey == .wall && !hasWall
         
         if let previousAvailablePanes, !previousAvailablePanes.contains(.stories), availablePanes.contains(.stories), peerInfoSelectsAppearingStories(self.storiesAppearing, userSwitchedTabs: self.userSwitchedTabs) {
             self.pendingSwitchToPaneKey = .stories
@@ -1337,7 +1355,7 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
         var updatedCurrentIndex = currentIndex
         if let pendingSwitchToPaneKey = self.pendingSwitchToPaneKey, let _ = self.currentPanes[pendingSwitchToPaneKey] {
             self.pendingSwitchToPaneKey = nil
-            previousPaneKey = self.currentPaneKey
+            previousPaneKey = self.currentPaneKey == pendingSwitchToPaneKey ? nil : self.currentPaneKey
             self.currentPaneKey = pendingSwitchToPaneKey
             updateCurrentPaneStatus = true
             updatedCurrentIndex = availablePanes.firstIndex(of: pendingSwitchToPaneKey)
@@ -1494,6 +1512,9 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
                     case .gifs:
                         content = .title(HorizontalTabsComponent.Tab.Title(text: presentationData.strings.PeerInfo_PaneGifs, entities: [], enableAnimations: false))
                         canReorder = self.peerId.namespace == Namespaces.Peer.CloudChannel
+                    case .wall:
+                        let title = presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Стена" : "Wall"
+                        content = .title(HorizontalTabsComponent.Tab.Title(text: title, entities: [], enableAnimations: false))
                     case .music:
                         content = .title(HorizontalTabsComponent.Tab.Title(text: presentationData.strings.PeerInfo_PaneAudio, entities: [], enableAnimations: false))
                         canReorder = self.peerId.namespace == Namespaces.Peer.CloudChannel

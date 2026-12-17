@@ -54,6 +54,7 @@ swift_library(
         "//submodules/RadialStatusNode",
         "//submodules/SoftwareVideo",
         "//submodules/SSignalKit/SwiftSignalKit",
+        "//submodules/TelegramUI/Components/Settings/PeerSelectionScreen",
         "//submodules/TelegramUI/Components/TabSelectorComponent",
         "//submodules/TelegramBaseController",
         "//submodules/TelegramCore",

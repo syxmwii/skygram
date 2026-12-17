@@ -1,3 +1,4 @@
+import SGSimpleSettings
 import SGRegDateScheme
 import SGRegDate
 import AyuGramProfileExtras
@@ -764,6 +765,29 @@ public func keepPeerInfoScreenDataHot(context: AccountContext, peerId: EnginePee
     }
 }
 
+// Re-evaluate the preview and the wall together when the user protects a channel.
+private func profileChannelVisibility(context: AccountContext, id: EnginePeer.Id) -> Signal<Bool, NoError> {
+    let account = context.account.id.int64
+    let peer = id.toInt64()
+    return Signal<Bool, NoError> { subscriber in
+        let update = {
+            let visible = !SkygramChatLock.isLocked(peer: peer, account: account)
+                && AyuGramHiddenChats.shared.phraseId(for: peer) == nil
+                && !SkygramLocalFolders.protectedPeers(account: account).contains(peer)
+            subscriber.putNext(visible)
+        }
+        let center = NotificationCenter.default
+        let observers = [SkygramChatLock.didChange, AyuGramHiddenChats.didChangeNotification, SkygramLocalFolders.didChange].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { _ in update() }
+        }
+        update()
+        return ActionDisposable {
+            for observer in observers { center.removeObserver(observer) }
+        }
+    }
+    |> distinctUntilChanged
+}
+
 private func peerInfoPersonalOrLinkedChannel(context: AccountContext, peerId: EnginePeer.Id, isSettings: Bool) -> Signal<PeerInfoPersonalChannelData?, NoError> {
     let personalChannel: Signal<TelegramEngine.EngineData.Item.Peer.PersonalChannel.Result, NoError> = context.engine.data.subscribe(
         TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)
@@ -789,12 +813,15 @@ private func peerInfoPersonalOrLinkedChannel(context: AccountContext, peerId: En
             return .single(nil)
         }
         
-        return context.engine.data.subscribe(
+        let visible: Signal<Bool, NoError> = peerId.namespace == Namespaces.Peer.CloudUser
+            ? profileChannelVisibility(context: context, id: personalChannelValue.peerId) : .single(true)
+        return combineLatest(visible, context.engine.data.subscribe(
             TelegramEngine.EngineData.Item.Peer.RenderedPeer(id: personalChannelValue.peerId),
             TelegramEngine.EngineData.Item.Peer.ParticipantCount(id: personalChannelValue.peerId)
-        )
-        |> mapToSignal { channelRenderedPeer, participantCount -> Signal<PeerInfoPersonalChannelData?, NoError> in
-            guard let channelRenderedPeer, let channelPeer = channelRenderedPeer.peer else {
+        ))
+        |> mapToSignal { isVisible, channelData -> Signal<PeerInfoPersonalChannelData?, NoError> in
+            let (channelRenderedPeer, participantCount) = channelData
+            guard isVisible, let channelRenderedPeer, let channelPeer = channelRenderedPeer.peer else {
                 return .single(nil)
             }
             
@@ -1697,6 +1724,21 @@ public func peerInfoScreenData(
                     availablePanes = nil
                 }
                 
+                if case .peer = chatLocation, sharedMediaFromForumTopic == nil,
+                   peerId == userPeerId, peerId.namespace == Namespaces.Peer.CloudUser,
+                   isMyProfile || peerId != context.account.peerId,
+                   let user = peerView.peers[userPeerId] as? TelegramUser,
+                   user.botInfo == nil, !user.isDeleted, !user.flags.contains(.isSupport), !EnginePeer.user(user).isService {
+                    if let channelPeer = personalChannel?.peer.peer, case let .channel(channel) = channelPeer,
+                       case .broadcast = channel.info, channel.participationStatus != .kicked,
+                       channel.participationStatus == .member || channelPeer.addressName != nil,
+                       channelPeer.restrictionText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) == nil {
+                        availablePanes = peerInfoPanesWithWall(availablePanes, isMyProfile: isMyProfile, hasChannel: true)
+                    } else if isMyProfile, peerId == context.account.peerId, personalChannel == nil, let cached = peerView.cachedData as? CachedUserData, case .known(nil) = cached.personalChannel {
+                        availablePanes = peerInfoPanesWithWall(availablePanes, isMyProfile: true, hasChannel: false)
+                    }
+                }
+
                 if var currentAvailablePanes = availablePanes, let cachedData = peerView.cachedData as? CachedUserData, let mainProfileTab = cachedData.mainProfileTab {
                     let mainTabKey = PeerInfoPaneKey(tab: mainProfileTab)
                     if currentAvailablePanes.contains(mainTabKey) && currentAvailablePanes.first != mainTabKey {

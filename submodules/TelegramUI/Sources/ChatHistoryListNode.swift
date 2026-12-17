@@ -521,6 +521,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
 
     private let listView: ChatHistoryListViewBackend
     public let rotated: Bool
+    private let startsAtNewest: Bool
     // Which backend `makeListView` actually chose. Read by the chat layer for the few behaviors that
     // are deliberately CoreList-only; re-deriving the policy at those sites would silently drift from
     // this one the next time the default moves (it already did once, when CoreList became the default
@@ -1077,6 +1078,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         mode: ChatHistoryListMode = .bubbles,
         rotated: Bool = false,
         forcesCoreListBackend: Bool = false,
+        startsAtNewest: Bool = false,
         isChatPreview: Bool,
         messageTransitionNode: @escaping () -> ChatMessageTransitionNodeImpl?
     ) {
@@ -1219,6 +1221,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         nextClientId += 1
 
         self.rotated = rotated
+        self.startsAtNewest = startsAtNewest
         // CoreList backs the rotated history — the bottom-up chat proper, which is the only surface it
         // has been built and verified against. `rotated` is `false` by default on this initializer, so
         // every other list built from it (the overlay audio player's playlist, the shared-context message
@@ -1715,6 +1718,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         let messageTransitionNode = self.messageTransitionNode
         let mode = self.mode
         let rotated = self.rotated
+        let startsAtNewest = self.startsAtNewest
         let systemStyle = self.systemStyle
         
         var resetScrollingMessageId: (index: MessageIndex, offset: CGFloat)?
@@ -1919,7 +1923,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 return true
             })
             |> mapToSignal { location, ignoreMessagesInTimestampRange, ignoreMessageIds in
-                return chatHistoryViewForLocation(location, ignoreMessagesInTimestampRange: ignoreMessagesInTimestampRange, ignoreMessageIds: ignoreMessageIds, context: context, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, scheduled: isScheduledMessages, fixedCombinedReadStates: fixedCombinedReadStates.with { $0 }, tag: tag, appendMessagesFromTheSameGroup: appendMessagesFromTheSameGroup, additionalData: additionalData, orderStatistics: [], useRootInterfaceStateForThread: useRootInterfaceStateForThread)
+                return chatHistoryViewForLocation(location, ignoreMessagesInTimestampRange: ignoreMessagesInTimestampRange, ignoreMessageIds: ignoreMessageIds, context: context, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, scheduled: isScheduledMessages, fixedCombinedReadStates: fixedCombinedReadStates.with { $0 }, tag: tag, appendMessagesFromTheSameGroup: appendMessagesFromTheSameGroup, additionalData: additionalData, orderStatistics: [], useRootInterfaceStateForThread: useRootInterfaceStateForThread, startsAtNewest: startsAtNewest)
                 |> beforeNext { viewUpdate in
                     switch viewUpdate {
                         case let .HistoryView(view, _, _, _, _, _, _):

@@ -11,6 +11,7 @@ swift_library(
     ],
     deps = [
         "//Swiftgram/SGRegDate:SGRegDate",
+        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
         "//Swiftgram/SGRegDateScheme:SGRegDateScheme",
         "//Swiftgram/AyuGramProfileExtras:AyuGramProfileExtras",
         "//submodules/SSignalKit/SwiftSignalKit",

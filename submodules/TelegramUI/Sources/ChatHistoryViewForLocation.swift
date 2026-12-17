@@ -49,7 +49,8 @@ func chatHistoryViewForLocation(
     appendMessagesFromTheSameGroup: Bool,
     additionalData: [AdditionalMessageHistoryViewData],
     orderStatistics: MessageHistoryViewOrderStatistics = [],
-    useRootInterfaceStateForThread: Bool = false
+    useRootInterfaceStateForThread: Bool = false,
+    startsAtNewest: Bool = false
 ) -> Signal<ChatHistoryViewUpdate, NoError> {
     let account = context.account
     if scheduled {
@@ -99,17 +100,14 @@ func chatHistoryViewForLocation(
                 var fadeIn = false
                 let signal: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
             
-                var requestAroundId = false
+                let requestAroundId = startsAtNewest || tag != nil
                 var preFixedReadState: MessageHistoryViewReadState?
-                if tag != nil {
-                    requestAroundId = true
-                }
                 if case let .replyThread(message) = chatLocation, (message.peerId == context.account.peerId) {
                     preFixedReadState = .peer([:])
                 }
             
                 if requestAroundId {
-                    signal = account.viewTracker.aroundMessageHistoryViewForLocation(context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder), ignoreMessagesInTimestampRange: ignoreMessagesInTimestampRange, ignoreMessageIds: ignoreMessageIds, index: .upperBound, anchorIndex: .upperBound, count: count, trackHoles: trackHoles, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: preFixedReadState, tag: tag, appendMessagesFromTheSameGroup: appendMessagesFromTheSameGroup, orderStatistics: orderStatistics, useRootInterfaceStateForThread: useRootInterfaceStateForThread)
+                    signal = account.viewTracker.aroundMessageHistoryViewForLocation(context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder), ignoreMessagesInTimestampRange: ignoreMessagesInTimestampRange, ignoreMessageIds: ignoreMessageIds, index: .upperBound, anchorIndex: .upperBound, count: count, trackHoles: trackHoles, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: preFixedReadState, tag: tag, appendMessagesFromTheSameGroup: appendMessagesFromTheSameGroup, orderStatistics: orderStatistics, additionalData: startsAtNewest ? additionalData : [], useRootInterfaceStateForThread: useRootInterfaceStateForThread)
                 } else {
                     signal = account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder), ignoreMessagesInTimestampRange: ignoreMessagesInTimestampRange, ignoreMessageIds: ignoreMessageIds, count: count, trackHoles: trackHoles, tag: tag, appendMessagesFromTheSameGroup: appendMessagesFromTheSameGroup, orderStatistics: orderStatistics, additionalData: additionalData, useRootInterfaceStateForThread: useRootInterfaceStateForThread)
                 }
@@ -179,7 +177,7 @@ func chatHistoryViewForLocation(
                             }
                         }
                         
-                        if let maxReadIndex = view.maxReadIndex, tag == nil, canScrollToRead {
+                        if !startsAtNewest, let maxReadIndex = view.maxReadIndex, tag == nil, canScrollToRead {
                             let aroundIndex = maxReadIndex
                             scrollPosition = .unread(index: maxReadIndex)
                             
@@ -218,7 +216,7 @@ func chatHistoryViewForLocation(
                                     }
                                 }
                             }
-                        } else if effectiveIsAddedToChatList, tag == nil, let historyScrollState = (initialData?.storedInterfaceState).flatMap(_internal_decodeStoredChatInterfaceState).flatMap(ChatInterfaceState.parse)?.historyScrollState {
+                        } else if !startsAtNewest, effectiveIsAddedToChatList, tag == nil, let historyScrollState = (initialData?.storedInterfaceState).flatMap(_internal_decodeStoredChatInterfaceState).flatMap(ChatInterfaceState.parse)?.historyScrollState {
                             scrollPosition = .positionRestoration(index: historyScrollState.messageIndex, relativeOffset: CGFloat(historyScrollState.relativeOffset))
                         } else {
                             if let _ = chatLocation.peerId, !effectiveIsAddedToChatList {
