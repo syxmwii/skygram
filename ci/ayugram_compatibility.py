@@ -86,6 +86,11 @@ final class AccountContext { var sharedContext = CompatibilitySharedContext() }
 func i18n(_ key: String, _ language: String) -> String { key }
 func ayuUIFont(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { UIFont.systemFont(ofSize: size, weight: weight) }
 func ayuStyleSegmented(_ control: UISegmentedControl, size: CGFloat = 13.0) {}
+enum SkygramDesignPart {
+    enum Style: Equatable { case classic, materialExpressive, nothing }
+    struct Part { var style: Style { .classic } }
+    static let chatList = Part()
+}
 '''
     if preview.exists():
         declarations += '''
