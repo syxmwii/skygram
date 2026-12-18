@@ -425,7 +425,7 @@ private func ayuGramAssistantFailure(data: Data?, response: URLResponse?, error:
     if status == 503, response?.url?.host == "vmusic.space",
        let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
        (json["error"] as? [String: Any])?["message"] as? String == "ai_not_configured" {
-        return locale.hasPrefix("ru") ? "NortGram AI ещё не подключён. Выберите другого провайдера в настройках ИИ." : "NortGram AI is not configured yet. Choose another provider in AI settings."
+        return locale.hasPrefix("ru") ? "Сервер NortGram AI доступен, но официальный ключ или модель ещё не настроены. Добавьте их на сервере или выберите другого провайдера в настройках ИИ." : "The NortGram AI server is reachable, but its official key or model is not configured yet. Configure it on the server or choose another provider in AI settings."
     }
     if status == 401 || status == 403 {
         return locale.hasPrefix("ru") ? "Проверьте API-ключ и доступ к модели (HTTP \(status))." : "Check the API key and model access (HTTP \(status))."
