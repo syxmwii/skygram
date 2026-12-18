@@ -632,6 +632,17 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
         """ + providers.replace("UserDefaults.standard", "isolatedSettings") + """
         typealias Config = AyuGramAssistantConfig
         typealias Provider = AyuGramAssistantProvider
+        let nortgram = Provider.all.firstIndex { $0.id == "nortgram" }!
+        Config.providerIndex = nortgram
+        precondition(Config.current.model == "nortgram")
+        Config.current.setModel("deepseek-reasoner")
+        Config.providerIndex = Provider.all.firstIndex { $0.id == "gigachat" }!
+        precondition(Config.current.model == "GigaChat-2" && Config.current.configurationError("ru") != nil)
+        Config.current.setModel("GigaChat-2-Pro")
+        Config.providerIndex = nortgram
+        precondition(Config.current.model == "deepseek-reasoner" && Config.current.key.isEmpty)
+        Config.current.setModel("")
+        precondition(Config.current.model == "nortgram")
         let full = "https://example.org/v1/chat/completions"
         precondition(SkygramAIEndpoint.normalize(" HTTPS://Example.org:443/ ") == full)
         precondition(SkygramAIEndpoint.normalize(full + "/") == full)
@@ -673,6 +684,87 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
         precondition(models.map { $0.id } == ["z", "a", "b"])
         precondition(models.map { $0.name } == ["Zulu", "a", "Beta"])
         precondition(SkygramAIModel.decode(Data("{}".utf8), selected: "").isEmpty)
+        let list = #"{"data":[{"id":"GigaChat-2-Pro","type":"chat"},{"id":"check","type":"aicheck"},{"id":"embed","type":"embedder"},{"id":"render","output_modalities":["image"]},{"id":"vision","architecture":{"input_modalities":["text","image"]}}]}"#
+        let filtered = SkygramAIModel.decode(Data(list.utf8), selected: "vision")
+        precondition(filtered.map { $0.id } == ["vision", "GigaChat-2-Pro"])
+        precondition(filtered.first?.detail(providerID: "openrouter", russian: true) == "Текст · Фото")
+        precondition(SkygramAIModel.gigaChatPhotoSupport("GigaChat-2:1.0") == false)
+        precondition(SkygramAIModel.gigaChatPhotoSupport("GigaChat-2-Max") == true)
+        precondition(SkygramAIModel.gigaChatPhotoSupport("unknown") == nil)
+        precondition(SkygramAIModel.catalogURL(for: "https://api.anthropic.com/v1/messages")?.absoluteString == "https://api.anthropic.com/v1/models")
+        """)
+
+    def test_assistant_activity_privacy(self):
+        self.run_swift(source("Swiftgram/SGSettingsUI/Sources/SkygramAIEndpoint.swift") + r"""
+        func summary(_ message: [String: Any]) -> String? {
+            NortGramAIActivity.summary(["choices": [["message": message]]], secret: "sensitive")
+        }
+        precondition(summary(["reasoning_content": "raw", "reasoning": "raw", "tool_calls": ["secret"]]) == nil)
+        precondition(summary(["reasoning_summary": "<think>hidden</think>"]) == nil)
+        precondition(summary(["reasoning_summary": "  Reviewed sensitive sk-test Bearer foo  "]) == "Reviewed ••• ••• •••")
+        precondition(summary(["reasoning_summary": String(repeating: "a", count: 1500)])?.count == 1200)
+        """)
+
+    def test_gigachat_transport(self):
+        self.run_swift(source("Swiftgram/SGSettingsUI/Sources/NortGramGigaChat.swift") + r"""
+        final class MockGigaChat: URLProtocol, @unchecked Sendable {
+            static var authorizations = 0
+            static var deletions = 0
+            static let id = "3a38b4c3-37db-431e-b6bb-d9b982c765e1"
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func stopLoading() {}
+            override func startLoading() {
+                let url = request.url!
+                let authorization = request.value(forHTTPHeaderField: "Authorization")
+                let content: String
+                if url.path == "/api/v2/oauth" {
+                    Self.authorizations += 1
+                    precondition(url.host == "ngw.devices.sberbank.ru" && authorization == "Basic test")
+                    precondition(request.httpBody == Data("scope=GIGACHAT_API_PERS".utf8))
+                    content = #"{"access_token":"mock-access","expires_at":4102444800000}"#
+                } else {
+                    precondition(url.host == "api.giga.chat" && authorization == "Bearer mock-access")
+                    switch url.path {
+                    case "/v1/files":
+                        precondition(String(decoding: request.httpBody!, as: UTF8.self).contains("input.txt"))
+                        content = "{\"id\":\"\(Self.id)\"}"
+                    case "/v1/chat/completions":
+                        let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+                        precondition(body["model"] as? String == "GigaChat-2-Pro")
+                        precondition(body["function_call"] as? String == "auto")
+                        let messages = body["messages"] as! [[String: Any]]
+                        if messages.first?["attachments"] != nil {
+                            precondition(messages.first?["attachments"] as? [String] == [Self.id])
+                            content = #"{"choices":[{"message":{"content":"OK"}}]}"#
+                        } else {
+                            content = #"{"choices":[{"message":{"content":"<img src=\"\#(Self.id)\"/>"}}]}"#
+                        }
+                    case "/v1/files/\(Self.id)/content":
+                        precondition(request.httpMethod == "GET")
+                        content = "image"
+                    case "/v1/files/\(Self.id)/delete":
+                        Self.deletions += 1
+                        content = "{}"
+                    default: fatalError("Unexpected route")
+                    }
+                }
+                client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(content.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockGigaChat.self]
+        let service = NortGramGigaChat(session: URLSession(configuration: configuration))
+        let parts: [[String: Any]] = [["type": "text", "text": "test"], ["type": "file", "extension": "txt", "file": Data("file".utf8)]]
+        let reply = try await service.complete(key: "test", model: "GigaChat-2-Pro", body: ["messages": [["role": "user", "content": parts]]])
+        precondition(reply.text == "OK")
+        let image = try await service.complete(key: "test", model: "GigaChat-2-Pro", body: ["messages": [["role": "user", "content": "draw"]]], draw: true)
+        precondition(image.image == Data("image".utf8))
+        precondition(NortGramGigaChat.imageID("<img src=\"https://example.org/\">") == nil)
+        for _ in 0..<100 where MockGigaChat.deletions == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+        precondition(MockGigaChat.authorizations == 1 && MockGigaChat.deletions == 1)
         """)
 
     def test_ai_settings_navigation(self):

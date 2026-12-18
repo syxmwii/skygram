@@ -534,9 +534,9 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
         entries.append(.link(id: 685, section: .provider, link: .aiConnections, symbol: "person.crop.circle.badge.checkmark", tint: .green, title: swipeRussian ? "Аккаунт провайдера" : "Provider account", label: ai.connection?.name ?? (accounts.isEmpty ? (swipeRussian ? "Не подключён" : "Not connected") : String(accounts.count))))
         entries.append(.link(id: 690, section: .provider, link: .aiKey, symbol: "key.fill", tint: .orange, title: s("Ayu.AIKey"), label: ai.key.isEmpty ? (ai.provider.needsKey ? s("Ayu.AIKeyNone") : (swipeRussian ? "Необязательно" : "Optional")) : "••••"))
         entries.append(.link(id: 700, section: .provider, link: .aiModel, symbol: "cpu", tint: .indigo, title: s("Ayu.AIModel"), label: ai.model.isEmpty ? (swipeRussian ? "Указать ID" : "Set ID") : ai.model))
-        if SkygramAIModel.catalogURL(for: ai.provider.endpoint) != nil {
-            entries.append(.link(id: 710, section: .provider, link: .aiModels, symbol: "list.bullet", tint: .blue, title: swipeRussian ? "Доступные модели" : "Available models", label: ""))
-        }
+    }
+    if SkygramAIModel.catalogURL(for: ai.provider.endpoint) != nil {
+        entries.append(.link(id: 710, section: .provider, link: .aiModels, symbol: "list.bullet", tint: .blue, title: swipeRussian ? "Доступные модели" : "Available models", label: ai.provider.id == "nortgram" ? ai.model : ""))
     }
     entries.append(.link(id: 720, section: .provider, link: .aiTest, symbol: "checkmark.circle", tint: .green, title: swipeRussian ? "Проверить подключение" : "Test connection", label: ""))
     entries.append(.link(id: 730, section: .provider, link: .aiAdd, symbol: "plus.circle", tint: .blue, title: swipeRussian ? "Добавить провайдера ИИ" : "Add AI provider", label: ""))
@@ -546,7 +546,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     if ai.provider.isCustom {
         entries.append(.link(id: 750, section: .provider, link: .aiRemove, symbol: "trash", tint: .red, title: swipeRussian ? "Удалить провайдера" : "Remove provider", label: ""))
     }
-    entries.append(.footer(id: 760, section: .provider, text: ai.provider.id == "nortgram" ? (swipeRussian ? "Текст и контекст диалога обрабатывает модель на сервере NortGram. API-ключ не нужен. Ответы могут содержать ошибки." : "A model on the NortGram server processes your text and chat context. No API key is required. Answers may contain mistakes.") : s("Ayu.AIFooter")))
+    entries.append(.footer(id: 760, section: .provider, text: ai.provider.id == "nortgram" ? (swipeRussian ? "Сервер NortGram передаёт текст и контекст диалога выбранной модели. API-ключ не нужен. Ответы могут содержать ошибки." : "NortGram sends your text and chat context to the selected model. No API key is required. Answers may contain mistakes.") : s("Ayu.AIFooter")))
 
     entries.append(.header(id: 770, section: .aiStyle, text: swipeRussian ? "Ответы ассистента" : "Assistant Replies"))
     entries.append(.link(id: 780, section: .aiStyle, link: .aiLanguage, symbol: "globe", tint: .green, title: s("Ayu.AILanguage"), label: AyuGramAssistantPreferences.language.isEmpty ? s("Ayu.AILanguageAuto") : AyuGramAssistantPreferences.language))
@@ -1130,6 +1130,12 @@ func ayuGramHiddenChatsMenu(context: AccountContext, present: @escaping (ViewCon
     present(textAlertController(context: context, title: i18n("Ayu.Hidden.Title", locale), text: i18n("Ayu.Hidden.Info", locale), actions: actions, actionLayout: .vertical))
 }
 
+func nortGramOpenModelPicker(context: AccountContext, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void) {
+    let config = AyuGramAssistantConfig.current
+    let catalog = SkygramAIModel.catalogURL(for: config.provider.endpoint) != nil
+    ayuScreenOpenLink(context: context, link: catalog ? .aiModels : .aiModel, push: push, present: present)
+}
+
 private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void) {
     switch link {
     case .information:
@@ -1522,8 +1528,9 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let locale = data.strings.baseLanguageCode
         let config = AyuGramAssistantConfig.current
-        present(securePromptController(context: context, text: i18n("Ayu.AIKey", locale), subtitle: config.provider.endpoint, placeholder: config.provider.keyHint.isEmpty ? "API key" : config.provider.keyHint, characterLimit: 1024, apply: { value in
+        present(securePromptController(context: context, text: i18n("Ayu.AIKey", locale), subtitle: config.provider.id == "gigachat" ? (locale.hasPrefix("ru") ? "Ключ авторизации GigaChat для физических лиц (GIGACHAT_API_PERS)" : "GigaChat personal authorization key (GIGACHAT_API_PERS)") : config.provider.endpoint, placeholder: config.provider.keyHint.isEmpty ? "API key" : config.provider.keyHint, characterLimit: 1024, apply: { value in
             guard var key = value?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return }
+            if config.provider.id == "gigachat" && key.lowercased().hasPrefix("basic ") { key = String(key.dropFirst(6)).trimmingCharacters(in: .whitespaces) }
             if key.lowercased().hasPrefix("bearer ") { key = String(key.dropFirst(7)).trimmingCharacters(in: .whitespaces) }
             let ru = locale.hasPrefix("ru")
             guard !key.isEmpty, ayuGramAssistantClean(key) == key else {
@@ -1550,8 +1557,8 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
                     }
                 }
             }
-            if candidate.model.isEmpty, let url = SkygramAIModel.catalogURL(for: candidate.provider.endpoint) {
-                skygramAIModelsTask(config: candidate, url: url, locale: locale) { _, error in save(error) }.resume()
+            if candidate.model.isEmpty || candidate.provider.id == "gigachat", let url = SkygramAIModel.catalogURL(for: candidate.provider.endpoint) {
+                skygramAIModelsTask(config: candidate, url: url, locale: locale) { _, error in save(error) }
             } else {
                 skygramTestAI(candidate, locale: locale, completion: save)
             }
@@ -1669,35 +1676,53 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         let providerID = config.provider.id
         let selected = config.model
         var cancelled = false
-        weak var request: URLSessionDataTask?
+        var request: Task<Void, Never>?
         let progress = OverlayStatusController(theme: data.theme, type: .loading(cancelled: {
             cancelled = true
             request?.cancel()
         }))
-        let task = skygramAIModelsTask(config: config, url: url, locale: locale) { models, failure in
+        present(progress)
+        request = skygramAIModelsTask(config: config, url: url, locale: locale) { models, failure in
+            request = nil
             progress.dismiss()
-            guard !cancelled, AyuGramAssistantConfig.current.provider.id == providerID else { return }
+            guard !cancelled, AyuGramAssistantConfig.current.provider.id == providerID, AyuGramAssistantConfig.current.connection?.id == config.connection?.id else { return }
             if let failure {
                 ayuHiddenSettingsToast(context: context, text: failure, present: present)
                 return
             }
             weak var picker: ViewController?
-            let rows = models.map { model in
-                SkygramListRow(title: (model.id == selected ? "✓ " : "") + model.name, detail: model.name == model.id ? "" : model.id, keywords: model.id, open: {
+            var options = models
+            if providerID == "nortgram" && !models.contains(where: { $0.id == "nortgram" }) {
+                options.insert(SkygramAIModel(id: "nortgram", name: ru ? "Автоматически" : "Automatic"), at: 0)
+            }
+            var rows = options.map { model in
+                SkygramListRow(title: (model.id == selected ? "✓ " : "") + model.name, detail: model.detail(providerID: providerID, russian: ru), keywords: model.id, open: {
                     let current = AyuGramAssistantConfig.current
-                    if current.provider.id == providerID { current.setModel(model.id) }
+                    if current.provider.id == providerID && current.connection?.id == config.connection?.id { current.setModel(model.id) }
                     picker?.dismiss()
                 })
+            }
+            rows.append(SkygramListRow(title: ru ? "Сменить провайдера" : "Change provider", detail: config.provider.title, open: {
+                picker?.dismiss()
+                ayuScreenOpenLink(context: context, link: .aiProvider, push: push, present: present)
+            }))
+            if providerID != "nortgram" {
+                rows.append(SkygramListRow(title: ru ? "Ввести ID модели" : "Enter model ID", open: {
+                    guard AyuGramAssistantConfig.current.provider.id == providerID else { return }
+                    picker?.dismiss()
+                    ayuScreenOpenLink(context: context, link: .aiModel, push: push, present: present)
+                }))
             }
             let empty = ru ? "Модели не найдены" : "No models found"
             let screen = skygramSearchList(context: context, title: ru ? "Доступные модели" : "Available models", placeholder: ru ? "Название или ID модели" : "Model name or ID", rows: rows, empty: empty, noResults: empty, matches: skygramSearchMatches)
             picker = screen
             push(screen)
         }
-        request = task
-        present(progress)
-        task.resume()
     case .aiModel:
+        if AyuGramAssistantConfig.current.provider.id == "nortgram" {
+            ayuScreenOpenLink(context: context, link: .aiModels, push: push, present: present)
+            return
+        }
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let config = AyuGramAssistantConfig.current
         present(promptController(context: context, text: i18n("Ayu.AIModel", data.strings.baseLanguageCode) + " · " + config.provider.title, value: config.model, placeholder: config.provider.isCustom ? "model-id" : config.provider.model, characterLimit: 200, apply: { value in

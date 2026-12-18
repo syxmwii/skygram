@@ -130,7 +130,7 @@ final class NortGramVoiceMeter: UIView {
     }
 }
 
-final class NortGramAssistantTitleView: UIView, NavigationBarTitleView {
+final class NortGramAssistantTitleView: UIControl, NavigationBarTitleView {
     var requestUpdate: ((ContainedViewLayoutTransition) -> Void)?
     private let name = UILabel()
     private let detail = UILabel()
@@ -138,7 +138,7 @@ final class NortGramAssistantTitleView: UIView, NavigationBarTitleView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         self.isAccessibilityElement = true
-        self.accessibilityTraits = .header
+        self.accessibilityTraits = [.header, .button]
         self.name.font = ayuUIFont(17, .semibold)
         self.detail.font = ayuUIFont(12)
         for label in [self.name, self.detail] {
@@ -154,7 +154,7 @@ final class NortGramAssistantTitleView: UIView, NavigationBarTitleView {
 
     func update(data: PresentationData, name: String, status: String, active: Bool) {
         let bar = data.theme.rootController.navigationBar
-        self.name.text = name
+        self.name.text = name + " ⌄"
         self.name.textColor = bar.primaryTextColor
         self.detail.text = status
         self.detail.textColor = active ? bar.accentTextColor : bar.secondaryTextColor

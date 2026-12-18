@@ -55,6 +55,30 @@ class AITests(unittest.TestCase):
         }, clear=True), self.assertRaises(t.Problem):
             t.config()
 
+    def test_multitool_picker(self):
+        endpoint = 'http://127.0.0.1:8787/v1/chat/completions'
+        replies = []
+        handler = SimpleNamespace(send_json=lambda status, data: replies.append(data))
+        with patch.object(t, 'config', return_value=(endpoint, 'test', 'deepseek-v4-flash')), \
+             patch.object(t, 'reserve_quota'), patch.object(t, 'build_opener') as opener:
+            t.models(handler)
+            ids = [row['id'] for row in replies[0]['data']]
+            self.assertEqual(len(set(ids)), 4)
+            self.assertEqual(ids[0], 'deepseek-v4-flash')
+            body = {'messages': [{'role': 'user', 'content': 'Question'}]}
+            for choice in ids + ['nortgram']:
+                opener.return_value.open.return_value = io.BytesIO(
+                    b'{"choices":[{"message":{"content":"OK","reasoning_summary":"short","reasoning_content":"private"}}]}')
+                t.chat(handler, dict(body, model=choice))
+                self.assertEqual(json.loads(opener.return_value.open.call_args.args[0].data)['model'],
+                                 ids[0] if choice == 'nortgram' else choice)
+                self.assertEqual(replies[-1]['choices'][0]['message']['reasoning_summary'], 'short')
+                self.assertNotIn('private', str(replies[-1]))
+            with self.assertRaises(t.Problem) as failure:
+                t.chat(handler, dict(body, model='unauthorized'))
+            self.assertEqual(failure.exception.status, 400)
+            self.assertEqual(opener.return_value.open.call_count, 5)
+
     def test_local_history(self):
         context = [{'role':'system','content':'Prompt'}, {'role':'user','content':'x'*9000}, {'role':'assistant','content':'y'}, {'role':'user','content':'last'}]
         self.assertEqual([m['content'] for m in t.local_context(context)], ['Prompt','last'])
@@ -96,7 +120,8 @@ class AITests(unittest.TestCase):
                 t.chat(handler, {'messages': [{'role': 'user', 'content': [{'type': 'image_url'}]}]})
 
     def test_stream(self):
-        response = io.BytesIO(b'data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n')
+        response = io.BytesIO(b'data: {"choices":[{"delta":{"reasoning_content":"private"}}]}\n\n'
+                              b'data: {"choices":[{"delta":{"content":"OK","reasoning":"private"}}]}\n\ndata: [DONE]\n\n')
         response.headers = SimpleNamespace(get_content_type=lambda: 'text/event-stream')
         data = []
         handler = SimpleNamespace(send_response=lambda code: None, send_header=lambda *args: None,
@@ -106,3 +131,6 @@ class AITests(unittest.TestCase):
             opener.return_value.open.return_value = response
             t.chat(handler, {'messages': [{'role': 'user', 'content': 'OK'}], 'stream': True})
             self.assertEqual(data[-1], b'data: [DONE]\n\n')
+            self.assertEqual(len(data), 2)
+            self.assertNotIn(b'private', b''.join(data))
+            self.assertEqual(json.loads(data[0][5:])['choices'][0]['delta'], {'content': 'OK'})

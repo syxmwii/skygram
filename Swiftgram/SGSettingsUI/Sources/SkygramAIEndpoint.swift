@@ -29,8 +29,34 @@ enum SkygramAIEndpoint {
 struct SkygramAIModel: Equatable {
     let id: String
     let name: String
+    var inputs: [String] = []
+
+    static func gigaChatPhotoSupport(_ id: String) -> Bool? {
+        switch id.lowercased().split(separator: ":").first {
+        case "gigachat-2", "gigachat": return false
+        case "gigachat-2-pro", "gigachat-2-max", "gigachat-pro", "gigachat-max": return true
+        default: return nil
+        }
+    }
+
+    func detail(providerID: String, russian: Bool) -> String {
+        var parts = name == id ? [] : [id]
+        if inputs.contains("text") { parts.append(russian ? "Текст" : "Text") }
+        if inputs.contains("image") { parts.append(russian ? "Фото" : "Photos") }
+        if inputs.contains("file") { parts.append(russian ? "Документы" : "Documents") }
+        if providerID == "gigachat" && inputs.isEmpty {
+            switch Self.gigaChatPhotoSupport(id) {
+            case true: parts.append(russian ? "Фото · Документы · Рисование" : "Photos · Documents · Drawing")
+            case false: parts.append(russian ? "Документы · Рисование" : "Documents · Drawing")
+            case nil: parts.append(russian ? "Возможности зависят от доступа" : "Capabilities depend on access")
+            }
+        }
+        if id == "deepseek-reasoner" { parts.append(russian ? "Рассуждения" : "Reasoning") }
+        return parts.joined(separator: " · ")
+    }
 
     static func catalogURL(for endpoint: String) -> URL? {
+        if endpoint == "https://api.anthropic.com/v1/messages" { return URL(string: "https://api.anthropic.com/v1/models") }
         let suffix = "/chat/completions"
         guard endpoint.hasSuffix(suffix), SkygramAIEndpoint.normalize(endpoint) == endpoint else { return nil }
         return URL(string: String(endpoint.dropLast(suffix.count)) + "/models")
@@ -43,17 +69,37 @@ struct SkygramAIModel: Equatable {
         var seen = Set<String>()
         var models: [SkygramAIModel] = []
         for case let entry as [String: Any] in entries {
+            let type = entry["type"] as? String ?? ""
+            if ["embedder", "embedding", "aicheck", "reranker"].contains(type) { continue }
+            let architecture = entry["architecture"] as? [String: Any]
+            let outputs = (entry["output_modalities"] ?? architecture?["output_modalities"]) as? [String] ?? []
+            if !outputs.isEmpty && !outputs.contains("text") { continue }
+            let inputs = (entry["input_modalities"] ?? architecture?["input_modalities"]) as? [String] ?? []
             guard let id = (entry["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !id.isEmpty, id.count <= 200, id.rangeOfCharacter(from: .controlCharacters) == nil,
                   seen.insert(id).inserted else { continue }
-            let name = (entry["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let name = ((entry["name"] ?? entry["display_name"]) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let valid = !name.isEmpty && name.count <= 200 && name.rangeOfCharacter(from: .controlCharacters) == nil
-            models.append(SkygramAIModel(id: id, name: valid ? name : id))
+            models.append(SkygramAIModel(id: id, name: valid ? name : id, inputs: inputs))
         }
         return models.sorted { lhs, rhs in
             if lhs.id == selected || rhs.id == selected { return lhs.id == selected && rhs.id != selected }
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
+    }
+}
+
+enum NortGramAIActivity {
+    // Only the explicit user-facing summary is eligible. Never include raw
+    // reasoning tokens, tool arguments, provider errors or hidden thinking blocks.
+    static func summary(_ response: [String: Any], secret: String) -> String? {
+        guard let message = (response["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any],
+              let raw = message["reasoning_summary"] as? String else { return nil }
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !value.lowercased().contains("<think") else { return nil }
+        if !secret.isEmpty { value = value.replacingOccurrences(of: secret, with: "•••") }
+        value = value.replacingOccurrences(of: #"(?i)(?:bearer\s+|sk-|eyJ)[a-z0-9._+/=-]+"#, with: "•••", options: .regularExpression)
+        return String(value.prefix(1200))
     }
 }
 

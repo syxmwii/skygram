@@ -115,12 +115,22 @@ def is_internal_endpoint(url):
 
 
 
+def available_models(url, default):
+    # Keep arbitrary model IDs away from the service's credentials.
+    if url == 'http://127.0.0.1:8787/v1/chat/completions':
+        catalog = ('deepseek-v4.1-flash', 'deepseek-v4-flash', 'deepseek-chat', 'deepseek-reasoner')
+        return tuple(dict.fromkeys((default, *catalog)))
+    return (default,)
+
+
 def models(handler):
     try:
-        model = config()[2]
+        url, _, default = config()
     except Problem as error:
         return handler.send_json(error.status, {'error': {'message': error.code}})
-    handler.send_json(200, {'object': 'list', 'data': [{'id': model, 'object': 'model'}]})
+    entries = [{'id': model, 'object': 'model', 'type': 'chat', 'input_modalities': ['text']}
+               for model in available_models(url, default)]
+    handler.send_json(200, {'object': 'list', 'data': entries})
 
 
 def reserve_quota():
@@ -136,6 +146,12 @@ def reserve_quota():
 
 def chat(handler, data):
     url, key, model = config()
+    requested = data.get('model')
+    catalog = available_models(url, model)
+    if requested not in (None, '', LOCAL_MODEL) and len(catalog) > 1:
+        if requested not in catalog:
+            raise Problem(400, 'unknown_model')
+        model = requested
     messages = data.get('messages')
     if not isinstance(messages, list) or not 1 <= len(messages) <= 100:
         raise Problem(400, 'messages')
@@ -183,7 +199,18 @@ def chat(handler, data):
             content = result['choices'][0]['message']['content']
             if not isinstance(content, str):
                 raise Problem(502, 'provider')
-            return handler.send_json(200, {'model': model, 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': content}}]})
+            message = {'role': 'assistant', 'content': content}
+            summary = result['choices'][0]['message'].get('reasoning_summary')
+            if isinstance(summary, str) and summary.strip():
+                message['reasoning_summary'] = summary[:1200]
+            served = result.get('model')
+            if not isinstance(served, str) or not served.isprintable() or not 1 <= len(served) <= 200:
+                served = model
+            reply = {'model': served, 'choices': [{'index': 0, 'message': message}]}
+            usage = result.get('usage')
+            if isinstance(usage, dict) and type(usage.get('total_tokens')) is int and usage['total_tokens'] > 0:
+                reply['usage'] = {'total_tokens': usage['total_tokens']}
+            return handler.send_json(200, reply)
         if response.headers.get_content_type() != 'text/event-stream':
             raise Problem(502, 'stream')
         handler.send_response(200)
@@ -198,10 +225,22 @@ def chat(handler, data):
                 if not line:
                     break
                 if line.startswith(b'data:'):
-                    handler.write_all(line.strip() + b'\n\n')
                     if line[5:].strip() == b'[DONE]':
+                        handler.write_all(b'data: [DONE]\n\n')
                         break
-        except (OSError, HTTPException):
+                    event = json.loads(line[5:])
+                    choices = event.get('choices') if isinstance(event, dict) else None
+                    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                        continue
+                    delta = choices[0].get('delta')
+                    if not isinstance(delta, dict):
+                        continue
+                    # The Telegram stream must contain only the public assistant reply.
+                    text = delta.get('content')
+                    if isinstance(text, str) and text:
+                        chunk = {'model': model, 'choices': [{'index': 0, 'delta': {'content': text}}]}
+                        handler.write_all(b'data: ' + json.dumps(chunk, ensure_ascii=False).encode() + b'\n\n')
+        except (OSError, HTTPException, ValueError, RecursionError):
             return
 
 

@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import AVFoundation
 import PhotosUI
+import UniformTypeIdentifiers
 import AsyncDisplayKit
 import Display
 import SwiftSignalKit
@@ -27,6 +28,8 @@ private final class SkygramAIRequestDelegate: NSObject, URLSessionTaskDelegate {
 }
 
 private let skygramDirectAI = URLSession(configuration: .ephemeral, delegate: SkygramAIRequestDelegate(), delegateQueue: nil)
+
+private let gigaChat = NortGramGigaChat(session: skygramDirectAI)
 
 let ayuGramAISession: URLSession = {
     let configuration = URLSessionConfiguration.ephemeral
@@ -146,6 +149,7 @@ struct AyuGramAssistantProvider {
         AyuGramAssistantProvider(id: "deepseek", title: "DeepSeek API", endpoint: "https://api.deepseek.com/chat/completions", model: "deepseek-chat", keyHint: "sk-...", needsKey: true, accountURL: "https://platform.deepseek.com/api_keys", usesAnthropicMessages: false),
         AyuGramAssistantProvider(id: "groq", title: "Groq", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", keyHint: "gsk_...", needsKey: true, accountURL: "https://console.groq.com/keys", usesAnthropicMessages: false),
         AyuGramAssistantProvider(id: "gemini", title: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-flash-latest", keyHint: "AIza...", needsKey: true, accountURL: "https://aistudio.google.com/apikey", usesAnthropicMessages: false),
+        AyuGramAssistantProvider(id: "gigachat", title: "GigaChat", endpoint: "https://api.giga.chat/v1/chat/completions", model: "GigaChat-2", keyHint: "GIGACHAT_API_PERS", needsKey: true, accountURL: "https://developers.sber.ru/studio/", usesAnthropicMessages: false),
         AyuGramAssistantProvider(id: "openrouter", title: "OpenRouter", endpoint: "https://openrouter.ai/api/v1/chat/completions", model: "meta-llama/llama-3.3-70b-instruct:free", keyHint: "sk-or-...", needsKey: true, accountURL: "https://openrouter.ai/keys", usesAnthropicMessages: false)
     ]
 }
@@ -193,12 +197,12 @@ struct AyuGramAssistantConfig {
         let providers = AyuGramAssistantProvider.all
         let index = providerIndex
         let provider = providers[providers.indices.contains(index) ? index : 0]
+        let model = UserDefaults.standard.string(forKey: "ayugram.assistant.model." + provider.id) ?? ""
         if provider.id == "nortgram" {
-            return AyuGramAssistantConfig(provider: provider, key: "", model: provider.model, connection: nil)
+            return AyuGramAssistantConfig(provider: provider, key: "", model: model.isEmpty ? provider.model : model, connection: nil)
         }
         let connection = NortGramAIConnections.selected(providerID: provider.id)
         let key = ayuGramAssistantClean(connection.map { NortGramAIConnections.secret(for: $0) ?? "" } ?? ayuGramAssistantStoredKey(provider.id))
-        let model = UserDefaults.standard.string(forKey: "ayugram.assistant.model." + provider.id) ?? ""
         return AyuGramAssistantConfig(provider: provider, key: key, model: model.isEmpty ? provider.model : model, connection: connection)
     }
 
@@ -231,16 +235,24 @@ private struct AyuGramAssistantMessage {
     let imagePayload: String?
     let meta: String?
     let timestamp: Int32?
+    let activity: String?
 
-    init(outgoing: Bool, text: String, failed: Bool, image: UIImage? = nil, imagePayload: String? = nil, meta: String? = nil, timestamp: Int32? = Int32(Date().timeIntervalSince1970)) {
+    init(outgoing: Bool, text: String, failed: Bool, image: UIImage? = nil, imagePayload: String? = nil, meta: String? = nil, activity: String? = nil, timestamp: Int32? = Int32(Date().timeIntervalSince1970)) {
         self.outgoing = outgoing
         self.text = text
         self.failed = failed
         self.image = image
         self.imagePayload = imagePayload
         self.meta = meta
+        self.activity = activity
         self.timestamp = timestamp
     }
+}
+
+private struct NortGramDocument {
+    let name: String
+    let ext: String
+    let bytes: Data
 }
 
 private final class AyuGramAssistantChat {
@@ -251,9 +263,10 @@ private final class AyuGramAssistantChat {
     // Drafts stay in memory and are never included in the provider request or history file.
     var draft = ""
     var draftPhoto: (UIImage, String)?
+    var draftFile: NortGramDocument?
     var deleted = false
     var hasDraft: Bool {
-        return self.draftPhoto != nil || !self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return self.draftFile != nil || self.draftPhoto != nil || !self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     init(id: String, title: String, updated: Double, messages: [AyuGramAssistantMessage]) {
@@ -293,7 +306,7 @@ private final class AyuGramAssistantStore {
                 guard let text = raw["t"] as? String else {
                     continue
                 }
-                messages.append(AyuGramAssistantMessage(outgoing: (raw["o"] as? Bool) ?? false, text: text, failed: (raw["f"] as? Bool) ?? false, meta: raw["m"] as? String, timestamp: (raw["ts"] as? NSNumber)?.int32Value))
+                messages.append(AyuGramAssistantMessage(outgoing: (raw["o"] as? Bool) ?? false, text: text, failed: (raw["f"] as? Bool) ?? false, meta: raw["m"] as? String, activity: raw["activity"] as? String, timestamp: (raw["ts"] as? NSNumber)?.int32Value))
             }
             if messages.isEmpty {
                 continue
@@ -319,6 +332,7 @@ private final class AyuGramAssistantStore {
             for message in chat.messages.suffix(200) {
                 let text = message.text.isEmpty && message.image != nil ? "🖼" : message.text
                 var item: [String: Any] = ["o": message.outgoing, "t": text, "f": message.failed]
+                if let activity = message.activity { item["activity"] = activity }
                 if let timestamp = message.timestamp { item["ts"] = timestamp }
                 if let meta = message.meta {
                     item["m"] = meta
@@ -502,7 +516,7 @@ private func ayuGramAssistantRequestBody(config: AyuGramAssistantConfig, body: [
 private func ayuGramAssistantApplyHeaders(_ request: inout URLRequest, config: AyuGramAssistantConfig, streaming: Bool = false) {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     if streaming { request.setValue("text/event-stream", forHTTPHeaderField: "Accept") }
-    guard !config.key.isEmpty else { return }
+    guard !config.key.isEmpty, config.provider.id != "gigachat" else { return }
     if config.provider.usesAnthropicMessages {
         request.setValue(config.key, forHTTPHeaderField: "x-api-key")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
@@ -592,27 +606,39 @@ private func ayuGramAssistantModels(_ config: AyuGramAssistantConfig) -> [String
     return result
 }
 
-func skygramAIModelsTask(config: AyuGramAssistantConfig, url: URL, locale: String, completion: @escaping ([SkygramAIModel], String?) -> Void) -> URLSessionDataTask {
-    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-    request.setValue("application/json", forHTTPHeaderField: "Accept")
-    if !config.key.isEmpty {
-        request.setValue("Bearer " + config.key, forHTTPHeaderField: "Authorization")
-        if config.provider.id == "gemini" {
-            request.setValue(config.key, forHTTPHeaderField: "x-goog-api-key")
+private func gigaFailure(_ error: Error, _ locale: String) -> String {
+    if let failure = error as? NortGramGigaChat.Failure { return failure.message(russian: locale.hasPrefix("ru")) }
+    return locale.hasPrefix("ru") ? "Не удалось подключиться к GigaChat. Проверьте сеть и доверие сертификату." : "Could not reach GigaChat. Check your connection and certificate trust."
+}
+
+@discardableResult
+func skygramAIModelsTask(config: AyuGramAssistantConfig, url: URL, locale: String, completion: @escaping ([SkygramAIModel], String?) -> Void) -> Task<Void, Never> {
+    Task {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            if config.provider.id == "gigachat" {
+                let bearer = try await gigaChat.token(key: config.key)
+                request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+            } else {
+                ayuGramAssistantApplyHeaders(&request, config: config)
+            }
+            let (data, response) = try await skygramDirectAI.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let models = (200..<300).contains(status) ? SkygramAIModel.decode(data, selected: config.model) : []
+            let failure: String?
+            if status == 401 || status == 403 {
+                failure = ayuGramAssistantFailure(data: nil, response: response, error: nil, locale: locale)
+            } else if models.isEmpty {
+                failure = locale.hasPrefix("ru") ? "Список моделей недоступен. Попробуйте позже." : "Model list unavailable. Try again later."
+            } else {
+                failure = nil
+            }
+            await MainActor.run { completion(models, failure) }
+        } catch {
+            let failure = config.provider.id == "gigachat" ? gigaFailure(error, locale) : i18n("Ayu.AIError", locale)
+            await MainActor.run { completion([], failure) }
         }
-    }
-    return skygramDirectAI.dataTask(with: request) { data, response, error in
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let models = (200..<300).contains(status) && error == nil ? data.map { SkygramAIModel.decode($0, selected: config.model) } ?? [] : []
-        let failure: String?
-        if status == 401 || status == 403 {
-            failure = ayuGramAssistantFailure(data: nil, response: response, error: error, locale: locale)
-        } else if models.isEmpty {
-            failure = locale.hasPrefix("ru") ? "Список моделей недоступен. Введите ID модели вручную." : "Model list unavailable. Enter the model ID manually."
-        } else {
-            failure = nil
-        }
-        DispatchQueue.main.async { completion(models, failure) }
     }
 }
 
@@ -631,10 +657,25 @@ private func ayuGramAssistantPost(config: AyuGramAssistantConfig, url: URL, body
     })
 }
 
-private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: URL, body: [String: Any], timeout: Double, locale: String, models: [String], recordModel: Bool = true, compatibleRetry: Bool = true, completion: @escaping (String?, String?, Int?) -> Void) {
+private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: URL, body: [String: Any], timeout: Double, locale: String, models: [String], recordModel: Bool = true, compatibleRetry: Bool = true, report: ((String, String?) -> Void)? = nil, completion: @escaping (String?, String?, Int?) -> Void) {
     guard let model = models.first else {
         DispatchQueue.main.async {
             completion(nil, i18n("Ayu.AIError", locale), nil)
+        }
+        return
+    }
+    if config.provider.id == "gigachat" {
+        Task {
+            do {
+                let reply = try await gigaChat.complete(key: config.key, model: model, body: body)
+                await MainActor.run {
+                    if recordModel { ayuGramLastServedModel = reply.model }
+                    report?(reply.model, nil)
+                    completion(reply.text, nil, reply.tokens)
+                }
+            } catch {
+                await MainActor.run { completion(nil, gigaFailure(error, locale), nil) }
+            }
         }
         return
     }
@@ -648,6 +689,8 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
     session.dataTask(with: request, completionHandler: { data, response, error in
         var text: String?
         var tokens: Int?
+        var served = model
+        var summary: String?
         if let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let usage = object["usage"] as? [String: Any] {
                 if let total = (usage["total_tokens"] as? NSNumber)?.intValue, total > 0 {
@@ -658,6 +701,8 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
                 }
             }
             text = ayuGramAssistantText(object, provider: config.provider)
+            if let id = object["model"] as? String, !id.isEmpty, id.count <= 200, id.rangeOfCharacter(from: .controlCharacters) == nil { served = id }
+            if report != nil { summary = NortGramAIActivity.summary(object, secret: config.key) }
         } else if config.provider.id == "pollinations", let data, let raw = String(data: data, encoding: .utf8), (response as? HTTPURLResponse)?.statusCode == 200 {
             text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -666,25 +711,25 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if !(200..<300).contains(status) { text = nil }
-        // Retry rejected requests once, on the same endpoint. Text-only models may reject
-        // image parts, system roles, temperature or the older max_tokens parameter.
-        if compatibleRetry && [400, 422].contains(status), let minimal = NortGramChatRequest.retry(body) {
-            ayuGramAssistantPostCounted(config: config, url: url, body: minimal, timeout: timeout, locale: locale, models: [model], recordModel: recordModel, compatibleRetry: false, completion: completion)
+        // A text-only retry must never silently discard the user's photo.
+        let hasMedia = (body["messages"] as? [[String: Any]])?.contains { $0["content"] is [[String: Any]] } == true
+        if compatibleRetry && !hasMedia && config.provider.id != "nortgram" && [400, 422].contains(status), let minimal = NortGramChatRequest.retry(body) {
+            ayuGramAssistantPostCounted(config: config, url: url, body: minimal, timeout: timeout, locale: locale, models: [model], recordModel: recordModel, compatibleRetry: false, report: report, completion: completion)
             return
         }
         if text == nil && models.count > 1 && (error != nil || [404, 408, 429, 500, 502, 503, 504].contains(status)) {
-            ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: timeout, locale: locale, models: Array(models.dropFirst()), recordModel: recordModel, completion: completion)
+            ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: timeout, locale: locale, models: Array(models.dropFirst()), recordModel: recordModel, report: report, completion: completion)
             return
         }
         if recordModel && text != nil && config.provider.id == "gemini" {
             UserDefaults.standard.set(model, forKey: ayuGramGeminiWorkingKey)
         }
-        if recordModel && text != nil {
-            let served = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["model"] as? String) ?? model
-            ayuGramLastServedModel = served.isEmpty ? model : served
-        }
         let failure = text == nil ? ayuGramAssistantFailure(data: config.provider.isCustom && ![400, 422].contains(status) ? nil : data, response: response, error: error, locale: locale) : nil
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [text, tokens, served, summary] in
+            if recordModel && text != nil {
+                ayuGramLastServedModel = served
+                report?(served, summary)
+            }
             completion(text, failure, text == nil ? nil : tokens)
         }
     }).resume()
@@ -724,7 +769,7 @@ func ayuGramAssistantStreamCompletion(
     ]
     let models = ayuGramAssistantModels(config)
     let supportsSSE = config.provider.id == "nortgram" || config.provider.isCustom || (config.provider.needsKey && !config.key.isEmpty)
-    if !supportsSSE {
+    if !supportsSSE || config.provider.id == "gigachat" {
         var cancelled = false
         let body: [String: Any] = ["messages": payload]
         ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: 90.0, locale: locale, models: models, completion: { text, failure, _ in
@@ -890,8 +935,12 @@ func ayuGramAssistantComplete(system: String, prompt: String, maxTokens: Int, lo
         completion(nil, i18n("Ayu.AIError", locale))
         return
     }
-    let supportsImages = config.provider.isCustom || config.provider.id == "gemini"
-    let body = NortGramChatRequest.analysis(system: system, prompt: prompt, images: supportsImages ? images : [], maxTokens: maxTokens, custom: config.provider.isCustom)
+    if config.provider.id == "gigachat", !images.isEmpty, SkygramAIModel.gigaChatPhotoSupport(config.model) == false {
+        completion(nil, locale.hasPrefix("ru") ? "Для анализа фото выберите GigaChat 2 Pro или Max." : "Select GigaChat 2 Pro or Max for photo analysis.")
+        return
+    }
+    let supportsImages = config.provider.isCustom || ["gemini", "gigachat"].contains(config.provider.id)
+    let body = NortGramChatRequest.analysis(system: system, prompt: prompt, images: supportsImages ? (config.provider.id == "gigachat" ? Array(images.prefix(1)) : images) : [], maxTokens: maxTokens, custom: config.provider.isCustom)
     ayuGramAssistantPost(config: config, url: url, body: body, timeout: 60.0, locale: locale, models: ayuGramAssistantModels(config), completion: completion)
 }
 
@@ -959,7 +1008,7 @@ private func ayuGramNeedsWeb(_ question: String) -> Bool {
     return words.contains(where: { lower.contains($0) })
 }
 
-private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale: String, completion: @escaping (String?, String?, Int?) -> Void) {
+private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], document: NortGramDocument?, locale: String, report: @escaping (String, String?) -> Void, completion: @escaping (String?, String?, Int?) -> Void) {
     let config = AyuGramAssistantConfig.current
     if let failure = config.configurationError(locale) {
         completion(nil, failure, nil)
@@ -990,7 +1039,14 @@ private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale
     var payload: [[String: Any]] = [["role": "system", "content": system]]
     for (index, message) in history.enumerated() {
         let role = message.outgoing ? "user" : "assistant"
-        if let imagePayload = message.imagePayload, index == history.count - 1 {
+        if let document, index == history.count - 1 {
+            guard config.provider.id == "gigachat" else {
+                completion(nil, locale.hasPrefix("ru") ? "Выберите GigaChat для отправки файла." : "Choose GigaChat to send this file.", nil)
+                return
+            }
+            let parts: [[String: Any]] = [["type": "text", "text": message.text], ["type": "file", "file": document.bytes, "extension": document.ext]]
+            payload.append(["role": role, "content": parts])
+        } else if let imagePayload = message.imagePayload, index == history.count - 1 {
             let picture: [String: Any] = ["type": "image_url", "image_url": ["url": imagePayload]]
             let caption: [String: Any] = ["type": "text", "text": message.text.isEmpty ? "Describe this image." : message.text]
             let parts: [[String: Any]] = [caption, picture]
@@ -1000,7 +1056,7 @@ private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale
         }
     }
     let body: [String: Any] = ["messages": payload]
-    ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: 90.0, locale: locale, models: ayuGramAssistantModels(config), completion: { text, failure, tokens in
+    ayuGramAssistantPostCounted(config: config, url: url, body: body, timeout: 90.0, locale: locale, models: ayuGramAssistantModels(config), report: report, completion: { text, failure, tokens in
         if text != nil {
             ayuGramNoteServedModel(ayuGramLastServedModel)
         }
@@ -1073,6 +1129,22 @@ private func ayuGramOwnKeyImage(key: String, prompt: String, imagePayload: Strin
 
 func ayuGramAssistantGenerateImage(prompt: String, imagePayload: String?, locale: String, completion: @escaping (UIImage?, String?, String?, Int?) -> Void) {
     let config = AyuGramAssistantConfig.current
+    if config.provider.id == "gigachat" {
+        let body = NortGramChatRequest.analysis(system: "Use text2image to draw the requested image.", prompt: prompt, images: imagePayload.map { [$0] } ?? [], maxTokens: 1024, custom: true)
+        Task {
+            do {
+                let result = try await gigaChat.complete(key: config.key, model: config.model, body: body, draw: true)
+                guard let bytes = result.image, let image = UIImage(data: bytes) else { throw NortGramGigaChat.Failure.noImage }
+                await MainActor.run {
+                    ayuGramNoteServedModel(result.model)
+                    completion(image, nil, nil, result.tokens)
+                }
+            } catch {
+                await MainActor.run { completion(nil, nil, gigaFailure(error, locale), nil) }
+            }
+        }
+        return
+    }
     if config.provider.id == "gemini" && !config.key.isEmpty {
         ayuGramOwnKeyImage(key: config.key, prompt: prompt, imagePayload: imagePayload, models: ayuGramOwnImageModels, completion: { image, text, tokens, model in
             if let image {
@@ -2095,7 +2167,7 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
     }
 }
 
-private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, UITableViewDelegate, UITextViewDelegate, PHPickerViewControllerDelegate {
+private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, UITableViewDelegate, UITextViewDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
     private let context: AccountContext
     private var presentationData: PresentationData
     private let presentController: (ViewController) -> Void
@@ -2130,7 +2202,12 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     private let sendButton = UIButton(type: .system)
     private let indicator = UIActivityIndicatorView(style: .medium)
     private let preview = UIImageView()
+    private let fileLabel = UILabel()
+    private var document: NortGramDocument? { AyuGramAssistantStore.shared.current.draftFile }
+    private var hasAttachment: Bool { self.attachment != nil || self.document != nil }
+    private var requestStatus: String?
     private let removeButton = UIButton(type: .system)
+    var chooseModel: (() -> Void)?
     private let modelPill = UIView()
     private let modelPillLabel = UILabel()
     private var modelPillTimer: Foundation.Timer?
@@ -2275,6 +2352,9 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.inputBar.addSubview(self.placeholder)
         self.inputBar.addSubview(self.voiceMeter)
         self.inputBar.addSubview(self.preview)
+        self.fileLabel.font = ayuUIFont(14, .medium)
+        self.fileLabel.lineBreakMode = .byTruncatingMiddle
+        self.inputBar.addSubview(self.fileLabel)
         self.inputBar.addSubview(self.removeButton)
         self.inputBar.addSubview(self.attachButton)
         self.inputBar.addSubview(self.field)
@@ -2342,7 +2422,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         return title.isEmpty ? nil : title
     }
 
-    private func refreshTitle() {
+    func refreshTitle() {
         let ru = self.locale.hasPrefix("ru")
         let status: String?
         if let recorder = self.recorder {
@@ -2355,6 +2435,10 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             status = ru ? "распознаёт голос…" : "transcribing voice…"
         } else if self.showsTyping && self.generatingImage {
             status = ru ? "создаёт изображение…" : "creating image…"
+        } else if self.showsTyping, let requestStatus = self.requestStatus {
+            status = requestStatus
+        } else if self.activeChatStream != nil {
+            status = ru ? "отправляет ответ в чат…" : "sending reply to chat…"
         } else if self.showsTyping || self.writingChat === AyuGramAssistantStore.shared.current {
             status = ru ? "печатает…" : "typing…"
         } else {
@@ -2473,6 +2557,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.backgroundColor = theme.list.blocksBackgroundColor
         self.field.backgroundColor = .clear
         self.field.font = ayuUIFont(self.presentationData.chatFontSize.baseDisplaySize)
+        self.fileLabel.textColor = panel.inputTextColor
         self.field.textColor = panel.inputTextColor
         self.field.tintColor = panel.panelControlAccentColor
         self.field.keyboardAppearance = theme.overallDarkAppearance ? .dark : .light
@@ -2528,7 +2613,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.targetChatButton.isHidden = recording
         self.attachButton.tintColor = recording ? panel.panelControlDestructiveColor : panel.panelControlColor
         self.attachButton.setImage(UIImage(systemName: recording ? "trash" : "paperclip", withConfiguration: UIImage.SymbolConfiguration(pointSize: 21)), for: .normal)
-        self.attachButton.accessibilityLabel = recording ? (russian ? "Отменить запись" : "Cancel recording") : (russian ? "Прикрепить фото" : "Attach photo")
+        self.attachButton.accessibilityLabel = recording ? (russian ? "Отменить запись" : "Cancel recording") : (russian ? "Добавить вложение" : "Add attachment")
         self.micButton.tintColor = recording ? panel.panelControlAccentColor : panel.panelControlColor
         self.micButton.setImage(UIImage(systemName: recording ? "arrow.up.circle.fill" : "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: recording ? 30 : 21)), for: .normal)
         self.micButton.accessibilityLabel = recording ? (russian ? "Распознать и отправить" : "Transcribe and send") : (russian ? "Записать голос" : "Record voice")
@@ -2536,7 +2621,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     }
 
     private func updateComposer(animated: Bool) {
-        let action = NortGramAssistantAction(text: self.field.text, hasPhoto: self.attachment != nil, recording: self.recorder != nil, loading: self.loading, streaming: self.activeChatStream != nil)
+        let action = NortGramAssistantAction(text: self.field.text, hasPhoto: self.hasAttachment, recording: self.recorder != nil, loading: self.loading, streaming: self.activeChatStream != nil)
         let busy = action == .loading || action == .stopStream
         let send = action == .send
         let changed = self.sendButton.isHidden == send
@@ -2547,7 +2632,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.micButton.isHidden = action != .microphone && action != .recordAndSend
         self.stopButton.isHidden = action != .stopStream
         self.actionGlass.isHidden = send
-        self.targetChatButton.isEnabled = !busy && self.attachment == nil
+        self.targetChatButton.isEnabled = !busy && !self.hasAttachment
         if action == .loading {
             self.indicator.startAnimating()
         } else {
@@ -2584,7 +2669,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         let bottom = layout.insets(options: [.input]).bottom
         let side = max(layout.safeInsets.left, layout.safeInsets.right)
         let width = max(1, size.width - 2 * side)
-        let previewHeight: CGFloat = self.attachment == nil ? 0 : 68
+        let previewHeight: CGFloat = self.hasAttachment ? 68 : 0
         let targetHeight: CGFloat = self.targetChatPeer == nil ? 0 : 44
         let fieldWidth = max(1, width - 178)
         let rowHeight = self.fieldHeight(width: fieldWidth)
@@ -2592,6 +2677,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         let barFrame = CGRect(x: 0, y: size.height - bottom - barHeight, width: size.width, height: barHeight + bottom)
         transition.updateFrame(view: self.inputBar, frame: barFrame)
         self.preview.frame = CGRect(x: side + 16, y: 6, width: 56, height: 56)
+        self.fileLabel.frame = CGRect(x: side + 96, y: 6, width: max(1, width - 112), height: 56)
         self.removeButton.frame = CGRect(x: side + 50, y: 0, width: 44, height: 44)
         if self.targetChatPeer != nil {
             self.targetChatBar.frame = CGRect(x: side + 12, y: previewHeight, width: width - 24, height: 44)
@@ -2693,6 +2779,8 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     private func setLoading(_ value: Bool) {
         self.loading = value
+        if !value { self.requestStatus = nil }
+        self.refreshTitle()
         self.updateComposer(animated: true)
     }
 
@@ -2719,7 +2807,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             guard let self else {
                 return
             }
-            guard self.attachment == nil, self.recorder == nil else { return }
+            guard !self.hasAttachment, self.recorder == nil else { return }
             self.targetChatPeer = (peerId, title)
             self.targetChatLabel.text = i18n("Ayu.AIReplyInChat", self.locale) + ": " + title
             self.targetChatBar.isHidden = false
@@ -2865,9 +2953,11 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     private func setAttachment(_ value: (UIImage, String)?) {
         self.attachment = value
-        self.preview.image = value?.0
-        self.preview.isHidden = value == nil
-        self.removeButton.isHidden = value == nil
+        self.preview.image = self.document == nil ? value?.0 : UIImage(systemName: "doc.fill")
+        self.preview.contentMode = self.document == nil ? .scaleAspectFill : .scaleAspectFit
+        self.fileLabel.text = self.document?.name
+        self.preview.isHidden = !self.hasAttachment
+        self.removeButton.isHidden = !self.hasAttachment
         self.updateComposer(animated: true)
         self.relayout()
     }
@@ -2907,17 +2997,39 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     private func submit(text: String) {
         let attachment = self.attachment
-        guard !self.loading, self.recorder == nil, !text.isEmpty || attachment != nil else {
+        let document = self.document
+        let ru = self.locale.hasPrefix("ru")
+        guard !self.loading, self.recorder == nil, !text.isEmpty || self.hasAttachment else {
             return
         }
+        let config = AyuGramAssistantConfig.current
+        if attachment != nil {
+            if config.provider.id == "gigachat" && SkygramAIModel.gigaChatPhotoSupport(config.model) == false {
+                self.showInfo(ru ? "Для фото нажмите на заголовок и выберите GigaChat 2 Pro или Max." : "Tap the title and select GigaChat 2 Pro or Max for photos.")
+                return
+            }
+            if config.provider.id == "nortgram" && !ayuGramWantsImage(text) {
+                self.showInfo(ru ? "Эта модель принимает только текст. Выберите провайдера с поддержкой фото в настройках ИИ." : "This model only accepts text. Choose a provider that supports photos in AI settings.")
+                return
+            }
+        }
+        if document != nil && config.provider.id != "gigachat" {
+            self.showInfo(ru ? "Для отправки файла выберите GigaChat или удалите вложение." : "Choose GigaChat or remove the attached file.")
+            return
+        }
+        if let failure = config.configurationError(self.locale), document != nil || config.provider.id == "gigachat" {
+            self.showInfo(failure)
+            return
+        }
+        let chat = AyuGramAssistantStore.shared.current
+        chat.draftFile = nil
         self.field.text = ""
         self.setAttachment(nil)
-        let chat = AyuGramAssistantStore.shared.current
         self.stopWriting()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         chat.draft = ""
         chat.draftPhoto = nil
-        if let target = self.targetChatPeer, attachment == nil, !text.isEmpty {
+        if let target = self.targetChatPeer, attachment == nil, document == nil, !text.isEmpty {
             self.append(AyuGramAssistantMessage(outgoing: true, text: text, failed: false, meta: "→ " + target.title), to: chat)
             self.setLoading(true)
             let accountPeerId = self.context.account.peerId
@@ -2948,17 +3060,33 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             })
             return
         }
-        self.append(AyuGramAssistantMessage(outgoing: true, text: text, failed: false, image: attachment?.0, imagePayload: attachment?.1), to: chat)
+        let question = document != nil && text.isEmpty ? (ru ? "Кратко перескажи документ." : "Summarize this document.") : text
+        self.append(AyuGramAssistantMessage(outgoing: true, text: question, failed: false, image: attachment?.0, imagePayload: attachment?.1, meta: document?.name), to: chat)
         self.setLoading(true)
         let started = Date()
-        if ayuGramWantsImage(text) {
+        if document == nil && ayuGramWantsImage(text) {
             self.setTyping(chat)
             self.runImage(prompt: text, payload: attachment?.1, chat: chat, started: started)
             return
         }
+        let action: String
+        if document != nil {
+            action = ru ? "анализирует документ…" : "analyzing document…"
+        } else if attachment != nil {
+            action = ru ? "анализирует фото…" : "analyzing photo…"
+        } else {
+            action = ru ? "готовит ответ…" : "preparing reply…"
+        }
+        self.requestStatus = action
         self.setTyping(chat)
         let recentPayload = attachment?.1 ?? chat.messages.suffix(4).last(where: { $0.outgoing && $0.imagePayload != nil })?.imagePayload
-        ayuGramAssistantRequest(messages: chat.messages, locale: self.locale, completion: { [weak self] reply, failure, tokens in
+        var activity = [config.provider.title]
+        if document != nil { activity.append(ru ? "Отправлен документ" : "Document submitted") }
+        if attachment != nil { activity.append(ru ? "Отправлено фото" : "Photo submitted") }
+        ayuGramAssistantRequest(messages: chat.messages, document: document, locale: self.locale, report: { model, summary in
+            activity[0] += " · " + model
+            if let summary { activity.append((ru ? "Краткое объяснение" : "Summary") + "\n" + summary) }
+        }, completion: { [weak self] reply, failure, tokens in
             guard let self else {
                 return
             }
@@ -2967,7 +3095,9 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
                 self.setLoading(false)
                 return
             }
-            if let reply, let prompt = ayuGramAssistantImageRequest(reply) {
+            if document == nil, let reply, let prompt = ayuGramAssistantImageRequest(reply),
+               AyuGramAssistantConfig.current.provider.id == config.provider.id,
+               AyuGramAssistantConfig.current.connection?.id == config.connection?.id {
                 self.runImage(prompt: prompt, payload: recentPayload, chat: chat, started: started)
                 return
             }
@@ -2977,7 +3107,9 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
                 self.showModelPill(changed)
             }
             if let reply {
-                self.append(AyuGramAssistantMessage(outgoing: false, text: reply, failed: false, meta: ayuGramAssistantMeta(started: started, tokens: tokens, locale: self.locale)), to: chat)
+                let meta = ayuGramAssistantMeta(started: started, tokens: tokens, locale: self.locale)
+                activity.append(meta)
+                self.append(AyuGramAssistantMessage(outgoing: false, text: reply, failed: false, meta: meta, activity: activity.joined(separator: "\n\n")), to: chat)
             } else {
                 self.append(AyuGramAssistantMessage(outgoing: false, text: failure ?? "", failed: true), to: chat)
             }
@@ -2987,7 +3119,9 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     private func runImage(prompt: String, payload: String?, chat: AyuGramAssistantChat, started: Date) {
         self.generatingImage = false
         self.canvasExpanded = false
+        self.requestStatus = self.locale.hasPrefix("ru") ? "создаёт изображение…" : "creating image…"
         self.typingChat = chat
+        self.refreshTitle()
         Queue.mainQueue().after(0.35, { [weak self] in
             self?.beginCanvas(chat: chat)
         })
@@ -3000,7 +3134,9 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             self.setLoading(false)
             self.typingChat = nil
             if let image {
-                self.append(AyuGramAssistantMessage(outgoing: false, text: caption ?? "", failed: false, image: image, meta: ayuGramAssistantMeta(started: started, tokens: tokens, locale: self.locale)), to: chat)
+                let meta = ayuGramAssistantMeta(started: started, tokens: tokens, locale: self.locale)
+                let activity = self.locale.hasPrefix("ru") ? "Изображение создано" : "Image generated"
+                self.append(AyuGramAssistantMessage(outgoing: false, text: caption ?? "", failed: false, image: image, meta: meta, activity: activity + "\n\n" + meta), to: chat)
                 if let changed = ayuGramTakeModelChange() {
                     self.showModelPill(changed)
                 }
@@ -3071,9 +3207,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     @objc private func modelPillPressed() {
         SkygramTapSound.play()
         self.hideModelPill()
-        if let url = URL(string: "nortgram://aiprovider") {
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
-        }
+        self.chooseModel?()
     }
 
     @objc private func ghostPetted() {
@@ -3099,7 +3233,14 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     @objc private func removePressed() {
         SkygramTapSound.play()
+        AyuGramAssistantStore.shared.current.draftFile = nil
         self.setAttachment(nil)
+    }
+
+    private func showInfo(_ text: String, title: String = "NortGram AI") {
+        let alert = UIAlertController(title: title, message: text, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: self.presentationData.strings.Common_OK, style: .default))
+        self.presentNative(alert)
     }
 
     @objc private func attachPressed() {
@@ -3108,6 +3249,60 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             self.cancelRecording()
             return
         }
+        guard AyuGramAssistantConfig.current.provider.id == "gigachat" else {
+            self.pickPhoto()
+            return
+        }
+        let ru = self.locale.hasPrefix("ru")
+        self.view.endEditing(true)
+        let sheet = ActionSheetController(presentationData: self.presentationData)
+        sheet.setItemGroups([
+            ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: ru ? "Фото" : "Photo", color: .accent, action: { [weak self, weak sheet] in
+                    sheet?.dismissAnimated()
+                    self?.pickPhoto()
+                }),
+                ActionSheetButtonItem(title: ru ? "Документ в GigaChat · до 8 МБ" : "Document to GigaChat · up to 8 MB", color: .accent, action: { [weak self, weak sheet] in
+                    sheet?.dismissAnimated()
+                    guard let self else { return }
+                    let types: [UTType] = [.pdf, .plainText] + [UTType(filenameExtension: "docx")].compactMap { $0 }
+                    let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+                    picker.delegate = self
+                    self.presentNative(picker)
+                })
+            ]),
+            ActionSheetItemGroup(items: [ActionSheetButtonItem(title: self.presentationData.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])
+        ])
+        self.presentController(sheet)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        let chat = AyuGramAssistantStore.shared.current
+        let ext = url.pathExtension.lowercased()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let maxSize = 8 * 1024 * 1024
+            let bytes: Data? = {
+                guard ["txt", "pdf", "docx"].contains(ext), let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+                defer { try? handle.close() }
+                return try? handle.read(upToCount: maxSize + 1)
+            }()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, chat === AyuGramAssistantStore.shared.current, !chat.deleted, !self.loading, self.recorder == nil else { return }
+                guard let bytes, !bytes.isEmpty, bytes.count <= maxSize else {
+                    self.showInfo(self.locale.hasPrefix("ru") ? "Выберите доступный PDF, TXT или DOCX до 8 МБ." : "Choose a readable PDF, TXT or DOCX up to 8 MB.")
+                    return
+                }
+                self.clearTargetChatPressed()
+                chat.draftFile = NortGramDocument(name: url.lastPathComponent, ext: ext, bytes: bytes)
+                self.setAttachment(nil)
+            }
+        }
+    }
+
+    private func pickPhoto() {
         var configuration = PHPickerConfiguration()
         configuration.filter = .images
         configuration.selectionLimit = 1
@@ -3130,6 +3325,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             DispatchQueue.main.async {
                 guard chat === AyuGramAssistantStore.shared.current, let self, self.recorder == nil else { return }
                 self.clearTargetChatPressed()
+                chat.draftFile = nil
                 self.setAttachment(prepared)
             }
         })
@@ -3151,7 +3347,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
                     return
                 }
                 guard self.view.window != nil, !self.drawer.isOpen, !self.loading, self.recorder == nil,
-                      self.attachment == nil, self.field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      !self.hasAttachment, self.field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       chat === AyuGramAssistantStore.shared.current else { return }
                 if granted {
                     self.field.text = ""
@@ -3248,7 +3444,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
                     let draft = [chat.draft, text].filter { !$0.isEmpty }.joined(separator: "\n")
                     AyuGramAssistantStore.shared.saveDraft(draft, photo: chat.draftPhoto, in: chat)
                     self.drawer.reload()
-                } else if self.targetChatPeer?.id != recipient || self.attachment != nil || !self.field.text.isEmpty {
+                } else if self.targetChatPeer?.id != recipient || self.hasAttachment || !self.field.text.isEmpty {
                     self.field.text = [self.field.text ?? "", text].filter { !$0.isEmpty }.joined(separator: "\n")
                     self.textViewDidChange(self.field)
                 } else {
@@ -3306,6 +3502,12 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         let copyImageTitle = i18n("Ayu.AICopyImage", self.locale)
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: { _ in
             var actions: [UIAction] = []
+            if let activity = message.activity {
+                let details = self.locale.hasPrefix("ru") ? "Как получен ответ" : "Response details"
+                actions.append(UIAction(title: details, image: UIImage(systemName: "list.bullet.rectangle"), handler: { [weak self] _ in
+                    self?.showInfo(activity, title: details)
+                }))
+            }
             if let picture {
                 actions.append(UIAction(title: saveTitle, image: UIImage(systemName: "square.and.arrow.down"), handler: { _ in
                     UIImageWriteToSavedPhotosAlbum(picture, nil, nil, nil)
@@ -3360,6 +3562,8 @@ private final class AyuGramAssistantController: ViewController {
         self.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
         self.title = i18n("Ayu.Assistant", locale)
         self.navigationItem.titleView = self.header
+        self.header.addTarget(self, action: #selector(self.chooseModel), for: .touchUpInside)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.modelSettingsChanged), name: AyuGramSettings.didChange, object: nil)
         self.navigationItem.backBarButtonItem = UIBarButtonItem(title: presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
         self.updateAssistantButtons()
 
@@ -3402,6 +3606,23 @@ private final class AyuGramAssistantController: ViewController {
         self.navigationItem.rightBarButtonItems = [history, settings]
     }
 
+    @objc private func modelSettingsChanged() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isNodeLoaded else { return }
+            self.node.refreshTitle()
+        }
+    }
+
+    @objc private func chooseModel() {
+        SkygramTapSound.play()
+        self.view.endEditing(true)
+        nortGramOpenModelPicker(context: self.context, push: { [weak self] controller in
+            (self?.navigationController as? NavigationController)?.pushViewController(controller)
+        }, present: { [weak self] controller in
+            self?.present(controller, in: .window(.root))
+        })
+    }
+
     @objc private func aiSettingsPressed() {
         SkygramTapSound.play()
         (self.navigationController as? NavigationController)?.pushViewController(skygramAISettingsController(context: self.context))
@@ -3428,9 +3649,13 @@ private final class AyuGramAssistantController: ViewController {
             }
             let locale = self.presentationData.strings.baseLanguageCode
             let name = i18n("Ayu.Assistant", locale)
-            let subtitle = status ?? title ?? i18n("Ayu.AINewChat", locale)
+            let config = AyuGramAssistantConfig.current
+            let model = config.model == "nortgram" ? (locale.hasPrefix("ru") ? "Авто" : "Auto") : config.model
+            let subtitle = status ?? [model.isEmpty ? config.provider.title : model, title].compactMap { $0 }.joined(separator: " · ")
+            self.header.accessibilityHint = locale.hasPrefix("ru") ? "Выбрать модель" : "Choose model"
             self.header.update(data: self.presentationData, name: name, status: subtitle, active: status != nil)
         })
+        self.node.chooseModel = { [weak self] in self?.chooseModel() }
         self.displayNodeDidLoad()
     }
 
