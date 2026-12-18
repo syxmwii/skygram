@@ -707,6 +707,25 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
 
     def test_gigachat_transport(self):
         self.run_swift(source("Swiftgram/SGSettingsUI/Sources/NortGramGigaChat.swift") + r"""
+        func requestBody(_ request: URLRequest) -> Data {
+            if let body = request.httpBody {
+                return body
+            }
+            guard let stream = request.httpBodyStream else {
+                return Data()
+            }
+            stream.open()
+            defer { stream.close() }
+            var result = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let count = stream.read(&buffer, maxLength: buffer.count)
+                guard count > 0 else { break }
+                result.append(contentsOf: buffer.prefix(count))
+            }
+            return result
+        }
+
         final class MockGigaChat: URLProtocol, @unchecked Sendable {
             static var authorizations = 0
             static var deletions = 0
@@ -721,7 +740,7 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
                 if url.path == "/api/v2/oauth" {
                     Self.authorizations += 1
                     precondition(url.host == "ngw.devices.sberbank.ru" && authorization == "Basic test")
-                    precondition(request.httpBody == Data("scope=GIGACHAT_API_PERS".utf8))
+                    precondition(requestBody(request) == Data("scope=GIGACHAT_API_PERS".utf8))
                     content = #"{"access_token":"mock-access","expires_at":4102444800000}"#
                 } else {
                     precondition(url.host == "api.giga.chat" && authorization == "Bearer mock-access")
