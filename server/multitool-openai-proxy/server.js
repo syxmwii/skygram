@@ -44,7 +44,7 @@ const USER_AGENT = "opencode/local ai-sdk/provider-utils/4.0.23 runtime/node.js/
 const TOKEN_TTL_MS = Number(process.env.MTAPI_TOKEN_TTL_MS) || 30 * 60 * 1000;
 const UPSTREAM_TIMEOUT_MS = Number(process.env.MTAPI_HTTP_TIMEOUT_MS) || 600_000;
 
-const MODELS = ["deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner"];
+const MODELS = ["deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner"];
 
 // ---------------------------------------------------------------------------
 // token (cached; token.js may spawn Electron to decrypt the stored token)
