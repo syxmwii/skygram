@@ -3011,7 +3011,9 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         // A command must originate in the composer, never in the provider's
         // response, a quoted chat, attachment or saved assistant history.
         if attachment == nil, document == nil, !text.isEmpty {
-            let command = self.targetChatPeer == nil ? NortGramTelegramCommand.parse(text) : nil
+            let command = self.targetChatPeer == nil ? NortGramTelegramCommand.parse(text, hasSetting: { query in
+                !NortGramAssistantSetting.find(query, context: self.context, togglesOnly: true).isEmpty
+            }) : nil
             if command != nil || self.targetChatPeer != nil {
                 let target = self.targetChatPeer
                 self.field.text = ""

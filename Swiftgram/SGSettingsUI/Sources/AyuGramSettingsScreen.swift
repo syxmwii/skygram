@@ -1767,6 +1767,102 @@ func skygramAISettingsController(context: AccountContext) -> ViewController {
     return ayuGramSettingsScreen(context: context, page: .ai, searchID: 680)
 }
 
+private func skygramSearchGroups(context: AccountContext, data: PresentationData) -> [(String, [SkygramSearchRow])] {
+    let ru = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+    return [
+        (ru ? "Дополнительно" : "Additional", skygramAdditionalSearch(context: context, data: data)),
+        (ru ? "Информация" : "Information", skygramInformationSearch(data: data)),
+        (ru ? "Камера" : "Camera", skygramVideoSearch(data: data)),
+        (ru ? "Отправка" : "Sending", skygramSendingSearch(data: data, accountPeerId: context.account.peerId.toInt64())),
+        (ru ? "Панели" : "Panels", skygramPanelsSearch(data: data)),
+        (ru ? "Стиль" : "Style", skygramStyleSearch(data: data)),
+        ("Liquid Glass", skygramGlassSearch(data: data)),
+        (ru ? "Эффекты" : "Effects", skygramEffectsSearch(data: data))
+    ]
+}
+
+// Only expose destinations, never action links (export, reset, credentials, etc.).
+struct NortGramAssistantSetting {
+    let title: String
+    let current: Bool?
+    let open: (AccountContext) -> ViewController
+    let apply: ((AccountContext, Bool) -> Bool)?
+
+    static func find(_ query: String, context: AccountContext, togglesOnly: Bool) -> [Self] {
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let settings = AyuGramSettings.shared
+        let account = context.account.id.int64
+        let entries = ayuScreenAllEntries(account: account, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
+        var exact: [Self] = []
+        var matches: [Self] = []
+        for entry in entries {
+            guard case let .toggle(id, _, key, _, _, title, _, value, enabled) = entry else { continue }
+            let isExact = ([title] + key.assistantAliases).contains { $0.caseInsensitiveCompare(query) == .orderedSame }
+            guard isExact || skygramSearchMatches(query, title) else { continue }
+            let apply: ((AccountContext, Bool) -> Bool)?
+            if enabled && key.assistantWritable {
+                apply = { context, desired in
+                    guard context.account.id.int64 == account else { return false }
+                    func read() -> Bool? {
+                        let fresh = ayuScreenAllEntries(account: account, data: context.sharedContext.currentPresentationData.with { $0 }, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
+                        for entry in fresh {
+                            if case let .toggle(index, _, candidate, _, _, name, _, current, true) = entry, index == id, candidate == key, name == title { return current }
+                        }
+                        return nil
+                    }
+                    guard read() == value else { return false }
+                    ayuScreenApplyToggle(context: context, key: key, value: desired, present: { _ in })
+                    return read() == desired
+                }
+            } else { apply = nil }
+            let result = Self(title: title, current: value, open: { context in
+                let destination = ayuScreenTarget(for: key, context: context)
+                return ayuGramSettingsScreen(context: context, page: destination.page, searchID: destination.id)
+            }, apply: apply)
+            if isExact { exact.append(result) } else { matches.append(result) }
+        }
+        if !togglesOnly {
+            for (group, rows) in skygramSearchGroups(context: context, data: data) {
+                for row in rows where skygramSearchMatches(query, row.title + " " + row.detail) {
+                    let result = Self(title: group + " › " + row.title, current: nil, open: row.controller, apply: nil)
+                    if row.title.caseInsensitiveCompare(query) == .orderedSame { exact.append(result) } else { matches.append(result) }
+                }
+            }
+        }
+        return exact.isEmpty ? matches : exact
+    }
+}
+
+private extension AyuScreenToggle {
+    var assistantWritable: Bool {
+        switch self {
+        case .musicTab, .musicIsland, .legacyPlayer, .lyricsRomanization, .musicLinkCards, .showSeconds, .customSwipes,
+             .shortcuts, .snippetSuggestions, .typingAnimation, .styledSurface(_), .disableLiquidGlass, .profileV2, .chatListV2,
+             .widgetMaster, .widgetClock, .widgetCalendar, .widgetWind, .widgetRain, .widgetMusic, .hideWidgets, .lightCharts,
+             .folderTabs, .folderShortcut, .cancelSendButton, .dimDeleted, .hideDeletedBots, .streaks, .cap60, .thermalAdaptive,
+             .chatFeature(.miniAuthors), .chatFeature(.chatSnow), .chatFeature(.roundSlider), .chatFeature(.roundFlip),
+             .chatFeature(.titlePortrait), .chatFeature(.voiceSequence), .chatFeature(.timedSpeech), .chatFeature(.smartFolders): return true
+        default: return false
+        }
+    }
+
+    var assistantAliases: [String] {
+        switch self {
+        case .chatFeature(.chatSnow): return ["снег", "снег в чатах", "snow in chats"]
+        case .chatFeature(.miniAuthors): return ["мини-аватарки", "мини аватарки", "mini avatars"]
+        case .chatFeature(.roundSlider): return ["зум в кружках", "round video zoom"]
+        case .showSeconds: return ["секунды", "точное время", "секунды в сообщениях", "seconds"]
+        case .musicTab: return ["вкладку музыки", "вкладку музыка", "music tab"]
+        case .customSwipes: return ["быстрые свайпы", "quick swipes"]
+        case .typingAnimation: return ["анимацию печатания", "typing animation"]
+        case .widgetMaster: return ["виджеты", "виджеты в поиске", "search widgets"]
+        case .streaks: return ["огоньки", "streaks"]
+        case .ghost: return ["режим призрака", "ghost mode"]
+        default: return []
+        }
+    }
+}
+
 private func skygramSearchSettings(context: AccountContext, push: @escaping (ViewController) -> Void, open: @escaping (AyuScreenLink) -> Void) {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let locale = data.strings.baseLanguageCode
@@ -1822,17 +1918,7 @@ private func skygramSearchSettings(context: AccountContext, push: @escaping (Vie
             }
         }))
     }
-    let ru = locale.lowercased().hasPrefix("ru")
-    let groups: [(String, [SkygramSearchRow])] = [
-        (ru ? "Дополнительно" : "Additional", skygramAdditionalSearch(context: context, data: data)),
-        (ru ? "Информация" : "Information", skygramInformationSearch(data: data)),
-        (ru ? "Камера" : "Camera", skygramVideoSearch(data: data)),
-        (ru ? "Отправка" : "Sending", skygramSendingSearch(data: data, accountPeerId: context.account.peerId.toInt64())),
-        (ru ? "Панели" : "Panels", skygramPanelsSearch(data: data)),
-        (ru ? "Стиль" : "Style", skygramStyleSearch(data: data)),
-        ("Liquid Glass", skygramGlassSearch(data: data)),
-        (ru ? "Эффекты" : "Effects", skygramEffectsSearch(data: data))
-    ]
+    let groups = skygramSearchGroups(context: context, data: data)
     for (group, rows) in groups {
         for row in rows {
             matches.append(SkygramListRow(title: row.title, detail: group, keywords: row.detail, open: {

@@ -848,6 +848,24 @@ cancelled.cancel()
 precondition(!cancelled.consume(now: 105))
 ''')
 
+    def test_telegram_assistant_broad_native_commands(self):
+        command = source("Swiftgram/SGSettingsUI/Sources/NortGramTelegramCommand.swift")
+        self.run_swift(command + r'''
+typealias C = NortGramTelegramCommand
+precondition(C.parse("Включи снег в чатах", hasSetting: { $0 == "снег в чатах" }) == .setting("снег в чатах", true))
+precondition(C.parse("Найди файлы: договор") == .search(.files, "договор"))
+precondition(C.parse("Отправь без звука @friend: привет") == .peer(.silent("привет"), "@friend"))
+precondition(C.parse("Отправь через 15 минут @friend: привет") == .peer(.schedule("привет", minutes: 15), "@friend"))
+precondition(C.parse("Ответь на последнее в Работа: принято") == .peer(.latest(.reply("принято")), "Работа"))
+precondition(C.parse("Поставь 👍 на последнее в Работа") == .peer(.latest(.reaction("👍")), "Работа"))
+precondition(C.parse("Создай локальную папку Проекты") == .create(.folder, "Проекты"))
+precondition(C.parse("Добавь чат Работа в папку Проекты") == .peer(.folder("Проекты", add: true), "Работа"))
+precondition(C.parse("Позвони @friend") == .peer(.call(video: false), "@friend"))
+precondition(C.parse("Открой профиль @friend") == .peer(.info, "@friend"))
+precondition(C.parse("Сводка чата Работа") == .peer(.summarize(""), "Работа"))
+precondition(C.parse("Подпишись на @channel") == .peer(.join, "@channel"))
+''')
+
     def test_telegram_assistant_privacy_boundaries(self):
         folder = "Swiftgram/SGSettingsUI/Sources/"
         session = source(folder + "NortGramTelegramSession.swift")
