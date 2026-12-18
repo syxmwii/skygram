@@ -106,6 +106,14 @@ def nortgram_context(messages):
     return result
 
 
+def is_internal_endpoint(url):
+    try:
+        parsed = urlsplit(url)
+        return parsed.hostname in {'127.0.0.1', 'localhost', '::1'}
+    except ValueError:
+        return False
+
+
 
 def models(handler):
     try:
@@ -142,8 +150,9 @@ def chat(handler, data):
     limit = data.get('max_tokens', data.get('max_completion_tokens', 1024))
     if type(limit) is not int or limit <= 0:
         raise Problem(400, 'tokens')
-    safe = nortgram_context(safe)
     local = url == LOCAL_ENDPOINT
+    if local or is_internal_endpoint(url):
+        safe = nortgram_context(safe)
     if local:
         safe = local_context(safe)
         limit = min(limit, 512 if stream else 256)

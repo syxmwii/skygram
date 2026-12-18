@@ -71,6 +71,15 @@ class AITests(unittest.TestCase):
         self.assertEqual(result[0]['role'], 'system')
         self.assertIn('NortGram AI', result[0]['content'])
 
+    def test_external_provider_does_not_get_nortgram_identity(self):
+        response = io.BytesIO(b'{"choices":[{"message":{"content":"OK"}}]}')
+        with patch.object(t, 'config', return_value=('https://example.org/v1/chat/completions','server','model')), \
+             patch.object(t, 'reserve_quota'), patch.object(t, 'build_opener') as opener:
+            opener.return_value.open.return_value = response
+            t.chat(SimpleNamespace(send_json=lambda *args: None), {'messages': [{'role': 'user', 'content': 'OK'}]})
+            sent = json.loads(opener.return_value.open.call_args.args[0].data)
+            self.assertEqual(sent['messages'], [{'role': 'user', 'content': 'OK'}])
+
     def test_proxy(self):
         response = io.BytesIO(b'{"choices":[{"message":{"content":"OK"}}]}')
         result = []
