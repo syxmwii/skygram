@@ -815,6 +815,7 @@ public func ayuGramStreamTextToChat(
 private struct AyuParsedAICommand {
     let prompt: String
     let includeHistory: Bool
+    let historyLimit: Int
 }
 
 private let ayuBuiltinAICommandPrefixes: [String] = [".ai", ".ии", ".ші", ".шi", ".ia", ".ki", ".фш"]
@@ -847,17 +848,17 @@ private func ayuParseAICommand(_ trimmed: String, prefix: String, hasReply: Bool
     if lowerTrimmed.hasPrefix(lowerPrefix + "+") {
         let rest = String(trimmed.dropFirst(prefix.count + 1))
         if rest.isEmpty {
-            return AyuParsedAICommand(prompt: "", includeHistory: true)
+            return AyuParsedAICommand(prompt: "", includeHistory: true, historyLimit: 60)
         }
         guard rest.first?.isWhitespace == true else {
             return nil
         }
-        return AyuParsedAICommand(prompt: rest.trimmingCharacters(in: .whitespacesAndNewlines), includeHistory: true)
+        return AyuParsedAICommand(prompt: rest.trimmingCharacters(in: .whitespacesAndNewlines), includeHistory: true, historyLimit: 60)
     }
     if lowerTrimmed.hasPrefix(lowerPrefix) {
         let rest = String(trimmed.dropFirst(prefix.count))
         if rest.isEmpty {
-            return hasReply ? AyuParsedAICommand(prompt: "", includeHistory: false) : nil
+            return hasReply ? AyuParsedAICommand(prompt: "", includeHistory: true, historyLimit: 20) : nil
         }
         guard rest.first?.isWhitespace == true else {
             return nil
@@ -866,7 +867,9 @@ private func ayuParseAICommand(_ trimmed: String, prefix: String, hasReply: Bool
         if question.isEmpty && !hasReply {
             return nil
         }
-        return AyuParsedAICommand(prompt: question, includeHistory: false)
+        // A normal AI command should understand the conversation around it.
+        // The + form remains an explicit extended-context request.
+        return AyuParsedAICommand(prompt: question, includeHistory: true, historyLimit: 20)
     }
     return nil
 }
@@ -897,7 +900,7 @@ public func ayuGramHandleAIChatCommand(
                 }
                 return (replyText, isGroup)
             },
-            context.engine.ayuGramRecentMessages(peerId: peerId, limit: 20)
+            context.engine.ayuGramRecentMessages(peerId: peerId, limit: parsed.historyLimit)
         )
         |> map { info, messages -> String in
             let transcript = ayuGramCopilotTranscript(messages: messages, accountPeerId: accountPeerId, isGroup: info.1).text
