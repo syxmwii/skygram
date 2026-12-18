@@ -858,6 +858,7 @@ precondition(C.parse("Отправь без звука @friend: привет") =
 precondition(C.parse("Отправь через 15 минут @friend: привет") == .peer(.schedule("привет", minutes: 15), "@friend"))
 precondition(C.parse("Ответь на последнее в Работа: принято") == .peer(.latest(.reply("принято")), "Работа"))
 precondition(C.parse("Поставь 👍 на последнее в Работа") == .peer(.latest(.reaction("👍")), "Работа"))
+precondition(C.parse("Удали моё последнее сообщение в Работа") == .peer(.latest(.delete), "Работа"))
 precondition(C.parse("Создай локальную папку Проекты") == .create(.folder, "Проекты"))
 precondition(C.parse("Добавь чат Работа в папку Проекты") == .peer(.folder("Проекты", add: true), "Работа"))
 precondition(C.parse("Позвони @friend") == .peer(.call(video: false), "@friend"))

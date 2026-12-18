@@ -286,6 +286,8 @@ final class NortGramTelegramSession {
                         guard canSendReactionsToPeer(peer), id != session.context.account.peerId else { session.finish(session.unavailable); return }
                     case .pin:
                         if case let .channel(channel) = peer, !channel.hasPermission(.pinMessages) { session.finish(session.unavailable); return }
+                    case .delete:
+                        guard messagePlaceholderAllowed(peer) else { session.finish(session.unavailable); return }
                     }
                 case .call, .contact, .block, .note:
                     guard id != session.context.account.peerId, case let .user(user) = peer else { session.finish(session.unavailable); return }
@@ -434,6 +436,13 @@ final class NortGramTelegramSession {
                     guard author.id == session.context.account.peerId, message.media.isEmpty, message.forwardInfo == nil, message.richText == nil,
                           !message.attributes.contains(where: { $0 is TextEntitiesMessageAttribute }) else { session.finish(session.unavailable); return }
                 }
+                if case .delete = operation {
+                    guard author.id == session.context.account.peerId, message.media.isEmpty, message.forwardInfo == nil,
+                          message.richText == nil, !message.attributes.contains(where: { $0 is TextEntitiesMessageAttribute }) else {
+                        session.finish(session.unavailable)
+                        return
+                    }
+                }
                 then(session, fresh, message)
             }
         })
@@ -458,6 +467,9 @@ final class NortGramTelegramSession {
             case .pin:
                 title = ru ? "Закрепить сообщение?" : "Pin message?"
                 details += ru ? "\n\nВ группе или канале закрепление увидят все. В личном чате — только вы." : "\n\nVisible to everyone in groups and channels. Only for you in private chats."
+            case .delete:
+                title = ru ? "Удалить последнее сообщение?" : "Delete the last message?"
+                details += ru ? "\n\nСообщение будет удалено у всех, если Telegram разрешает это для этого чата." : "\n\nThe message will be removed for everyone when Telegram permits it in this chat."
             }
             session.confirm(title, details: details, button: ru ? "Подтвердить" : "Confirm") { session in
                 session.latest(action, peer: fresh) { session, peer, current in
@@ -480,12 +492,24 @@ final class NortGramTelegramSession {
         case .pin:
             let _ = (messages.requestUpdatePinnedMessage(peerId: peer.id, update: .pin(id: message.id, silent: true, forThisPeerOnlyIfPossible: peer.id.namespace == Namespaces.Peer.CloudUser))
             |> deliverOnMainQueue).startStandalone(error: { [weak self] _ in self?.failed() }, completed: { [weak self] in self?.finish(self?.done) })
+        case .delete:
+            let _ = (messages.deleteMessagesInteractively(messageIds: [message.id], type: .forEveryone, deleteAllInGroup: false)
+            |> deliverOnMainQueue).startStandalone(error: { [weak self] _ in self?.failed() }, completed: { [weak self] in self?.finish(self?.done) })
         case let .edit(text):
             let _ = (messages.requestEditMessage(messageId: message.id, text: text, media: .keep, entities: nil, richText: nil, inlineStickers: [:])
             |> deliverOnMainQueue).startStandalone(next: { [weak self] result in
                 guard let self, case let .done(success) = result else { return }
                 if success { self.finish(self.done) } else { self.failed() }
             }, error: { [weak self] _ in self?.failed() }, completed: { [weak self] in self?.failed() })
+        }
+    }
+
+    private func messagePlaceholderAllowed(_ peer: EnginePeer) -> Bool {
+        switch peer {
+        case .secretChat:
+            return false
+        default:
+            return true
         }
     }
 
