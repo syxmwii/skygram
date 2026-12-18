@@ -2919,8 +2919,33 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         chat.draftPhoto = nil
         if let target = self.targetChatPeer, attachment == nil, !text.isEmpty {
             self.append(AyuGramAssistantMessage(outgoing: true, text: text, failed: false, meta: "→ " + target.title), to: chat)
-            let stream = ayuGramStreamAIReply(context: self.context, peerId: target.id, threadId: nil, replyTo: nil, prompt: text, system: nil)
-            self.trackChatStream(stream)
+            self.setLoading(true)
+            let accountPeerId = self.context.account.peerId
+            let contextSignal = combineLatest(
+                self.context.account.postbox.transaction { transaction -> Bool in
+                    let peer = transaction.getPeer(target.id)
+                    if let channel = peer as? TelegramChannel, case .group = channel.info {
+                        return true
+                    }
+                    return peer is TelegramGroup
+                },
+                self.context.engine.ayuGramRecentMessages(peerId: target.id, limit: 20)
+            )
+            |> take(1)
+            |> deliverOnMainQueue
+            self.activeChatStreamDisposable?.dispose()
+            self.activeChatStreamDisposable = contextSignal.startStrict(next: { [weak self] isGroup, messages in
+                guard let self, !chat.deleted else { return }
+                let transcript = ayuGramCopilotTranscript(messages: messages, accountPeerId: accountPeerId, isGroup: isGroup).text
+                let finalPrompt: String
+                if transcript.isEmpty {
+                    finalPrompt = text
+                } else {
+                    finalPrompt = "Recent chat messages:\n" + transcript + "\n\nRequest:\n" + text
+                }
+                let stream = ayuGramStreamAIReply(context: self.context, peerId: target.id, threadId: nil, replyTo: nil, prompt: finalPrompt, system: nil)
+                self.trackChatStream(stream)
+            })
             return
         }
         self.append(AyuGramAssistantMessage(outgoing: true, text: text, failed: false, image: attachment?.0, imagePayload: attachment?.1), to: chat)
