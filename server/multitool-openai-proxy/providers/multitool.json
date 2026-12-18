@@ -1,0 +1,12 @@
+{
+  "name": "MultiTool DeepSeek",
+  "base_url": "http://127.0.0.1:8787/v1",
+  "api_key": "multitool",
+  "models": [
+    "deepseek-v4.1-flash",
+    "deepseek-v4-flash",
+    "deepseek-chat",
+    "deepseek-reasoner"
+  ],
+  "default_model": "deepseek-v4.1-flash"
+}

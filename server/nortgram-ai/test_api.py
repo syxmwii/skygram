@@ -36,9 +36,40 @@ class AITests(unittest.TestCase):
             with self.assertRaises(t.Problem):
                 t.config()
 
+    def test_loopback_http_config_is_allowed_for_internal_upstream(self):
+        with patch.dict(os.environ, {
+            'NORTGRAM_AI_KEY': 'multitool',
+            'NORTGRAM_AI_MODEL': 'deepseek-v4.1-flash',
+            'NORTGRAM_AI_ENDPOINT': 'http://127.0.0.1:8787/v1/chat/completions',
+        }, clear=True):
+            self.assertEqual(t.config(), (
+                'http://127.0.0.1:8787/v1/chat/completions',
+                'multitool',
+                'deepseek-v4.1-flash',
+            ))
+
+        with patch.dict(os.environ, {
+            'NORTGRAM_AI_KEY': 'multitool',
+            'NORTGRAM_AI_MODEL': 'deepseek-v4.1-flash',
+            'NORTGRAM_AI_ENDPOINT': 'http://vmusic.space:8787/v1/chat/completions',
+        }, clear=True), self.assertRaises(t.Problem):
+            t.config()
+
     def test_local_history(self):
         context = [{'role':'system','content':'Prompt'}, {'role':'user','content':'x'*9000}, {'role':'assistant','content':'y'}, {'role':'user','content':'last'}]
         self.assertEqual([m['content'] for m in t.local_context(context)], ['Prompt','last'])
+
+    def test_nortgram_context_adds_identity_without_replacing_prompt(self):
+        context = [{'role': 'system', 'content': 'Answer in Russian.'}, {'role': 'user', 'content': 'Who are you?'}]
+        result = t.nortgram_context(context)
+        self.assertIn('NortGram AI', result[0]['content'])
+        self.assertIn('Answer in Russian.', result[0]['content'])
+        self.assertEqual(result[1]['content'], 'Who are you?')
+
+    def test_nortgram_context_inserts_identity_when_missing(self):
+        result = t.nortgram_context([{'role': 'user', 'content': 'Hello'}])
+        self.assertEqual(result[0]['role'], 'system')
+        self.assertIn('NortGram AI', result[0]['content'])
 
     def test_proxy(self):
         response = io.BytesIO(b'{"choices":[{"message":{"content":"OK"}}]}')

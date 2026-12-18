@@ -12,6 +12,18 @@
 
 ## Дополнительный провайдер
 
-Для явного переключения на сторонний сервис задайте полный HTTPS-адрес Chat Completions, модель и ключ в `/etc/nortgram-ai.env` (root, 0600). Заполнить нужно все три параметра. Обновите предупреждение о передаче данных в клиенте до переключения. Перезапустите `systemctl restart nortgram-ai`.
+Для явного переключения на сторонний сервис задайте полный HTTPS-адрес Chat Completions, модель и ключ в `/etc/nortgram-ai.env` (root, 0600). Для внутреннего MultiTool upstream разрешён только loopback HTTP-адрес `http://127.0.0.1:8787/v1/chat/completions`. Удалённые HTTP-адреса отклоняются. Заполнить нужно все три параметра. Обновите предупреждение о передаче данных в клиенте до переключения. Перезапустите `systemctl restart nortgram-ai`.
+
+### MultiTool DeepSeek upstream
+
+В форке сохранён локальный OpenAI-совместимый прокси из `server/multitool-openai-proxy`. Он слушает только `127.0.0.1:8787`, использует модели `deepseek-v4.1-flash`, `deepseek-v4-flash`, `deepseek-chat` и `deepseek-reasoner`, а Telegram-бот к нему не подключается. Установка и systemd-юнит описаны в [инструкции прокси](../multitool-openai-proxy/README.md).
+
+Пример `/etc/nortgram-ai.env`:
+
+```env
+NORTGRAM_AI_ENDPOINT=http://127.0.0.1:8787/v1/chat/completions
+NORTGRAM_AI_MODEL=deepseek-v4.1-flash
+NORTGRAM_AI_KEY=multitool
+```
 
 `POST /v1/chat/completions` принимает до 48 000 символов текста. Общая квота по умолчанию составляет 100 запросов за сутки UTC, включая неудачные попытки после резервирования квоты. Действуют ограничения в 6 запросов в минуту с IP и два одновременных обращения. SQLite хранит счётчик без текстов сообщений. Проверяйте обычный и потоковый ответ через публичный адрес после обновления.

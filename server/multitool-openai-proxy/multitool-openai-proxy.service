@@ -1,0 +1,26 @@
+[Unit]
+Description=MultiTool OpenAI-compatible DeepSeek proxy for NortGram
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/multitool-openai-proxy
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=MTAPI_API_KEY=multitool
+Environment=MTAPI_AUTO_RESET=0
+ExecStart=/usr/bin/node /opt/multitool-openai-proxy/server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StateDirectory=multitool-openai-proxy
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
