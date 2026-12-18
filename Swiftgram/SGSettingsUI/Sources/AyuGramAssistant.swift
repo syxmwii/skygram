@@ -1027,6 +1027,7 @@ private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], docume
     if config.provider.id == "nortgram" {
         system = nortGramAIIdentityInstruction + " Answer the last question concisely in the user’s language. If unsure, say so. Do not invent app links." + AyuGramAssistantPreferences.promptSuffix
     }
+    system += "\nTelegram actions run only via the separate /tg controls in the composer. Never claim you executed or confirmed a Telegram action. Suggest /tg for available commands. Account deletion is not supported."
     let guide = AyuGramAssistantGuide.shared.text
     if !guide.isEmpty, let question = history.last(where: { $0.outgoing })?.text, AyuGramAssistantGuide.shared.relevant(question) {
         system += "\n\nReference about the NortGram app, use it only for questions about the app:\n" + guide
@@ -2175,8 +2176,8 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     private let presentNative: (UIViewController) -> Void
     private let titleUpdated: (String?, String?) -> Void
     private var targetChatPeer: (id: EnginePeer.Id, title: String)?
-    private var activeChatStream: AyuGramAIStream?
-    private var activeChatStreamDisposable: Disposable?
+    private var telegramSession: NortGramTelegramSession?
+    private var pendingShare: (AyuGramAssistantChat, EnginePeer.Id, String)?
     private let stopButton = UIButton(type: .system)
     private let targetChatButton = UIButton(type: .system)
     private let targetChatBar = UIView()
@@ -2278,7 +2279,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.emptyGhostButton.addTarget(self, action: #selector(self.ghostPetted), for: .touchUpInside)
         self.emptyView.addSubview(self.emptyGhostButton)
         self.emptyView.addSubview(self.emptyLabel)
-        for index in 0 ..< 3 {
+        for index in 0 ..< 4 {
             let button = UIButton(type: .system)
             button.tag = index
             var config = UIButton.Configuration.plain()
@@ -2286,7 +2287,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             config.imagePadding = 12
             config.titleLineBreakMode = .byWordWrapping
             config.titleAlignment = .leading
-            let icon = ["lightbulb", "square.and.pencil", "globe"][index]
+            let icon = ["lightbulb", "square.and.pencil", "globe", "paperplane"][index]
             config.image = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
             ayuButtonFont(&config, size: 15, weight: .medium)
             button.configuration = config
@@ -2414,6 +2415,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         for name in [UIAccessibility.reduceMotionStatusDidChangeNotification, UIAccessibility.reduceTransparencyStatusDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(self.accessibilityChanged), name: name, object: nil)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(self.cancelTelegramAction), name: UIApplication.didEnterBackgroundNotification, object: nil)
         self.refreshTitle()
     }
 
@@ -2437,8 +2439,8 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             status = ru ? "создаёт изображение…" : "creating image…"
         } else if self.showsTyping, let requestStatus = self.requestStatus {
             status = requestStatus
-        } else if self.activeChatStream != nil {
-            status = ru ? "отправляет ответ в чат…" : "sending reply to chat…"
+        } else if self.telegramSession != nil {
+            status = ru ? "проверяет команду…" : "checking command…"
         } else if self.showsTyping || self.writingChat === AyuGramAssistantStore.shared.current {
             status = ru ? "печатает…" : "typing…"
         } else {
@@ -2474,6 +2476,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     }
 
     private func showCurrent() {
+        self.cancelTelegramAction()
         self.targetChatPeer = nil
         self.targetChatBar.isHidden = true
         self.targetChatButton.tintColor = self.presentationData.theme.chat.inputPanel.inputControlColor
@@ -2517,7 +2520,6 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.writingTimer?.invalidate()
         self.meterTimer?.invalidate()
         self.modelPillTimer?.invalidate()
-        self.activeChatStreamDisposable?.dispose()
         if let recorder = self.recorder {
             recorder.stop()
             try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
@@ -2594,7 +2596,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.emptyLabel.textColor = theme.list.itemSecondaryTextColor
         self.emptyLabel.text = i18n("Ayu.AIEmpty", self.locale)
         for (index, button) in self.suggestionButtons.enumerated() {
-            button.configuration?.title = i18n("Ayu.AISuggest\(index + 1)", self.locale)
+            button.configuration?.title = index == 3 ? (russian ? "Что можно сделать в Telegram?" : "What can I do in Telegram?") : i18n("Ayu.AISuggest\(index + 1)", self.locale)
             button.configuration?.baseForegroundColor = theme.list.itemAccentColor
             button.backgroundColor = theme.list.itemAccentColor.withAlphaComponent(theme.overallDarkAppearance ? 0.16 : 0.09)
         }
@@ -2621,7 +2623,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     }
 
     private func updateComposer(animated: Bool) {
-        let action = NortGramAssistantAction(text: self.field.text, hasPhoto: self.hasAttachment, recording: self.recorder != nil, loading: self.loading, streaming: self.activeChatStream != nil)
+        let action = NortGramAssistantAction(text: self.field.text, hasPhoto: self.hasAttachment, recording: self.recorder != nil, loading: self.loading, streaming: self.telegramSession != nil)
         let busy = action == .loading || action == .stopStream
         let send = action == .send
         let changed = self.sendButton.isHidden == send
@@ -2717,7 +2719,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         self.drawer.frame = CGRect(x: 0, y: navigationHeight, width: size.width, height: max(0, size.height - navigationHeight))
         self.drawer.layout(size: self.drawer.bounds.size, left: side, bottom: layout.intrinsicInsets.bottom)
         let cardWidth = min(max(1, width - 40), 348)
-        let cardHeight: CGFloat = 340
+        let cardHeight: CGFloat = 398
         let x = floor((size.width - cardWidth) / 2)
         let y = max(10, floor((tableFrame.height - cardHeight) / 2))
         self.emptyView.contentSize = CGSize(width: size.width, height: max(tableFrame.height, y + cardHeight + 10))
@@ -2786,11 +2788,37 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
 
     @objc private func stopStreamPressed() {
         SkygramTapSound.play()
-        self.activeChatStream?.cancel()
-        self.activeChatStream = nil
-        self.activeChatStreamDisposable?.dispose()
-        self.activeChatStreamDisposable = nil
-        self.setLoading(false)
+        self.cancelTelegramAction()
+    }
+
+    @objc func cancelTelegramAction() {
+        self.pendingShare = nil
+        self.telegramSession?.cancel()
+    }
+
+    func resumeShare() {
+        guard let (chat, id, text) = self.pendingShare else { return }
+        self.pendingShare = nil
+        guard chat === AyuGramAssistantStore.shared.current, !chat.deleted, !self.loading else { return }
+        self.startTelegramAction { $0.preview(.send(text), id: id) }
+    }
+
+    private func startTelegramAction(_ start: (NortGramTelegramSession) -> Void) {
+        guard !self.loading, self.recorder == nil, self.view.window != nil else { return }
+        let chat = AyuGramAssistantStore.shared.current
+        self.field.resignFirstResponder()
+        let session = NortGramTelegramSession(context: self.context, locale: self.locale, isCurrent: { [weak self] in
+            guard let self, self.view.window != nil, UIApplication.shared.applicationState == .active else { return false }
+            return !chat.deleted && chat === AyuGramAssistantStore.shared.current
+        }, push: self.pushController, present: self.presentNative, finished: { [weak self] message in
+            guard let self else { return }
+            self.telegramSession = nil
+            self.setLoading(false)
+            if let message { self.showInfo(message, title: self.locale.hasPrefix("ru") ? "Управление Telegram" : "Telegram controls") }
+        })
+        self.telegramSession = session
+        self.setLoading(true)
+        start(session)
     }
 
     @objc private func clearTargetChatPressed() {
@@ -2834,28 +2862,6 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         }
         controller.navigationItem.leftBarButtonItem = UIBarButtonItem(title: self.presentationData.strings.Common_Cancel, style: .plain, target: controller, action: Selector(("cancelPressed")))
         self.pushController(controller)
-    }
-
-    private func trackChatStream(_ stream: AyuGramAIStream) {
-        self.activeChatStream?.cancel()
-        self.activeChatStream = stream
-        self.setLoading(true)
-        self.activeChatStreamDisposable?.dispose()
-        self.activeChatStreamDisposable = (stream.status
-        |> deliverOnMainQueue).startStrict(next: { [weak self] state in
-            guard let self else {
-                return
-            }
-            switch state {
-            case .generating:
-                self.setLoading(true)
-            case .finished, .failed:
-                self.activeChatStream = nil
-                self.activeChatStreamDisposable?.dispose()
-                self.activeChatStreamDisposable = nil
-                self.setLoading(false)
-            }
-        })
     }
 
     private func setTyping(_ chat: AyuGramAssistantChat) {
@@ -3002,6 +3008,22 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         guard !self.loading, self.recorder == nil, !text.isEmpty || self.hasAttachment else {
             return
         }
+        // A command must originate in the composer, never in the provider's
+        // response, a quoted chat, attachment or saved assistant history.
+        if attachment == nil, document == nil, !text.isEmpty {
+            let command = self.targetChatPeer == nil ? NortGramTelegramCommand.parse(text) : nil
+            if command != nil || self.targetChatPeer != nil {
+                let target = self.targetChatPeer
+                self.field.text = ""
+                self.saveDraft()
+                self.textViewDidChange(self.field)
+                self.startTelegramAction { session in
+                    if let command { session.start(command) }
+                    else if let target { session.preview(.draft(text), id: target.id) }
+                }
+                return
+            }
+        }
         let config = AyuGramAssistantConfig.current
         if attachment != nil {
             if config.provider.id == "gigachat" && SkygramAIModel.gigaChatPhotoSupport(config.model) == false {
@@ -3029,37 +3051,6 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         chat.draft = ""
         chat.draftPhoto = nil
-        if let target = self.targetChatPeer, attachment == nil, document == nil, !text.isEmpty {
-            self.append(AyuGramAssistantMessage(outgoing: true, text: text, failed: false, meta: "→ " + target.title), to: chat)
-            self.setLoading(true)
-            let accountPeerId = self.context.account.peerId
-            let contextSignal = combineLatest(
-                self.context.account.postbox.transaction { transaction -> Bool in
-                    let peer = transaction.getPeer(target.id)
-                    if let channel = peer as? TelegramChannel, case .group = channel.info {
-                        return true
-                    }
-                    return peer is TelegramGroup
-                },
-                self.context.engine.ayuGramRecentMessages(peerId: target.id, limit: 20)
-            )
-            |> take(1)
-            |> deliverOnMainQueue
-            self.activeChatStreamDisposable?.dispose()
-            self.activeChatStreamDisposable = contextSignal.startStrict(next: { [weak self] isGroup, messages in
-                guard let self, !chat.deleted else { return }
-                let transcript = ayuGramCopilotTranscript(messages: messages, accountPeerId: accountPeerId, isGroup: isGroup).text
-                let finalPrompt: String
-                if transcript.isEmpty {
-                    finalPrompt = text
-                } else {
-                    finalPrompt = "Recent chat messages:\n" + transcript + "\n\nRequest:\n" + text
-                }
-                let stream = ayuGramStreamAIReply(context: self.context, peerId: target.id, threadId: nil, replyTo: nil, prompt: finalPrompt, system: nil)
-                self.trackChatStream(stream)
-            })
-            return
-        }
         let question = document != nil && text.isEmpty ? (ru ? "Кратко перескажи документ." : "Summarize this document.") : text
         self.append(AyuGramAssistantMessage(outgoing: true, text: question, failed: false, image: attachment?.0, imagePayload: attachment?.1, meta: document?.name), to: chat)
         self.setLoading(true)
@@ -3224,6 +3215,10 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     @objc private func suggestionPressed(_ button: UIButton) {
         SkygramTapSound.play()
         guard self.recorder == nil else { return }
+        if button.tag == 3 {
+            self.showInfo(self.locale.hasPrefix("ru") ? NortGramTelegramCommand.helpRU : NortGramTelegramCommand.helpEN, title: "NortGram AI · /tg")
+            return
+        }
         let prompt = i18n("Ayu.AISuggest\(button.tag + 1)", self.locale)
         let draft = self.field.text ?? ""
         self.field.text = prompt + (draft.isEmpty ? " " : "\n" + draft)
@@ -3530,8 +3525,8 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
                             guard let self, self.recorder == nil, !self.loading else {
                                 return
                             }
-                            let stream = ayuGramStreamTextToChat(context: self.context, peerId: peerId, threadId: nil, replyTo: nil, text: text)
-                            self.trackChatStream(stream)
+                            self.pendingShare = (AyuGramAssistantStore.shared.current, peerId, text)
+                            if self.view.window != nil { self.resumeShare() }
                         })
                     }))
                 }
@@ -3665,9 +3660,15 @@ private final class AyuGramAssistantController: ViewController {
         self.node.containerLayoutUpdated(layout, navigationHeight: self.navigationLayout(layout: layout).navigationFrame.maxY, transition: transition)
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        self.node.resumeShare()
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         if self.isNodeLoaded {
+            self.node.cancelTelegramAction()
             self.node.cancelRecording()
             self.node.saveDraft()
         }

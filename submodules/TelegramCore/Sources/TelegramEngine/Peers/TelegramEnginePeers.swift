@@ -958,6 +958,10 @@ public extension TelegramEngine {
             return _internal_toggleItemPinned(postbox: self.account.postbox, accountPeerId: self.account.peerId, location: location, itemId: itemId)
         }
 
+        public func setChatPinned(peerId: EnginePeer.Id, pinned: Bool) -> Signal<TogglePeerChatPinnedResult?, NoError> {
+            return _internal_setChatPinned(postbox: self.account.postbox, accountPeerId: self.account.peerId, peerId: peerId, pinned: pinned)
+        }
+
         public func getPinnedItemIds(location: TogglePeerChatPinnedLocation) -> Signal<[PinnedItemId], NoError> {
             return self.account.postbox.transaction { transaction -> [PinnedItemId] in
                 return _internal_getPinnedItemIds(transaction: transaction, location: location)

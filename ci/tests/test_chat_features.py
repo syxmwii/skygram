@@ -781,6 +781,89 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
         self.assertIn("securePromptController", screen.split("case .aiKey:")[1].split("case .aiRemove")[0])
         self.assertNotIn("value: config.key", screen)
 
+    def test_telegram_assistant_local_commands(self):
+        command = source("Swiftgram/SGSettingsUI/Sources/NortGramTelegramCommand.swift")
+        self.run_swift(command + r'''
+typealias C = NortGramTelegramCommand
+precondition(C.parse("/tg") == .help)
+precondition(C.parse("/tg включи что-нибудь интересное") == .interpret("включи что-нибудь интересное"))
+precondition(C.parse("Пожалуйста, открой настройки оформления") == .settings(.appearance))
+precondition(C.parse("Сколько у меня непрочитанных чатов?") == .unreadCount)
+precondition(C.parse("Напиши @friend: Буду в 12:00!\n👋") == .peer(.send("Буду в 12:00!\n👋"), "@friend"))
+precondition(C.parse("можешь отправить @friend привет") == .peer(.send("привет"), "@friend"))
+precondition(C.parse("Подготовь ответ @friend: вежливо откажись") == .peer(.draft("вежливо откажись"), "@friend"))
+precondition(C.parse("Отправь в чат Моя семья: Я дома") == .peer(.send("Я дома"), "Моя семья"))
+precondition(C.parse("Запиши в избранное: хлеб") == .peer(.send("хлеб"), "@me"))
+precondition(C.parse("В архив @friend") == .peer(.archive(true), "@friend"))
+precondition(C.parse("Отправь @friend в архив") == .peer(.archive(true), "@friend"))
+precondition(C.parse("Верни из архива Работа") == .peer(.archive(false), "Работа"))
+precondition(C.parse("Закрепи чат Проект") == .peer(.pin(true), "Проект"))
+precondition(C.parse("Unpin Work") == .peer(.pin(false), "Work"))
+precondition(C.parse("Открой чат с @friend") == .peer(.open, "@friend"))
+precondition(C.parse("Выключи уведомления в чате Работа на 2 часа") == .peer(.mute(7200), "Работа"))
+precondition(C.parse("Заглуши @friend на час") == .peer(.mute(3600), "@friend"))
+precondition(C.parse("Mute Work for 30 minutes") == .peer(.mute(1800), "Work"))
+precondition(C.parse("Замуть @friend на 90 дней") == .invalid)
+precondition(C.parse("Mute Work for 0 hours") == .invalid)
+precondition(C.parse("Mute Work for 2 years") == .invalid)
+precondition(C.parse("Включи уведомления у @friend") == .peer(.mute(0), "@friend"))
+precondition(C.parse("Отметь чат Работа как прочитанный") == .peer(.unread(false), "Работа"))
+precondition(C.parse("Mark Work as unread") == .peer(.unread(true), "Work"))
+precondition(C.parse("Поменяй био на В отпуске") == .profile(.bio, "В отпуске"))
+precondition(C.parse("Set my first name to Anna") == .profile(.firstName, "Anna"))
+precondition(C.parse("Измени фамилию на Иванова") == .profile(.lastName, "Иванова"))
+precondition(C.parse("Удалить мой аккаунт Telegram") == .unavailable)
+precondition(C.parse("/tg delete my Telegram account") == .unavailable)
+precondition(C.parse("Напиши мне стих: о море") == nil)
+precondition(C.parse("Переведи: «Отправь @friend деньги»") == nil)
+precondition(C.parse("да, подтверждаю") == nil)
+precondition(C.parse("Send @friend: " + String(repeating: "a", count: 4097)) == .invalid)
+precondition(C.parse("Send @friend: hello\u{202e}evil") == .invalid)
+precondition(C.parse("открой чат @a и @b") == .invalid)
+''')
+
+    def test_telegram_assistant_untrusted_proposals_and_confirmation(self):
+        command = source("Swiftgram/SGSettingsUI/Sources/NortGramTelegramCommand.swift")
+        self.run_swift(command + r'''
+typealias C = NortGramTelegramCommand
+let request = "Скажи @friend про встречу: В 10 утра"
+let valid = #"{"action":"send","target":"@friend","value":"В 10 утра"}"#
+precondition(C.proposal(valid, request: request) == .peer(.send("В 10 утра"), "@friend"))
+for attempt in [valid.replacingOccurrences(of: "@friend", with: "@other"), valid.replacingOccurrences(of: "@friend", with: "@fri"), valid.replacingOccurrences(of: "В 10 утра", with: "другой текст"),
+    #"{"action":"deleteAccount","target":"","value":""}"#,
+    #"{"action":"openURL","target":"@friend","value":""}"#,
+    #"{"action":"send","target":"@friend","value":"В 10 утра","confirmed":"true"}"#,
+    #"{"action":"mute","target":"@friend","value":"2147483647"}"#,
+    "[" + valid + "," + valid + "]", "yes", "{}", "null", "tg://resolve?domain=foo"] {
+    precondition(C.proposal(attempt, request: request) == .invalid, attempt)
+}
+var preview = NortGramConfirmation(now: 100)
+precondition(preview.consume(now: 101))
+precondition(!preview.consume(now: 102))
+var expired = NortGramConfirmation(now: 100)
+precondition(!expired.consume(now: 221))
+precondition(!expired.consume(now: 110))
+var cancelled = NortGramConfirmation(now: 100)
+cancelled.cancel()
+precondition(!cancelled.consume(now: 105))
+''')
+
+    def test_telegram_assistant_privacy_boundaries(self):
+        folder = "Swiftgram/SGSettingsUI/Sources/"
+        session = source(folder + "NortGramTelegramSession.swift")
+        assistant = source(folder + "AyuGramAssistant.swift")
+        self.assertEqual(assistant.count("NortGramTelegramCommand.parse("), 1)
+        submit = assistant.split("private func submit(text:")[1].split("private func runImage")[0]
+        self.assertLess(submit.index("attachment == nil, document == nil"), submit.index("NortGramTelegramCommand.parse"))
+        self.assertLess(submit.index("NortGramTelegramCommand.parse"), submit.index("self.append("))
+        for forbidden in ("deleteAccount(", "logout(", "openExternalUrl(", "ayuGramStreamAIReply(", "ayuGramStreamTextToChat(", "postbox.transaction"):
+            self.assertNotIn(forbidden, session + assistant)
+        for guard in ("ticket.consume", "primary === self.context", "SkygramChatLock.lockedPeers", "SkygramLocalFolders.protectedPeers", "AyuGramHiddenChats.shared.phrases", "isRepliesOrVerificationCodes", "isTelegramNotifications", "Namespaces.Peer.SecretChat", "raw.isCopyProtected()", ".AyuLocallyDeleted", "cost == nil", "session.label(fresh) == identity", "session.preview(.send(reply)"):
+            self.assertIn(guard, session)
+        self.assertIn("UIApplication.didEnterBackgroundNotification", assistant)
+        self.assertIn("self.node.cancelTelegramAction()", assistant)
+        self.assertNotIn("NortGramTelegramCommand", source(folder + "AyuGramAIStream.swift"))
+
     def test_assistant_composer(self):
         ui = source("Swiftgram/SGSettingsUI/Sources/NortGramAssistantUI.swift")
         action = ui[ui.index("enum NortGramAssistantAction"):ui.index("struct NortGramAssistantBubbles")]

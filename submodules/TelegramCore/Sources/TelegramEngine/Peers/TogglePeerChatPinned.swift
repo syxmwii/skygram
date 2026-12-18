@@ -15,89 +15,104 @@ public enum TogglePeerChatPinnedResult {
 
 func _internal_toggleItemPinned(postbox: Postbox, accountPeerId: PeerId, location: TogglePeerChatPinnedLocation, itemId: PinnedItemId) -> Signal<TogglePeerChatPinnedResult, NoError> {
     return postbox.transaction { transaction -> TogglePeerChatPinnedResult in
-        let isPremium = transaction.getPeer(accountPeerId)?.isPremium ?? false
-        
-        let appConfiguration = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? .defaultValue
-        let userLimitsConfiguration = UserLimitsConfiguration(appConfiguration: appConfiguration, isPremium: isPremium)
-        
-        switch location {
-        case let .group(groupId):
-            var itemIds = transaction.getPinnedItemIds(groupId: groupId)
-            if itemIds.firstIndex(of: itemId) == nil {
+        return _internal_toggleItemPinned(transaction: transaction, accountPeerId: accountPeerId, location: location, itemId: itemId)
+    }
+}
+
+// Read and apply the requested state in the same transaction. Another device may
+// have pinned or moved the chat while the confirmation sheet was visible.
+func _internal_setChatPinned(postbox: Postbox, accountPeerId: PeerId, peerId: PeerId, pinned: Bool) -> Signal<TogglePeerChatPinnedResult?, NoError> {
+    return postbox.transaction { transaction -> TogglePeerChatPinnedResult? in
+        guard let (group, _) = transaction.getPeerChatListIndex(peerId) else { return nil }
+        let item = PinnedItemId.peer(peerId)
+        guard transaction.getPinnedItemIds(groupId: group).contains(item) != pinned else { return .done }
+        return _internal_toggleItemPinned(transaction: transaction, accountPeerId: accountPeerId, location: .group(group), itemId: item)
+    }
+}
+
+private func _internal_toggleItemPinned(transaction: Transaction, accountPeerId: PeerId, location: TogglePeerChatPinnedLocation, itemId: PinnedItemId) -> TogglePeerChatPinnedResult {
+    let isPremium = transaction.getPeer(accountPeerId)?.isPremium ?? false
+
+    let appConfiguration = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? .defaultValue
+    let userLimitsConfiguration = UserLimitsConfiguration(appConfiguration: appConfiguration, isPremium: isPremium)
+
+    switch location {
+    case let .group(groupId):
+        var itemIds = transaction.getPinnedItemIds(groupId: groupId)
+        if itemIds.firstIndex(of: itemId) == nil {
+            switch itemId {
+            case let .peer(peerId):
+                if let community = transaction.getPeer(peerId) as? TelegramCommunity, community.collapsedInDialogs != true {
+                    return .done
+                }
+            }
+        }
+        let sameKind = itemIds.filter { item in
+            switch itemId {
+                case let .peer(lhsPeerId):
+                    if case let .peer(rhsPeerId) = item {
+                        return (lhsPeerId.namespace == Namespaces.Peer.SecretChat) == (rhsPeerId.namespace == Namespaces.Peer.SecretChat) && lhsPeerId != rhsPeerId
+                    } else {
+                        return false
+                    }
+            }
+
+        }
+
+        let additionalCount: Int
+        if let _ = itemIds.firstIndex(of: itemId) {
+            additionalCount = -1
+        } else {
+            additionalCount = 1
+        }
+
+        if case .root = groupId, !transaction.ayuHasLocalRootPins, additionalCount > 0, sameKind.count + additionalCount > Int(userLimitsConfiguration.maxPinnedChatCount) {
+            transaction.ayuEnableLocalRootPins()
+        }
+
+        let limitCount: Int
+        if case .root = groupId {
+            limitCount = transaction.ayuHasLocalRootPins ? Int(AyuGramSettings.shared.client.pinnedChatLimit) : Int(userLimitsConfiguration.maxPinnedChatCount)
+        } else {
+            limitCount = Int(userLimitsConfiguration.maxArchivedPinnedChatCount)
+        }
+
+        let count = (groupId == .root && transaction.ayuHasLocalRootPins ? itemIds.count : sameKind.count) + additionalCount
+        if count > limitCount, itemIds.firstIndex(of: itemId) == nil {
+            return .limitExceeded(count: itemIds.count, limit: limitCount)
+        } else {
+            if let index = itemIds.firstIndex(of: itemId) {
+                itemIds.remove(at: index)
+            } else {
+                itemIds.insert(itemId, at: 0)
+            }
+            addSynchronizePinnedChatsOperation(transaction: transaction, groupId: groupId)
+            transaction.setPinnedItemIds(groupId: groupId, itemIds: itemIds)
+            return .done
+        }
+    case let .filter(filterId):
+        var result: TogglePeerChatPinnedResult = .done
+        _internal_updateChatListFiltersInteractively(transaction: transaction, { filters in
+            var filters = filters
+            if let index = filters.firstIndex(where: { $0.id == filterId }), case let .filter(id, title, emoticon, data) = filters[index] {
                 switch itemId {
                 case let .peer(peerId):
-                    if let community = transaction.getPeer(peerId) as? TelegramCommunity, community.collapsedInDialogs != true {
-                        return .done
-                    }
-                }
-            }
-            let sameKind = itemIds.filter { item in
-                switch itemId {
-                    case let .peer(lhsPeerId):
-                        if case let .peer(rhsPeerId) = item {
-                            return (lhsPeerId.namespace == Namespaces.Peer.SecretChat) == (rhsPeerId.namespace == Namespaces.Peer.SecretChat) && lhsPeerId != rhsPeerId
-                        } else {
-                            return false
+                    var updatedData = data
+                    if updatedData.includePeers.pinnedPeers.contains(peerId) {
+                        updatedData.includePeers.removePinnedPeer(peerId)
+                    } else {
+                        let _ = updatedData.includePeers.addPinnedPeer(peerId)
+                        if updatedData.includePeers.peers.count > userLimitsConfiguration.maxFolderChatsCount {
+                            result = .limitExceeded(count: updatedData.includePeers.peers.count, limit: Int(userLimitsConfiguration.maxFolderChatsCount))
+                            updatedData = data
                         }
-                }
-                
-            }
-            
-            let additionalCount: Int
-            if let _ = itemIds.firstIndex(of: itemId) {
-                additionalCount = -1
-            } else {
-                additionalCount = 1
-            }
-            
-            if case .root = groupId, !transaction.ayuHasLocalRootPins, additionalCount > 0, sameKind.count + additionalCount > Int(userLimitsConfiguration.maxPinnedChatCount) {
-                transaction.ayuEnableLocalRootPins()
-            }
-            
-            let limitCount: Int
-            if case .root = groupId {
-                limitCount = transaction.ayuHasLocalRootPins ? Int(AyuGramSettings.shared.client.pinnedChatLimit) : Int(userLimitsConfiguration.maxPinnedChatCount)
-            } else {
-                limitCount = Int(userLimitsConfiguration.maxArchivedPinnedChatCount)
-            }
-            
-            let count = (groupId == .root && transaction.ayuHasLocalRootPins ? itemIds.count : sameKind.count) + additionalCount
-            if count > limitCount, itemIds.firstIndex(of: itemId) == nil {
-                return .limitExceeded(count: itemIds.count, limit: limitCount)
-            } else {
-                if let index = itemIds.firstIndex(of: itemId) {
-                    itemIds.remove(at: index)
-                } else {
-                    itemIds.insert(itemId, at: 0)
-                }
-                addSynchronizePinnedChatsOperation(transaction: transaction, groupId: groupId)
-                transaction.setPinnedItemIds(groupId: groupId, itemIds: itemIds)
-                return .done
-            }
-        case let .filter(filterId):
-            var result: TogglePeerChatPinnedResult = .done
-            _internal_updateChatListFiltersInteractively(transaction: transaction, { filters in
-                var filters = filters
-                if let index = filters.firstIndex(where: { $0.id == filterId }), case let .filter(id, title, emoticon, data) = filters[index] {
-                    switch itemId {
-                    case let .peer(peerId):
-                        var updatedData = data
-                        if updatedData.includePeers.pinnedPeers.contains(peerId) {
-                            updatedData.includePeers.removePinnedPeer(peerId)
-                        } else {
-                            let _ = updatedData.includePeers.addPinnedPeer(peerId)
-                            if updatedData.includePeers.peers.count > userLimitsConfiguration.maxFolderChatsCount {
-                                result = .limitExceeded(count: updatedData.includePeers.peers.count, limit: Int(userLimitsConfiguration.maxFolderChatsCount))
-                                updatedData = data
-                            }
-                        }
-                        filters[index] = .filter(id: id, title: title, emoticon: emoticon, data: updatedData)
                     }
+                    filters[index] = .filter(id: id, title: title, emoticon: emoticon, data: updatedData)
                 }
-                return filters
-            })
-            return result
-        }
+            }
+            return filters
+        })
+        return result
     }
 }
 

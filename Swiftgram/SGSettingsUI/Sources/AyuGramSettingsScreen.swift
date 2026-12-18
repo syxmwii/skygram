@@ -120,7 +120,7 @@ private enum AyuScreenToggle: Equatable, Codable {
     case ignoreProtection, screenshots, ignoreIOSRestrictions, sensitiveContent, nsfwFilter, loudWarning
     case history, premium
     case scheduleInGhost, disableAds, botWarnings, disableLinkWarning, disableGreeting, retainMine, hideDeletedBots, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
-    case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
+    case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, telegramControl, aiChatCommand, aiSignature, replyReminder
     case musicTab, checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
     case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
     case styledSurface(SkygramStyledSurface)
@@ -524,6 +524,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.toggle(id: 620, section: .assistant, key: .assistantBubble, symbol: "bubble.left.and.bubble.right.fill", tint: .pink, title: s("Ayu.AIBubble"), subtitle: nil, value: extra.assistantBubble, enabled: true))
     entries.append(.toggle(id: 630, section: .assistant, key: .chatCopilot, symbol: "cloud.fill", tint: .blue, title: s("Ayu.CopilotToggle"), subtitle: nil, value: extra.chatCopilot, enabled: true))
     entries.append(.toggle(id: 640, section: .assistant, key: .chatFeature(.assistantStar), symbol: "sparkles", tint: .purple, title: swipeRussian ? "Полярная звезда вместо призрака" : "North Star instead of ghost", subtitle: swipeRussian ? "Значок ИИ в чате и помощнике" : "AI icon in chats and the assistant", value: SkygramChatFeature.assistantStar.enabled, enabled: true))
+    entries.append(.toggle(id: 645, section: .assistant, key: .telegramControl, symbol: "hand.raised.fill", tint: .blue, title: swipeRussian ? "Управление Telegram через ИИ" : "Telegram controls in AI", subtitle: swipeRussian ? "Команды в NortGram AI — /tg. Изменения требуют подтверждения." : "Type /tg in NortGram AI. Changes require confirmation.", value: NortGramTelegramSession.enabled(account: account), enabled: true))
     entries.append(.toggle(id: 650, section: .assistant, key: .aiChatCommand, symbol: "terminal.fill", tint: .purple, title: s("Ayu.AIChatCommand"), subtitle: s("Ayu.AIChatCommandInfo"), value: AyuGramAIStreamSettings.chatCommandEnabled, enabled: true))
     entries.append(.link(id: 660, section: .assistant, link: .aiChatPrefix, symbol: "command", tint: .indigo, title: s("Ayu.AIChatPrefix"), label: AyuGramAIStreamSettings.chatCommandPrefix))
 
@@ -965,6 +966,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .assistantBubble: settings.updateExtra { $0.assistantBubble = value }
     case .chatCopilot: settings.updateExtra { $0.chatCopilot = value }
     case .styleLearning: AyuGramStyleLearning.enabled = value
+    case .telegramControl: NortGramTelegramSession.setEnabled(value, account: context.account.id.int64)
     case .aiChatCommand: AyuGramAIStreamSettings.chatCommandEnabled = value
     case .aiSignature: AyuGramAIStreamSettings.signatureEnabled = value
     case .aiServerHelp: AyuGramAssistantPreferences.serverHelp = value
