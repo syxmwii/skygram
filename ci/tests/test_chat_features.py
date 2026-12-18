@@ -746,10 +746,10 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
                     precondition(url.host == "api.giga.chat" && authorization == "Bearer mock-access")
                     switch url.path {
                     case "/v1/files":
-                        precondition(String(decoding: request.httpBody!, as: UTF8.self).contains("input.txt"))
+                        precondition(String(decoding: requestBody(request), as: UTF8.self).contains("input.txt"))
                         content = "{\"id\":\"\(Self.id)\"}"
                     case "/v1/chat/completions":
-                        let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+                        let body = try! JSONSerialization.jsonObject(with: requestBody(request)) as! [String: Any]
                         precondition(body["model"] as? String == "GigaChat-2-Pro")
                         precondition(body["function_call"] as? String == "auto")
                         let messages = body["messages"] as! [[String: Any]]
