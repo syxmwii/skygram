@@ -21,6 +21,8 @@ class Problem(Exception):
 AI_SLOTS = threading.BoundedSemaphore(2)
 LOCK = threading.Lock()
 COUNTERS = OrderedDict()
+DEFAULT_ENDPOINT = 'https://text.pollinations.ai/openai'
+DEFAULT_MODEL = 'openai/gpt-6-luna-classic'
 
 
 def throttle(ip, group, limit):
@@ -40,11 +42,19 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def config():
-    key = os.getenv('NORTGRAM_AI_KEY', '').strip()
-    model = os.getenv('NORTGRAM_AI_MODEL', '').strip()
-    url = os.getenv('NORTGRAM_AI_ENDPOINT', '').strip()
+    configured_key = os.getenv('NORTGRAM_AI_KEY', '').strip()
+    configured_model = os.getenv('NORTGRAM_AI_MODEL', '').strip()
+    configured_url = os.getenv('NORTGRAM_AI_ENDPOINT', '').strip()
+    # Keep a zero-configuration path for fresh installations. Explicit
+    # settings still take precedence and must be complete and HTTPS-only.
+    if not configured_key and not configured_model and not configured_url:
+        key, model, url = '', DEFAULT_MODEL, DEFAULT_ENDPOINT
+    else:
+        key, model, url = configured_key, configured_model, configured_url
     parsed = urlsplit(url)
-    if not key or not model or parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+    if (configured_url or configured_model or configured_key) and not key:
+        raise Problem(503, 'ai_not_configured')
+    if not model or parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise Problem(503, 'ai_not_configured')
     return url, key, model
 
@@ -86,9 +96,13 @@ def chat(handler, data):
         raise Problem(400, 'tokens')
     body = {'messages': safe, 'model': model, 'stream': stream, 'max_tokens': min(limit, 2048)}
     reserve_quota()
-    req = Request(url, data=json.dumps(body, ensure_ascii=False).encode(), headers={
-        'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key,
-        'Accept': 'text/event-stream' if stream else 'application/json'})
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream' if stream else 'application/json'
+    }
+    if key:
+        headers['Authorization'] = 'Bearer ' + key
+    req = Request(url, data=json.dumps(body, ensure_ascii=False).encode(), headers=headers)
     with build_opener(NoRedirect).open(req, timeout=60) as response:
         if not stream:
             result = json.loads(response.read(1_000_000))

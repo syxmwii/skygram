@@ -8,8 +8,14 @@ import api as t
 
 
 class AITests(unittest.TestCase):
-    def test_disabled(self):
-        with patch.dict(os.environ, {}, clear=True), self.assertRaises(t.Problem) as ctx:
+    def test_default_configuration(self):
+        with patch.dict(os.environ, {}, clear=True):
+            # The default route is keyless and should be usable on a fresh install.
+            url, key, model = t.config()
+        self.assertEqual((url, key, model), (t.DEFAULT_ENDPOINT, '', 'openai/gpt-6-luna-classic'))
+
+    def test_partial_configuration_is_disabled(self):
+        with patch.dict(os.environ, {'NORTGRAM_AI_ENDPOINT': t.DEFAULT_ENDPOINT}, clear=True), self.assertRaises(t.Problem) as ctx:
             t.config()
         self.assertEqual(ctx.exception.status, 503)
 
