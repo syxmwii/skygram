@@ -126,3 +126,103 @@ test("catalog downloads, moderation and ownership", async () => {
   assert.equal((await call(base+"plugins/sample","DELETE",null,token)).status,200)
   assert.equal((await call(base+"plugins/sample")).status,404)
 })
+
+function guestbookFixture() {
+  const values = new Map(), timeouts = new Map()
+  const env = {ADMIN_KEY: 'a'.repeat(64), BADGES: {
+    get: key => values.get(key) ?? null, delete: key => values.delete(key),
+    put(key, value, options) { values.set(key, value); timeouts.set(key, options?.expirationTtl) },
+    list({prefix,limit,cursor}) {
+      const start = Number(cursor || 0)
+      const names = [...values.keys()].filter(k => k.startsWith(prefix)).sort()
+      return {keys: names.slice(start, start + limit).map(name => ({name})),
+        list_complete: start + limit >= names.length, cursor: String(start + limit)}
+    }
+  }}
+  const call = (path, method = 'GET', value, headers = {}) => {
+    const body = value ? JSON.stringify(value) : undefined
+    return worker.fetch(new Request('https://localhost/v1/' + path, {method, body, headers: {
+      'Content-Length': String(Buffer.byteLength(body || '')), 'CF-Connecting-IP': '192.0.2.1', ...headers
+    }}), env)
+  }
+  const invite = async id => {
+    const response = await call('badges/' + id, 'PUT', {role:'member', operation:'invite'}, {Authorization:'Bearer ' + env.ADMIN_KEY})
+    return {'X-NortGram-Account': id, Authorization: 'Bearer ' + (await response.json()).token}
+  }
+  return {values,timeouts,call,invite}
+}
+
+test('guestbook requires consent, verifies authors and enforces owner/guest boundaries', async () => {
+  const {values,timeouts,call,invite} = guestbookFixture()
+  const owner = await invite('42'), other = await invite('80')
+  const book = 'guestbooks/42', guest = {'X-NortGram-Guest':'b'.repeat(64)}
+  const post = (who, text = 'Привет') => call(book, 'POST', {text, author:'42'}, who)
+  const toggle = (who, enabled) => call(book, 'PUT', {enabled}, who)
+  assert.equal((await post(guest)).status,403)
+  assert.equal((await toggle(guest,true)).status,403)
+  assert.equal((await toggle({...other,'X-NortGram-Account':'42'},true)).status,403)
+  assert.equal((await toggle(owner,true)).status,200)
+  assert.equal((await post({})).status,403)
+  assert.equal((await post(guest,'   ')).status,400)
+  assert.equal((await post(guest,'X'.repeat(501))).status,400)
+  const {entries: [first]} = await (await post(guest)).json()
+  assert.equal(first.author,null)
+  assert.equal(first.mine,true)
+  assert.equal(first.guestHash,undefined)
+  const generation = JSON.parse(values.get('book:42')).generation
+  assert.equal(timeouts.get(`comment:42:${generation}:` + first.id),90*86400)
+  const {entries: [second]} = await (await post(other)).json()
+  assert.equal(second.author,'80')
+  const results = await (await call(book)).json()
+  assert.equal(results.entries.length,2)
+  assert.ok(results.entries.every(x=>!x.mine))
+  assert.equal((await call(book+'/'+first.id, 'DELETE', null, other)).status,403)
+  assert.equal((await call(book+'/'+second.id, 'DELETE', null, guest)).status,403)
+  assert.equal((await call(book+'/'+first.id, 'DELETE', null, guest)).status,200)
+  assert.equal((await call(book+'/'+second.id, 'DELETE', null, owner)).status,200)
+  for(let i=0;i<3;i++) assert.equal((await post(guest)).status,200)
+  assert.equal((await post({'X-NortGram-Guest':'c'.repeat(64)})).status,429)
+  assert.equal((await toggle(owner,false)).status,200)
+  assert.deepEqual(await (await call(book)).json(), {enabled:false,entries:[]})
+  assert.equal((await post(other)).status,403)
+  assert.equal((await (await toggle(owner,true)).json()).entries.length,3)
+  const replacement = await invite('42')
+  assert.equal((await (await call(book+'?status=1')).json()).enabled,false)
+  assert.equal((await toggle(owner,true)).status,403)
+  assert.deepEqual((await (await toggle(replacement,true)).json()).entries,[])
+  assert.deepEqual((await (await call(book)).json()).entries,[])
+})
+
+test('guestbook status is anonymous, pages stay in one book, invalid input never writes', async () => {
+  const {values,call,invite} = guestbookFixture()
+  const owner = await invite('52'), book = 'guestbooks/52'
+  const guest = {'X-NortGram-Guest':'b'.repeat(64)}
+  assert.equal((await call(book,'PUT',{enabled:'yes'},owner)).status,400)
+  assert.equal((await call(book,'PUT',{enabled:true},owner)).status,200)
+  assert.equal((await call(book,'POST',{text:'ok'}, {...guest,Origin:'https://example.org'})).status,403)
+  assert.equal((await call(book,'POST',{text:'\u202eabc'},guest)).status,400)
+  assert.equal((await call(book,'POST',{text:'x'.repeat(4097)},guest)).status,413)
+  assert.equal((await call(book,'POST',{text:'ok'},{...guest, 'X-NortGram-Account':'52'})).status,403)
+  assert.equal((await call(book+'?cursor='+'x'.repeat(1025))).status,400)
+  assert.equal((await call(book+'/bad-id','DELETE',null,owner)).status,404)
+  assert.equal([...values.keys()].some(key => key.startsWith('comment:')),false)
+  const {generation} = JSON.parse(values.get('book:52'))
+  for (let i=0; i<27; i++) {
+    const id = String(9000000000000-i)+'-'+'a'.repeat(32)
+    values.set(`comment:52:${generation}:${id}`, JSON.stringify({id, text:`comment ${i}`, created:i, author:'52'}))
+  }
+  const status = await call(book+'?status=1')
+  assert.deepEqual(await status.json(),{enabled:true,entries:[]})
+  assert.match(status.headers.get('Cache-Control'),/no-store/)
+  const first = await (await call(book)).json()
+  assert.equal(first.entries.length,25)
+  assert.equal(first.entries[0].text,'comment 26')
+  assert.ok(first.cursor)
+  const last = await (await call(book+'?cursor='+first.cursor,'GET',null,owner)).json()
+  assert.equal(last.entries.length,2)
+  assert.equal(last.cursor,'')
+  assert.ok(last.entries.every(entry => entry.mine))
+  assert.equal(new Set([...first.entries,...last.entries].map(entry=>entry.id)).size,27)
+  assert.equal((await call(book,'PUT',{enabled:false},owner)).status,200)
+  assert.deepEqual(await (await call(book+'?cursor='+first.cursor)).json(),{enabled:false,entries:[]})
+})

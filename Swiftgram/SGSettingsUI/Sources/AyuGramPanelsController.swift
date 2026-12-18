@@ -142,8 +142,10 @@ private enum AyuPanelsEntry: ItemListNodeEntry {
     }
 }
 
-private func ayuPanelsSymbol(_ id: String) -> String {
+func ayuPanelsSymbol(_ id: String) -> String {
     switch id {
+    case "music":
+        return "music.note"
     case AyuGramTabBarLayout.contacts:
         return "person.crop.circle.fill"
     case AyuGramTabBarLayout.calls:
@@ -157,8 +159,10 @@ private func ayuPanelsSymbol(_ id: String) -> String {
     }
 }
 
-private func ayuPanelsColor(_ id: String) -> UIColor {
+func ayuPanelsColor(_ id: String) -> UIColor {
     switch id {
+    case "music":
+        return AyuGramRowColor.purple
     case AyuGramTabBarLayout.contacts:
         return AyuGramRowColor.orange
     case AyuGramTabBarLayout.calls:
@@ -174,6 +178,8 @@ private func ayuPanelsColor(_ id: String) -> UIColor {
 
 private func ayuPanelsDefaultTitle(_ id: String, strings: PresentationStrings) -> String {
     switch id {
+    case "music":
+        return i18n("NortGram.Menu.Music", strings.baseLanguageCode)
     case AyuGramTabBarLayout.contacts:
         return strings.Contacts_Title
     case AyuGramTabBarLayout.calls:
@@ -191,8 +197,10 @@ private func ayuPanelsNewsShown() -> Bool {
     return !AyuGramTabBarLayout.settings.hideNews
 }
 
-private func ayuPanelsIsVisible(_ id: String, calls: CallListSettings) -> Bool {
+func ayuPanelsIsVisible(_ id: String, calls: CallListSettings) -> Bool {
     switch id {
+    case "music":
+        return SkygramMusicPreferences.showTab
     case AyuGramTabBarLayout.contacts:
         return calls.showContactsTab
     case AyuGramTabBarLayout.news:
@@ -204,6 +212,15 @@ private func ayuPanelsIsVisible(_ id: String, calls: CallListSettings) -> Bool {
     }
 }
 
+func ayuPanelsPreviewTabs(strings: PresentationStrings) -> [AyuGramPanelsPreviewTab] {
+    let layout = AyuGramTabBarLayout.settings
+    // Music follows Chats in TelegramRootController, outside the reorderable list.
+    let order = layout.order.flatMap { $0 == AyuGramTabBarLayout.chats ? [$0, "music"] : [$0] }
+    return order.map { id in
+        AyuGramPanelsPreviewTab(id: id, title: layout.titles[id] ?? ayuPanelsDefaultTitle(id, strings: strings), symbol: ayuPanelsSymbol(id))
+    }
+}
+
 private func ayuPanelsEntries(data: PresentationData, calls: CallListSettings) -> [AyuPanelsEntry] {
     let locale = data.strings.baseLanguageCode
     let s: (String) -> String = { i18n($0, locale) }
@@ -212,10 +229,10 @@ private func ayuPanelsEntries(data: PresentationData, calls: CallListSettings) -
     let title: (String) -> String = { id in
         layout.titles[id] ?? ayuPanelsDefaultTitle(id, strings: data.strings)
     }
-    let visible = layout.order.filter { ayuPanelsIsVisible($0, calls: calls) }
+    let visible = ayuPanelsPreviewTabs(strings: data.strings).filter { ayuPanelsIsVisible($0.id, calls: calls) }
 
     var entries: [AyuPanelsEntry] = []
-    entries.append(.preview(id: 1, tabs: visible.map { AyuGramPanelsPreviewTab(id: $0, title: title($0), symbol: ayuPanelsSymbol($0)) }, showTitles: simple.showTabNames, wide: simple.wideTabBar, search: simple.tabBarSearchEnabled, hidden: simple.hideTabBar, height: layout.heightOffset, lift: layout.lift, hint: s("Ayu.Panels.Hint"), hiddenText: s("Ayu.Panels.HiddenBar"), compactHint: layout.liquidTabBar && !simple.hideTabBar ? s("Skygram.Panels.PreviewHint") : nil, layout: layout))
+    entries.append(.preview(id: 1, tabs: visible, showTitles: simple.showTabNames, wide: simple.wideTabBar, search: simple.tabBarSearchEnabled, hidden: simple.hideTabBar, height: layout.heightOffset, lift: layout.lift, hint: s("Ayu.Panels.Hint"), hiddenText: s("Ayu.Panels.HiddenBar"), compactHint: layout.liquidTabBar && !simple.hideTabBar ? s("Skygram.Panels.PreviewHint") : nil, layout: layout))
 
     entries.append(.header(id: 10, section: .tabs, text: s("Ayu.Panels.TabsHeader")))
     for (index, id) in layout.order.enumerated() {
@@ -257,13 +274,13 @@ private func ayuPanelsEntries(data: PresentationData, calls: CallListSettings) -
     }
     entries.append(.footer(id: 38, section: .size, text: s("Ayu.Panels.SizeFooter")))
 
-    if !layout.isDefault || simple.hideTabBar || simple.wideTabBar || !simple.showTabNames || !calls.showContactsTab || !calls.showTab || !simple.tabBarSearchEnabled || !SkygramInterfacePreferences.classicTabHighlight {
+    if !layout.isDefault || simple.hideTabBar || simple.wideTabBar || !simple.showTabNames || !calls.showContactsTab || !calls.showTab || !SkygramMusicPreferences.showTab || !simple.tabBarSearchEnabled || !SkygramInterfacePreferences.classicTabHighlight {
         entries.append(.action(id: 41, title: s("Ayu.Panels.Reset")))
     }
     return entries
 }
 
-private func ayuPanelsChangesSignal() -> Signal<Int, NoError> {
+func ayuPanelsChangesSignal() -> Signal<Int, NoError> {
     return Signal { subscriber in
         var version = 0
         subscriber.putNext(version)
@@ -321,6 +338,21 @@ public func ayuGramPanelsController(context: AccountContext, searchID: Int? = ni
     let arguments = AyuPanelsArguments(tapTab: { id in
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let locale = data.strings.baseLanguageCode
+        if id == "music" {
+            let sheet = ActionSheetController(presentationData: data)
+            sheet.setItemGroups([
+                ActionSheetItemGroup(items: [
+                    ActionSheetTextItem(title: ayuPanelsDefaultTitle(id, strings: data.strings)),
+                    ActionSheetButtonItem(title: i18n("Ayu.Panels.HideTab", locale), color: .destructive, action: { [weak sheet] in
+                        sheet?.dismissAnimated()
+                        SkygramMusicPreferences.showTab = false
+                    })
+                ]),
+                ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak sheet] in sheet?.dismissAnimated() })])
+            ])
+            presentImpl?(sheet)
+            return
+        }
         let order = AyuGramTabBarLayout.settings.order
         guard let index = order.firstIndex(of: id) else {
             return
@@ -436,6 +468,7 @@ public func ayuGramPanelsController(context: AccountContext, searchID: Int? = ni
                 SGSimpleSettings.shared.hideTabBar = false
                 SGSimpleSettings.shared.tabBarSearchEnabled = true
                 SkygramInterfacePreferences.classicTabHighlight = true
+                if !SkygramMusicPreferences.showTab { SkygramMusicPreferences.showTab = true }
                 let layoutWasDefault = AyuGramTabBarLayout.settings.isDefault
                 AyuGramTabBarLayout.reset()
                 if layoutWasDefault { AyuGramTabBarLayout.notifyChanged() }

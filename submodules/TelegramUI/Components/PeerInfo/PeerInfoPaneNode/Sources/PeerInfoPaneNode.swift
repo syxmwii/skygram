@@ -25,6 +25,7 @@ public enum PeerInfoPaneKey: Int32 {
     case similarBots
     case storyArchive
     case wall
+    case guestbook
     
     public init(tab: TelegramProfileTab) {
         switch tab {

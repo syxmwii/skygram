@@ -119,7 +119,7 @@ private enum AyuScreenToggle: Equatable, Codable {
     case offlineAfterSending, alwaysOnline, readOnSend, quickToggle
     case ignoreProtection, screenshots, ignoreIOSRestrictions, sensitiveContent, nsfwFilter, loudWarning
     case history, premium
-    case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, retainMine, hideDeletedBots, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
+    case scheduleInGhost, disableAds, botWarnings, disableLinkWarning, disableGreeting, retainMine, hideDeletedBots, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature, replyReminder
     case musicTab, checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
     case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN
@@ -546,7 +546,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     if ai.provider.isCustom {
         entries.append(.link(id: 750, section: .provider, link: .aiRemove, symbol: "trash", tint: .red, title: swipeRussian ? "Удалить провайдера" : "Remove provider", label: ""))
     }
-    entries.append(.footer(id: 760, section: .provider, text: ai.provider.id == "nortgram" ? (swipeRussian ? "Текст запросов передаётся через сервер NortGram провайдеру ИИ. Пока серверный ключ не добавлен, выберите другой сервис." : "Request text is sent through NortGram to the AI provider. Choose another service until the server key is configured.") : s("Ayu.AIFooter")))
+    entries.append(.footer(id: 760, section: .provider, text: ai.provider.id == "nortgram" ? (swipeRussian ? "Текст и контекст диалога обрабатывает модель на сервере NortGram. API-ключ не нужен. Ответы могут содержать ошибки." : "A model on the NortGram server processes your text and chat context. No API key is required. Answers may contain mistakes.") : s("Ayu.AIFooter")))
 
     entries.append(.header(id: 770, section: .aiStyle, text: swipeRussian ? "Ответы ассистента" : "Assistant Replies"))
     entries.append(.link(id: 780, section: .aiStyle, link: .aiLanguage, symbol: "globe", tint: .green, title: s("Ayu.AILanguage"), label: AyuGramAssistantPreferences.language.isEmpty ? s("Ayu.AILanguageAuto") : AyuGramAssistantPreferences.language))
@@ -560,7 +560,14 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
 
     entries.append(.header(id: 840, section: .appearance, text: s("Skygram.Appearance.Title")))
     entries.append(.link(id: 850, section: .appearance, link: .visualStyle, symbol: "paintpalette.fill", tint: .purple, title: swipeRussian ? "Стиль интерфейса" : "Interface style", label: DesignStyle.current == .classic ? "Telegram" : DesignStyle.current.title))
-    let messageStyle = data.chatBubbleCorners.bubbleMode ? (swipeRussian ? "Пузыри" : "Bubbles") : (swipeRussian ? "Без пузырей" : "Plain")
+    let messageStyle: String
+    if data.chatBubbleCorners.bubbleMode {
+        messageStyle = swipeRussian ? "Пузыри" : "Bubbles"
+    } else if data.chatBubbleCorners.bubblelessOutline {
+        messageStyle = swipeRussian ? "Без пузырей с обводкой" : "Plain with outline"
+    } else {
+        messageStyle = swipeRussian ? "Без пузырей" : "Plain"
+    }
     entries.append(.link(id: 855, section: .appearance, link: .messageStyle, symbol: "text.alignleft", tint: .blue, title: swipeRussian ? "Стиль сообщений" : "Message Style", label: messageStyle))
     let schedule = SkygramSchedule.current
     entries.append(.toggle(id: 860, section: .appearance, key: .styleSchedule, symbol: "sunrise.fill", tint: .orange, title: swipeRussian ? "Стиль по расписанию" : "Scheduled style", subtitle: nil, value: schedule.enabled, enabled: true))
@@ -702,6 +709,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.header(id: 1890, section: .safety, text: swipeRussian ? "Ссылки, спам и сеансы" : "Links, Spam and Sessions"))
     entries.append(.link(id: 1900, section: .safety, link: .spamFilter, symbol: "hand.raised.fill", tint: .red, title: swipeRussian ? "Анти-спам" : "Anti-spam", label: SkygramSpamFilter.enabled ? "\(SkygramSpamFilter.words.count)" : (swipeRussian ? "выкл" : "off")))
     entries.append(.toggle(id: 1910, section: .safety, key: .disableLinkWarning, symbol: "link", tint: .blue, title: s("Ayu.DisableLinkWarning"), subtitle: nil, value: extra.disableLinkWarning, enabled: true))
+    entries.append(.toggle(id: 1915, section: .safety, key: .botWarnings, symbol: "exclamationmark.bubble.fill", tint: .orange, title: s("NortGram.BotWarning.Title"), subtitle: s("NortGram.BotWarning.Info"), value: NortGramBotWarnings.enabled(account: account), enabled: true))
     let vulnerable = AyuGramLinkSafety.isVulnerableSystem
     entries.append(.toggle(id: 1920, section: .safety, key: .scriptGuard, symbol: vulnerable ? "exclamationmark.triangle.fill" : "checkmark.shield.fill", tint: vulnerable ? .red : .green, title: s("Ayu.Guard.Script"), subtitle: i18n(vulnerable ? "Ayu.Guard.ScriptVulnerable" : "Ayu.Guard.ScriptSafe", data.strings.baseLanguageCode, AyuGramLinkSafety.systemVersionText), value: AyuGramLinkSafety.scriptGuard, enabled: true))
     entries.append(.toggle(id: 1930, section: .safety, key: .sessionGuard, symbol: "person.badge.key.fill", tint: .orange, title: s("Ayu.Guard.Session"), subtitle: s("Ayu.Guard.SessionInfo"), value: AyuGramLinkSafety.sessionGuard, enabled: true))
@@ -820,6 +828,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .premium: settings.updateClient { $0.localPremium = value }
     case .scheduleInGhost: settings.updateExtra { $0.scheduleInGhost = value }
     case .disableAds: settings.updateExtra { $0.disableAds = value }
+    case .botWarnings: NortGramBotWarnings.setEnabled(value, account: context.account.id.int64)
     case .disableLinkWarning: settings.updateExtra { $0.disableLinkWarning = value }
     case .disableGreeting: settings.updateExtra { $0.disableGreetingSticker = value }
     case .retainMine: settings.updateExtra { $0.retainMyDeletedMessages = value }
@@ -1139,13 +1148,18 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         let sheet = ActionSheetController(presentationData: data)
-        let items: [ActionSheetItem] = [true, false].map { bubbles in
-            let title = bubbles ? (russian ? "Пузыри" : "Bubbles") : (russian ? "Без пузырей" : "Plain")
-            return ActionSheetButtonItem(title: (bubbles == data.chatBubbleCorners.bubbleMode ? "✓ " : "") + title, color: .accent, action: { [weak sheet] in
+        let styles = [
+            (bubbles: true, outlined: false, title: russian ? "Пузыри" : "Bubbles"),
+            (bubbles: false, outlined: false, title: russian ? "Без пузырей" : "Plain"),
+            (bubbles: false, outlined: true, title: russian ? "Без пузырей с обводкой" : "Plain with outline")
+        ]
+        let items: [ActionSheetItem] = styles.map { style in
+            let selected = style.bubbles == data.chatBubbleCorners.bubbleMode && style.outlined == data.chatBubbleCorners.bubblelessOutline
+            return ActionSheetButtonItem(title: (selected ? "✓ " : "") + style.title, color: .accent, action: { [weak sheet] in
                 sheet?.dismissAnimated()
                 let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
                     var current = current
-                    current.chatBubbleSettings.bubbleMode = bubbles
+                    current.setMessageBubbleMode(style.bubbles, outlined: style.outlined)
                     return current
                 }).start()
             })
@@ -2028,6 +2042,7 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("loudwarning", .loudWarning, "Ayu.LoudWarning", false),
     ("ignoreiosrestrictions", .ignoreIOSRestrictions, "Ayu.IgnoreIOSRestrictions", false),
     ("disableads", .disableAds, "Ayu.DisableAds", false),
+    ("botwarnings", .botWarnings, "NortGram.BotWarning.Title", false),
     ("disablelinkwarning", .disableLinkWarning, "Ayu.DisableLinkWarning", false),
     ("disablegreeting", .disableGreeting, "Ayu.DisableGreeting", false),
     ("dimdeleted", .dimDeleted, "Ayu.DimDeleted", false),

@@ -5,6 +5,16 @@ import TelegramCore
 // themselves; without, the bubble-free choices in `chatBubbleSettings`. Accent colours, message colours and wallpapers
 // stay keyed by theme and shared between the modes, and so does the auto-night trigger.
 public extension PresentationThemeSettings {
+    /// Changing the message layout should keep the selected day and night accent slots.
+    mutating func setMessageBubbleMode(_ enabled: Bool, outlined: Bool = false) {
+        if !enabled && self.chatBubbleSettings.bubbleMode {
+            self.chatBubbleSettings.bubblelessTheme = self.theme
+            self.chatBubbleSettings.bubblelessAutomaticTheme = self.automaticThemeSwitchSetting.theme
+        }
+        self.chatBubbleSettings.bubbleMode = enabled
+        self.chatBubbleSettings.bubblelessOutline = !enabled && outlined
+    }
+
     var currentModeTheme: PresentationThemeReference {
         get {
             if self.chatBubbleSettings.bubbleMode {

@@ -425,7 +425,10 @@ private func ayuGramAssistantFailure(data: Data?, response: URLResponse?, error:
     if status == 503, response?.url?.host == "vmusic.space",
        let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
        (json["error"] as? [String: Any])?["message"] as? String == "ai_not_configured" {
-        return locale.hasPrefix("ru") ? "Сервер NortGram AI доступен, но официальный ключ или модель ещё не настроены. Добавьте их на сервере или выберите другого провайдера в настройках ИИ." : "The NortGram AI server is reachable, but its official key or model is not configured yet. Configure it on the server or choose another provider in AI settings."
+        return locale.hasPrefix("ru") ? "Модель NortGram AI временно недоступна. Повторите позже или выберите другого провайдера в настройках ИИ." : "The NortGram AI model is unavailable. Try again later or choose another provider in AI settings."
+    }
+    if status == 413, response?.url?.host == "vmusic.space" {
+        return locale.hasPrefix("ru") ? "Слишком много текста. Сократите запрос или начните новый диалог." : "Too much text. Shorten the request or start a new chat."
     }
     if status == 401 || status == 403 {
         return locale.hasPrefix("ru") ? "Проверьте API-ключ и доступ к модели (HTTP \(status))." : "Check the API key and model access (HTTP \(status))."
@@ -620,7 +623,7 @@ private func ayuGramAssistantPostCounted(config: AyuGramAssistantConfig, url: UR
     let body = ayuGramAssistantRequestBody(config: config, body: body, model: model)
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
-    request.timeoutInterval = timeout
+    request.timeoutInterval = config.provider.id == "nortgram" && recordModel ? max(timeout, 150) : timeout
     ayuGramAssistantApplyHeaders(&request, config: config)
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
     let session = skygramDirectAI
@@ -949,13 +952,18 @@ private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale
         return
     }
     var system = "You are a capable general-purpose assistant that lives inside NortGram, a Telegram client. Help with anything the user asks: everyday questions, advice, explanations, writing, translation, studying, coding, math, ideas and so on. Never refuse an ordinary question and never steer the conversation to NortGram or its settings unless the user asks about the app. Answer in the language of the user's last message. Be direct and concrete: lead with the answer, no filler, no restating the question. Stay strictly within this conversation: answer the latest message, use earlier messages only as context, and never bring up people, companies, banks, services or topics that nobody mentioned. If something is unclear, ask one short question instead of guessing. You can draw and edit pictures. Whenever the user wants a picture made, drawn, generated, shown or edited, including follow-ups such as naming the subject after asking for a picture, asking where the picture is, or asking for another one, reply with only one line in exactly this form and nothing else: [[IMAGE: a detailed English description of the picture to draw, with subject, style, setting and lighting]]. The app then draws it. Never describe a picture in words instead of drawing it, never say you cannot draw, and never claim the picture is shown somewhere else. Never use emoji or emoticons. Formatting: short paragraphs, bold for key terms, bullet lists for several items; never use tables." + AyuGramAssistantPreferences.promptSuffix
+    if config.provider.id == "nortgram" {
+        system = "You are a text assistant in NortGram. Answer the last question concisely in the user’s language. If unsure, say so. Do not invent app links." + AyuGramAssistantPreferences.promptSuffix
+    }
     let guide = AyuGramAssistantGuide.shared.text
     if !guide.isEmpty, let question = history.last(where: { $0.outgoing })?.text, AyuGramAssistantGuide.shared.relevant(question) {
         system += "\n\nReference about the NortGram app, use it only for questions about the app:\n" + guide
-    } else if !AyuGramAssistantGuide.shared.deepLinks.isEmpty {
+    } else if config.provider.id != "nortgram", !AyuGramAssistantGuide.shared.deepLinks.isEmpty {
         system += "\n\nNortGram in-app links, use them only when the user asks about the app or for a link:\n" + AyuGramAssistantGuide.shared.deepLinks
     }
-    system += "\n\nWhen the user asks where a NortGram feature is, how to turn it on or off, or asks for a link to it, always give the exact nortgram:// link from the reference as a plain link or as a Markdown link; these links are safe and open inside the app. Never refuse to give them and never invent link names that are not in the reference."
+    if config.provider.id != "nortgram" || system.contains("Reference about the NortGram app") {
+        system += "\n\nWhen the user asks where a NortGram feature is, how to turn it on or off, or asks for a link to it, always give the exact nortgram:// link from the reference as a plain link or as a Markdown link; these links are safe and open inside the app. Never refuse to give them and never invent link names that are not in the reference."
+    }
     var payload: [[String: Any]] = [["role": "system", "content": system]]
     for (index, message) in history.enumerated() {
         let role = message.outgoing ? "user" : "assistant"
@@ -1367,6 +1375,7 @@ private final class AyuGramAssistantCell: UITableViewCell {
     private let thinkingGhost = AyuGramGhostView()
     private var dotLayers: [CALayer] = []
     private var motion = true
+    private var preferredBubbleWidth: NSLayoutConstraint?
     private var leading: NSLayoutConstraint?
     private var trailing: NSLayoutConstraint?
 
@@ -1396,8 +1405,12 @@ private final class AyuGramAssistantCell: UITableViewCell {
         self.picture.layer.cornerRadius = 12.0
         self.label.numberOfLines = 0
         self.label.font = ayuUIFont(16.0)
-        self.label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        self.metaLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // Fitting a self-sizing row must not compress its body to the timestamp width.
+        for field in [self.label, self.metaLabel, self.authorLabel] {
+            field.lineBreakMode = .byWordWrapping
+            field.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+            field.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
         self.contentView.addSubview(self.bubble)
         self.bubble.addSubview(self.stack)
         self.canvas.layer.cornerRadius = 14.0
@@ -1420,7 +1433,16 @@ private final class AyuGramAssistantCell: UITableViewCell {
         self.label.isUserInteractionEnabled = true
         self.label.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.labelTapped(_:))))
         self.stack.addArrangedSubview(self.metaLabel)
-        self.metaLabel.trailingAnchor.constraint(equalTo: self.stack.trailingAnchor).isActive = true
+        // The metadata must not constrain the stack while it is hidden for streaming.
+        for field in [self.label, self.metaLabel] {
+            let fill = field.widthAnchor.constraint(equalTo: self.stack.widthAnchor)
+            fill.priority = UILayoutPriority(999)
+            fill.isActive = true
+        }
+        let preferredWidth = self.bubble.widthAnchor.constraint(equalToConstant: 56)
+        preferredWidth.priority = UILayoutPriority(998)
+        preferredWidth.isActive = true
+        self.preferredBubbleWidth = preferredWidth
         self.stack.addArrangedSubview(self.dots)
         let canvasWidth = self.canvas.widthAnchor.constraint(equalToConstant: 64.0)
         canvasWidth.priority = UILayoutPriority(999.0)
@@ -1465,6 +1487,17 @@ private final class AyuGramAssistantCell: UITableViewCell {
 
     static let canvasSide: CGFloat = 250.0
 
+    private func updateBubbleWidth() {
+        var width: CGFloat = 24
+        for field in [self.label, self.metaLabel, self.authorLabel] where !field.isHidden {
+            width = max(width, ceil(field.sizeThatFits(CGSize(width: 508, height: .greatestFiniteMagnitude)).width))
+        }
+        if !self.picture.isHidden { width = max(width, self.pictureWidthConstraint?.constant ?? 0) }
+        if !self.canvas.isHidden { width = max(width, self.canvasWidth?.constant ?? 0) }
+        if !self.dots.isHidden { width = max(width, 64) }
+        self.preferredBubbleWidth?.constant = width + 32
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         self.bubbleImage.frame = self.bubble.bounds
@@ -1499,12 +1532,14 @@ private final class AyuGramAssistantCell: UITableViewCell {
         self.canvasWidth?.constant = expanded ? Self.canvasSide : 64.0
         self.canvasHeight?.constant = expanded ? Self.canvasSide : 22.0
         self.canvas.layer.cornerRadius = expanded ? 14.0 : 11.0
+        self.updateBubbleWidth()
     }
 
     func expandCanvas() {
         self.canvasWidth?.constant = Self.canvasSide
         self.canvasHeight?.constant = Self.canvasSide
         self.canvas.layer.cornerRadius = 14.0
+        self.updateBubbleWidth()
         self.contentView.layoutIfNeeded()
     }
 
@@ -1513,6 +1548,7 @@ private final class AyuGramAssistantCell: UITableViewCell {
         self.picture.isHidden = true
         self.metaLabel.isHidden = true
         self.dots.isHidden = false
+        self.updateBubbleWidth()
         let accent = theme.list.itemAccentColor
         self.thinkingGhost.colors = (theme.overallDarkAppearance ? .white : accent.ayuMix(.white, alpha: 0.55), accent)
         self.thinkingGhost.eyeColor = theme.list.blocksBackgroundColor
@@ -1543,6 +1579,7 @@ private final class AyuGramAssistantCell: UITableViewCell {
 
     func setWriting(_ text: NSAttributedString) {
         self.label.attributedText = text
+        self.updateBubbleWidth()
         let available = max(1, min(540, self.contentView.bounds.width * 0.86) - 32)
         let measured = self.label.sizeThatFits(CGSize(width: available, height: .greatestFiniteMagnitude))
         self.needsHeightUpdate = abs(ceil(measured.height) - self.label.bounds.height) >= 1.0
@@ -1597,7 +1634,7 @@ private final class AyuGramAssistantCell: UITableViewCell {
         let theme = data.theme
         let colors = message.outgoing ? theme.chat.message.outgoing : theme.chat.message.incoming
         self.motion = nortGramAssistantMotion(data)
-        self.bubbleImage.image = message.outgoing ? bubbles.outgoing : bubbles.incoming
+        self.bubbleImage.image = data.chatBubbleCorners.bubbleMode ? (message.outgoing ? bubbles.outgoing : bubbles.incoming) : nil
         self.authorLabel.isHidden = data.chatBubbleCorners.bubbleMode
         self.authorLabel.textColor = theme.list.itemAccentColor
         self.authorLabel.text = message.outgoing ? (data.strings.baseLanguageCode.hasPrefix("ru") ? "Вы" : "You") : i18n("Ayu.Assistant", data.strings.baseLanguageCode)
@@ -1646,6 +1683,7 @@ private final class AyuGramAssistantCell: UITableViewCell {
             ayuGramAssistantMarkLinks(text, linkColor: linkColor)
             self.label.attributedText = text
         }
+        self.updateBubbleWidth()
     }
 }
 

@@ -3869,13 +3869,14 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         } else {
             let inputTokens = ThemeTokensProvider.current(dark: interfaceState.theme.overallDarkAppearance, part: .composer)
             let maximum = floor(minimalInputHeight * 0.5)
-            inputCornerRadius = SkygramDesignPart.composerRoundness.map { maximum * CGFloat($0) / 100.0 } ?? min(inputTokens.shapes.input, maximum)
+            let defaultRadius = SkygramDesignPart.composer.style == .classic ? maximum : min(max(8, inputTokens.shapes.input), maximum)
+            inputCornerRadius = SkygramDesignPart.composerRoundness.map { maximum * CGFloat($0) / 100.0 } ?? defaultRadius
         }
         self.textInputContainerBackgroundView.update(size: textInputContainerBackgroundFrame.size, cornerRadius: inputCornerRadius, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: isTextInputGlassInteractive, isVisible: !(self.legacyChrome && !isAgentLayout), transition: textInputContainerBackgroundTransition)
         let outlined = !self.legacyChrome && !isAgentLayout && SkygramDesignPart.composer.style == .iMessage
         self.textInputContainerBackgroundView.layer.borderColor = outlined ? interfaceState.theme.chat.inputPanel.inputStrokeColor.cgColor : nil
         self.textInputContainerBackgroundView.layer.borderWidth = outlined ? 1 : 0
-        if outlined { self.textInputContainerBackgroundView.layer.cornerRadius = inputCornerRadius }
+        self.textInputContainerBackgroundView.layer.cornerRadius = outlined ? inputCornerRadius : 0
         if isTextInputGlassInteractive != self.isTextInputGlassInteractive {
             self.isTextInputGlassInteractive = isTextInputGlassInteractive
             // UIKit's stretch (`_UIFlexInteraction`) follows neither change of the effect on an effect view: it stays
@@ -5006,6 +5007,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if self.ignoreChatInputTextNodeDidUpdateText {
             return
         }
+        self.clearTypingAnimation()
+        self.scheduleNativeTypingAnimation()
         self.dictationStorage?.userEditedText()
         if let richTextInputNode = self.richTextInputNode, let presentationInterfaceState = self.presentationInterfaceState, let context = self.context {
             let baseFontSize = chatTextInputBaseFontSize(for: presentationInterfaceState.fontSize)
@@ -6587,6 +6590,48 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 self.clearTypingAnimation()
             })
         }
+    }
+
+    /// The native rich-text editor has no UITextView glyph host. Use its live caret
+    /// geometry for the same short per-keystroke feedback as the legacy editor.
+    private func scheduleNativeTypingAnimation() {
+        guard SkygramTypingAnimation.enabled, !UIAccessibility.isReduceMotionEnabled, !UIAccessibility.isVoiceOverRunning,
+              self.context?.sharedContext.currentPresentationData.with({ $0.reduceMotion }) != true,
+              let input = self.richTextInputNode, input.usesNativeRichTextEngine,
+              let caret = input.currentCaretRect(), caret.height.isFinite, caret.height > 0.0,
+              let context = self.context else { return }
+        let marker = UIView(frame: CGRect(x: caret.maxX - 2.0, y: caret.minY, width: 3.0, height: caret.height))
+        marker.isUserInteractionEnabled = false
+        marker.backgroundColor = context.sharedContext.currentPresentationData.with { $0.theme.chat.inputPanel.panelControlAccentColor }
+        marker.layer.cornerRadius = 1.5
+        marker.alpha = 0.0
+        switch SkygramTypingAnimation.style {
+        case .rise:
+            marker.transform = CGAffineTransform(translationX: 0.0, y: 2.0)
+        case .fade:
+            marker.transform = .identity
+        case .pop:
+            marker.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+        case .slide:
+            marker.transform = CGAffineTransform(translationX: -3.0, y: 0.0)
+        case .tilt:
+            marker.transform = CGAffineTransform(rotationAngle: -0.12)
+        }
+        input.asNode.view.addSubview(marker)
+        self.typingAnimationLabel = marker
+        let speed = SkygramDetail.typingSpeed.durationFactor
+        UIView.animate(withDuration: 0.11 * speed, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: {
+            marker.alpha = 0.72
+            marker.transform = .identity
+        }, completion: { [weak self, weak marker] _ in
+            guard let self, self.typingAnimationLabel === marker else { return }
+            UIView.animate(withDuration: 0.09 * speed, delay: 0.04, options: [.beginFromCurrentState, .curveEaseIn, .allowUserInteraction], animations: {
+                marker?.alpha = 0.0
+            }, completion: { [weak self] _ in
+                guard let self, self.typingAnimationLabel === marker else { return }
+                self.clearTypingAnimation()
+            })
+        })
     }
     
     /// Backspace with the caret at the very start of a quote / code block removes the block from

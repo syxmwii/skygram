@@ -217,7 +217,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         let alert = NortGramBotAction.open.alert(context: self.context, updatedPresentationData: nil, cancel: { [weak self] in
             self?.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
         }, proceed: open)
-        self.present(alert, in: .window(.root))
+        if let alert { self.present(alert, in: .window(.root)) }
     }
 
     /// Offers a tap to `interceptPeerSelection`, resolved to the parent's thread (`chatSideListResolvedSelection`).

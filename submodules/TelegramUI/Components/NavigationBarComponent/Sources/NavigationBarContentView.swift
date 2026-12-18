@@ -3,6 +3,24 @@ import UIKit
 import Display
 import ComponentFlow
 import SideColumnLayout
+import SGSimpleSettings
+
+private func skygramNavigationTitleFont(isDark: Bool) -> UIFont {
+    let tokens = ThemeTokensProvider.current(dark: isDark, part: .navigation)
+    let weight: UIFont.Weight
+    switch tokens.typography.screenTitle.weight {
+    case .ultraLight: weight = .ultraLight
+    case .thin: weight = .thin
+    case .light: weight = .light
+    case .medium: weight = .medium
+    case .semibold: weight = .semibold
+    case .bold: weight = .bold
+    case .heavy: weight = .heavy
+    case .black: weight = .black
+    default: weight = .regular
+    }
+    return Font.with(size: tokens.typography.screenTitle.font.pointSize, design: tokens.typography.screenTitle.isMonospaced ? .monospace : .regular, weight: weight)
+}
 
 /// One content of the bar (the primary, or the secondary sliding in over it): back, buttons and title. Its
 /// button containers live in the bar view's capsules and column; the bar view moves them between contents.
@@ -280,7 +298,7 @@ final class NavigationBarContentView: UIView {
         if case let .text(text) = content.title {
             titleString = text
         }
-        let titleText = NSAttributedString(string: titleString, font: Font.semibold(17.0), textColor: theme.primaryTextColor)
+        let titleText = NSAttributedString(string: titleString, font: skygramNavigationTitleFont(isDark: theme.overallDarkAppearance), textColor: theme.primaryTextColor)
         let titleTextUpdated = self.titleTextView.attributedText != titleText
         self.titleTextView.attributedText = titleText
         self.titleTextView.isAccessibilityElement = !titleString.isEmpty

@@ -230,7 +230,7 @@ public enum SkygramStyledSurface: String, Equatable, Codable {
         case .reaction: return min(original, shapes.badge)
         case .motion: return original
         case .navigation: return min(original, shapes.button == shapes.full ? shapes.full : min(shapes.medium, shapes.button))
-        case .title: return min(original, shapes.input)
+        case .title: return part.style == .classic ? original : min(original, max(8, shapes.input))
         }
     }
 }

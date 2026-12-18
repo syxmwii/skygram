@@ -50,7 +50,154 @@ precondition(peerInfoPanesWithWall(panes, isMyProfile: false, hasChannel: true) 
 precondition(peerInfoTabSwipe(availablePanes: panes, currentKey: .media, transitionFraction: -0.5)?.neighbour == .wall)
 precondition(peerInfoTabSwipe(availablePanes: panes, currentKey: .wall, transitionFraction: 0.5)?.neighbour == .media)
 precondition(PeerInfoPaneKey.wall.isChat && !profilePaneUsesProfileColor(.wall))
+precondition(PeerInfoPaneKey.guestbook.tab == nil && !PeerInfoPaneKey.guestbook.isChat)
+precondition(peerInfoPanesWithGuestbook(nil) == nil)
+precondition(peerInfoPanesWithGuestbook([]) == [.guestbook])
+precondition(peerInfoPanesWithGuestbook([.stories, .gifts, .files]) == [.stories, .gifts, .guestbook, .files])
+precondition(peerInfoPanesWithGuestbook([.music, .media, .links]) == [.music, .media, .guestbook, .links])
+let withBook: [PeerInfoPaneKey] = [.media, .wall, .guestbook, .files, .music]
+precondition(peerInfoPanesWithGuestbook(panes) == withBook && peerInfoPanesWithGuestbook(withBook) == withBook)
+precondition(peerInfoTabSwipe(availablePanes: withBook, currentKey: .wall, transitionFraction: -0.5)?.neighbour == .guestbook)
 """)
+
+    def test_message_outline_round_trip_and_old_preferences(self):
+        source_data = source("submodules/TelegramPresentationData/Sources/PresentationData.swift")
+        prefs = source("submodules/TelegramUIPreferences/Sources/PresentationThemeSettings.swift")
+        mode = source("submodules/TelegramUIPreferences/Sources/BubblelessThemeSettings.swift")
+        coding_key = source("submodules/TelegramCore/Sources/TelegramEngine/Utils/StringCodingKey.swift")
+        corners = source_data.split("public struct PresentationChatBubbleCorners:", 1)[1].split("\n}", 1)[0]
+        settings = prefs[prefs.index("public struct PresentationChatBubbleSettings:"):prefs.index("public struct PresentationThemeSettings:")]
+        switch_mode = mode[mode.index("mutating func setMessageBubbleMode"):mode.index("var currentModeTheme:")]
+        self.run_swift(SWIFT_GEOMETRY_IMPORTS + coding_key + """
+struct EngineMemoryBuffer { let data: Data }
+struct EnginePostboxDecoder { let buffer: EngineMemoryBuffer }
+enum EngineAdaptedPostboxDecoder { struct RawObjectData: Codable { let data: Data } }
+public struct PresentationThemeReference: Equatable {
+    let value: Data
+    init(decoder: EnginePostboxDecoder) { value = decoder.buffer.data }
+    init(_ id: UInt8) { value = Data([id]) }
+}
+struct EnginePostboxEncoder {
+    func encodeObjectToRawData(_ ref: PresentationThemeReference) -> EngineAdaptedPostboxDecoder.RawObjectData {
+        .init(data: ref.value)
+    }
+}
+""" + settings + "public struct PresentationChatBubbleCorners:" + corners + """
+}
+struct Preferences {
+    var chatBubbleSettings: PresentationChatBubbleSettings
+    let theme = PresentationThemeReference(1)
+    let automaticThemeSwitchSetting = (theme: PresentationThemeReference(2), enabled: true)
+""" + switch_mode + """
+}
+let legacy = try JSONDecoder().decode(PresentationChatBubbleSettings.self, from: Data("{}".utf8))
+precondition(legacy.bubbleMode && !legacy.bubblelessOutline)
+var prefs = Preferences(chatBubbleSettings: legacy)
+prefs.setMessageBubbleMode(false, outlined: true)
+let encoded = try JSONEncoder().encode(prefs.chatBubbleSettings)
+let restored = try JSONDecoder().decode(PresentationChatBubbleSettings.self, from: encoded)
+precondition(restored == prefs.chatBubbleSettings && restored.bubblelessTheme == prefs.theme)
+let outlined = PresentationChatBubbleCorners(settings: restored)
+precondition(outlined.bubblelessOutline && !outlined.bubbleMode)
+prefs.chatBubbleSettings.bubblelessTheme = PresentationThemeReference(3)
+prefs.setMessageBubbleMode(false)
+precondition(prefs.chatBubbleSettings.bubblelessTheme == PresentationThemeReference(3))
+precondition(!prefs.chatBubbleSettings.bubblelessOutline)
+prefs.setMessageBubbleMode(true, outlined: true)
+precondition(prefs.chatBubbleSettings.bubbleMode && !prefs.chatBubbleSettings.bubblelessOutline)
+""")
+
+    def test_bot_warning_confirmation_and_opt_out(self):
+        settings = source("Swiftgram/SGSimpleSettings/Sources/NortGramBotWarnings.swift")
+        ui = source("submodules/PresentationDataUtils/Sources/AlertTheme.swift")
+        action = ui[ui.index("public enum NortGramBotAction"):ui.index("public func textAlertController(")]
+        self.run_swift(settings + """
+enum AyuGramSettings { static let didChange = Notification.Name("test") }
+public struct Signal<T, E> {}
+public enum NoError {}
+public struct PresentationData {
+    let strings = (baseLanguageCode: "ru", Conversation_OpenBotLinkOpen: "Open", Common_Cancel: "Cancel")
+}
+struct DataSource { func with<T>(_ f: (PresentationData) -> T) -> T { f(PresentationData()) } }
+public struct AccountContext {
+    struct ID { let int64: Int64 }
+    struct Account { let id: ID }
+    struct Shared { let currentPresentationData = DataSource() }
+    let sharedContext = Shared()
+    let account: Account
+}
+struct TextAlertAction {
+    enum Style { case defaultAction, genericAction }
+    let type: Style
+    let title: String
+    let action: () -> Void
+}
+public class ViewController {
+    var actions = [TextAlertAction]()
+}
+enum Layout { case vertical }
+func i18n(_ key: String, _ locale: String) -> String { key }
+func textAlertController(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, title: String?, text: String, actions: [TextAlertAction], actionLayout: Layout, dismissOnOutsideTap: Bool) -> ViewController {
+    let alert = ViewController()
+    alert.actions = actions
+    return alert
+}
+""" + action + """
+let id = Int64.random(in: 1...Int64.max - 1)
+let context = AccountContext(account: .init(id: .init(int64: id)))
+let key = "nortgram.botWarnings.disabled." + String(id)
+defer { UserDefaults.standard.removeObject(forKey: key) }
+var proceeded = 0
+func show(_ action: NortGramBotAction) -> ViewController? {
+    action.alert(context: context, updatedPresentationData: nil, proceed: { proceeded += 1 })
+}
+let first = show(.open)!
+precondition(show(.open) == nil && proceeded == 0)
+first.actions[2].action()
+precondition(NortGramBotWarnings.needsReminder(account: id) && proceeded == 0)
+show(.send)!.actions[0].action()
+precondition(proceeded == 1 && NortGramBotWarnings.enabled(account: id))
+precondition(show(.open) == nil && proceeded == 2)
+precondition(NortGramBotWarnings.needsReminder(account: id + 1))
+NortGramBotWarnings.setEnabled(true, account: id)
+show(.open)!.actions[1].action()
+precondition(UserDefaults.standard.bool(forKey: key) && proceeded == 3)
+precondition(show(.send) == nil && proceeded == 4)
+NortGramBotWarnings.setEnabled(true, account: id)
+precondition(NortGramBotWarnings.needsReminder(account: id))
+""")
+
+    def test_native_image_export_selected_albums(self):
+        history = source("submodules/TelegramUI/Sources/ChatHistoryListNode.swift")
+        export = history[history.index("func exportChatImage("):history.index("public func messageGroupInCurrentHistoryView(")]
+        group = export[export.index("var groups: [[EngineMessage]]"):export.index("imageExport(context,")]
+        self.run_swift("""
+struct EngineMessage {
+    struct ID { let namespace: Int; let value: Int }
+    let id: ID
+    let groupingKey: Int?
+    init(_ value: Int, _ key: Int?, _ namespace: Int = 0) {
+        id = ID(namespace: namespace, value: value)
+        groupingKey = key
+    }
+    func _asMessage() -> EngineMessage { self }
+}
+let messages = [EngineMessage(1, nil), EngineMessage(2, nil), EngineMessage(3, 10),
+                EngineMessage(5, 10), EngineMessage(6, 10, 1), EngineMessage(7, 11)]
+""" + group + """
+precondition(groups.map { group in group.map { $0.id.value } } == [[1], [2], [3, 5], [6], [7]])
+""")
+        for token in ("ChatMessageItemImpl(", "selection: .none", "interaction.isImageExport = true",
+                      "groups.reversed()", "attributes.isPlaying = false"):
+            self.assertIn(token, export)
+        menu = source("submodules/TelegramUI/Sources/Chat/ChatControllerSkygramMenu.swift")
+        for token in ("!message.containsSecretMedia", "!message._asMessage().isCopyProtected()",
+                      "self.selectedMessageIds == ids", "messages.count == ids.count", "Namespaces.Peer.SecretChat"):
+            self.assertIn(token, menu)
+        renderer = source("Swiftgram/SGSettingsUI/Sources/SkygramChatImageExport.swift")
+        self.assertIn("nodeConfiguredForParams", renderer)
+        self.assertIn("canvas.view.drawHierarchy", renderer)
+        self.assertNotIn("[медиа]", renderer)
 
     def test_bot_warning_targets_and_mentions(self):
         ui = source("submodules/TelegramUI/Sources/Chat/NortGramBotWarning.swift")

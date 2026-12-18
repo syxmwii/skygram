@@ -1,0 +1,29 @@
+[Unit]
+Description=NortGram private text model
+After=network.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/nortgram-ai/local
+Environment=LD_LIBRARY_PATH=/opt/nortgram-ai/local/bin
+ExecStart=/opt/nortgram-ai/local/bin/llama-server --host 127.0.0.1 --port 18081 --model /opt/nortgram-ai/local/model.gguf --alias nortgram --ctx-size 8192 --parallel 1 --threads 2 --threads-batch 2 --cache-ram 0 --no-webui --log-disable
+Restart=on-failure
+RestartSec=10
+Nice=10
+CPUQuota=125%
+MemoryHigh=1700M
+MemoryMax=1900M
+TasksMax=48
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

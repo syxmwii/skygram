@@ -132,7 +132,7 @@ public enum SkygramDesignPart: String, CaseIterable {
     }
 
     public static var usesChatCards: Bool {
-        chatList.style == .materialExpressive || chatCardRoundness != nil
+        chatList.style == .materialExpressive || chatList.style == .iMessage || chatCardRoundness != nil
     }
 
     public static func reset() {

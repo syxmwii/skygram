@@ -9,8 +9,9 @@ from collections import OrderedDict
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 
 
 class Problem(Exception):
@@ -21,8 +22,9 @@ class Problem(Exception):
 AI_SLOTS = threading.BoundedSemaphore(2)
 LOCK = threading.Lock()
 COUNTERS = OrderedDict()
-DEFAULT_ENDPOINT = 'https://text.pollinations.ai/openai'
-DEFAULT_MODEL = 'openai/gpt-6-luna-classic'
+LOCAL_BASE = 'http://127.0.0.1:18081'
+LOCAL_ENDPOINT = LOCAL_BASE + '/v1/chat/completions'
+LOCAL_MODEL = 'nortgram'
 
 
 def throttle(ip, group, limit):
@@ -42,21 +44,44 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def config():
-    configured_key = os.getenv('NORTGRAM_AI_KEY', '').strip()
-    configured_model = os.getenv('NORTGRAM_AI_MODEL', '').strip()
-    configured_url = os.getenv('NORTGRAM_AI_ENDPOINT', '').strip()
-    # Keep a zero-configuration path for fresh installations. Explicit
-    # settings still take precedence and must be complete and HTTPS-only.
-    if not configured_key and not configured_model and not configured_url:
-        key, model, url = '', DEFAULT_MODEL, DEFAULT_ENDPOINT
-    else:
-        key, model, url = configured_key, configured_model, configured_url
-    parsed = urlsplit(url)
-    if (configured_url or configured_model or configured_key) and not key:
-        raise Problem(503, 'ai_not_configured')
-    if not model or parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-        raise Problem(503, 'ai_not_configured')
-    return url, key, model
+    key = os.getenv('NORTGRAM_AI_KEY', '').strip()
+    model = os.getenv('NORTGRAM_AI_MODEL', '').strip()
+    url = os.getenv('NORTGRAM_AI_ENDPOINT', '').strip()
+    if not any((key, model, url)):
+        return LOCAL_ENDPOINT, '', LOCAL_MODEL
+    try:
+        parsed = urlsplit(url)
+        if key and model and parsed.scheme == 'https' and parsed.hostname and not (parsed.username or parsed.password or parsed.query or parsed.fragment):
+            return url, key, model
+    except ValueError:
+        pass
+    raise Problem(503, 'ai_not_configured')
+
+
+def local_ready():
+    try:
+        with build_opener(ProxyHandler({}), NoRedirect).open(LOCAL_BASE + '/health', timeout=2) as response:
+            return json.loads(response.read(4096)).get('status') == 'ok'
+    except (OSError, HTTPException, ValueError, AttributeError):
+        return False
+
+
+def local_context(messages):
+    # Older clients always attach the entire app link directory to ordinary chats.
+    # Drop only that generated appendix, never the user's current question.
+    if messages[0]['role'] == 'system' and messages[0]['content'].startswith('You are a capable general-purpose assistant that lives inside NortGram,'):
+        original = messages[0]['content']
+        _, marker, extra = original.partition('bullet lists for several items; never use tables.')
+        if marker:
+            messages[0]['content'] = ('You are a text assistant in NortGram. Answer the last question concisely in the user’s language. '
+                                      'If unsure, say so. Do not invent app links.' + extra.split('\n\nNortGram in-app links,', 1)[0])
+    while len(messages) > 2 and sum(len(m['content']) for m in messages) > 9000:
+        index = 1 if messages[0]['role'] == 'system' else 0
+        del messages[index]
+        if len(messages) > index + 1 and messages[index]['role'] == 'assistant':
+            del messages[index]
+    return messages
+
 
 
 def models(handler):
@@ -94,7 +119,13 @@ def chat(handler, data):
     limit = data.get('max_tokens', data.get('max_completion_tokens', 1024))
     if type(limit) is not int or limit <= 0:
         raise Problem(400, 'tokens')
+    local = url == LOCAL_ENDPOINT
+    if local:
+        safe = local_context(safe)
+        limit = min(limit, 512 if stream else 256)
     body = {'messages': safe, 'model': model, 'stream': stream, 'max_tokens': min(limit, 2048)}
+    if local:
+        body['temperature'] = 0.2
     reserve_quota()
     headers = {
         'Content-Type': 'application/json',
@@ -103,7 +134,17 @@ def chat(handler, data):
     if key:
         headers['Authorization'] = 'Bearer ' + key
     req = Request(url, data=json.dumps(body, ensure_ascii=False).encode(), headers=headers)
-    with build_opener(NoRedirect).open(req, timeout=60) as response:
+    try:
+        response_context = build_opener(ProxyHandler({}), NoRedirect).open(req, timeout=150 if local else 60)
+    except HTTPError as error:
+        if local and error.code in (400, 413):
+            raise Problem(413, 'large') from None
+        if local and error.code == 503:
+            raise Problem(503, 'busy') from None
+        if error.code in (402, 429):
+            raise Problem(503, 'provider_rate') from None
+        raise Problem(502, 'provider_http') from None
+    with response_context as response:
         if not stream:
             result = json.loads(response.read(1_000_000))
             content = result['choices'][0]['message']['content']
@@ -153,8 +194,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/health':
             try:
-                config()
-                enabled = True
+                enabled = config()[0] != LOCAL_ENDPOINT or local_ready()
             except Problem:
                 enabled = False
             return self.send_json(200, {'service': 'nortgram-ai', 'configured': enabled})
@@ -208,6 +248,9 @@ class Server(ThreadingHTTPServer):
         try:
             with self.context.wrap_socket(request, server_side=True) as tls:
                 self.finish_request(tls, address)
+                # Close the TLS record stream cleanly for SSE clients reading to EOF.
+                tls.settimeout(1)
+                tls.unwrap().close()
         except (OSError, HTTPException):
             pass
         finally:

@@ -1983,7 +1983,11 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             self?.tick()
         })
         let link = CADisplayLink(target: target, selector: #selector(AyuDisplayLinkTarget.tick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 120.0, preferred: 120.0)
+        // The player used to drive lyric word masks and the scrubber at 120 Hz.
+        // That doubles the main-thread work on ProMotion devices while the
+        // audio engine already runs independently. 60 Hz keeps the karaoke
+        // sweep fluid and leaves headroom for the system screenshot compositor.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 60.0, preferred: 60.0)
         link.add(to: .main, forMode: .common)
         self.displayLink = link
     }

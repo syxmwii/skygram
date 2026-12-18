@@ -194,9 +194,11 @@ private func ayuEffectsEntries(data: PresentationData, effects: AyuGramEffectsSe
         entries.append(.toggle(id: 524, section: .bubbles, key: .glassPhysics, symbol: "hand.tap.fill", tint: .purple, title: s("Ayu.Effects.GlassPhysics"), subtitle: s("Ayu.Effects.GlassPhysicsInfo"), value: effects.glassPhysics, enabled: true))
         entries.append(.header(id: 530, section: .glassClarity, text: s("Ayu.Effects.GlassClarity")))
         entries.append(.slider(id: 531, section: .glassClarity, key: .glassClarity, value: ayuEffectsPercent(effects.glassClarity)))
-        entries.append(.header(id: 540, section: .glassBlur, text: s("Ayu.Effects.GlassBlur")))
-        entries.append(.slider(id: 541, section: .glassBlur, key: .glassBlur, value: ayuEffectsPercent(effects.glassBlur)))
-        entries.append(.footer(id: 542, section: .glassBlur, text: s("Ayu.Effects.GlassTuneInfo")))
+        if !effects.usesNativeGlassBubbles {
+            entries.append(.header(id: 540, section: .glassBlur, text: s("Ayu.Effects.GlassBlur")))
+            entries.append(.slider(id: 541, section: .glassBlur, key: .glassBlur, value: ayuEffectsPercent(effects.glassBlur)))
+            entries.append(.footer(id: 542, section: .glassBlur, text: s("Ayu.Effects.GlassTuneInfo")))
+        }
     }
 
     entries.append(.header(id: 600, section: .animations, text: s("Ayu.Effects.AnimationsSection")))

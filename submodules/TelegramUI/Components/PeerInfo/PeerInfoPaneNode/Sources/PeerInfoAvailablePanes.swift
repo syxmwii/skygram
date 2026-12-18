@@ -43,6 +43,16 @@ public func peerInfoPanesWithWall(_ panes: [PeerInfoPaneKey]?, isMyProfile: Bool
     return result
 }
 
+/// Keep Telegram's initial tab and the order of its existing tabs. A book
+/// doesn't require either a personal channel or a shared media history.
+public func peerInfoPanesWithGuestbook(_ panes: [PeerInfoPaneKey]?) -> [PeerInfoPaneKey]? {
+    guard var result = panes, !result.contains(.guestbook) else { return panes }
+    let anchor = result.firstIndex(of: .wall) ?? result.firstIndex(of: .media)
+    let index = anchor.map { $0 + 1 } ?? result.prefix { $0 == .stories || $0 == .gifts }.count
+    result.insert(.guestbook, at: min(result.count, max(1, index)))
+    return result
+}
+
 /// Whether the profile has stories, for its tabs: the cached answer when there is one. A story list never cached (nil)
 /// is unknown while the screen waits for it (today's screen, whose `ready` waits on it), and no stories otherwise (v2:
 /// the user's decision of 2026-11-12, "If a profile's story list has never been cached, then don't wait"); Posts is then

@@ -100,7 +100,7 @@ func openResolvedUrlImpl(
                 progress: progress, completion: completion, botConfirmed: true
             )
         })
-        present(alert, nil)
+        if let alert { present(alert, nil) }
         return
     }
     switch resolvedUrl {

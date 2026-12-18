@@ -4438,6 +4438,72 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         return nil
     }
     
+    /// Freeze just the selected rows. A separate interaction keeps the live selection,
+    /// playback and search highlights out of the image, even for an offscreen album.
+    func exportChatImage(messages: [EngineMessage], present: @escaping (ViewController) -> Void) -> Bool {
+        guard let first = messages.first, let history = self.listedHistoryView,
+              let imageExport = SkygramChatExportHooks.imageExport else { return false }
+        let data = self.currentPresentationData
+        let context = self.context
+        let location = self.chatLocation
+        let associatedData = history.associatedData
+        let ids = Set(messages.map(\.id))
+        var metadata: [MessageId: (Bool, ChatMessageEntryAttributes, EngineMessageHistoryEntryLocation?)] = [:]
+        for entry in history.filteredEntries {
+            switch entry {
+            case let .MessageEntry(message, _, read, position, _, attributes) where ids.contains(message.id):
+                metadata[message.id] = (read, attributes, position)
+            case let .MessageGroupEntry(_, group, _):
+                for (message, read, _, attributes, position) in group where ids.contains(message.id) {
+                    metadata[message.id] = (read, attributes, position)
+                }
+            default:
+                break
+            }
+        }
+        // Group only the checked members of an album. Never expand a selection from history.
+        var groups: [[EngineMessage]] = []
+        for message in messages {
+            if let key = message._asMessage().groupingKey, let previous = groups.last?.last,
+               previous.id.namespace == message.id.namespace, previous._asMessage().groupingKey == key {
+                groups[groups.count - 1].append(message)
+            } else {
+                groups.append([message])
+            }
+        }
+        imageExport(context, data, self.bounds.size, { background in
+            guard let preview = context.sharedContext.makeChatMessagePreviewItem(
+                context: context, messages: [first], theme: data.theme.theme, strings: data.strings,
+                wallpaper: data.theme.wallpaper, fontSize: data.fontSize, chatBubbleCorners: data.chatBubbleCorners,
+                dateTimeFormat: data.dateTimeFormat, nameOrder: data.nameDisplayOrder, forcedResourceStatus: nil,
+                tapMessage: nil, clickThroughMessage: nil, backgroundNode: background, availableReactions: associatedData.availableReactions,
+                accountPeer: associatedData.accountPeer, isCentered: false, isPreview: false, isStandalone: false,
+                rank: nil, rankRole: nil, isGiftMessageComposerPreview: false, activateGiftMessageInput: nil
+            ) as? ChatMessageItemImpl else { return [] }
+            let interaction = preview.controllerInteraction
+            interaction.isImageExport = true
+            // Telegram's rotated history lays out the newest row first.
+            return groups.reversed().map { group in
+                let rows = group.map { message -> (EngineRawMessage, Bool, ChatHistoryMessageSelection, ChatMessageEntryAttributes, EngineMessageHistoryEntryLocation?) in
+                    let entry = metadata[message.id]
+                    var attributes = entry?.1 ?? ChatMessageEntryAttributes()
+                    attributes.isPlaying = false
+                    attributes.updatingMedia = nil
+                    return (message._asMessage(), entry?.0 ?? false, .none, attributes, entry?.2)
+                }
+                let content: ChatMessageItemContent
+                if rows.count == 1 {
+                    let row = rows[0]
+                    content = .message(message: row.0, read: row.1, selection: .none, attributes: row.3, location: row.4)
+                } else {
+                    content = .group(messages: rows)
+                }
+                return ChatMessageItemImpl(presentationData: data, context: context, chatLocation: location, associatedData: associatedData, controllerInteraction: interaction, content: content, disableDate: true)
+            }
+        }, present)
+        return true
+    }
+
     public func messageGroupInCurrentHistoryView(_ id: MessageId) -> [Message]? {
         if let historyView = self.historyView {
             for entry in historyView.filteredEntries {

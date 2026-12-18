@@ -337,6 +337,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var moreBarButton: MoreHeaderButton
     var moreInfoNavigationButton: ChatNavigationButton?
     var nortGramSelectingForExport = false
+    var nortGramExportRequestInFlight = false
     lazy var nortGramExportButton = UIBarButtonItem(image: UIImage(systemName: "photo.on.rectangle"), style: .plain, target: self, action: #selector(self.nortGramExportSelection))
     lazy var skygramHeaderSearchButton = UIBarButtonItem(barButtonSystemItem: .search, target: self, action: #selector(self.skygramSearchFromHeader))
     

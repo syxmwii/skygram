@@ -597,6 +597,7 @@ func updateChatPresentationInterfaceStateImpl(
         if case .messageOptions = selfController.subject {
             titleTransition = titleTransition.withAnimation(.none)
         }
+        let previousPortraitHeight = chatTitleView.portraitHeaderHeight
         let isChatTitleViewUpdated = chatTitleView.update(
             context: selfController.context,
             theme: selfController.presentationData.theme,
@@ -613,6 +614,9 @@ func updateChatPresentationInterfaceStateImpl(
         )
         if isChatTitleViewUpdated {
             forceLayout = true
+        }
+        if selfController.isNodeLoaded, previousPortraitHeight != chatTitleView.portraitHeaderHeight {
+            selfController.requestLayout(transition: transition)
         }
     }
     

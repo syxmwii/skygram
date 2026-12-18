@@ -587,6 +587,8 @@ private final class PeerInfoPendingPane {
                 expandIfNeeded()
             }
             paneNode = chatPaneNode
+        case .guestbook:
+            paneNode = PeerInfoGuestbookPaneNode(context: context, peerId: peerId, expandIfNeeded: expandIfNeeded)
         case .wall:
             paneNode = PeerInfoWallPaneNode(context: context, peerId: peerId, channel: data.personalChannel?.peer.peer, wallpaper: chatExternalWallpaper, navigationController: chatControllerInteraction.navigationController, expandIfNeeded: expandIfNeeded)
         case .polls:
@@ -1102,10 +1104,18 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
             }
         }
         
+        if previousAvailablePanes?.contains(.guestbook) == true && !availablePanes.contains(.guestbook) {
+            self.pendingPanes.removeValue(forKey: .guestbook)?.pane.removeFromContainer()
+            self.currentPanes.removeValue(forKey: .guestbook)?.removeFromContainer()
+            if self.pendingSwitchToPaneKey == .guestbook {
+                self.pendingSwitchToPaneKey = nil
+            }
+        }
         let previousPaneKeys = Set<PeerInfoPaneKey>(self.currentPanes.keys)
         
         let previousCurrentPaneKey = self.currentPaneKey
-        var updateCurrentPaneStatus = self.currentPaneKey == .wall && !hasWall
+        var updateCurrentPaneStatus = (self.currentPaneKey == .wall && !hasWall)
+            || (self.currentPaneKey == .guestbook && !availablePanes.contains(.guestbook))
         
         if let previousAvailablePanes, !previousAvailablePanes.contains(.stories), availablePanes.contains(.stories), peerInfoSelectsAppearingStories(self.storiesAppearing, userSwitchedTabs: self.userSwitchedTabs) {
             self.pendingSwitchToPaneKey = .stories
@@ -1392,6 +1402,9 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
         for (key, pane) in self.currentPanes {
             // A pager: only the current pane is read; its neighbours are laid out off screen beside it.
             pane.node.accessibilityElementsHidden = key != self.currentPaneKey
+            if key == self.currentPaneKey, let guestbook = pane.node as? PeerInfoGuestbookPaneNode {
+                guestbook.loadIfNeeded()
+            }
             if let index = availablePanes.firstIndex(of: key), let updatedCurrentIndex = updatedCurrentIndex {
                 var paneWasAdded = false
                 if pane.node.supernode == nil {
@@ -1512,6 +1525,9 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
                     case .gifs:
                         content = .title(HorizontalTabsComponent.Tab.Title(text: presentationData.strings.PeerInfo_PaneGifs, entities: [], enableAnimations: false))
                         canReorder = self.peerId.namespace == Namespaces.Peer.CloudChannel
+                    case .guestbook:
+                        let title = presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Гостевая книга" : "Guestbook"
+                        content = .title(HorizontalTabsComponent.Tab.Title(text: title, entities: [], enableAnimations: false))
                     case .wall:
                         let title = presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Стена" : "Wall"
                         content = .title(HorizontalTabsComponent.Tab.Title(text: title, entities: [], enableAnimations: false))

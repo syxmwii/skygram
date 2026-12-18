@@ -1,3 +1,4 @@
+import {guestbook} from "./guestbook.mjs"
 import {services} from "./services.mjs"
 const roles = new Set(["owner", "admin", "developer", "support", "tester", "designer", "premium", "early", "member", "none"])
 const reply = (value, status = 200) => Response.json(value, {status, headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})
@@ -48,6 +49,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     const path = url.pathname
+    if (path.startsWith("/v1/guestbooks/")) return guestbook(request, env, digest)
     if (path === "/v1/updates/custom") {
       if (request.method === "GET") {
         const manifest = await env.BADGES.get(updateManifestKey)

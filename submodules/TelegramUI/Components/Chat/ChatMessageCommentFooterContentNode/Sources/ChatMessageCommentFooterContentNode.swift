@@ -642,6 +642,17 @@ public final class ChatMessageCommentFooterContentNode: ChatMessageBubbleContent
     override public func tapActionAtPoint(_ point: CGPoint, gesture: TapLongTapOrDoubleTapGesture, isEstimating: Bool) -> ChatMessageBubbleContentTapAction {
         if let glassView = self.glassView {
             if glassView.frame.contains(point) {
+                // In bubbleless mode the capsule is a UIKit control outside the
+                // regular AsyncDisplayKit button node. The parent message
+                // recognizer used to see `.ignore` here and consume the tap
+                // without forwarding it to the control, so comments could not
+                // be opened. Keep long-press handling on the message, while a
+                // normal tap uses the same native reply-thread action.
+                if case .tap = gesture {
+                    return ChatMessageBubbleContentTapAction(content: .custom({ [weak self] in
+                        self?.buttonPressed()
+                    }), hasLongTapAction: false)
+                }
                 return ChatMessageBubbleContentTapAction(content: .ignore)
             }
             return ChatMessageBubbleContentTapAction(content: .none)

@@ -9,7 +9,9 @@ private func ayuSmooth(_ value: CGFloat) -> CGFloat {
     return t * t * (3.0 - 2.0 * t)
 }
 
-private let ayuLyricsRenderQueue = DispatchQueue(label: "ayu.lyrics.render", qos: .userInitiated)
+// Blur is decorative work. It must not compete with the audio render thread or
+// the system screenshot compositor when a long lyrics page is visible.
+private let ayuLyricsRenderQueue = DispatchQueue(label: "ayu.lyrics.render", qos: .utility)
 private let ayuLyricsCIContext = CIContext(options: [.useSoftwareRenderer: false])
 
 private struct AyuLyricSpring {
@@ -261,11 +263,13 @@ final class AyuLyricLineView: UIView {
     private(set) var contentHeight: CGFloat = 0.0
     private var layoutWidth: CGFloat = 0.0
     private var blurGeneration = 0
+    private var blurWorkPending = false
     private var blurInsets = UIEdgeInsets()
     private var appliedBlur: CGFloat = -1.0
     private var appliedDim: Float = -1.0
     private var isLit = false
     private var fontSize: CGFloat = 31.0
+    private var renderScale: CGFloat = 2.0
     private var lastStep: CFTimeInterval = 0.0
     private var appliedScale: CGFloat = -1.0
     var isUnsynced = false
@@ -433,6 +437,7 @@ final class AyuLyricLineView: UIView {
         }
         self.words = []
         self.fontSize = font.pointSize
+        self.renderScale = scale
         let lead = self.place(words: self.line.words, font: font, width: width, originY: 0.0, scale: scale, alignRight: self.line.isOpposite)
         var height = lead.height
         var all: [(AyuLyricWord, CGRect, CGImage, Int)] = lead.placed.map { ($0.0, $0.1, $0.2, 0) }
@@ -476,13 +481,26 @@ final class AyuLyricLineView: UIView {
         }
         self.contentHeight = height
         self.appliedDim = -1.0
-        self.generateBlur(placed: all.map { ($0.1, $0.2) }, size: CGSize(width: width, height: self.contentHeight), scale: scale)
+        // Do not enqueue a blur for every line while the whole song is laid
+        // out. `setAppearance` requests it lazily for visible lines only.
+        self.blurGeneration += 1
+        self.blurWorkPending = false
+        self.blurredView.image = nil
         return self.contentHeight
     }
 
-    private func generateBlur(placed: [(CGRect, CGImage)], size: CGSize, scale: CGFloat) {
+    private func generateBlurIfNeeded(placed: [(CGRect, CGImage)], size: CGSize, scale: CGFloat) {
+        guard !self.blurWorkPending, self.blurredView.image == nil, !placed.isEmpty else {
+            return
+        }
+        // At elevated thermal states the blur is the first effect to give up.
+        // The crisp text remains readable and the audio path stays responsive.
+        if ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical {
+            return
+        }
         self.blurGeneration += 1
         let generation = self.blurGeneration
+        self.blurWorkPending = true
         let radius: CGFloat = 5.0
         let margin = radius * 3.0
         self.blurInsets = UIEdgeInsets(top: -margin, left: -margin, bottom: -margin, right: -margin)
@@ -516,6 +534,7 @@ final class AyuLyricLineView: UIView {
                 guard let self, self.blurGeneration == generation else {
                     return
                 }
+                self.blurWorkPending = false
                 self.blurredView.image = image
                 self.setNeedsLayout()
             }
@@ -534,7 +553,7 @@ final class AyuLyricLineView: UIView {
         }
     }
 
-    func setAppearance(blur: CGFloat, isActive: Bool, animated: Bool) {
+    func setAppearance(blur: CGFloat, isActive: Bool, animated: Bool, prepareBlur: Bool = true) {
         let dim: Float = self.isUnsynced ? 1.0 : (isActive ? 0.42 : 0.32)
         if dim != self.appliedDim {
             self.appliedDim = dim
@@ -543,6 +562,15 @@ final class AyuLyricLineView: UIView {
             }
         }
         let value = (blur * 20.0).rounded() / 20.0
+        if value > 0.0 && prepareBlur && self.blurredView.image == nil {
+            let placed = self.words.compactMap { word -> (CGRect, CGImage)? in
+                guard let image = word.dim.contents as? CGImage else {
+                    return nil
+                }
+                return (word.frame, image)
+            }
+            self.generateBlurIfNeeded(placed: placed, size: CGSize(width: self.layoutWidth, height: self.contentHeight), scale: self.renderScale)
+        }
         let scale: CGFloat = (self.isUnsynced || isActive || self.line.isInterlude) ? 1.0 : 0.95
         if value == self.appliedBlur && scale == self.appliedScale {
             return
@@ -987,9 +1015,11 @@ final class AyuMusicPlayerLyricsView: UIView, UIScrollViewDelegate {
         guard let lyrics = self.lyrics else {
             return
         }
+        let visibleTop = self.scrollView.contentOffset.y - 120.0
+        let visibleBottom = self.scrollView.contentOffset.y + self.scrollView.bounds.height + 120.0
         for view in self.lineViews {
             if !lyrics.isSynced {
-                view.setAppearance(blur: 0.0, isActive: true, animated: false)
+                view.setAppearance(blur: 0.0, isActive: true, animated: false, prepareBlur: false)
                 view.fillAll()
                 continue
             }
@@ -1004,7 +1034,9 @@ final class AyuMusicPlayerLyricsView: UIView, UIScrollViewDelegate {
                     }
                 }
             }
-            view.setAppearance(blur: blur, isActive: view.index == self.activeIndex, animated: animated)
+            let frame = view.index < self.lineFrames.count ? self.lineFrames[view.index] : .zero
+            let prepareBlur = frame.maxY >= visibleTop && frame.minY <= visibleBottom
+            view.setAppearance(blur: blur, isActive: view.index == self.activeIndex, animated: animated, prepareBlur: prepareBlur)
         }
     }
 

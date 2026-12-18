@@ -665,7 +665,7 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
     }, toggleBubbleMode: { value in
         let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
             var current = current
-            current.chatBubbleSettings.bubbleMode = value
+            current.setMessageBubbleMode(value)
             return current
         }).start()
     }, toggleNightTheme: { value in

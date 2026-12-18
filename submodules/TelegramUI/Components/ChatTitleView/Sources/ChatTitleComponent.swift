@@ -122,6 +122,15 @@ struct ChatTitlePortraitLayout {
 }
 
 public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTitleView {
+    public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard super.point(inside: point, with: event) else { return false }
+        // A wide name below the photo must leave the buttons beside the photo tappable.
+        if self.bounds.height >= ChatTitlePortraitLayout.height, self.portraitHeaderHeight != nil, point.y < 50 {
+            return abs(point.x - self.bounds.midX) <= 22
+        }
+        return true
+    }
+
     public var portraitHeaderHeight: CGFloat? {
         guard let data = self.contentData, self.portraitAction != nil,
               chatTitlePortraitPeer(context: data.context, content: data.content, leadingIcon: data.leadingIcon) != nil else { return nil }
@@ -406,6 +415,9 @@ public final class ChatTitleComponent: Component {
     public let dateTimeFormat: PresentationDateTimeFormat
     public let nameDisplayOrder: PresentationPersonNameOrder
     public let displayBackground: Bool
+    private let titleStyle = SkygramDesignPart.chatTitle.style
+    private let styledTitle = SkygramStyledSurface.title.enabled
+    private let showsPortrait = (SkygramStyledSurface.title.enabled && SkygramDesignPart.chatTitle.style == .iMessage && SkygramChatFeature.titlePortrait.enabled) || SkygramDetail.centerPortrait.enabled
     public let content: ChatTitleContent
     /// Bubble mode off: a title that is only a label (how many messages are selected, forward options…) is not a
     /// button, so it stands without the glass a tappable title has.
@@ -472,6 +484,9 @@ public final class ChatTitleComponent: Component {
             return false
         }
         if lhs.displayBackground != rhs.displayBackground {
+            return false
+        }
+        if lhs.titleStyle != rhs.titleStyle || lhs.styledTitle != rhs.styledTitle || lhs.showsPortrait != rhs.showsPortrait || (lhs.portraitTapped == nil) != (rhs.portraitTapped == nil) {
             return false
         }
         if lhs.labelsWithoutGlass != rhs.labelsWithoutGlass {
@@ -816,9 +831,23 @@ public final class ChatTitleComponent: Component {
                            peerView.peerId == user.id, !user.id.isRepliesOrVerificationCodes, !user.id.isTelegramNotifications {
                             let id = user.id.id._internalGetInt64Value()
                             NortGramBadges.refresh(id) { [weak self] in self?.state?.updated(transition: .immediate) }
-                            let suffix = SkygramStreakStore.suffix(account: component.context.account.id.int64, peer: user.id.toInt64()) + NortGramBadges.icons(id)
-                            if !suffix.isEmpty {
-                                titleSegments.append(AnimatedTextComponent.Item(id: AnyHashable("ng-status"), isUnbreakable: true, content: .text(suffix)))
+                            let streak = SkygramStreakStore.suffix(account: component.context.account.id.int64, peer: user.id.toInt64())
+                            if !streak.isEmpty {
+                                titleSegments.append(AnimatedTextComponent.Item(id: AnyHashable("ng-streak"), isUnbreakable: true, content: .text(streak)))
+                            }
+                            // Use the same vector badge assets as profile headers. The older title view rendered
+                            // these as emoji, which made the modern glass header show no NortGram SVG badges.
+                            for (index, role) in NortGramBadges.activeRoles(id).prefix(3).enumerated() {
+                                titleSegments.append(AnimatedTextComponent.Item(
+                                    id: AnyHashable("ng-badge-\(index)-\(role)"),
+                                    isUnbreakable: true,
+                                    content: .icon(NortGramBadges.assetName(for: role), tint: false, offset: CGPoint(x: 0.0, y: 1.0), scaleFactor: 0.72)
+                                ))
+                                titleSegments.append(AnimatedTextComponent.Item(
+                                    id: AnyHashable("ng-badge-space-\(index)"),
+                                    isUnbreakable: true,
+                                    content: .text(" ")
+                                ))
                             }
                         }
                         let isTopicTitle = customTitle != nil && hidePeerStatus
@@ -1603,7 +1632,7 @@ public final class ChatTitleComponent: Component {
             }
             contentSize.height += subtitleSize.height
             
-            let pillWidth = contentSize.width + containerSideInset * 2
+            let pillWidth = min(max(0, availableSize.width - portraitInset), contentSize.width + containerSideInset * 2)
             let containerFrame: CGRect
             let resultSize: CGSize
             if let portraitPeer {

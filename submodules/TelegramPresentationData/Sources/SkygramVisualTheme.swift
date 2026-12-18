@@ -278,7 +278,22 @@ func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) ->
         return palette
     }
     let tab = resolve(.tabBar).rootController.tabBar
-    let messages = bubbleless ? theme.chat : resolve(.messages).chat
+    let messages: PresentationThemeChat
+    if bubbleless {
+        let accent = base.list.itemAccentColor
+        let text = base.list.itemPrimaryTextColor
+        let secondary = base.list.itemSecondaryTextColor
+        let outgoing = theme.chat.message.outgoing.withUpdated(
+            primaryTextColor: text, secondaryTextColor: secondary, linkTextColor: accent,
+            linkHighlightColor: accent.withAlphaComponent(0.18), accentTextColor: accent,
+            accentControlColor: accent, mediaActiveControlColor: accent,
+            mediaInactiveControlColor: accent.withAlphaComponent(0.4), pendingActivityColor: secondary,
+            fileTitleColor: accent, fileDescriptionColor: secondary, fileDurationColor: secondary
+        )
+        messages = theme.chat.withUpdated(message: theme.chat.message.withUpdated(outgoing: outgoing, outgoingCheckColor: accent))
+    } else {
+        messages = resolve(.messages).chat
+    }
     let composer = resolve(.composer).chat
     let chat = messages.withUpdated(inputPanel: composer.inputPanel, inputMediaPanel: composer.inputMediaPanel, inputButtonPanel: composer.inputButtonPanel)
     let navigation = resolve(.navigation).rootController

@@ -51,6 +51,7 @@ swift_library(
         "//submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode",
         "//submodules/PhotoResources",
         "//submodules/PresentationDataUtils",
+        "//submodules/PromptUI:PromptUI",
         "//submodules/RadialStatusNode",
         "//submodules/SoftwareVideo",
         "//submodules/SSignalKit/SwiftSignalKit",

@@ -12,12 +12,33 @@ class AITests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             # The default route is keyless and should be usable on a fresh install.
             url, key, model = t.config()
-        self.assertEqual((url, key, model), (t.DEFAULT_ENDPOINT, '', 'openai/gpt-6-luna-classic'))
+        self.assertEqual((url, key, model), ('http://127.0.0.1:18081/v1/chat/completions', '', 'nortgram'))
 
     def test_partial_configuration_is_disabled(self):
-        with patch.dict(os.environ, {'NORTGRAM_AI_ENDPOINT': t.DEFAULT_ENDPOINT}, clear=True), self.assertRaises(t.Problem) as ctx:
+        with patch.dict(os.environ, {'NORTGRAM_AI_ENDPOINT': 'https://example.org/v1/chat/completions'}, clear=True), self.assertRaises(t.Problem) as ctx:
             t.config()
         self.assertEqual(ctx.exception.status, 503)
+
+    def test_local_request(self):
+        response = io.BytesIO(b'{"choices":[{"message":{"content":"OK"}}]}')
+        with patch.dict(os.environ, {}, clear=True), patch.object(t, 'reserve_quota'), patch.object(t, 'build_opener') as opener:
+            opener.return_value.open.return_value = response
+            t.chat(SimpleNamespace(send_json=lambda *args: None), {'messages': [{'role': 'user', 'content': 'OK'}], 'model': 'override'})
+            req = opener.return_value.open.call_args.args[0]
+            self.assertEqual(req.full_url, t.LOCAL_ENDPOINT)
+            self.assertFalse(req.has_header('Authorization'))
+            self.assertEqual(json.loads(req.data)['model'], 'nortgram')
+
+    def test_explicit_config(self):
+        with patch.dict(os.environ, {'NORTGRAM_AI_KEY':'server', 'NORTGRAM_AI_MODEL':'text', 'NORTGRAM_AI_ENDPOINT':'https://example.org/chat'}):
+            self.assertEqual(t.config(), ('https://example.org/chat','server','text'))
+            os.environ['NORTGRAM_AI_ENDPOINT'] = 'http://example.org/chat'
+            with self.assertRaises(t.Problem):
+                t.config()
+
+    def test_local_history(self):
+        context = [{'role':'system','content':'Prompt'}, {'role':'user','content':'x'*9000}, {'role':'assistant','content':'y'}, {'role':'user','content':'last'}]
+        self.assertEqual([m['content'] for m in t.local_context(context)], ['Prompt','last'])
 
     def test_proxy(self):
         response = io.BytesIO(b'{"choices":[{"message":{"content":"OK"}}]}')

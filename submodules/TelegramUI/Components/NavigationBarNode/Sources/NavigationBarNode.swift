@@ -551,7 +551,12 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
         }
         let size = layout.size
         // An expanded chat title gets its own vertical space. The back and action buttons keep their normal row.
-        let nominalHeight = titleView is NavigationBarGlassPillTitleView ? max(NavigationBarNode.nominalHeight, layout.defaultHeight) : NavigationBarNode.nominalHeight
+        // The portrait header advertises its height before layout. Use it here too, otherwise the title is measured
+        // at the ordinary 56pt row and its centered avatar is silently collapsed back into the glass pill.
+        let portraitHeight = (titleView as? NavigationBarGlassPillTitleView)?.portraitHeaderHeight ?? 0.0
+        let nominalHeight = titleView is NavigationBarGlassPillTitleView
+            ? max(NavigationBarNode.nominalHeight, layout.defaultHeight, portraitHeight)
+            : NavigationBarNode.nominalHeight
 
         var leftTitleInset: CGFloat = layout.leftInset
         var rightTitleInset: CGFloat = layout.rightInset
@@ -572,6 +577,12 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
             var titleViewTransition = transition
             if titleView.frame.isEmpty {
                 titleViewTransition = .immediate
+            }
+            if portraitHeight > 0.0, nominalHeight >= portraitHeight {
+                // The photo stays on the chat's centreline even with an unread counter or extra actions.
+                // The name is below the buttons, so their unequal widths must not push the title sideways.
+                leftTitleInset = layout.leftInset + 16
+                rightTitleInset = layout.rightInset + 16
             }
             let titleSize = titleView.updateLayout(availableSize: CGSize(width: max(0.0, size.width - leftTitleInset - rightTitleInset), height: nominalHeight), transition: titleViewTransition)
             let titleX = navigationBarTitleViewOriginX(width: size.width, leftInset: layout.leftInset, rightInset: layout.rightInset, leftTitleInset: leftTitleInset, rightTitleInset: rightTitleInset, titleWidth: titleSize.width)

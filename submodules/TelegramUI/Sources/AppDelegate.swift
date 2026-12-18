@@ -1562,6 +1562,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         |> mapToSignal { sharedApplicationContext -> Signal<UnauthorizedApplicationContext?, NoError> in
             return sharedApplicationContext.sharedContext.activeAccountContexts
             |> map { primary, accounts, auth -> (AccountContext?, UnauthorizedAccount, [AccountContext])? in
+                NortGramSetupState.observe(hasAccounts: primary != nil || !accounts.isEmpty, loggingIn: auth != nil)
                 if let auth = auth {
                     return (primary, auth, Array(accounts.map({ $0.1 })))
                 } else {
@@ -1669,8 +1670,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                         return AyuMusicPlayerController.spotify(context: context, parentNavigationController: navigationController)
                     }
                     SkygramChatExportHooks.report = skygramChatReport
-                    SkygramChatExportHooks.imageExport = { context, peerId, messages, present in
-                        skygramPresentImageExport(context: context, peerId: peerId, messages: messages, present: present)
+                    SkygramChatExportHooks.imageExport = { context, data, viewport, makeItems, present in
+                        skygramPresentImageExport(context: context, data: data, viewport: viewport, makeItems: makeItems, present: present)
                     }
                     SkygramChatExportHooks.historyExport = { context, peerId, title, present in
                         ayuGramExportChat(context: context, peerId: peerId, title: title, present: present)
@@ -1685,6 +1686,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     self.mainWindow.debugAction = nil
                     self.mainWindow.viewController = context.rootController
                     ayuGramFloatingMove(to: context.rootController)
+                    if NortGramSetupState.isPending() {
+                        // Keep Telegram's authorization, security and permission overlays above setup.
+                        let setup = nortGramFirstSetupController(context: context.context)
+                        setup.navigationPresentation = .modal
+                        context.rootController.pushViewController(setup, animated: false)
+                    }
                     
                     #if DEBUG
                     if firstTime {

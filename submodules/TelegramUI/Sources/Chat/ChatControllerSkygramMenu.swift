@@ -460,11 +460,14 @@ extension ChatControllerImpl {
     }
 
     @objc func nortGramExportSelection() {
-        guard self.nortGramAllowsImageExport, let peerId = self.chatLocation.peerId,
+        guard !self.nortGramExportRequestInFlight, self.nortGramSelectingForExport, self.nortGramAllowsImageExport, let peerId = self.chatLocation.peerId,
               let ids = self.selectedMessageIds, !ids.isEmpty else { return }
+        self.nortGramExportRequestInFlight = true
         let _ = (self.context.engine.data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Messages.Message.init)))
         |> deliverOnMainQueue).startStandalone(next: { [weak self] result in
-            guard let self, self.nortGramAllowsImageExport, self.selectedMessageIds == ids, self.chatLocation.peerId == peerId else { return }
+            guard let self else { return }
+            self.nortGramExportRequestInFlight = false
+            guard self.nortGramSelectingForExport, self.nortGramAllowsImageExport, self.selectedMessageIds == ids, self.chatLocation.peerId == peerId else { return }
             let messages: [EngineMessage] = result.values.compactMap { $0 }
             guard messages.count == ids.count, messages.allSatisfy({ message in
                 message.id.peerId == peerId && !message.containsSecretMedia && !message.flags.contains(.CopyProtected) && !message._asMessage().isCopyProtected()
@@ -474,9 +477,14 @@ extension ChatControllerImpl {
                 self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: ru ? "Снимите выделение с защищённых, служебных или недоступных сообщений." : "Deselect protected, service or unavailable messages.", timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in true }), in: .current)
                 return
             }
-            SkygramChatExportHooks.imageExport?(self.context, peerId, messages.sorted { $0.index < $1.index }, { [weak self] controller in
+            let started = self.chatDisplayNode.historyNode.exportChatImage(messages: messages.sorted { $0.index < $1.index }, present: { [weak self] controller in
                 self?.push(controller)
             })
+            if !started {
+                let ru = self.presentationData.strings.baseLanguageCode.hasPrefix("ru")
+                let text = ru ? "Не удалось открыть экспорт. Дождитесь загрузки чата и повторите попытку." : "Couldn't start export. Wait for the chat to load and try again."
+                self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in true }), in: .current)
+            }
         })
     }
 }

@@ -845,6 +845,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     private var clippingNode: ChatMessageBubbleClippingNode
     /// Without bubbles, a card's outline (polls, checklists, giveaways, calls); nil for every other message.
     private var bubblelessCardOutlineNode: ASImageNode?
+    private var bubblelessMessageOutline: SimpleShapeLayer?
     /// Without bubbles, the torn edges of the strip the chat tears around content this build cannot show (see
     /// `updateBubblelessTear`); nil for every other message.
     private var bubblelessTearLayer: SimpleShapeLayer?
@@ -4393,6 +4394,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             )
             layoutInsets.top += rhythm.top
             layoutInsets.bottom += rhythm.bottom
+            if item.presentationData.chatBubbleCorners.bubblelessOutline, bubbleStyle == .bubbleless, !hasInstantVideo {
+                // Leave room for the lifted text's vertical insets even between merged lines.
+                layoutInsets.top += 3
+                layoutInsets.bottom += 3
+            }
         }
         
         layoutSize.height += layoutInsets.top + layoutInsets.bottom
@@ -4620,18 +4626,18 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         strongSelf.mainContextSourceNode.contentNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)
         strongSelf.contentContainersWrapperNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)
         
-        // MARK: Swiftgram streak — visible messages feed the local day counter.
-        SkygramStreakRecorder.record(
-            account: item.context.account.id.int64,
-            peer: item.message.id.peerId.toInt64(),
-            messageId: item.message.id.id,
-            timestamp: item.message.timestamp,
-            outgoing: !item.message.flags.contains(.Incoming),
-            isService: item.message.media.contains(where: { $0 is TelegramMediaAction })
-        )
-        // MARK: Swiftgram anti-spam — a stop word in an incoming message mutes its chat for a year.
-        if item.message.flags.contains(.Incoming), !item.message.text.isEmpty, SkygramSpamFilter.matches(item.message.text), SkygramSpamFilter.shouldMute(peerId: item.message.id.peerId.toInt64()) {
-            let _ = item.context.engine.peers.updatePeerMuteSetting(peerId: item.message.id.peerId, threadId: nil, muteInterval: 31536000).startStandalone()
+        if !item.controllerInteraction.isImageExport {
+            SkygramStreakRecorder.record(
+                account: item.context.account.id.int64,
+                peer: item.message.id.peerId.toInt64(),
+                messageId: item.message.id.id,
+                timestamp: item.message.timestamp,
+                outgoing: !item.message.flags.contains(.Incoming),
+                isService: item.message.media.contains(where: { $0 is TelegramMediaAction })
+            )
+            if item.message.flags.contains(.Incoming), !item.message.text.isEmpty, SkygramSpamFilter.matches(item.message.text), SkygramSpamFilter.shouldMute(peerId: item.message.id.peerId.toInt64()) {
+                let _ = item.context.engine.peers.updatePeerMuteSetting(peerId: item.message.id.peerId, threadId: nil, muteInterval: 31536000).startStandalone()
+            }
         }
         strongSelf.appliedItem = item
         strongSelf.appliedForwardInfo = ChatMessageAppliedForwardInfo(messageId: item.content.firstMessage.id, source: forwardSource, authorSignature: forwardAuthorSignature)
@@ -4685,11 +4691,14 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         if item.presentationData.theme.theme.forceSync {
             legacyTransition = .immediate
         }
-        strongSelf.backgroundNode.setType(type: backgroundType, highlighted: false, graphics: graphics, maskMode: strongSelf.backgroundMaskMode, hasWallpaper: hasWallpaper, transition: legacyTransition, backgroundNode: presentationContext.backgroundNode)
+        // Keep the original merge geometry for selection, media clipping and the context menu.
+        // Plain outgoing messages need no fill, outline, shadow or glass in the resting state.
+        let renderedType: ChatMessageBackgroundType = !incoming && !item.presentationData.chatBubbleCorners.bubbleMode ? .none : backgroundType
+        strongSelf.backgroundNode.setType(type: renderedType, highlighted: false, graphics: graphics, maskMode: strongSelf.backgroundMaskMode, hasWallpaper: hasWallpaper, transition: legacyTransition, backgroundNode: presentationContext.backgroundNode)
         strongSelf.backgroundWallpaperNode.solidFill = bubbleFill
-        strongSelf.backgroundWallpaperNode.setType(type: backgroundType, theme: item.presentationData.theme, essentialGraphics: graphics, maskMode: strongSelf.backgroundMaskMode, backgroundNode: presentationContext.backgroundNode)
-        strongSelf.shadowNode.setType(type: backgroundType, hasWallpaper: hasWallpaper, graphics: graphics)
-        strongSelf.backgroundNode.updateAyuGramEffects(theme: item.presentationData.theme.theme)
+        strongSelf.backgroundWallpaperNode.setType(type: renderedType, theme: item.presentationData.theme, essentialGraphics: graphics, maskMode: strongSelf.backgroundMaskMode, backgroundNode: presentationContext.backgroundNode)
+        strongSelf.shadowNode.setType(type: renderedType, hasWallpaper: hasWallpaper, graphics: graphics)
+        strongSelf.backgroundNode.updateAyuGramEffects(theme: item.presentationData.theme.theme, observeChanges: !item.controllerInteraction.isImageExport)
         
         strongSelf.backgroundType = backgroundType
         
@@ -6811,6 +6820,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             strongSelf.bubblelessLift = bubblelessLift
         }
         strongSelf.bubblelessLiftHidesHeader = bubblelessLiftHidesHeader
+        strongSelf.updateBubblelessMessageOutline(item: item, backgroundFrame: backgroundFrame, rowSize: layout.contentSize, animation: animation)
         if let cardNode = strongSelf.bubblelessLiftCardNode, let bubblelessLift {
             // A message that relayouts while lifted (a reaction added as the menu closes) keeps its card fitted.
             cardNode.frame = bubblelessLift.rect
@@ -8822,17 +8832,53 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         return mediaNodeCount > 1 ? result : nil
     }
     
-    /// The fill your own message comes out on for its menu and its shape, nil where its bubble stands out from the dimmed
-    /// chat by itself (bubble mode off).
+    private func updateBubblelessMessageOutline(item: ChatMessageItem, backgroundFrame: CGRect, rowSize: CGSize, animation: ListViewItemUpdateAnimation) {
+        let corners = item.presentationData.chatBubbleCorners
+        var shape: (frame: CGRect, radii: ChatMessageBubblelessCornerRadii)?
+        if !corners.bubbleMode && corners.bubblelessOutline && !item.associatedData.hidesBubbleBackground {
+            if let outgoing = self.bubblelessContextLiftShape(item: item, backgroundFrame: backgroundFrame) {
+                shape = (outgoing.frame, outgoing.radii)
+            } else if item.bubbleStyle == .bubbleless, let lift = self.bubblelessLift, lift.hasCard, !self.bubblelessLiftHidesHeader {
+                // Polls and checklists already draw their own outline. Standalone media need no box.
+                let frame = lift.rect.intersection(CGRect(origin: .zero, size: rowSize).insetBy(dx: 1, dy: 1))
+                if !frame.isEmpty {
+                    let radius = chatMessageBubblelessLiftCornerRadius(mainRadius: corners.mainRadius, height: frame.height)
+                    shape = (frame, ChatMessageBubblelessCornerRadii(topLeft: radius, topRight: radius, bottomLeft: radius, bottomRight: radius))
+                }
+            }
+        }
+        guard let shape else {
+            self.bubblelessMessageOutline?.removeFromSuperlayer()
+            self.bubblelessMessageOutline = nil
+            return
+        }
+        let theme = item.presentationData.theme.theme
+        let outline: SimpleShapeLayer
+        let transition: ComponentTransition
+        if let current = self.bubblelessMessageOutline {
+            outline = current
+            transition = ComponentTransition(animation.transition)
+            animation.animator.updateFrame(layer: outline, frame: shape.frame, completion: nil)
+        } else {
+            outline = SimpleShapeLayer()
+            outline.frame = shape.frame
+            outline.fillColor = nil
+            outline.lineWidth = max(UIScreenPixel, 0.75)
+            self.mainContextSourceNode.contentNode.layer.insertSublayer(outline, above: self.backgroundNode.layer)
+            self.bubblelessMessageOutline = outline
+            transition = .immediate
+        }
+        outline.strokeColor = theme.list.itemPrimaryTextColor.withAlphaComponent(theme.overallDarkAppearance ? 0.30 : 0.20).cgColor
+        transition.setShapeLayerPath(layer: outline, path: bubblelessPanePath(size: shape.frame.size, radii: shape.radii))
+    }
+
+    /// The shape of a plain outgoing message, shared by its optional outline and its context menu.
     private func bubblelessContextLiftShape(item: ChatMessageItem, backgroundFrame: CGRect) -> (color: UIColor, frame: CGRect, radii: ChatMessageBubblelessCornerRadii)? {
         guard !item.presentationData.chatBubbleCorners.bubbleMode, let backgroundType = self.backgroundType, case let .outgoing(mergeType) = backgroundType else {
             return nil
         }
         let theme = item.presentationData.theme.theme
-        let fill = theme.chat.message.outgoing.bubble.withoutWallpaper.fill
-        guard let color = chatMessageBubblelessContextLiftColor(bubbleIsGray: fill[fill.count / 2].hsb.s <= 0.06, dark: theme.overallDarkAppearance, pageColor: bubblelessPageColor(theme)) else {
-            return nil
-        }
+        let color = bubblelessPageColor(theme)
         let merge: ChatMessageBubblelessBubbleMerge
         switch mergeType {
         case .None, .Extracted:

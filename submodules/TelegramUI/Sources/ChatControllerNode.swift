@@ -5893,7 +5893,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         let ayuOutgoingText = input.string
         self.botMentionCheck.set(nil)
         let draft = effectivePresentationInterfaceState.interfaceState
-        if !botChecked, draft.editMessage == nil, self.chatLocation.peerId != nil, let controller = self.controller {
+        if !botChecked, NortGramBotWarnings.needsReminder(account: self.context.account.id.int64), draft.editMessage == nil, self.chatLocation.peerId != nil, let controller = self.controller {
             let replyingToGuest = draft.replyMessageSubject != nil && (
                 effectivePresentationInterfaceState.replyMessage?.guestChatAttribute != nil ||
                 (effectivePresentationInterfaceState.replyMessage?.author as? TelegramUser)?.botInfo?.flags.contains(.isGuestChat) == true

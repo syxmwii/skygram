@@ -523,6 +523,10 @@
 "Ayu.ConfirmGifs" = "Подтверждать отправку GIF";
 "Ayu.ConfirmSticker" = "Отправить этот стикер?";
 "Ayu.ConfirmGif" = "Отправить этот GIF?";
+"NortGram.BotWarning.Title" = "Предупреждение о ботах";
+"NortGram.BotWarning.Info" = "Один раз после запуска приложения при открытии бота или отправке через него.";
+"NortGram.BotWarning.OpenAlways" = "Открыть и больше не спрашивать";
+"NortGram.BotWarning.SendAlways" = "Отправить и больше не спрашивать";
 "NortGram.BotWarning" = "Не открывайте незнакомых ботов и не отправляйте через них сообщения. За серьёзные нарушения правил Telegram может заблокировать или удалить ваш аккаунт.";
 "Ayu.Send" = "Отправить";
 "Ayu.ImportLocally" = "Импортировать локально";

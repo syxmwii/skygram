@@ -82,22 +82,24 @@ public struct PresentationChatBubbleCorners: Equatable, Hashable {
     // Mirrors PresentationChatBubbleSettings.bubbleMode. Only the app's presentation data carries false: every other
     // constructor keeps the default, so surfaces outside the chat keep their bubbles.
     public var bubbleMode: Bool
+    public var bubblelessOutline: Bool
     // Mirrors PresentationChatBubbleSettings.serifMessageFont: message text is set in New York.
     public var serifMessageText: Bool
     
-    public init(mainRadius: CGFloat, auxiliaryRadius: CGFloat, mergeBubbleCorners: Bool, hasTails: Bool = true, hidesMessageStatus: Bool = false, bubbleMode: Bool = true, serifMessageText: Bool = false) {
+    public init(mainRadius: CGFloat, auxiliaryRadius: CGFloat, mergeBubbleCorners: Bool, hasTails: Bool = true, hidesMessageStatus: Bool = false, bubbleMode: Bool = true, serifMessageText: Bool = false, bubblelessOutline: Bool = false) {
         self.mainRadius = mainRadius
         self.auxiliaryRadius = auxiliaryRadius
         self.mergeBubbleCorners = mergeBubbleCorners
         self.hasTails = hasTails
         self.hidesMessageStatus = hidesMessageStatus
         self.bubbleMode = bubbleMode
+        self.bubblelessOutline = !bubbleMode && bubblelessOutline
         self.serifMessageText = serifMessageText
     }
     
     /// The corners the app's presentation data takes from the stored settings.
     public init(settings: PresentationChatBubbleSettings) {
-        self.init(mainRadius: CGFloat(settings.mainRadius), auxiliaryRadius: CGFloat(settings.auxiliaryRadius), mergeBubbleCorners: settings.mergeBubbleCorners, bubbleMode: settings.bubbleMode, serifMessageText: settings.serifMessageFont)
+        self.init(mainRadius: CGFloat(settings.mainRadius), auxiliaryRadius: CGFloat(settings.auxiliaryRadius), mergeBubbleCorners: settings.mergeBubbleCorners, bubbleMode: settings.bubbleMode, serifMessageText: settings.serifMessageFont, bubblelessOutline: settings.bubblelessOutline)
     }
 }
 

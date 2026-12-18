@@ -1,8 +1,10 @@
 import Foundation
 import SGStrings
+import SGSimpleSettings
 import Display
 import AlertUI
 import AccountContext
+import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
 import AlertComponent
@@ -11,14 +13,41 @@ public enum NortGramBotAction {
     case open
     case send
 
-    public func alert(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, cancel: @escaping () -> Void = {}, proceed: @escaping () -> Void) -> ViewController {
+    private static weak var currentAlert: ViewController?
+
+    public func alert(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, cancel: @escaping () -> Void = {}, proceed: @escaping () -> Void) -> ViewController? {
+        let account = context.account.id.int64
+        guard NortGramBotWarnings.needsReminder(account: account) else {
+            proceed()
+            return nil
+        }
+        // A second tap while a prompt is visible must not open another dialog or send twice.
+        guard Self.currentAlert == nil else {
+            cancel()
+            return nil
+        }
         let strings = (updatedPresentationData?.initial ?? context.sharedContext.currentPresentationData.with { $0 }).strings
         let locale = strings.baseLanguageCode
         let action = self == .send ? i18n("Ayu.Send", locale) : strings.Conversation_OpenBotLinkOpen
-        return textAlertController(context: context, updatedPresentationData: updatedPresentationData, title: nil, text: i18n("NortGram.BotWarning", locale), actions: [
-            TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: cancel),
-            TextAlertAction(type: .defaultAction, title: action, action: proceed)
-        ], dismissOnOutsideTap: false)
+        let skip = self == .send ? "NortGram.BotWarning.SendAlways" : "NortGram.BotWarning.OpenAlways"
+        let controller = textAlertController(context: context, updatedPresentationData: updatedPresentationData, title: nil, text: i18n("NortGram.BotWarning", locale), actions: [
+            TextAlertAction(type: .defaultAction, title: action, action: {
+                Self.currentAlert = nil
+                NortGramBotWarnings.acknowledge(account: account)
+                proceed()
+            }),
+            TextAlertAction(type: .genericAction, title: i18n(skip, locale), action: {
+                Self.currentAlert = nil
+                NortGramBotWarnings.setEnabled(false, account: account)
+                proceed()
+            }),
+            TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: {
+                Self.currentAlert = nil
+                cancel()
+            })
+        ], actionLayout: .vertical, dismissOnOutsideTap: false)
+        Self.currentAlert = controller
+        return controller
     }
 }
 

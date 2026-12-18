@@ -2,8 +2,43 @@ import Foundation
 import XCTest
 import TelegramCore
 import TelegramUIPreferences
+import TelegramPresentationData
 
 final class BubblelessThemeSettingsTests: XCTestCase {
+    func testOutlineRoundTripAndModeSwitching() throws {
+        var settings = typicalSettings
+        let older = try XCTUnwrap(EnginePreferencesEntry(settings)?.get(PresentationThemeSettings.self))
+        XCTAssertFalse(older.chatBubbleSettings.bubblelessOutline)
+        settings.setMessageBubbleMode(false, outlined: true)
+        let decoded = try XCTUnwrap(EnginePreferencesEntry(settings)?.get(PresentationThemeSettings.self))
+        XCTAssertFalse(decoded.chatBubbleSettings.bubbleMode)
+        XCTAssertTrue(decoded.chatBubbleSettings.bubblelessOutline)
+        let outlined = PresentationChatBubbleCorners(settings: decoded.chatBubbleSettings)
+        XCTAssertTrue(outlined.bubblelessOutline)
+        settings.currentModeTheme = .builtin(.day)
+        settings.setMessageBubbleMode(false)
+        XCTAssertEqual(settings.currentModeTheme, .builtin(.day))
+        XCTAssertFalse(settings.chatBubbleSettings.bubblelessOutline)
+        XCTAssertNotEqual(outlined, PresentationChatBubbleCorners(settings: settings.chatBubbleSettings))
+        settings.setMessageBubbleMode(true, outlined: true)
+        XCTAssertTrue(settings.chatBubbleSettings.bubbleMode)
+        XCTAssertFalse(settings.chatBubbleSettings.bubblelessOutline)
+    }
+
+    func testSwitchingMessageLayoutPreservesDayAndNightAccents() {
+        var settings = typicalSettings
+        let day = settings.currentModeTheme
+        let night = settings.currentModeAutomaticThemeSwitchSetting
+        let accents = settings.themeSpecificAccentColors
+        for enabled in [false, true, false] {
+            settings.setMessageBubbleMode(enabled)
+            XCTAssertEqual(settings.chatBubbleSettings.bubbleMode, enabled)
+            XCTAssertEqual(settings.currentModeTheme, day)
+            XCTAssertEqual(settings.currentModeAutomaticThemeSwitchSetting, night)
+            XCTAssertEqual(settings.themeSpecificAccentColors, accents)
+        }
+    }
+
     func testWithBubblesTheAccessorsAreTheStoredFields() {
         var settings = typicalSettings
         XCTAssertEqual(settings.currentModeTheme, settings.theme)

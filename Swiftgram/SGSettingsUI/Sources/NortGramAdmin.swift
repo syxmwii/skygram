@@ -16,7 +16,7 @@ final class NortGramNoRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
-private struct NortGramAdminKey {
+struct NortGramAdminKey {
     let account: String
     private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "NortGram.Badges.Admin", kSecAttrAccount as String: account]

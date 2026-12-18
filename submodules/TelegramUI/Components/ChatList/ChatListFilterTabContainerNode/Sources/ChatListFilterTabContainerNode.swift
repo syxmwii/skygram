@@ -761,7 +761,15 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
         let previousContentWidth = self.scrollNode.view.contentSize.width
         
         if self.currentParams?.presentationData.theme !== presentationData.theme {
-            self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 36.0, color: presentationData.theme.chatList.itemHighlightedBackgroundColor)
+            let tokens = ThemeTokensProvider.current(dark: presentationData.theme.overallDarkAppearance, part: .chatList)
+            let selectedColor: UIColor
+            switch tokens.style {
+            case .nothing, .iMessage:
+                selectedColor = tokens.colors.accentContainer
+            default:
+                selectedColor = presentationData.theme.chatList.itemHighlightedBackgroundColor
+            }
+            self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 36.0, color: selectedColor)
         }
         
         if isReordering {

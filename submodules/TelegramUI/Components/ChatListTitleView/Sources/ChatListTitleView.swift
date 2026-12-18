@@ -11,8 +11,24 @@ import MultiAnimationRenderer
 import TelegramCore
 import ComponentDisplayAdapters
 import AccountContext
+import SGSimpleSettings
 
-private let titleFont = Font.with(size: 17.0, design: .regular, weight: .semibold, traits: [.monospacedNumbers])
+private func skygramChatListTitleFont(theme: PresentationTheme) -> UIFont {
+    let tokens = ThemeTokensProvider.current(dark: theme.overallDarkAppearance, part: .chatList)
+    let weight: UIFont.Weight
+    switch tokens.typography.chatTitle.weight {
+    case .ultraLight: weight = .ultraLight
+    case .thin: weight = .thin
+    case .light: weight = .light
+    case .medium: weight = .medium
+    case .semibold: weight = .semibold
+    case .bold: weight = .bold
+    case .heavy: weight = .heavy
+    case .black: weight = .black
+    default: weight = .regular
+    }
+    return Font.with(size: tokens.typography.chatTitle.font.pointSize, design: tokens.typography.chatTitle.isMonospaced ? .monospace : .regular, weight: weight, traits: [.monospacedNumbers])
+}
 
 public struct NetworkStatusTitle: Equatable {
     public enum Status: Equatable {
@@ -82,7 +98,7 @@ public final class ChatListTitleView: UIView, NavigationBarTitleView, Navigation
         self._title = title
         
         if self._title != oldValue {
-            self.titleNode.attributedText = NSAttributedString(string: self.title.text, font: titleFont, textColor: self.theme.rootController.navigationBar.primaryTextColor)
+            self.titleNode.attributedText = NSAttributedString(string: self.title.text, font: skygramChatListTitleFont(theme: self.theme), textColor: self.theme.rootController.navigationBar.primaryTextColor)
             self.buttonView.accessibilityLabel = self.title.text
             self.activityIndicator.isHidden = !self.title.activity
            
@@ -215,7 +231,7 @@ public final class ChatListTitleView: UIView, NavigationBarTitleView, Navigation
     public var theme: PresentationTheme {
         didSet {
             if self.theme !== oldValue {
-                self.titleNode.attributedText = NSAttributedString(string: self.title.text, font: titleFont, textColor: self.theme.rootController.navigationBar.primaryTextColor)
+                self.titleNode.attributedText = NSAttributedString(string: self.title.text, font: skygramChatListTitleFont(theme: self.theme), textColor: self.theme.rootController.navigationBar.primaryTextColor)
                 
                 self.lockView.updateTheme(self.theme)
                 

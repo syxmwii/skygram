@@ -14,7 +14,7 @@ extension ChatControllerImpl {
             guard let self, self.chatLocation == location else { return }
             proceed()
         })
-        self.present(alert, in: .window(.root))
+        if let alert { self.present(alert, in: .window(.root)) }
     }
 }
 

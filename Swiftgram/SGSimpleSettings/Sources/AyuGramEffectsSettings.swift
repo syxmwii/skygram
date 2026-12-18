@@ -45,6 +45,7 @@ public struct AyuGramEffectsSettings: Codable, Equatable {
 
     public var bubbleGlow = false
     public var glassBubbles = false
+    public var legacyGlassBubbles = false
     public var glassTinted = true
     public var glassClarity: Double = 0.54
     public var glassBlur: Double = 0.43
@@ -74,6 +75,7 @@ public struct AyuGramEffectsSettings: Codable, Equatable {
         self.backgroundRipple = try container.decodeIfPresent(Bool.self, forKey: .backgroundRipple) ?? defaults.backgroundRipple
         self.bubbleGlow = try container.decodeIfPresent(Bool.self, forKey: .bubbleGlow) ?? defaults.bubbleGlow
         self.glassBubbles = try container.decodeIfPresent(Bool.self, forKey: .glassBubbles) ?? defaults.glassBubbles
+        self.legacyGlassBubbles = try container.decodeIfPresent(Bool.self, forKey: .legacyGlassBubbles) ?? defaults.legacyGlassBubbles
         self.glassTinted = try container.decodeIfPresent(Bool.self, forKey: .glassTinted) ?? defaults.glassTinted
         self.glassClarity = try container.decodeIfPresent(Double.self, forKey: .glassClarity) ?? defaults.glassClarity
         self.glassBlur = try container.decodeIfPresent(Double.self, forKey: .glassBlur) ?? defaults.glassBlur
@@ -102,6 +104,12 @@ public struct AyuGramEffectsSettings: Codable, Equatable {
     public var activeBackgroundRipple: Bool { enabled && backgroundRipple }
     public var activeBubbleGlow: Bool { enabled && bubbleGlow }
     public var activeGlassBubbles: Bool { enabled && glassBubbles }
+    public var usesNativeGlassBubbles: Bool {
+        if #available(iOS 26.0, *) {
+            return activeGlassBubbles && !legacyGlassBubbles && !AyuLegacyUILaunch.isEnabled
+        }
+        return false
+    }
     public var activeGlassPhysics: Bool { enabled && glassBubbles && glassPhysics }
     public var activeDeleteStyle: DeleteStyle { enabled ? deleteStyle : .standard }
     public var activeSendStyle: SendStyle { enabled ? sendStyle : .standard }

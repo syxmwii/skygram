@@ -572,6 +572,7 @@ public struct PresentationChatBubbleSettings: Codable, Equatable {
     // Night at night). Older builds never read these keys; read and write the choices through
     // `PresentationThemeSettings.currentModeTheme` / `currentModeAutomaticThemeSwitchSetting`.
     public var bubbleMode: Bool
+    public var bubblelessOutline: Bool
     public var bubblelessTheme: PresentationThemeReference?
     public var bubblelessAutomaticTheme: PresentationThemeReference?
     // Message text in New York instead of the system font, picked in Text Size (both modes).
@@ -579,11 +580,12 @@ public struct PresentationChatBubbleSettings: Codable, Equatable {
     
     public static var `default`: PresentationChatBubbleSettings = PresentationChatBubbleSettings(mainRadius: 16, auxiliaryRadius: 8, mergeBubbleCorners: true)
     
-    public init(mainRadius: Int32, auxiliaryRadius: Int32, mergeBubbleCorners: Bool, bubbleMode: Bool = true, bubblelessTheme: PresentationThemeReference? = nil, bubblelessAutomaticTheme: PresentationThemeReference? = nil, serifMessageFont: Bool = false) {
+    public init(mainRadius: Int32, auxiliaryRadius: Int32, mergeBubbleCorners: Bool, bubbleMode: Bool = true, bubblelessTheme: PresentationThemeReference? = nil, bubblelessAutomaticTheme: PresentationThemeReference? = nil, serifMessageFont: Bool = false, bubblelessOutline: Bool = false) {
         self.mainRadius = mainRadius
         self.auxiliaryRadius = auxiliaryRadius
         self.mergeBubbleCorners = mergeBubbleCorners
         self.bubbleMode = bubbleMode
+        self.bubblelessOutline = bubblelessOutline
         self.bubblelessTheme = bubblelessTheme
         self.bubblelessAutomaticTheme = bubblelessAutomaticTheme
         self.serifMessageFont = serifMessageFont
@@ -596,6 +598,7 @@ public struct PresentationChatBubbleSettings: Codable, Equatable {
         self.auxiliaryRadius = try container.decodeIfPresent(Int32.self, forKey: "auxiliaryRadius") ?? 8
         self.mergeBubbleCorners = (try container.decodeIfPresent(Int32.self, forKey: "mergeBubbleCorners") ?? 1) != 0
         self.bubbleMode = (try container.decodeIfPresent(Int32.self, forKey: "bubbleMode") ?? 1) != 0
+        self.bubblelessOutline = (try container.decodeIfPresent(Int32.self, forKey: "bubblelessOutline") ?? 0) != 0
         if let themeData = try container.decodeIfPresent(EngineAdaptedPostboxDecoder.RawObjectData.self, forKey: "bubblelessTheme") {
             self.bubblelessTheme = PresentationThemeReference(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: themeData.data)))
         } else {
@@ -619,6 +622,9 @@ public struct PresentationChatBubbleSettings: Codable, Equatable {
         // before the bubble-free mode existed.
         if !self.bubbleMode {
             try container.encode(0 as Int32, forKey: "bubbleMode")
+        }
+        if self.bubblelessOutline {
+            try container.encode(1 as Int32, forKey: "bubblelessOutline")
         }
         if let bubblelessTheme = self.bubblelessTheme {
             try container.encode(EnginePostboxEncoder().encodeObjectToRawData(bubblelessTheme), forKey: "bubblelessTheme")

@@ -382,6 +382,7 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     public var recommendedChannelsOpenUp: Bool = false
     public var enableFullTranslucency: Bool = true
     public var chatIsRotated: Bool = true
+    public var isImageExport: Bool = false
     public var canReadHistory: Bool = false
     public var summarizedMessageIds: Set<EngineMessage.Id> = Set()
     public var focusedTextInputIsMedia: Bool = false

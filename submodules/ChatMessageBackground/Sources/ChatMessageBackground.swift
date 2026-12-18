@@ -485,9 +485,9 @@ public class ChatMessageBackground: ASDisplayNode {
 }
 
 extension ChatMessageBackground: AyuGramBubbleEffectsHost {
-    public func updateAyuGramEffects(theme: PresentationTheme) {
+    public func updateAyuGramEffects(theme: PresentationTheme, observeChanges: Bool = true) {
         self.ayuGramTheme = theme
-        if !self.ayuGramIsRegistered {
+        if observeChanges && !self.ayuGramIsRegistered {
             self.ayuGramIsRegistered = true
             AyuGramBubbleEffects.register(self)
         }
@@ -504,7 +504,8 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
         }
         let settings = AyuGramEffectsRuntime.settings
 
-        let anyEffect = settings.activeGlassBubbles || settings.activeBubbleGlow
+        let glassEnabled = settings.activeGlassBubbles && !AyuLegacyUI.isEnabled && !UIAccessibility.isReduceTransparencyEnabled && AyuGramEffectsRuntime.overlayEffectsAllowed
+        let anyEffect = glassEnabled || settings.activeBubbleGlow
 
         var isOutgoing = false
         var mask: UIImage?
@@ -519,7 +520,8 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
                 mask = bubbleMaskForType(type, graphics: graphics)
             }
         }
-        let glass = settings.activeGlassBubbles && mask != nil
+        let glass = glassEnabled && mask != nil
+        let nativeGlass = glass && settings.usesNativeGlassBubbles
         let glow = settings.activeBubbleGlow && isOutgoing && mask != nil
 
         let imageFrame = self.imageFrame ?? CGRect(origin: CGPoint(), size: self.bounds.size).insetBy(dx: -1.0, dy: -1.0)
@@ -550,7 +552,7 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
         if glass {
             _ = self.view
         }
-        let glassStyle: AyuGramWallpaperTint.Glass? = glass ? AyuGramBubbleEffects.glass(wallpaperNode: self.backgroundNode, fallbackIsDark: theme.overallDarkAppearance) : nil
+        let glassStyle: AyuGramWallpaperTint.Glass? = glass && !nativeGlass ? AyuGramBubbleEffects.glass(wallpaperNode: self.backgroundNode, fallbackIsDark: theme.overallDarkAppearance) : nil
 
         var highlightImage: UIImage?
         var tintImage: UIImage?
@@ -600,21 +602,26 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
             highlightView.removeFromSuperview()
         }
 
-        self.ayuGramUpdateGlassBlur(mask: glass ? mask : nil, frame: imageFrame)
+        if glass || self.ayuGramGlassBlurView != nil || self.ayuGramGlassPortal != nil {
+            let colors = isOutgoing ? theme.chat.message.outgoing : theme.chat.message.incoming
+            let components = self.hasWallpaper == true ? colors.bubble.withWallpaper : colors.bubble.withoutWallpaper
+            let tint = nativeGlass ? components.fill.first?.withAlphaComponent(AyuGramBubbleEffects.glassFillAlpha) : nil
+            self.ayuGramUpdateGlassBlur(mask: glass ? mask : nil, frame: imageFrame, native: nativeGlass, tint: tint, dark: nativeGlass && colors.primaryTextColor.hsb.b > 0.6)
+        }
 
         if glass || glass != self.ayuGramGlassFillApplied {
             self.ayuGramGlassFillApplied = glass
-            let fillAlpha = glass ? AyuGramBubbleEffects.glassFillAlpha : 1.0
+            let fillAlpha: CGFloat = nativeGlass ? 0 : (glass ? AyuGramBubbleEffects.glassFillAlpha : 1.0)
             if let imageView = self.imageView, imageView.alpha != fillAlpha {
                 imageView.alpha = fillAlpha
             }
         }
 
-        self.backdropNode?.setAyuGramGlass(glass)
+        self.backdropNode?.setAyuGramGlass(glass, native: nativeGlass)
     }
 
-    private func ayuGramUpdateGlassBlur(mask: UIImage?, frame: CGRect) {
-        let wantsBlur = mask != nil && self.imageViewImage != nil && self.hasWallpaper == true && AyuGramEffectsRuntime.continuousEffectsAllowed
+    private func ayuGramUpdateGlassBlur(mask: UIImage?, frame: CGRect, native: Bool, tint: UIColor?, dark: Bool) {
+        let wantsBlur = !native && mask != nil && self.imageViewImage != nil && self.hasWallpaper == true && AyuGramEffectsRuntime.continuousEffectsAllowed
         if let portal = self.ayuGramGlassPortal, !wantsBlur || self.ayuGramGlassPortalSource == nil || self.ayuGramGlassPortalSource !== self.backgroundNode {
             self.ayuGramGlassPortal = nil
             self.ayuGramGlassPortalSource = nil
@@ -622,6 +629,43 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
                 sourceView.removePortal(view: portal)
             }
             portal.view.removeFromSuperview()
+        }
+        if #available(iOS 26.0, *), native, let mask {
+            let effectView: UIVisualEffectView
+            if let current = self.ayuGramGlassBlurView as? UIVisualEffectView {
+                effectView = current
+            } else {
+                self.ayuGramRemoveGlassBlurView()
+                effectView = UIVisualEffectView(effect: nil)
+                effectView.isUserInteractionEnabled = false
+                effectView.frame = frame
+                let maskView = UIImageView(frame: CGRect(origin: .zero, size: frame.size))
+                maskView.image = mask
+                effectView.mask = maskView
+                self.ayuGramGlassBlurView = effectView
+                self.ayuGramGlassBlurMaskView = maskView
+                if let glow = self.ayuGramGlowView, glow.superview === self.view {
+                    self.view.insertSubview(effectView, aboveSubview: glow)
+                } else {
+                    self.view.insertSubview(effectView, at: 0)
+                }
+            }
+            effectView.overrideUserInterfaceStyle = dark ? .dark : .light
+            if let maskView = self.ayuGramGlassBlurMaskView, maskView.image !== mask {
+                maskView.image = mask
+                effectView.mask = maskView
+            }
+            if let effect = effectView.effect as? UIGlassEffect, effect.tintColor == tint {
+                return
+            }
+            let effect = UIGlassEffect(style: .regular)
+            effect.isInteractive = false
+            effect.tintColor = tint
+            effectView.effect = effect
+            return
+        }
+        if self.ayuGramGlassBlurView is UIVisualEffectView {
+            self.ayuGramRemoveGlassBlurView()
         }
         guard wantsBlur, let mask, let backgroundNode = self.backgroundNode else {
             self.ayuGramRemoveGlassBlurView()
@@ -871,6 +915,7 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
     private var tearBands: [BubbleTearBand] = []
 
     private var ayuGramGlassEnabled = false
+    private var ayuGramNativeGlass = false
     private var ayuGramGlassPortal: PortalView?
     private weak var ayuGramGlassPortalSource: WallpaperBackgroundNode?
 
@@ -988,11 +1033,12 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
         }
     }
 
-    public func setAyuGramGlass(_ enabled: Bool) {
+    public func setAyuGramGlass(_ enabled: Bool, native: Bool = false) {
         if !enabled && !self.ayuGramGlassEnabled {
             return
         }
         self.ayuGramGlassEnabled = enabled
+        self.ayuGramNativeGlass = native
         self.ayuGramApplyGlass()
     }
 
@@ -1000,7 +1046,7 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
         let enabled = self.ayuGramGlassEnabled
 
         if let backgroundContent = self.backgroundContent {
-            let alpha: CGFloat = enabled ? AyuGramBubbleEffects.glassFillAlpha : 1.0
+            let alpha: CGFloat = self.ayuGramNativeGlass ? 0.0 : (enabled ? AyuGramBubbleEffects.glassFillAlpha : 1.0)
             if backgroundContent.alpha != alpha {
                 backgroundContent.alpha = alpha
             }
@@ -1013,7 +1059,7 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
         default:
             hasShape = false
         }
-        let wantsPortal = enabled && hasShape && self.maskView != nil && !self.overrideMask
+        let wantsPortal = enabled && !self.ayuGramNativeGlass && hasShape && self.maskView != nil && !self.overrideMask
 
         if let portal = self.ayuGramGlassPortal, !wantsPortal || self.ayuGramGlassPortalSource == nil || self.ayuGramGlassPortalSource !== self.backgroundNode {
             self.ayuGramGlassPortal = nil

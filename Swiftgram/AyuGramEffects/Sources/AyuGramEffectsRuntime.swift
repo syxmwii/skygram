@@ -32,6 +32,7 @@ public final class AyuGramEffectsObserver {
         let names: [Notification.Name] = [
             AyuGramSettings.effectsDidChange,
             UIAccessibility.reduceMotionStatusDidChangeNotification,
+            UIAccessibility.reduceTransparencyStatusDidChangeNotification,
             Notification.Name.NSProcessInfoPowerStateDidChange,
             ProcessInfo.thermalStateDidChangeNotification
         ]

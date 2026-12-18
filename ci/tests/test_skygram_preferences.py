@@ -18,6 +18,31 @@ class SkygramPreferenceTests(unittest.TestCase):
             script.write_text(source + '\n' + checks, encoding='utf-8')
             subprocess.run([SWIFT, str(script)], check=True, capture_output=True, text=True, timeout=30)
 
+    def test_nortgram_first_setup_after_login_only(self):
+        source = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/NortGramSetupState.swift').read_text()
+        self.run_swift(source, '''
+let suite = "ng-first-setup-" + UUID().uuidString
+let defaults = UserDefaults(suiteName: suite)!
+defer { defaults.removePersistentDomain(forName: suite) }
+func observe(_ accounts: Bool, _ login: Bool) {
+    NortGramSetupState.observe(hasAccounts: accounts, loggingIn: login, defaults: defaults)
+}
+func pending() -> Bool { NortGramSetupState.isPending(defaults: UserDefaults(suiteName: suite)!) }
+observe(false, false) // Bootstrap without a completed snapshot.
+precondition(!pending())
+observe(false, true)
+observe(true, false)
+precondition(pending())
+NortGramSetupState.didPresent(defaults: defaults)
+observe(true, true) // Add a second account.
+observe(false, true) // Log out and back in.
+precondition(!pending())
+defaults.removePersistentDomain(forName: suite)
+observe(true, false) // Upgrade with a signed-in account.
+observe(false, true)
+precondition(!pending())
+''')
+
     def test_nortgram_formatting_and_menu_options(self):
         features = (ROOT / 'Swiftgram/SGSimpleSettings/Sources/SkygramChatFeatures.swift').read_text()
         model = features[features.index('public enum NortGramSendStyle'):].replace('UserDefaults.standard', 'defaults')

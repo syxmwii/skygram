@@ -765,6 +765,45 @@ public func keepPeerInfoScreenDataHot(context: AccountContext, peerId: EnginePee
     }
 }
 
+// A visitor opts into discovery in My Profile. Never block Telegram's profile
+// data on the Worker or send secret-chat IDs and protected contacts to it.
+private func guestbookVisible(context: AccountContext, peerId: EnginePeer.Id, isMyProfile: Bool) -> Signal<Bool, NoError> {
+    guard !context.account.testingEnvironment, peerId.namespace == Namespaces.Peer.CloudUser else { return .single(false) }
+    if isMyProfile { return .single(peerId == context.account.peerId) }
+    let account = String(context.account.peerId.id._internalGetInt64Value())
+    guard peerId != context.account.peerId, UserDefaults.standard.bool(forKey: "nortgram.guestbooks.show." + account),
+          let url = URL(string: NortGramBadges.base + "guestbooks/" + String(peerId.id._internalGetInt64Value()) + "?status=1") else { return .single(false) }
+    let eligiblePeer = context.engine.data.subscribe(
+        TelegramEngine.EngineData.Item.Peer.Peer(id: peerId),
+        TelegramEngine.EngineData.Item.Peer.IsBlocked(id: peerId)
+    )
+    |> map { peer, blocked -> Bool in
+        guard case let .user(user)? = peer, case .known(false) = blocked else { return false }
+        return user.botInfo == nil && !user.isDeleted && !user.flags.contains(.isSupport) && !EnginePeer.user(user).isService
+    }
+    return combineLatest(eligiblePeer, profileChannelVisibility(context: context, id: peerId))
+    |> map { eligible, visible in eligible && visible }
+    |> distinctUntilChanged
+    |> mapToSignal { allowed -> Signal<Bool, NoError> in
+        guard allowed else { return .single(false) }
+        return Signal { subscriber in
+            subscriber.putNext(false)
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+            let task = URLSession.shared.dataTask(with: request) { body, response, _ in
+                if response?.url == url, (response as? HTTPURLResponse)?.statusCode == 200, let body,
+                   let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any], object["enabled"] as? Bool == true {
+                    subscriber.putNext(true)
+                }
+                subscriber.putCompletion()
+            }
+            task.resume()
+            return ActionDisposable { task.cancel() }
+        }
+    }
+    |> distinctUntilChanged
+    |> deliverOnMainQueue
+}
+
 // Re-evaluate the preview and the wall together when the user protects a channel.
 private func profileChannelVisibility(context: AccountContext, id: EnginePeer.Id) -> Signal<Bool, NoError> {
     let account = context.account.id.int64
@@ -1633,6 +1672,12 @@ public func peerInfoScreenData(
                 walletBalance = .single(nil)
             }
 
+            let hasGuestbook: Signal<Bool, NoError>
+            if case .peer = chatLocation, sharedMediaFromForumTopic == nil, case .user = kind, secretChatId == nil {
+                hasGuestbook = guestbookVisible(context: context, peerId: peerId, isMyProfile: isMyProfile)
+            } else {
+                hasGuestbook = .single(false)
+            }
             let forcedLinkedCommunityId = Atomic<EnginePeer.Id?>(value: nil)
             let _ = ayuGramProfileEntry(peerId: userPeerId)
             
@@ -1659,10 +1704,10 @@ public func peerInfoScreenData(
                 premiumGiftOptions,
                 webAppPermissions,
                 savedMusicContext.state,
-                combineLatest(businessConnectedBot, walletBalance, agentState)
+                combineLatest(businessConnectedBot, walletBalance, agentState, hasGuestbook)
             )
             |> mapToSignal { regDate, peerView, availablePanes, globalNotificationSettings, encryptionKeyFingerprint, status, hasStories, hasStoryArchive, recommendedBots, accountIsPremium, savedMessagesPeer, hasSavedMessagesChats, hasSavedMessages, hasSavedMessageTags, hasBotPreviewItems, personalChannel, privacySettings, starsRevenueContextAndState, revenueContextAndState, premiumGiftOptions, webAppPermissions, savedMusicState, businessConnectedBotAndWalletBalanceAndAgentState -> Signal<PeerInfoScreenData, NoError> in
-                let (businessConnectedBot, walletBalance, agentState) = businessConnectedBotAndWalletBalanceAndAgentState
+                let (businessConnectedBot, walletBalance, agentState, hasGuestbook) = businessConnectedBotAndWalletBalanceAndAgentState
                 var availablePanes = availablePanes
                 let ayuEntry = ayuGramProfileEntry(peerId: userPeerId, refresh: false)
                 let ayuHasFakeNfts = ayuEntry?.nfts.isEmpty == false
@@ -1736,6 +1781,9 @@ public func peerInfoScreenData(
                         availablePanes = peerInfoPanesWithWall(availablePanes, isMyProfile: isMyProfile, hasChannel: true)
                     } else if isMyProfile, peerId == context.account.peerId, personalChannel == nil, let cached = peerView.cachedData as? CachedUserData, case .known(nil) = cached.personalChannel {
                         availablePanes = peerInfoPanesWithWall(availablePanes, isMyProfile: true, hasChannel: false)
+                    }
+                    if hasGuestbook {
+                        availablePanes = peerInfoPanesWithGuestbook(availablePanes)
                     }
                 }
 

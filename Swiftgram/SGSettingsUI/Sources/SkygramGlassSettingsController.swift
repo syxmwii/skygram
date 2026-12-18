@@ -32,8 +32,9 @@ private final class SkygramGlassArguments {
 }
 
 private enum SkygramGlassEntry: ItemListNodeEntry {
-    case preview(PresentationData, Bool, SkygramGlassReplacement, Bool)
+    case preview(PresentationData, Bool, SkygramGlassReplacement, Bool, Bool)
     case messages(title: String, value: Bool, enabled: Bool)
+    case legacyMessages(title: String, value: Bool)
     case effects(title: String)
     case inlineButtons(title: String, value: Bool)
     case tint(title: String, value: Bool, enabled: Bool)
@@ -55,7 +56,8 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
         case .tint: return 6
         case .replacement: return 7
         case .system: return 8
-        case .footer: return 9
+        case .legacyMessages: return 9
+        case .footer: return 10
         }
     }
     static func < (lhs: SkygramGlassEntry, rhs: SkygramGlassEntry) -> Bool {
@@ -63,12 +65,16 @@ private enum SkygramGlassEntry: ItemListNodeEntry {
     }
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         switch self {
-        case let .preview(data, _, _, _):
+        case let .preview(data, _, _, _, _):
             let args = arguments as! SkygramGlassArguments
             return AyuGramConversationPreviewItem(context: args.context, data: presentationData, settings: AyuGramAppearance.shared.effectiveSettings(for: .conversation), sectionId: section, previewData: data)
         case let .messages(title, value, enabled):
             let arguments = arguments as! SkygramGlassArguments
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: value, enabled: enabled, sectionId: section, style: .blocks, updated: arguments.updateMessages)
+        case let .legacyMessages(title, value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: value, enabled: true, sectionId: section, style: .blocks, updated: { value in
+                AyuGramSettings.shared.updateEffects { $0.legacyGlassBubbles = value }
+            })
         case let .effects(title):
             let arguments = arguments as! SkygramGlassArguments
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, label: "", sectionId: section, style: .blocks, action: arguments.openEffects)
@@ -160,18 +166,21 @@ private func skygramGlassReplacementTitle(_ mode: SkygramGlassReplacement, russi
 private func skygramGlassEntries(data: PresentationData) -> [SkygramGlassEntry] {
     let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
     let effects = AyuGramSettings.shared.effects
-    let entries: [SkygramGlassEntry] = [
-        .preview(data, effects.enabled && effects.glassBubbles, SkygramGlassSettings.replacement, SkygramGlassSettings.inlineButtons),
-        .messages(title: russian ? "Сообщения" : "Messages", value: effects.glassBubbles, enabled: effects.enabled),
-        .effects(title: russian ? "Стиль, размытие и прозрачность" : "Style, blur and transparency"),
+    var entries: [SkygramGlassEntry] = [
+        .preview(data, effects.activeGlassBubbles, SkygramGlassSettings.replacement, SkygramGlassSettings.inlineButtons, effects.legacyGlassBubbles),
+        .messages(title: russian ? "Сообщения" : "Messages", value: effects.glassBubbles, enabled: effects.enabled && !AyuLegacyUI.isEnabled),
+        .effects(title: russian ? "Стиль и прозрачность" : "Style and transparency"),
         .profile(title: russian ? "Значки в профиле" : "Profile badges", value: SkygramGlassSettings.profilePills),
         .gifts(title: russian ? "Индикатор подарков" : "Gift progress indicator", value: SkygramGlassSettings.giftProgress),
         .inlineButtons(title: russian ? "Inline-кнопки" : "Inline buttons", value: SkygramGlassSettings.inlineButtons),
         .tint(title: russian ? "Тонирование" : "Tint", value: SkygramGlassSettings.inlineButtonsTint, enabled: SkygramGlassSettings.inlineButtons),
         .replacement(title: russian ? "Оформление кнопок и индикатора" : "Button and indicator appearance", value: skygramGlassReplacementTitle(SkygramGlassSettings.replacement, russian: russian)),
-        .system(title: russian ? "Системное стекло кнопок" : "Native glass for buttons", value: SkygramGlassSettings.systemInlineButtons, enabled: SkygramGlassSettings.inlineButtons && SkygramGlassSettings.replacement == .custom),
-        .footer(text: russian ? "Режим оформления действует на inline-кнопки и индикатор подарков. Значки профиля и сообщения используют собственное стекло. Для применения повторно откройте экран. Блюр может влиять на плавность прокрутки; системное стекло работает в iOS 26 и новее." : "Appearance applies to inline buttons and the gift indicator. Profile badges and messages use their own glass. Reopen the screen to apply changes. Blur may affect scrolling; native glass requires iOS 26 or newer.")
+        .system(title: russian ? "Системное стекло кнопок" : "Native glass for buttons", value: SkygramGlassSettings.systemInlineButtons, enabled: SkygramGlassSettings.inlineButtons && SkygramGlassSettings.replacement == .custom)
     ]
+    if #available(iOS 26.0, *), effects.activeGlassBubbles, !AyuLegacyUI.isEnabled {
+        entries.append(.legacyMessages(title: russian ? "Прежнее стекло сообщений" : "Legacy message glass", value: effects.legacyGlassBubbles))
+    }
+    entries.append(.footer(text: russian ? "В iOS 26 и новее сообщения используют системное стекло. В прежнем варианте можно настроить размытие. При уменьшении прозрачности в iOS сообщения остаются непрозрачными." : "Messages use native glass on iOS 26 and later. The legacy style offers adjustable blur. Reduce Transparency keeps messages opaque."))
     return entries
 }
 

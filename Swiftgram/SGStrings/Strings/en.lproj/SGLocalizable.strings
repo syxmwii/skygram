@@ -528,6 +528,10 @@
 "Ayu.ConfirmGifs" = "Confirm sending GIFs";
 "Ayu.ConfirmSticker" = "Send this sticker?";
 "Ayu.ConfirmGif" = "Send this GIF?";
+"NortGram.BotWarning.Title" = "Bot warning";
+"NortGram.BotWarning.Info" = "Show once per app launch when opening a bot or sending through one.";
+"NortGram.BotWarning.OpenAlways" = "Open and don’t ask again";
+"NortGram.BotWarning.SendAlways" = "Send and don’t ask again";
 "NortGram.BotWarning" = "Avoid opening unfamiliar bots or sending messages through them. Telegram may block or delete your account for serious violations of its rules.";
 "Ayu.Send" = "Send";
 "Ayu.ImportLocally" = "Import locally";
