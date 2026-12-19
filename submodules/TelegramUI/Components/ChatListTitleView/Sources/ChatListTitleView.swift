@@ -15,7 +15,7 @@ import SGSimpleSettings
 
 private func skygramChatListTitleFont(theme: PresentationTheme) -> UIFont {
     let tokens = ThemeTokensProvider.current(dark: theme.overallDarkAppearance, part: .chatList)
-    let weight: UIFont.Weight
+    let weight: Font.Weight
     switch tokens.typography.chatTitle.weight {
     case .ultraLight: weight = .ultraLight
     case .thin: weight = .thin

@@ -7,7 +7,7 @@ import SGSimpleSettings
 
 private func skygramNavigationTitleFont(isDark: Bool) -> UIFont {
     let tokens = ThemeTokensProvider.current(dark: isDark, part: .navigation)
-    let weight: UIFont.Weight
+    let weight: Font.Weight
     switch tokens.typography.screenTitle.weight {
     case .ultraLight: weight = .ultraLight
     case .thin: weight = .thin

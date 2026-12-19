@@ -6600,7 +6600,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
               let input = self.richTextInputNode, input.usesNativeRichTextEngine,
               let caret = input.currentCaretRect(), caret.height.isFinite, caret.height > 0.0,
               let context = self.context else { return }
-        let marker = UIView(frame: CGRect(x: caret.maxX - 2.0, y: caret.minY, width: 3.0, height: caret.height))
+        let marker = UILabel(frame: CGRect(x: caret.maxX - 2.0, y: caret.minY, width: 3.0, height: caret.height))
         marker.isUserInteractionEnabled = false
         marker.backgroundColor = context.sharedContext.currentPresentationData.with { $0.theme.chat.inputPanel.panelControlAccentColor }
         marker.layer.cornerRadius = 1.5
