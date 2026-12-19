@@ -17,14 +17,14 @@ private func skygramChatListTitleFont(theme: PresentationTheme) -> UIFont {
     let tokens = ThemeTokensProvider.current(dark: theme.overallDarkAppearance, part: .chatList)
     let weight: Font.Weight
     switch tokens.typography.chatTitle.weight {
-    case .ultraLight: weight = .ultraLight
+    case .ultraLight: weight = .thin
     case .thin: weight = .thin
     case .light: weight = .light
     case .medium: weight = .medium
     case .semibold: weight = .semibold
     case .bold: weight = .bold
     case .heavy: weight = .heavy
-    case .black: weight = .black
+    case .black: weight = .heavy
     default: weight = .regular
     }
     return Font.with(size: tokens.typography.chatTitle.font.pointSize, design: tokens.typography.chatTitle.isMonospaced ? .monospace : .regular, weight: weight, traits: [.monospacedNumbers])

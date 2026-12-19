@@ -9,14 +9,14 @@ private func skygramNavigationTitleFont(isDark: Bool) -> UIFont {
     let tokens = ThemeTokensProvider.current(dark: isDark, part: .navigation)
     let weight: Font.Weight
     switch tokens.typography.screenTitle.weight {
-    case .ultraLight: weight = .ultraLight
+    case .ultraLight: weight = .thin
     case .thin: weight = .thin
     case .light: weight = .light
     case .medium: weight = .medium
     case .semibold: weight = .semibold
     case .bold: weight = .bold
     case .heavy: weight = .heavy
-    case .black: weight = .black
+    case .black: weight = .heavy
     default: weight = .regular
     }
     return Font.with(size: tokens.typography.screenTitle.font.pointSize, design: tokens.typography.screenTitle.isMonospaced ? .monospace : .regular, weight: weight)
