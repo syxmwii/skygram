@@ -564,10 +564,11 @@ final class AyuLyricLineView: UIView {
         let value = (blur * 20.0).rounded() / 20.0
         if value > 0.0 && prepareBlur && self.blurredView.image == nil {
             let placed = self.words.compactMap { word -> (CGRect, CGImage)? in
-                guard let image = word.dim.contents as? CGImage else {
+                guard let contents = word.dim.contents,
+                      CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else {
                     return nil
                 }
-                return (word.frame, image)
+                return (word.frame, contents as! CGImage)
             }
             self.generateBlurIfNeeded(placed: placed, size: CGSize(width: self.layoutWidth, height: self.contentHeight), scale: self.renderScale)
         }
