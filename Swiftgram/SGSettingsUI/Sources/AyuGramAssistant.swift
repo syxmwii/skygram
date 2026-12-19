@@ -1586,7 +1586,7 @@ private final class AyuGramAssistantCell: UITableViewCell {
     private func updateBubbleWidth() {
         var width: CGFloat = 24
         for field in [self.label, self.metaLabel, self.authorLabel] where !field.isHidden {
-            width = max(width, ceil(field.sizeThatFits(CGSize(width: 508, height: .greatestFiniteMagnitude)).width))
+            width = max(width, ceil(field.sizeThatFits(CGSize(width: 508, height: CGFloat.greatestFiniteMagnitude)).width))
         }
         if !self.picture.isHidden { width = max(width, self.pictureWidthConstraint?.constant ?? 0) }
         if !self.canvas.isHidden { width = max(width, self.canvasWidth?.constant ?? 0) }

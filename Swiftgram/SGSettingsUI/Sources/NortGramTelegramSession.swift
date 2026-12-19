@@ -287,7 +287,7 @@ final class NortGramTelegramSession {
                     case .pin:
                         if case let .channel(channel) = peer, !channel.hasPermission(.pinMessages) { session.finish(session.unavailable); return }
                     case .delete:
-                        guard messagePlaceholderAllowed(peer) else { session.finish(session.unavailable); return }
+                        guard session.messagePlaceholderAllowed(peer) else { session.finish(session.unavailable); return }
                     }
                 case .call, .contact, .block, .note:
                     guard id != session.context.account.peerId, case let .user(user) = peer else { session.finish(session.unavailable); return }
