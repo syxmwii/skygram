@@ -80,7 +80,24 @@ jobs:
           if ! command -v ccache >/dev/null; then
             brew install ccache
           fi
+          mkdir -p "$HOME/ccache"
+          ccache --set-config cache_dir="$HOME/ccache"
+          ccache --set-config max_size=4G
+          echo "CCACHE_DIR=$HOME/ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=4G" >> "$GITHUB_ENV"
           ccache --version
+
+      # ccache is small enough to preserve even on runners without room for the
+      # much larger Bazel action cache. It still helps the C/C++ portions of a
+      # rebuild while Swift outputs stay on the runner only.
+      - name: Restore compiler cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.ref_name }}-
+            ccache-${{ runner.os }}-${{ runner.arch }}-
 
       # The additional disk cache duplicates Bazel outputs. Leave room for
       # stripping TelegramUIFramework, packaging the IPA and archiving the cache.
@@ -123,6 +140,14 @@ jobs:
         with:
           path: ${{ steps.disk.outputs.cache_dir }}
           key: bazel-${{ github.ref_name }}-${{ github.run_id }}
+
+      - name: Save compiler cache
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.ref_name }}-${{ github.run_id }}
 
       - name: Read build number
         if: ${{ always() }}
