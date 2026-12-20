@@ -291,6 +291,7 @@ print("History migration, direction/unread flags, path containment, record cap, 
             sdk_badge,
             source / 'Swiftgram/SGSimpleSettings/Sources/AyuGramClientBadges.swift',
             source / 'Swiftgram/SGSimpleSettings/Sources/NortGramBadges.swift',
+            source / 'Swiftgram/SGSimpleSettings/Sources/SkygramChatFeatures.swift',
         ]
         personalization = source / 'Swiftgram/SGSimpleSettings/Sources/AyuGramPersonalization.swift'
         if personalization.exists():
