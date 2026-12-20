@@ -583,7 +583,8 @@ func initializedNetwork(accountId: AccountRecordId, arguments: NetworkInitializa
             apiEnvironment.disableUpdates = supplementary
             apiEnvironment = apiEnvironment.withUpdatedLangPackCode(languageCode ?? "en")
             
-            if let effectiveActiveServer = proxySettings?.effectiveActiveServer {
+            let initialActiveServer = SkygramProxyConditions.shouldBypassProxy ? nil : proxySettings?.effectiveActiveServer
+            if let effectiveActiveServer = initialActiveServer {
                 apiEnvironment = apiEnvironment.withUpdatedSocksProxySettings(effectiveActiveServer.mtProxySettings)
             }
             
@@ -633,7 +634,6 @@ func initializedNetwork(accountId: AccountRecordId, arguments: NetworkInitializa
 
             let baseTcpConnectionInterfaceFactory = context.makeTcpConnectionInterface
             let isAppExtension = Bundle.main.bundlePath.hasSuffix(".appex")
-            let initialActiveServer = proxySettings?.effectiveActiveServer
             let initialWebProxyConfiguration = initialActiveServer?.webProxyConfiguration
             WebProxyTransport.shared.apply(configuration: isAppExtension ? nil : initialWebProxyConfiguration)
             if initialActiveServer?.isWebProxy == true {

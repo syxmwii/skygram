@@ -43,6 +43,7 @@ public struct AyuGramEffectsSettings: Codable, Equatable {
     public var deepParallax = false
     public var backgroundRipple = false
 
+    public var bubbleOutline = false
     public var bubbleGlow = false
     public var glassBubbles = false
     public var legacyGlassBubbles = false
@@ -73,6 +74,7 @@ public struct AyuGramEffectsSettings: Codable, Equatable {
         self.gradientGrain = try container.decodeIfPresent(Double.self, forKey: .gradientGrain) ?? defaults.gradientGrain
         self.deepParallax = try container.decodeIfPresent(Bool.self, forKey: .deepParallax) ?? defaults.deepParallax
         self.backgroundRipple = try container.decodeIfPresent(Bool.self, forKey: .backgroundRipple) ?? defaults.backgroundRipple
+        self.bubbleOutline = try container.decodeIfPresent(Bool.self, forKey: .bubbleOutline) ?? defaults.bubbleOutline
         self.bubbleGlow = try container.decodeIfPresent(Bool.self, forKey: .bubbleGlow) ?? defaults.bubbleGlow
         self.glassBubbles = try container.decodeIfPresent(Bool.self, forKey: .glassBubbles) ?? defaults.glassBubbles
         self.legacyGlassBubbles = try container.decodeIfPresent(Bool.self, forKey: .legacyGlassBubbles) ?? defaults.legacyGlassBubbles

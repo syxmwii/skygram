@@ -341,6 +341,7 @@ final class LocationViewControllerNode: ViewControllerTracingNode, CLLocationMan
         self.headerNode = LocationMapHeaderNode(
             presentationData: presentationData,
             glass: true,
+            openAttribution: { context.sharedContext.applicationBindings.openUrl($0) },
             isPreview: self.isPreview,
             toggleMapModeSelection: interaction.toggleMapModeSelection,
             updateMapMode: interaction.updateMapMode,

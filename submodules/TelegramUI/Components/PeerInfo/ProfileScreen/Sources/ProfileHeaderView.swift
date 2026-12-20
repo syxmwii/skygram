@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SGSimpleSettings
 import Display
 import ComponentFlow
 import TelegramCore
@@ -202,6 +203,13 @@ final class ProfileHeaderView: UIView {
     /// three slots.
     private let statusMark = ComponentView<Empty>()
     private let verificationMark = ComponentView<Empty>()
+    private var communityExplanation: String?
+    @objc private func openCommunityBadge() {
+        if let text = self.communityExplanation {
+            ayuGramShowBadgeToast(markdown: text, from: self)
+        }
+    }
+
     private let ayuBadgeView = UIImageView()
     private var ayuBadgeKey = ""
     let statusLabel = ProfileTintText()
@@ -815,7 +823,13 @@ final class ProfileHeaderView: UIView {
                 self.ayuBadgeKey = key
                 self.ayuBadgeView.image = ayuGramBadgeImage(kind: ayuKind, peerId: snapshot.ayuBadgePeerId)
             }
+            self.communityExplanation = NortGramBadges.explanation(ayuKind, ru: strings.baseLanguageCode.hasPrefix("ru"))
+            self.ayuBadgeView.isUserInteractionEnabled = self.communityExplanation != nil
+            self.ayuBadgeView.isAccessibilityElement = self.communityExplanation != nil
+            self.ayuBadgeView.accessibilityLabel = self.communityExplanation?.replacingOccurrences(of: "**", with: "")
+            self.ayuBadgeView.accessibilityTraits = .button
             if self.ayuBadgeView.superview == nil {
+                self.ayuBadgeView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.openCommunityBadge)))
                 self.ayuBadgeView.contentMode = .scaleAspectFit
                 self.addSubview(self.ayuBadgeView)
             }

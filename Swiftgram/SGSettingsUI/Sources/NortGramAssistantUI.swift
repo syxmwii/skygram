@@ -2,6 +2,7 @@ import Display
 import UIKit
 import TelegramPresentationData
 import TelegramCore
+import SGSimpleSettings
 
 enum NortGramAssistantAction {
     case microphone, recordAndSend, send, loading, stopStream
@@ -23,24 +24,28 @@ enum NortGramAssistantAction {
 
 // Render once per presentation change. The stretchable images keep Telegram's tail geometry.
 struct NortGramAssistantBubbles {
-    let incoming: UIImage?
-    let outgoing: UIImage?
+    private let variants: [UIImage?]
+
+    func image(outgoing: Bool, above: Bool, below: Bool) -> UIImage? {
+        return variants[(outgoing ? 4 : 0) + (above ? 1 : 0) + (below ? 2 : 0)]
+    }
 
     init(_ data: PresentationData) {
         let corners = data.chatBubbleCorners
-        func make(_ incoming: Bool) -> UIImage? {
+        let effects = AyuGramSettings.shared.effects
+        func make(_ incoming: Bool, _ neighbors: MessageBubbleImageNeighbors) -> UIImage? {
             guard corners.bubbleMode else { return nil }
             let colors = incoming ? data.theme.chat.message.incoming : data.theme.chat.message.outgoing
             let bubble = data.chatWallpaper.isEmpty ? colors.bubble.withoutWallpaper : colors.bubble.withWallpaper
             return messageBubbleImage(
                 maxCornerRadius: corners.mainRadius, minCornerRadius: corners.auxiliaryRadius,
                 incoming: incoming, fillColor: bubble.fill.first ?? data.theme.list.itemBlocksBackgroundColor,
-                strokeColor: bubble.stroke, neighbors: .none, theme: data.theme.chat,
+                strokeColor: effects.enabled && effects.bubbleOutline ? colors.primaryTextColor.withAlphaComponent(0.32) : bubble.stroke, neighbors: neighbors, theme: data.theme.chat,
                 wallpaper: data.chatWallpaper, knockout: false, alwaysFillColor: true, tail: corners.hasTails
             )
         }
-        self.incoming = make(true)
-        self.outgoing = make(false)
+        let shapes: [MessageBubbleImageNeighbors] = [.none, .bottom, .top(side: false), .both]
+        self.variants = [true, false].flatMap { incoming in shapes.map { make(incoming, $0) } }
     }
 }
 

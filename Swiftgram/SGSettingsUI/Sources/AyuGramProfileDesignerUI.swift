@@ -311,6 +311,10 @@ func ayuGramOpenProfileDesigner(context: AccountContext, push: @escaping (ViewCo
         present(UndoOverlayController(presentationData: data, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }))
     }
 
+    guard !context.account.testingEnvironment else {
+        showError("Ayu.Designer.LoadFailed")
+        return
+    }
     AyuGramProfileRelay.shared.loadOwn(accountId: accountId, completion: { result in
         DispatchQueue.main.async {
             guard case let .success(own) = result else {

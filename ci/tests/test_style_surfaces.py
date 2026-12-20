@@ -12,8 +12,8 @@ def read(path):
 
 class StyleSurfacesTests(unittest.TestCase):
     def test_selectable_surfaces_have_consumers(self):
-        settings = read("Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift")
-        options = settings.split("let surfaces:", 1)[1].split("for (index, item)", 1)[0]
+        settings = read("Swiftgram/SGSettingsUI/Sources/SkygramVisualStyleController.swift")
+        options = settings.split("private func styledSurface(", 1)[1].split("default:", 1)[0]
         consumers = {
             "title": "TelegramUI/Components/ChatTitleView/Sources/ChatTitleComponent.swift",
             "menu": "TelegramUI/Components/ContextControllerImpl/Sources/ContextControllerActionsStackNode.swift",
@@ -21,8 +21,10 @@ class StyleSurfacesTests(unittest.TestCase):
             "motion": "TabBarUI/Sources/TabBarNode.swift",
             "navigation": "TelegramUI/Sources/ChatHistoryNavigationButtonNode.swift",
         }
-        self.assertCountEqual(re.findall(r"\(\.(\w+),", options), consumers)
-        self.assertIn("surface.enabled = value", settings)
+        self.assertCountEqual(re.findall(r"return \.(\w+)", options) + ["motion"], consumers)
+        self.assertIn("surface.enabled = false", settings)
+        self.assertIn("surface?.enabled = true", settings)
+        self.assertIn("SkygramStyledSurface.motion.enabled = value", settings)
         for option, path in consumers.items():
             with self.subTest(option=option):
                 self.assertIn("SkygramStyledSurface." + option, read("submodules/" + path))

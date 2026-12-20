@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import LocationResources
 import AsyncDisplayKit
 import Display
 import AccountContext
@@ -59,6 +60,8 @@ public final class LocationMapHeaderNode: ASDisplayNode {
     private var proximityNotification: Bool?
     
     public let mapNode: LocationMapNode
+    private let mapCredit = UIButton(type: .system)
+    private let openAttribution: (String) -> Void
     public var trackingMode: LocationTrackingMode = .none
         
     private let options: ComponentView<Empty>?
@@ -90,6 +93,7 @@ public final class LocationMapHeaderNode: ASDisplayNode {
     public init(
         presentationData: PresentationData,
         glass: Bool,
+        openAttribution: @escaping (String) -> Void,
         isPreview: Bool = false,
         toggleMapModeSelection: @escaping () -> Void,
         updateMapMode: @escaping (LocationMapMode) -> Void,
@@ -107,6 +111,7 @@ public final class LocationMapHeaderNode: ASDisplayNode {
         self.showPlacesInThisArea = showPlacesInThisArea
         self.weatherPressed = weatherPressed
         
+        self.openAttribution = openAttribution
         self.mapNode = LocationMapNode()
         
         if glass {
@@ -191,6 +196,14 @@ public final class LocationMapHeaderNode: ASDisplayNode {
         self.clipsToBounds = true
         
         self.addSubnode(self.mapNode)
+        self.mapCredit.titleLabel?.font = .systemFont(ofSize: 11, weight: .medium)
+        self.mapCredit.backgroundColor = .white
+        self.mapCredit.setTitleColor(.black, for: .normal)
+        self.mapCredit.layer.cornerRadius = 5
+        self.mapCredit.addTarget(self, action: #selector(self.mapCreditPressed), for: .touchUpInside)
+        self.view.addSubview(self.mapCredit)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.providerChanged), name: NortGramMapProvider.didChange, object: nil)
+        self.providerChanged()
                 
         if !isPreview {
             if glass {
@@ -230,6 +243,19 @@ public final class LocationMapHeaderNode: ASDisplayNode {
         self.weatherEmojiLoadDisposable.dispose()
     }
 
+    @objc private func mapCreditPressed() {
+        let link = NortGramMapProvider.current.attributionURL
+        if !link.isEmpty { self.openAttribution(link) }
+    }
+
+    @objc private func providerChanged() {
+        self.mapNode.updateMapProvider()
+        let provider = NortGramMapProvider.current
+        self.mapCredit.setTitle(provider.credit, for: .normal)
+        self.mapCredit.isHidden = provider == .apple || self.mapNode.mapMode != .map
+        self.requestLayout(transition: .immediate)
+    }
+
     @objc private func weatherButtonPressed() {
         self.weatherPressed()
     }
@@ -238,6 +264,7 @@ public final class LocationMapHeaderNode: ASDisplayNode {
         let mapModeUpdated = self.mapNode.mapMode != mapMode
         let displayingMapModesUpdated = self.infoButtonNode.isSelected != displayingMapModeOptions
         self.mapNode.mapMode = mapMode
+        self.mapCredit.isHidden = mapMode != .map || NortGramMapProvider.current == .apple
         self.trackingMode = trackingMode
         self.infoButtonNode.isSelected = displayingMapModeOptions
         self.notificationButtonNode.isSelected = proximityNotification ?? false
@@ -352,6 +379,9 @@ public final class LocationMapHeaderNode: ASDisplayNode {
     ) {
         self.validLayout = (layout, navigationBarHeight, topPadding, controlsTopPadding, controlsBottomPadding, offset, size)
         
+        // The map view extends well beyond the clipped header. Anchor attribution to the visible area.
+        let creditWidth = min(max(0, size.width - layout.safeInsets.left - 90), ceil(self.mapCredit.sizeThatFits(size).width) + 12)
+        transition.updateFrame(view: self.mapCredit, frame: CGRect(x: layout.safeInsets.left + 12, y: max(0, size.height - controlsBottomPadding - 43), width: creditWidth, height: 26))
         let mapHeight: CGFloat = floor(layout.size.height * 1.3) + layout.intrinsicInsets.top * 2.0
         let mapFrame = CGRect(x: 0.0, y: floorToScreenPixels((size.height - mapHeight + navigationBarHeight) / 2.0) + offset + floor(layout.intrinsicInsets.top * 0.5), width: size.width, height: mapHeight)
         transition.updateFrame(node: self.mapNode, frame: mapFrame)

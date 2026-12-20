@@ -224,6 +224,12 @@ func infoItems(
                 interaction.requestLayout(animated)
             }))
         }
+        if user.botInfo == nil, !context.account.testingEnvironment, chatLocation.peerId == user.id {
+            let ru = presentationData.strings.baseLanguageCode.hasPrefix("ru")
+            items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 89322, label: "NortGram", text: ru ? "Визуальные подарки" : "Visual gifts", textColor: .accent, action: { _, _ in
+                nortGramVisualGifts(context: context, user: user, present: { [weak interaction] in interaction?.getController()?.present($0, in: .window(.root)) })
+            }, longTapAction: nil, requestLayout: { animated in interaction.requestLayout(animated) }))
+        }
         if let title = skygramContactNoteTitle(context: context, peer: .user(user)) {
             let note = SkygramContactNotes.note(account: context.account.id.int64, peer: user.id.toInt64())
             let value = note.map { String($0.prefix(90)).replacingOccurrences(of: "\n", with: " ") } ?? (presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Добавить" : "Add")

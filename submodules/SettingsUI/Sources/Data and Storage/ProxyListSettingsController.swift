@@ -1,5 +1,6 @@
 // MARK: Swiftgram
 import SGSimpleSettings
+import SGSettingsUI
 import SGStrings
 
 import Foundation
@@ -17,6 +18,7 @@ import UrlEscaping
 
 private final class ProxySettingsControllerArguments {
     let toggleLocalDNS: (Bool) -> Void
+    var openOptions: (() -> Void)?
     let openXray: () -> Void
     let toggleAutoProxy: (Bool) -> Void
     let toggleEnabled: (Bool) -> Void
@@ -313,6 +315,10 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
             case let .xray(title):
                 return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: arguments.openXray)
             case let .autoProxy(_, text, value):
+                if let open = arguments.openOptions {
+                    let title = i18n("NortGram.Menu.Proxy", presentationData.strings.baseLanguageCode)
+                    return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: open)
+                }
                 return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: text, value: value, enabled: true, sectionId: self.section, style: .blocks, updated: { value in
                     arguments.toggleAutoProxy(value)
                 })
@@ -348,16 +354,18 @@ private enum ProxySettingsControllerEntry: ItemListNodeEntry {
     }
 }
 
-private func proxySettingsControllerEntries(showXray: Bool, theme: PresentationTheme, strings: PresentationStrings, state: ProxySettingsControllerState, proxySettings: ProxySettings, statuses: [ProxyServerSettings: ProxyServerStatus], connectionStatus: ConnectionStatus) -> [ProxySettingsControllerEntry] {
+private func proxySettingsControllerEntries(showXray: Bool, bypass: Bool, theme: PresentationTheme, strings: PresentationStrings, state: ProxySettingsControllerState, proxySettings: ProxySettings, statuses: [ProxyServerSettings: ProxyServerStatus], connectionStatus: ConnectionStatus) -> [ProxySettingsControllerEntry] {
     var entries: [ProxySettingsControllerEntry] = []
 
     entries.append(.enabled(theme, strings.ChatSettings_ConnectionType_UseProxy, proxySettings.enabled, proxySettings.servers.isEmpty && !SkygramXray.owns(proxySettings.activeServer)))
     // MARK: Swiftgram
-    entries.append(.localDNSToggle(theme, i18n("ProxySettings.UseSystemDNS", strings.baseLanguageCode), SGSimpleSettings.shared.localDNSForProxyHost))
-    entries.append(.localDNSNotice(theme, i18n("ProxySettings.UseSystemDNS.Notice", strings.baseLanguageCode)))
+    if !showXray {
+        entries.append(.localDNSToggle(theme, i18n("ProxySettings.UseSystemDNS", strings.baseLanguageCode), SGSimpleSettings.shared.localDNSForProxyHost))
+        entries.append(.localDNSNotice(theme, i18n("ProxySettings.UseSystemDNS.Notice", strings.baseLanguageCode)))
+    }
     entries.append(.autoProxy(theme, strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Автопрокси · @proxynet" : "Auto proxy · @proxynet", SkygramAutoProxySettings.enabled))
     if showXray {
-        let active = SkygramXray.owns(proxySettings.effectiveActiveServer)
+        let active = !bypass && SkygramXray.owns(proxySettings.effectiveActiveServer)
         entries.append(.xray((strings.baseLanguageCode.hasPrefix("ru") ? "Xray · подписка" : "Xray · subscription") + (active ? " ✓" : "")))
     }
     entries.append(.serversHeader(theme, strings.SocksProxySetup_SavedProxies))
@@ -379,7 +387,10 @@ private func proxySettingsControllerEntries(showXray: Bool, theme: PresentationT
         }
         let status: ProxyServerStatus = statuses[server] ?? .checking
         let displayStatus: DisplayProxyServerStatus
-        if proxySettings.enabled && server == proxySettings.activeServer {
+        if bypass && proxySettings.enabled && server == proxySettings.activeServer {
+            let text = strings.baseLanguageCode.hasPrefix("ru") ? "Приостановлен по правилу сети" : "Paused by network rule"
+            displayStatus = DisplayProxyServerStatus(activity: false, text: text, textActive: false)
+        } else if proxySettings.enabled && server == proxySettings.activeServer {
             switch connectionStatus {
                 case .waitingForNetwork:
                     displayStatus = DisplayProxyServerStatus(activity: true, text: strings.State_WaitingForNetwork.lowercased(), textActive: false)
@@ -617,8 +628,15 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
         return proxySettings.servers
     })
     
-    let signal = combineLatest(updatedPresentationData, statePromise.get(), proxySettings.get(), statusesContext.statuses(), network.connectionStatus)
-    |> map { presentationData, state, proxySettings, statuses, connectionStatus -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    let bypassSignal = Signal<Bool, NoError> { subscriber in
+        let observer = NotificationCenter.default.addObserver(forName: SkygramProxyConditions.didChange, object: nil, queue: .main) { _ in
+            subscriber.putNext(SkygramProxyConditions.shouldBypassProxy)
+        }
+        subscriber.putNext(SkygramProxyConditions.shouldBypassProxy)
+        return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+    } |> distinctUntilChanged
+    let signal = combineLatest(updatedPresentationData, statePromise.get(), proxySettings.get(), statusesContext.statuses(), network.connectionStatus, bypassSignal)
+    |> map { presentationData, state, proxySettings, statuses, connectionStatus, bypass -> (ItemListControllerState, (ItemListNodeState, Any)) in
         var presentationData = presentationData
         let updatedTheme = presentationData.theme.withModalBlocksBackground()
         presentationData = presentationData.withUpdated(theme: updatedTheme)
@@ -652,13 +670,18 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
         }
         
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(presentationData.strings.SocksProxySetup_Title), leftNavigationButton: leftNavigationButton, rightNavigationButton: rightNavigationButton, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: proxySettingsControllerEntries(showXray: context != nil, theme: presentationData.theme, strings: presentationData.strings, state: state, proxySettings: proxySettings, statuses: statuses, connectionStatus: connectionStatus), style: .blocks, ensureVisibleItemTag: focusOnItemTag)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: proxySettingsControllerEntries(showXray: context != nil, bypass: bypass, theme: presentationData.theme, strings: presentationData.strings, state: state, proxySettings: proxySettings, statuses: statuses, connectionStatus: connectionStatus), style: .blocks, ensureVisibleItemTag: focusOnItemTag)
         
         return (controllerState, (listState, arguments))
     }
     
     let controller = ItemListController(presentationData: ItemListPresentationData(presentationData), updatedPresentationData: updatedPresentationData |> map(ItemListPresentationData.init(_:)), state: signal, tabBarItem: nil)
     controller.navigationPresentation = .modal
+    if let context {
+        arguments.openOptions = {
+            pushControllerImpl?(nortGramProxyOptions(context: context))
+        }
+    }
     pushControllerImpl = { [weak controller] c in
         (controller?.navigationController as? NavigationController)?.pushViewController(c)
     }

@@ -1512,7 +1512,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     private var snowLayer: CAEmitterLayer?
     private func updateSnow() {
-        guard isInFocus, SkygramChatFeature.chatSnow.enabled, SkygramStyledSurface.motion.enabled,
+        let thermal = ProcessInfo.processInfo.thermalState
+        guard thermal != .serious, thermal != .critical, isInFocus, SkygramChatFeature.chatSnow.enabled, SkygramStyledSurface.motion.enabled,
               !UIAccessibility.isReduceMotionEnabled, !ProcessInfo.processInfo.isLowPowerModeEnabled,
               !self.context.sharedContext.currentPresentationData.with({ $0.reduceMotion }) else {
             snowLayer?.removeFromSuperlayer()
@@ -1528,26 +1529,41 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             layer = CAEmitterLayer()
             layer.emitterShape = .line
             layer.masksToBounds = true
-            let cell = CAEmitterCell()
-            cell.contents = UIGraphicsImageRenderer(size: CGSize(width: 6, height: 6)).image { _ in
-                UIColor.white.withAlphaComponent(0.72).setFill()
-                UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 6, height: 6)).fill()
-            }.cgImage
-            cell.birthRate = 6
-            cell.velocity = 82
-            cell.velocityRange = 24
-            cell.lifetime = 18
-            cell.emissionLongitude = .pi / 2
-            cell.emissionRange = 0.35
-            cell.scale = 0.45
-            cell.scaleRange = 0.22
-            layer.emitterCells = [cell]
+            // One cached sprite per depth plane. No per-frame CPU work.
+            func flakes(size: CGFloat, speed: CGFloat, rate: Float, opacity: CGFloat, drift: CGFloat) -> CAEmitterCell {
+                let cell = CAEmitterCell()
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                cell.contents = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20), format: format).image { renderer in
+                    let colors = [UIColor.white.withAlphaComponent(opacity).cgColor, UIColor.white.withAlphaComponent(opacity * 0.74).cgColor, UIColor.white.withAlphaComponent(0).cgColor]
+                    if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, size > 5 ? 0.25 : 0.56, 1]) {
+                        let center = CGPoint(x: 10, y: 10)
+                        renderer.cgContext.drawRadialGradient(gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: 10, options: [])
+                    }
+                }.cgImage
+                cell.birthRate = rate
+                cell.scale = size / 20
+                cell.scaleRange = cell.scale * 0.34
+                cell.velocity = speed
+                cell.velocityRange = speed * 0.21
+                cell.lifetime = Float(min(40, (bounds.height + 160) / (speed * 0.72)))
+                cell.emissionLongitude = .pi / 2 + drift
+                cell.emissionRange = 0.34
+                cell.xAcceleration = drift * 3
+                cell.yAcceleration = 0.7
+                return cell
+            }
+            layer.emitterCells = [
+                flakes(size: 2.4, speed: 38, rate: 2.2, opacity: 0.52, drift: -0.10),
+                flakes(size: 4.1, speed: 67, rate: 2.8, opacity: 0.87, drift: 0.09),
+                flakes(size: 8.5, speed: 109, rate: 0.8, opacity: 0.58, drift: -0.15)
+            ]
             backgroundNode.layer.addSublayer(layer)
             snowLayer = layer
         }
         layer.frame = bounds
         layer.emitterPosition = CGPoint(x: bounds.midX, y: -4)
-        layer.emitterSize = CGSize(width: bounds.width, height: 1)
+        layer.emitterSize = CGSize(width: bounds.width + 140, height: 1)
     }
 
     private var isInFocus: Bool = false
@@ -4431,9 +4447,17 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     private var ayuCopilot: AyuGramCopilotView?
 
-    private func ayuUpdateCopilot(layout: ContainerViewLayout, top: CGFloat, bottomInset: CGFloat) {
+    var usesHeaderCopilot = false {
+        didSet { self.ayuCopilot?.setHeaderMode(usesHeaderCopilot) }
+    }
+
+    func openHeaderCopilot() {
+        self.ayuCopilot?.setExpanded(true)
+    }
+
+    static func copilotTarget(for state: ChatPresentationInterfaceState, context: AccountContext) -> (EnginePeer.Id, Bool)? {
         var target: (EnginePeer.Id, Bool)?
-        if AyuGramSettings.shared.extra.chatCopilot, case .standard(.default) = self.chatPresentationInterfaceState.mode, self.chatPresentationInterfaceState.search == nil, case let .peer(peerId) = self.chatPresentationInterfaceState.chatLocation, peerId != self.context.account.peerId, let peer = self.chatPresentationInterfaceState.renderedPeer?.peer {
+        if AyuGramSettings.shared.extra.chatCopilot, case .standard(.default) = state.mode, state.search == nil, case let .peer(peerId) = state.chatLocation, peerId != context.account.peerId, let peer = state.renderedPeer?.peer {
             if let channel = peer as? TelegramChannel {
                 if case .group = channel.info {
                     target = (peerId, true)
@@ -4448,6 +4472,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 target = (peerId, false)
             }
         }
+        return target
+    }
+
+    private func ayuUpdateCopilot(layout: ContainerViewLayout, top: CGFloat, bottomInset: CGFloat) {
+        let target = Self.copilotTarget(for: self.chatPresentationInterfaceState, context: self.context)
         guard let (peerId, isGroup) = target else {
             if let copilot = self.ayuCopilot {
                 self.ayuCopilot = nil
@@ -4477,6 +4506,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         if copilot.superview === self.view {
             self.view.bringSubviewToFront(copilot)
         }
+        copilot.setHeaderMode(usesHeaderCopilot)
         copilot.frame = CGRect(origin: CGPoint(), size: layout.size)
         let size: CGFloat = 40.0
         let anchor = CGPoint(x: layout.size.width - layout.safeInsets.right - 10.0, y: top + 6.0)

@@ -1472,6 +1472,11 @@ final class ProfileScreenComponent: Component {
                 // The rows' text is built in the sentinel colours, the same in both looks; the cards draw it in `cardColors`
                 // as layers whose colours animate on the look switch (`ProfileInfoRowView.tinted`).
                 var infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
+                if case let .user(user)? = component.data?.peer, user.botInfo == nil, component.peerId == user.id, !component.context.account.testingEnvironment {
+                    let label = environment.strings.baseLanguageCode.hasPrefix("ru") ? "Визуальные подарки" : "Visual gifts"
+                    let row = ProfileInfoCardView.Row(id: "ng-gifts", label: "NortGram", value: NSAttributedString(string: label, attributes: ProfileInfoCardView.valueAttributes(color: ProfileInfoCardView.Colors.textSentinels.accentAction)), hasTap: true, hasMenu: false, accessibilityLabel: label, accessibilityMoreLabel: environment.strings.Common_More)
+                    infoRows.append((row, ProfileRowInteraction(tap: .none, menu: [])))
+                }
                 if let peer = component.data?.peer, let title = skygramContactNoteTitle(context: component.context, peer: peer) {
                     let note = SkygramContactNotes.note(account: component.context.account.id.int64, peer: peer.id.toInt64())
                     let value = note.map { String($0.prefix(90)).replacingOccurrences(of: "\n", with: " ") } ?? (environment.strings.baseLanguageCode.hasPrefix("ru") ? "Добавить" : "Add")
@@ -4536,6 +4541,10 @@ final class ProfileScreenComponent: Component {
         }
 
         private func infoRowTapped(_ id: String, view: UIView) {
+            if id == "ng-gifts", let component = self.component, case let .user(user)? = component.data?.peer {
+                nortGramVisualGifts(context: component.context, user: user, present: { [weak self] in self?.controller?.present($0, in: .window(.root)) })
+                return
+            }
             if id == "ng-private-note", let component = self.component, let peer = component.data?.peer {
                 skygramContactNote(context: component.context, peer: peer, present: { self.controller?.present($0, in: .window(.root)) }, updated: { [weak self] in
                     self?.state?.updated(transition: .immediate)

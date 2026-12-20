@@ -1,0 +1,29 @@
+[Unit]
+Description=NortGram cosmetic profiles and weather
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=nortgram-profiles
+StateDirectoryMode=0700
+WorkingDirectory=/opt/nortgram-profiles
+EnvironmentFile=-/etc/nortgram-profiles.env
+LoadCredential=cert:/etc/letsencrypt/live/vmusic.space/fullchain.pem
+LoadCredential=key:/etc/letsencrypt/live/vmusic.space/privkey.pem
+ExecStart=/usr/bin/python3 -B /opt/nortgram-profiles/service.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=512M
+TasksMax=40
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

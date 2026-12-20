@@ -105,7 +105,7 @@ public func skygramStylePreviewData(_ data: PresentationData, dark: Bool) -> Pre
 
 func skygramVisualWallpaper(_ wallpaper: TelegramWallpaper, theme: PresentationTheme) -> TelegramWallpaper {
     let style = SkygramDesignPart.messages.style.legacyStyle
-    if style == .material {
+    if style == .material || style == .nothing {
         return .color(SkygramStyleSpecs.current(dark: theme.overallDarkAppearance, part: .messages).background.rgb)
     }
     if SkygramDesignPart.messages.style == .telegramX { return .color(theme.overallDarkAppearance ? 0x111c27 : 0xd8e6ef) }
@@ -271,6 +271,8 @@ func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) ->
     // Always resolve each palette from the original Telegram theme, including Classic.
     var palettes = [global: base]
     func resolve(_ part: SkygramDesignPart) -> PresentationTheme {
+        if part == .menu && !SkygramStyledSurface.menu.enabled { return theme }
+        if part == .navigation && !SkygramStyledSurface.navigation.enabled { return theme }
         let design = part.style
         if let palette = palettes[design] { return palette }
         let palette = skygramPalette(theme, design: design)

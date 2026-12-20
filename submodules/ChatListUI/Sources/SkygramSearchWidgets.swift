@@ -79,7 +79,8 @@ final class SkygramSearchWidgetsView: UIView {
     private var configured = false
     private var timer: Foundation.Timer?
     private var requestNumber = 0
-    private var weatherTask: URLSessionDataTask?
+    private var weatherTask: NortGramForecastRequest?
+    private var yandexWeather = false
     private var forecast: SkygramForecast?
     var showWeather: ((SkygramWidgetsSettings.City, SkygramForecast?) -> Void)?
     private let clockPill = SkygramSearchWidgetsView.makePill()
@@ -362,7 +363,9 @@ final class SkygramSearchWidgetsView: UIView {
         ru = russian
         let location = SkygramWidgetsSettings.city
         let wantsForecast = weather || SkygramWidgetsSettings.wind || SkygramWidgetsSettings.rain
-        if location != city || !wantsForecast {
+        let useYandex = UserDefaults.standard.bool(forKey: "nortgram.yandex.weather")
+        if location != city || !wantsForecast || useYandex != yandexWeather {
+            yandexWeather = useYandex
             weatherFailed = false
             requestNumber += 1
             weatherTask?.cancel()
@@ -625,7 +628,35 @@ final class SkygramSearchAccessoryComponent: Component {
     }
 }
 
+final class NortGramForecastRequest {
+    private var task: URLSessionDataTask?
+
+    func start(_ endpoint: URL, fallback: URL?, completion: @escaping (SkygramForecast?) -> Void) {
+        let request = URLRequest(url: endpoint, timeoutInterval: 8)
+        task = URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            let result = (response as? HTTPURLResponse)?.statusCode == 200 ? data.flatMap { try? JSONDecoder().decode(SkygramForecast.self, from: $0) } : nil
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.task != nil else { return }
+                if result == nil, let fallback {
+                    self.start(fallback, fallback: nil, completion: completion)
+                    return
+                }
+                self.task = nil
+                completion(result)
+            }
+        }
+        task?.resume()
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+    }
+    deinit { task?.cancel() }
+}
+
 struct SkygramForecast: Decodable {
+    let provider: String?
     struct Current: Decodable {
         let temperature_2m: Double
         let weather_code: Int
@@ -709,21 +740,24 @@ struct SkygramForecast: Decodable {
     // A single location in memory, shared between the search pills and the forecast.
     private static var last: (city: SkygramWidgetsSettings.City, date: Date, value: SkygramForecast)?
     static func cached(_ city: SkygramWidgetsSettings.City) -> (date: Date, value: SkygramForecast)? {
-        guard let last, last.city == city, (0..<900).contains(Date().timeIntervalSince(last.date)) else { return nil }
+        guard let last, last.city == city, (last.value.provider == "yandex") == UserDefaults.standard.bool(forKey: "nortgram.yandex.weather"), (0..<900).contains(Date().timeIntervalSince(last.date)) else { return nil }
         return (last.date, last.value)
     }
 
-    static func request(_ city: SkygramWidgetsSettings.City, completion: @escaping (SkygramForecast?) -> Void) -> URLSessionDataTask {
+    static func request(_ city: SkygramWidgetsSettings.City, completion: @escaping (SkygramForecast?) -> Void) -> NortGramForecastRequest {
         let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(city.latitude)&longitude=\(city.longitude)&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m,uv_index,is_day,apparent_temperature&forecast_hours=24&timeformat=unixtime&timezone=auto")!
-        let task = URLSession.shared.dataTask(with: url) { data, _, _ in
-            let result = data.flatMap { try? JSONDecoder().decode(SkygramForecast.self, from: $0) }
-            DispatchQueue.main.async {
-                if let result, city == SkygramWidgetsSettings.city { last = (city, Date(), result) }
-                completion(result)
-            }
+        let request = NortGramForecastRequest()
+        let finish: (SkygramForecast?) -> Void = { result in
+            if let result, city == SkygramWidgetsSettings.city { last = (city, Date(), result) }
+            completion(result)
         }
-        task.resume()
-        return task
+        if UserDefaults.standard.bool(forKey: "nortgram.yandex.weather"),
+           let endpoint = URL(string: "https://vmusic.space:8444/weather?lat=\(city.latitude)&lon=\(city.longitude)") {
+            request.start(endpoint, fallback: url, completion: finish)
+        } else {
+            request.start(url, fallback: nil, completion: finish)
+        }
+        return request
     }
 }
 
@@ -731,7 +765,7 @@ final class SkygramForecastController: ViewController {
     private let data: PresentationData
     private let city: SkygramWidgetsSettings.City
     private var forecast: SkygramForecast?
-    private var task: URLSessionDataTask?
+    private var task: NortGramForecastRequest?
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private var refreshFailed = false
@@ -907,7 +941,7 @@ final class SkygramForecastController: ViewController {
                 }
                 stack.addArrangedSubview(strip)
             }
-            row(["Open-Meteo · " + forecast.timezone])
+            row([(forecast.provider == "yandex" ? (ru ? "Яндекс Погода" : "Yandex Weather") : "Open-Meteo") + " · " + forecast.timezone])
         } else {
             row([task != nil ? (ru ? "Загрузка прогноза…" : "Loading forecast…") : (ru ? "Не удалось получить прогноз" : "Forecast unavailable")])
         }

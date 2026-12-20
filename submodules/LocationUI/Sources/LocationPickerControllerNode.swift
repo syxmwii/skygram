@@ -413,6 +413,7 @@ final class LocationPickerControllerNode: ViewControllerTracingNode, CLLocationM
         self.headerNode = LocationMapHeaderNode(
             presentationData: presentationData,
             glass: true,
+            openAttribution: { context.sharedContext.applicationBindings.openUrl($0) },
             toggleMapModeSelection: interaction.toggleMapModeSelection,
             updateMapMode: interaction.updateMapMode,
             goToUserLocation: interaction.goToUserLocation,

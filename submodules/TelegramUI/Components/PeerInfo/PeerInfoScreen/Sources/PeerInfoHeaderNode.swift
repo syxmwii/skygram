@@ -304,6 +304,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     @objc private func ayuBadgeTapped() {
         let locale = self.presentationData?.strings.baseLanguageCode ?? "en"
         let text: String
+        if let kind = self.ayuBadgeKind, let explanation = NortGramBadges.explanation(kind, ru: locale.hasPrefix("ru")) {
+            ayuGramShowBadgeToast(markdown: explanation, from: self.view)
+            return
+        }
         switch self.ayuBadgeKind {
         case "supporter":
             text = i18n("Ayu.BadgeSupported", locale, self.ayuBadgeName)
@@ -1679,7 +1683,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             if !isSettings, !isSecretChat, threadData == nil, case let .user(user) = peer, user.botInfo == nil {
                 let id = user.id.id._internalGetInt64Value()
                 NortGramBadges.refresh(id) { [weak self] in self?.requestUpdateLayout?(false) }
-                title += NortGramBadges.suffix(id, ru: presentationData.strings.baseLanguageCode.hasPrefix("ru"))
             }
             titleStringText = title
             titleAttributes = MultiScaleTextState.Attributes(font: Font.medium(floor(28.0 * ayuTitleScale)), color: .white)
@@ -2174,7 +2177,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let ayuBadgePeerId: Int64 = peer.flatMap({ $0.id.namespace == Namespaces.Peer.CloudUser ? $0.id.toInt64() : nil }) ?? 0
-        let ayuBadge = peer.flatMap { AyuGramClientBadges.shared.badge(peerId: ayuBadgePeerId, username: $0.addressName) }
+        let communityBadge = !isSecretChat && threadData == nil && !isSettings ? NortGramBadges.profileKind(ayuBadgePeerId, ownProfile: peer?.id == self.context.account.peerId) : nil
+        let ayuBadge = communityBadge ?? peer.flatMap { AyuGramClientBadges.shared.badge(peerId: ayuBadgePeerId, username: $0.addressName) }
         let ayuOwner = ayuBadge != nil
         self.ayuBadgeKind = ayuBadge
         self.ayuBadgeName = peer.flatMap({ $0.debugDisplayTitle }) ?? ""

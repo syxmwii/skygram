@@ -706,11 +706,6 @@ public struct AyuGramOwnProfile: Equatable {
     public var limits: AyuGramProfileLimits
 }
 
-public struct AyuGramProfileVerification: Equatable {
-    public var url: URL
-    public var code: String
-    public var expiresAt: Double
-}
 
 public enum AyuGramProfileError: Error, Equatable {
     case network
@@ -885,7 +880,7 @@ public final class AyuGramProfileRelay {
     private var saveScheduled = false
     private var activeAccountId: Int64?
     private let queue = DispatchQueue(label: "org.ayugram.profile-relay", qos: .utility)
-    private let session = URLSession(configuration: .ephemeral)
+    private let session = NortGramProfileService.session
     private let freshInterval: Double = 120.0
     private let retryInterval: Double = 30.0
     private let lookupInterval: Double = 60.0
@@ -919,7 +914,7 @@ public final class AyuGramProfileRelay {
 
     public static var baseDirectory: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        return caches.appendingPathComponent("AyuGramProfiles", isDirectory: true)
+        return caches.appendingPathComponent("NortGramProfiles-v1", isDirectory: true)
     }
 
     public static var mediaDirectory: URL {
@@ -957,7 +952,7 @@ public final class AyuGramProfileRelay {
         guard mediaFileName(url: url) != nil, let components = URLComponents(string: url) else {
             return nil
         }
-        return AyuGramSecurity.relayURL + components.path
+        return NortGramProfileService.base + components.path
     }
 
     public var activeAccount: Int64? {
@@ -1068,7 +1063,7 @@ public final class AyuGramProfileRelay {
 
     private func fetch(_ ids: [Int64]) {
         let key = ids.map { String($0) }.joined(separator: ",")
-        guard let url = URL(string: AyuGramSecurity.relayURL + "/profile?ids=" + key) else {
+        guard let url = URL(string: NortGramProfileService.base + "/profile?ids=" + key) else {
             self.finish(ids: ids, entries: nil, retry: true)
             return
         }
@@ -1526,31 +1521,9 @@ public final class AyuGramProfileRelay {
         }
     }
 
-    public func authorize(_ request: inout URLRequest, accountId: Int64) -> Bool {
-        guard accountId > 0 else {
-            return false
-        }
-        if let active = self.activeAccount, active != accountId {
-            return false
-        }
-        request.setValue(String(accountId), forHTTPHeaderField: "X-AyuGram-Id")
-        request.setValue(AyuGramBadgeSync.shared.secret, forHTTPHeaderField: "X-AyuGram-Secret")
-        return true
-    }
-
     private func authorizedRequest(path: String, method: String, accountId: Int64) -> URLRequest? {
-        guard accountId > 0, let url = URL(string: AyuGramSecurity.relayURL + path) else {
-            return nil
-        }
-        if let active = self.activeAccount, active != accountId {
-            return nil
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30.0)
-        request.httpMethod = method
-        request.setValue(String(accountId), forHTTPHeaderField: "X-AyuGram-Id")
-        request.setValue(AyuGramBadgeSync.shared.secret, forHTTPHeaderField: "X-AyuGram-Secret")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        return request
+        if let active = self.activeAccount, active != accountId { return nil }
+        return NortGramProfileService.request(accountId, path: path, method: method)
     }
 
     private static func error(status: Int, object: [String: Any]) -> AyuGramProfileError {
@@ -1604,7 +1577,7 @@ public final class AyuGramProfileRelay {
         var json = object
         json["id"] = String(accountId)
         let entry = AyuGramProfileEntry.from(json: json) ?? AyuGramProfileEntry(id: accountId, nfts: [], usernames: [], background: nil, bubbles: false, updatedAt: 0.0)
-        return AyuGramOwnProfile(entry: entry, claimed: (object["claimed"] as? Bool) ?? false, verified: (object["verified"] as? Bool) ?? true, limits: AyuGramProfileLimits.from(json: object["limits"]))
+        return AyuGramOwnProfile(entry: entry, claimed: (object["claimed"] as? Bool) ?? false, verified: (object["verified"] as? Bool) ?? false, limits: AyuGramProfileLimits.from(json: object["limits"]))
     }
 
     private func perform(_ request: URLRequest, accountId: Int64, completion: @escaping (Result<AyuGramOwnProfile, AyuGramProfileError>) -> Void) {
@@ -1639,54 +1612,6 @@ public final class AyuGramProfileRelay {
             return
         }
         self.perform(request, accountId: accountId, completion: completion)
-    }
-
-    public func verificationStatus(accountId: Int64, completion: @escaping (Result<Bool, AyuGramProfileError>) -> Void) {
-        guard let request = self.authorizedRequest(path: "/profile/verify/status", method: "GET", accountId: accountId) else {
-            completion(.failure(.invalid))
-            return
-        }
-        self.session.dataTask(with: request, completionHandler: { data, response, _ in
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let object = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-            let result: Result<Bool, AyuGramProfileError>
-            if status == 200 {
-                result = .success((object["verified"] as? Bool) ?? false)
-            } else {
-                result = .failure(AyuGramProfileRelay.error(status: status, object: object))
-            }
-            DispatchQueue.main.async {
-                completion(result)
-            }
-        }).resume()
-    }
-
-    public func startVerification(accountId: Int64, completion: @escaping (Result<AyuGramProfileVerification, AyuGramProfileError>) -> Void) {
-        guard var request = self.authorizedRequest(path: "/profile/verify/start", method: "POST", accountId: accountId) else {
-            completion(.failure(.invalid))
-            return
-        }
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data("{}".utf8)
-        self.session.dataTask(with: request, completionHandler: { data, response, _ in
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let object = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-            let result: Result<AyuGramProfileVerification, AyuGramProfileError>
-            if status == 200 {
-                if let link = object["url"] as? String, link.hasPrefix("https://t.me/"), link.count <= 200, let url = URL(string: link) {
-                    let code = String(((object["code"] as? String) ?? "").prefix(8))
-                    let expiresAt = ((object["expiresAt"] as? NSNumber)?.doubleValue ?? 0.0) / 1000.0
-                    result = .success(AyuGramProfileVerification(url: url, code: code, expiresAt: expiresAt > 0.0 ? expiresAt : Date().timeIntervalSince1970 + 600.0))
-                } else {
-                    result = .failure(.server)
-                }
-            } else {
-                result = .failure(AyuGramProfileRelay.error(status: status, object: object))
-            }
-            DispatchQueue.main.async {
-                completion(result)
-            }
-        }).resume()
     }
 
     public func updateOwn(accountId: Int64, patch: AyuGramProfilePatch, completion: @escaping (Result<AyuGramOwnProfile, AyuGramProfileError>) -> Void) {
@@ -1771,7 +1696,7 @@ public final class AyuGramProfileRelay {
     }
 
     public func holders(slug: String, completion: @escaping (Result<[AyuGramProfileHolder], AyuGramProfileError>) -> Void) {
-        guard AyuGramProfileNft.isValidSlug(slug), let encoded = slug.addingPercentEncoding(withAllowedCharacters: .alphanumerics), let url = URL(string: AyuGramSecurity.relayURL + "/profile/holders?slug=" + encoded) else {
+        guard AyuGramProfileNft.isValidSlug(slug), let encoded = slug.addingPercentEncoding(withAllowedCharacters: .alphanumerics), let url = URL(string: NortGramProfileService.base + "/profile/holders?slug=" + encoded) else {
             completion(.failure(.invalid))
             return
         }
@@ -1843,7 +1768,7 @@ public final class AyuGramProfileRelay {
     }
 
     public func numberHolder(number: String, completion: @escaping (Result<Int64?, AyuGramProfileError>) -> Void) {
-        guard let normalized = AyuGramProfileEntry.normalizeNumber(number), let encoded = normalized.addingPercentEncoding(withAllowedCharacters: .alphanumerics), let url = URL(string: AyuGramSecurity.relayURL + "/profile/number?n=" + encoded) else {
+        guard let normalized = AyuGramProfileEntry.normalizeNumber(number), let encoded = normalized.addingPercentEncoding(withAllowedCharacters: .alphanumerics), let url = URL(string: NortGramProfileService.base + "/profile/number?n=" + encoded) else {
             completion(.success(nil))
             return
         }
@@ -1973,6 +1898,10 @@ private final class AyuGramProfileUploadDelegate: NSObject, URLSessionDataDelega
     init(progress: @escaping (Double) -> Void, completion: @escaping (Int, Data?) -> Void) {
         self.progress = progress
         self.completion = completion
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {

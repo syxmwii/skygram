@@ -1267,11 +1267,11 @@ final class SkygramMusicController: ViewController {
             musicPresenter.push(screen)
             return
         }
-        musicPresenter.present(promptController(context: context, text: ru ? "Импорт плейлиста" : "Import playlist",
-            subtitle: ru ? "Публичная ссылка Spotify, SoundCloud или Яндекс Музыки. До 180 треков, у Spotify могут быть доступны только первые 50. Сначала покажем совпадения." : "Public Spotify, SoundCloud or Yandex Music link. Up to 180 songs. Spotify may return only the first 50. Review matches before saving.",
-            value: nil, placeholder: "https://…", characterLimit: 2048, apply: { [weak self] value in
+        musicPresenter.present(singleLinePromptController(context: context, text: ru ? "Импорт плейлиста" : "Import playlist",
+            subtitle: ru ? "Вставьте публичную ссылку Spotify, SoundCloud или Яндекс Музыки. До 180 треков, Spotify — до 50." : "Paste a public Spotify, SoundCloud or Yandex Music link. Up to 180 tracks, or 50 for Spotify.",
+            placeholder: "https://…", characterLimit: 2048, apply: { [weak self] value in
                 guard let self, let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-                self.service.previewPlaylist(value) { [weak self] ready in
+                self.service.previewPlaylist(value.trimmingCharacters(in: .whitespacesAndNewlines)) { [weak self] ready in
                     guard let self, self.musicPresenter.viewIfLoaded?.window != nil else { return }
                     if ready { self.showImportPlaylist() }
                     else { self.notifyMusic(ru ? "Не удалось найти треки. Проверьте ссылку и доступность плейлиста." : "No tracks found. Check the link and playlist availability.") }

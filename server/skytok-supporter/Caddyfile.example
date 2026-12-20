@@ -1,0 +1,3 @@
+# Insert inside the existing skytok.site block, before the catch-all proxy.
+@nortgram_supporter path /nortgram-supporter/resolve /nortgram-supporter/grant
+reverse_proxy @nortgram_supporter 127.0.0.1:8791

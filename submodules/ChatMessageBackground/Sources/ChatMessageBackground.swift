@@ -80,6 +80,7 @@ public class ChatMessageBackground: ASDisplayNode {
     private var ayuGramTheme: PresentationTheme?
     private var ayuGramIsRegistered = false
     private var ayuGramGlowView: UIImageView?
+    private var nortGramOutlineView: UIImageView?
     private var ayuGramGlassHighlightView: UIImageView?
     private var ayuGramGlassTintView: UIImageView?
     private var ayuGramGlassBlurView: UIView?
@@ -139,6 +140,9 @@ public class ChatMessageBackground: ASDisplayNode {
         if let highlightView = self.ayuGramGlassHighlightView {
             transition.updateFrame(view: highlightView, frame: imageFrame)
         }
+        if let highlightView = self.nortGramOutlineView {
+            transition.updateFrame(view: highlightView, frame: imageFrame)
+        }
         if let tintView = self.ayuGramGlassTintView {
             transition.updateFrame(view: tintView, frame: imageFrame)
         }
@@ -167,6 +171,9 @@ public class ChatMessageBackground: ASDisplayNode {
             transition.animator.updateFrame(layer: glowView.layer, frame: imageFrame.insetBy(dx: -AyuGramBubbleEffects.glowPadding, dy: -AyuGramBubbleEffects.glowPadding), completion: nil)
         }
         if let highlightView = self.ayuGramGlassHighlightView {
+            transition.animator.updateFrame(layer: highlightView.layer, frame: imageFrame, completion: nil)
+        }
+        if let highlightView = self.nortGramOutlineView {
             transition.animator.updateFrame(layer: highlightView.layer, frame: imageFrame, completion: nil)
         }
         if let tintView = self.ayuGramGlassTintView {
@@ -505,7 +512,8 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
         let settings = AyuGramEffectsRuntime.settings
 
         let glassEnabled = settings.activeGlassBubbles && !AyuLegacyUI.isEnabled && !UIAccessibility.isReduceTransparencyEnabled && AyuGramEffectsRuntime.overlayEffectsAllowed
-        let anyEffect = glassEnabled || settings.activeBubbleGlow
+        let outline = settings.enabled && settings.bubbleOutline
+        let anyEffect = glassEnabled || settings.activeBubbleGlow || outline
 
         var isOutgoing = false
         var mask: UIImage?
@@ -602,10 +610,27 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
             highlightView.removeFromSuperview()
         }
 
+        if outline, let mask {
+            let line = self.nortGramOutlineView ?? UIImageView()
+            if line.superview == nil {
+                line.isUserInteractionEnabled = false
+                line.frame = imageFrame
+                self.view.addSubview(line)
+                self.nortGramOutlineView = line
+            }
+            let ink = isOutgoing ? theme.chat.message.outgoing.primaryTextColor : theme.chat.message.incoming.primaryTextColor
+            line.image = AyuGramBubbleEffects.outline(mask: mask, color: ink.withAlphaComponent(0.32))
+            self.view.bringSubviewToFront(line)
+        } else {
+            self.nortGramOutlineView?.removeFromSuperview()
+            self.nortGramOutlineView = nil
+        }
+
         if glass || self.ayuGramGlassBlurView != nil || self.ayuGramGlassPortal != nil {
             let colors = isOutgoing ? theme.chat.message.outgoing : theme.chat.message.incoming
             let components = self.hasWallpaper == true ? colors.bubble.withWallpaper : colors.bubble.withoutWallpaper
-            let tint = nativeGlass ? components.fill.first?.withAlphaComponent(AyuGramBubbleEffects.glassFillAlpha) : nil
+            // Let UIKit sample the wallpaper. Only tinted glass needs a colour wash.
+            let tint = nativeGlass && settings.glassTinted ? components.fill.first?.withAlphaComponent(min(0.48, AyuGramBubbleEffects.glassFillAlpha)) : nil
             self.ayuGramUpdateGlassBlur(mask: glass ? mask : nil, frame: imageFrame, native: nativeGlass, tint: tint, dark: nativeGlass && colors.primaryTextColor.hsb.b > 0.6)
         }
 
@@ -651,6 +676,8 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
                 }
             }
             effectView.overrideUserInterfaceStyle = dark ? .dark : .light
+            effectView.layer.cornerCurve = .continuous
+            effectView.layer.cornerRadius = min(20, max(0, frame.height * 0.5))
             if let maskView = self.ayuGramGlassBlurMaskView, maskView.image !== mask {
                 maskView.image = mask
                 effectView.mask = maskView

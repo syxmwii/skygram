@@ -302,6 +302,11 @@ public func nortGramRefreshPublishedProfile(context: AccountContext) {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: job)
 }
 
+func nortGramSavedProfileCode(context: AccountContext) -> String? {
+    guard !context.account.testingEnvironment else { return nil }
+    return NortGramPublication.store(context).read()
+}
+
 func nortGramProfile(context: AccountContext, present: @escaping (ViewController) -> Void) {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let ru = data.strings.baseLanguageCode.hasPrefix("ru")

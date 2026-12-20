@@ -91,7 +91,8 @@ extension ProfileSnapshot {
         if let peer = data.peer {
             let badgePeerId: Int64 = peer.id.namespace == Namespaces.Peer.CloudUser ? peer.id.toInt64() : 0
             self.ayuBadgePeerId = badgePeerId
-            self.ayuBadgeKind = AyuGramClientBadges.shared.badge(peerId: badgePeerId, username: peer.addressName)
+            let communityBadge = data.chatPeer?.id.namespace == Namespaces.Peer.SecretChat ? nil : NortGramBadges.profileKind(badgePeerId, ownProfile: peer.id == context.account.peerId)
+            self.ayuBadgeKind = communityBadge ?? AyuGramClientBadges.shared.badge(peerId: badgePeerId, username: peer.addressName)
         }
         guard !self.isMediaOnly, let peer = data.peer else {
             return

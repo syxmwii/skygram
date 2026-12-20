@@ -339,6 +339,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var nortGramSelectingForExport = false
     var nortGramExportRequestInFlight = false
     lazy var nortGramExportButton = UIBarButtonItem(image: UIImage(systemName: "photo.on.rectangle"), style: .plain, target: self, action: #selector(self.nortGramExportSelection))
+    lazy var nortGramCopilotButton = UIBarButtonItem(image: UIImage(systemName: "sparkles"), style: .plain, target: self, action: #selector(self.nortGramOpenCopilot))
     lazy var skygramHeaderSearchButton = UIBarButtonItem(barButtonSystemItem: .search, target: self, action: #selector(self.skygramSearchFromHeader))
     
     var sideListPanel: ChatSideListPanelNode?

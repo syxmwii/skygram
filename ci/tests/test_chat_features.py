@@ -638,9 +638,13 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
         Config.current.setModel("deepseek-reasoner")
         Config.providerIndex = Provider.all.firstIndex { $0.id == "gigachat" }!
         precondition(Config.current.model == "GigaChat-2" && Config.current.configurationError("ru") != nil)
+        precondition(Config.recognition == nil)
+        precondition(Config.current.setKey("test-recognition"))
+        precondition(Config.recognition?.model == "GigaChat-2-Pro" && Config.current.model == "GigaChat-2")
         Config.current.setModel("GigaChat-2-Pro")
         Config.providerIndex = nortgram
         precondition(Config.current.model == "deepseek-reasoner" && Config.current.key.isEmpty)
+        precondition(Config.recognition?.key == "test-recognition" && Config.current.provider.id == "nortgram")
         Config.current.setModel("")
         precondition(Config.current.model == "nortgram")
         let full = "https://example.org/v1/chat/completions"
@@ -705,6 +709,36 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
         precondition(summary(["reasoning_summary": String(repeating: "a", count: 1500)])?.count == 1200)
         """)
 
+    def test_web_search_scope_and_sources(self):
+        folder = "Swiftgram/SGSettingsUI/Sources/"
+        self.run_swift(source(folder + "NortGramWebSearch.swift") + r"""
+typealias Web = NortGramWebSearch
+precondition(Web.query("Найди в интернете: C++ и Swift") == "C++ и Swift")
+precondition(Web.query("Поищи в сети правила") == "правила")
+precondition(Web.query("Search the web for Swift") == "Swift")
+precondition(Web.query("Напиши @friend: найди в интернете") == nil)
+precondition(Web.query("Переведи: найди в интернете") == nil)
+precondition(Web.query("Найди в чате Работа: отчёт") == nil)
+precondition(Web.request(query: "пароль: 12345", russian: true) == nil)
+precondition(Web.request(query: String(repeating: "a", count: 351), russian: false) == nil)
+let req = Web.request(query: "C++ & Swift", russian: false)!
+precondition(req.url?.host == "freeserp.ai" && req.url!.absoluteString.contains("C%2B%2B%20%26%20Swift"))
+precondition(req.value(forHTTPHeaderField: "Authorization") == nil && !req.httpShouldHandleCookies)
+let response = #"{"ok":true,"index":"web","results":[{"url":"tg://resolve?domain=user","title":"bad","snippet":"bad"},{"url":"https://user:pass@example.com/","title":"bad","snippet":"bad"},{"url":"https://example.com/a(b)","title":"Title","snippet":"<b>Snippet</b>"},{"url":"https://example.com/a(b)","snippet":"duplicate"}]}"#
+let items = Web.sources(Data(response.utf8))
+precondition(items.count == 1 && items[0].snippet == "Snippet")
+precondition(Web.sources(Data("bad".utf8)).isEmpty)
+let prompt = Web.messages(query: "question", sources: items)
+precondition(prompt.count == 2 && prompt.last!["content"]!.contains("Snippet"))
+let answer = Web.answer("Here [1] [fake](tg://evil)", sources: items, russian: true)
+precondition(!answer.contains("tg://") && answer.contains("[1 · example.com](https://example.com/a%28b%29)"))
+""")
+        assistant = source(folder + "AyuGramAssistant.swift")
+        search = assistant.split("private func runWebSearch(", 1)[1].split("private func runImage(", 1)[0]
+        self.assertIn("NortGramWebSearch.messages(query:", search)
+        for forbidden in ("chat.messages", "self.submit(", "NortGramTelegramCommand", "self.runImage("):
+            self.assertNotIn(forbidden, search)
+
     def test_gigachat_transport(self):
         self.run_swift(source("Swiftgram/SGSettingsUI/Sources/NortGramGigaChat.swift") + r"""
         func requestBody(_ request: URLRequest) -> Data {
@@ -729,6 +763,7 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
         final class MockGigaChat: URLProtocol, @unchecked Sendable {
             static var authorizations = 0
             static var deletions = 0
+            static var audio = false
             static let id = "3a38b4c3-37db-431e-b6bb-d9b982c765e1"
             override class func canInit(with request: URLRequest) -> Bool { true }
             override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -746,12 +781,15 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
                     precondition(url.host == "api.giga.chat" && authorization == "Bearer mock-access")
                     switch url.path {
                     case "/v1/files":
-                        precondition(String(decoding: requestBody(request), as: UTF8.self).contains("input.txt"))
+                        let form = String(decoding: requestBody(request), as: UTF8.self)
+                        Self.audio = form.contains("input.m4a")
+                        precondition(Self.audio ? form.contains("audio/x-m4a") : form.contains("input.txt"))
                         content = "{\"id\":\"\(Self.id)\"}"
                     case "/v1/chat/completions":
                         let body = try! JSONSerialization.jsonObject(with: requestBody(request)) as! [String: Any]
                         precondition(body["model"] as? String == "GigaChat-2-Pro")
-                        precondition(body["function_call"] as? String == "auto")
+                        if Self.audio { precondition(body["function_call"] == nil) }
+                        else { precondition(body["function_call"] as? String == "auto") }
                         let messages = body["messages"] as! [[String: Any]]
                         if messages.first?["attachments"] != nil {
                             precondition(messages.first?["attachments"] as? [String] == [Self.id])
@@ -782,8 +820,13 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
         let image = try await service.complete(key: "test", model: "GigaChat-2-Pro", body: ["messages": [["role": "user", "content": "draw"]]], draw: true)
         precondition(image.image == Data("image".utf8))
         precondition(NortGramGigaChat.imageID("<img src=\"https://example.org/\">") == nil)
-        for _ in 0..<100 where MockGigaChat.deletions == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
-        precondition(MockGigaChat.authorizations == 1 && MockGigaChat.deletions == 1)
+        let recording = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+        try Data("test recording".utf8).write(to: recording)
+        defer { try? FileManager.default.removeItem(at: recording) }
+        let text = try await service.transcribe(key: "test", model: "GigaChat-2-Pro", file: recording)
+        precondition(text == "OK" && MockGigaChat.audio)
+        for _ in 0..<100 where MockGigaChat.deletions < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
+        precondition(MockGigaChat.authorizations == 1 && MockGigaChat.deletions == 2)
         """)
 
     def test_ai_settings_navigation(self):
@@ -886,6 +929,103 @@ precondition(C.parse("Сводка чата Работа") == .peer(.summarize("
 precondition(C.parse("Подпишись на @channel") == .peer(.join, "@channel"))
 ''')
 
+    def test_contextual_tools_and_recipient_validation(self):
+        command = source("Swiftgram/SGSettingsUI/Sources/NortGramTelegramCommand.swift")
+        self.run_swift(command + r"""
+typealias C = NortGramTelegramCommand
+func route(_ text: String) -> C? { C.parse(text, contextual: true) }
+precondition(route("А теперь отключи там уведомления на час") == .peer(.mute(3600), "там"))
+precondition(route("Теперь выключи уведомления на 2 часа") == .peer(.mute(7200), "там"))
+precondition(route("А теперь закрепи") == .peer(.pin(true), "там"))
+precondition(route("Now mute them for an hour") == .peer(.mute(3600), "them"))
+precondition(route("Напиши ему: Уже еду") == .peer(.send("Уже еду"), "ему"))
+precondition(route("Покажи её профиль") == .peer(.info, "её"))
+precondition(route("Открой настройки карт") == .settings(.maps))
+precondition(route("Открой виджеты") == .settings(.widgets))
+precondition(C.isReference("его") && !C.isReference("@его") && !C.isReference("ему привет"))
+for request in ["Мне бы найти в переписке договор", "Можешь посмотреть сколько у меня непрочитанных чатов?", "Скажи Анне, что я еду", "Напиши ему через 15 минут: скоро буду"] {
+    guard case .interpret? = route(request) else { fatalError(request) }
+    precondition(C.parse(request) != .interpret(request))
+}
+for text in ["Переведи: Позвони @friend", "Не отправляй ему сообщение", "Как отключить уведомления в чате?", "Напиши мне стих про чат", "Расскажи о море", "Привет"] {
+    precondition(route(text) == nil, text)
+}
+precondition(route("Удали мой аккаунт") == .unavailable)
+precondition(route("Заглуши его и заблокируй") == .invalid)
+func propose(_ action: String, _ target: String, _ value: String, _ request: String) -> C {
+    let payload = try! JSONSerialization.data(withJSONObject: ["action":action,"target":target,"value":value])
+    return C.proposal(String(decoding: payload, as: UTF8.self), request: request)
+}
+for page in C.Page.allCases {
+    precondition(propose("page." + page.rawValue, "", "", "покажи настройки") == .settings(page))
+}
+for kind in C.Search.allCases {
+    precondition(propose("search." + kind.rawValue, "", "билет", "найди билет") == .search(kind, "билет"))
+}
+precondition(propose("unreadCount", "", "", "сколько чатов?") == .unreadCount)
+precondition(propose("page.logout", "", "", "выйди") == .invalid)
+precondition(propose("search.files", "", "секрет", "найди билет") == .invalid)
+precondition(propose("schedule", "ему", "Привет", "отправь ему через 2 часа: Привет") == .peer(.schedule("Привет", minutes: 120), "ему"))
+precondition(propose("schedule", "ему", "Привет", "отправь ему: Привет") == .invalid)
+precondition(propose("send", "ему", "Привет", "отправь ему через 2 часа: Привет") == .invalid)
+precondition(propose("mute", "там", "120", "выключи там звук на час") == .invalid)
+precondition(propose("mute", "там", "60", "выключи там звук на час") == .peer(.mute(3600), "там"))
+precondition(propose("deleteLast", "там", "", "посмотри там") == .invalid)
+precondition(propose("send", "ему", "Привет", "отправь @friend Привет") == .invalid)
+precondition(propose("send", "@other", "Привет", "скажи @friend: Привет от @other") == .invalid)
+precondition(propose("send", "@other", "Привет", "скажи @friend и @other Привет") == .invalid)
+precondition(propose("schedule", "@friend", "Буду через час", "скажи @friend: Буду через час") == .invalid)
+""")
+
+    def test_ai_search_preferences_and_native_maps(self):
+        prefs = source("Swiftgram/SGSimpleSettings/Sources/NortGramAssistantPreferences.swift")
+        maps = source("submodules/LocationResources/Sources/NortGramMapProvider.swift")
+        self.run_swift("""
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+let name = UUID().uuidString
+let storage = UserDefaults(suiteName: name)!
+defer { storage.removePersistentDomain(forName: name) }
+enum AyuGramSettings { static let didChange = Notification.Name("settings") }
+enum AyuGramTabBarLayout { static func notifyChanged() {} }
+""" + (prefs + maps).replace("UserDefaults.standard", "storage") + r"""
+typealias P = NortGramAssistantPreferences
+precondition(!P.showRow && !P.showTab && P.showSearch && P.threshold == 16)
+precondition(P.searchDraft("  AI: привет! ") == "привет!")
+precondition(P.searchDraft("ии вопрос") == "вопрос")
+precondition(P.searchDraft("ai") == "")
+precondition(P.searchDraft("Найди рецепт супа") == "Найди рецепт супа")
+for query in ["короткий", "@longusername12345678", "https://example.com/abc", "12345678901234567", "name1234@example.com"] {
+    precondition(P.searchDraft(query) == nil, query)
+}
+P.threshold = 32
+precondition(P.searchDraft("Найди рецепт супа") == nil)
+P.showSearch = false
+precondition(P.searchDraft("ai привет") == nil)
+P.showRow = true
+P.showTab = true
+P.setContextualTools(false, account: 1)
+precondition(P.showRow && P.showTab && !P.contextualTools(account: 1) && P.contextualTools(account: 2))
+typealias M = NortGramMapProvider
+precondition(M.current == .apple)
+M.current = .yandex
+precondition(M.current == .yandex)
+M.current = .openStreetMap
+precondition(!storage.bool(forKey: "nortgram.yandex.maps"))
+let tile = M.current.tileRequest(x: 2, y: 1, zoom: 2)!
+precondition(tile.url?.absoluteString == "https://tile.openstreetmap.org/2/2/1.png")
+precondition(tile.value(forHTTPHeaderField: "User-Agent")!.hasPrefix("NortGram/"))
+precondition(tile.cachePolicy == .useProtocolCachePolicy)
+precondition(M.current.tileRequest(x: -1, y: 0, zoom: 0) == nil)
+precondition(M.current.tileRequest(x: 4, y: 0, zoom: 2) == nil)
+precondition(M.current.tileRequest(x: 0, y: 0, zoom: 20) == nil)
+precondition(Set(M.allCases.map { $0.cachePrefix }).count == M.allCases.count)
+M.current = .apple
+precondition(M.current.tileRequest(x: 0, y: 0, zoom: 0) == nil)
+""")
+
     def test_telegram_assistant_privacy_boundaries(self):
         folder = "Swiftgram/SGSettingsUI/Sources/"
         session = source(folder + "NortGramTelegramSession.swift")
@@ -934,9 +1074,15 @@ func ayuGramProtectPrivateFile(_ file: URL) {}
 """ + model + """
 private let store = AyuGramAssistantStore.shared
 private let first = store.current
+first.remember(account: 1, peer: 42, now: 100)
+precondition(first.recentRecipient(account: 1, now: 699) == 42)
+precondition(first.recentRecipient(account: 2, now: 101) == nil)
+precondition(first.recentRecipient(account: 1, now: 700) == nil)
+precondition(first.recentRecipient(account: 1, now: 99) == nil)
 store.saveDraft("first", photo: (UIImage(), "image"), in: first)
 store.startNew()
 private let second = store.current
+precondition(second.recentRecipient(account: 1, now: 101) == nil)
 precondition(second !== first && !second.hasDraft && store.chats.first === first)
 store.saveDraft("second", photo: nil, in: second)
 store.select(first)

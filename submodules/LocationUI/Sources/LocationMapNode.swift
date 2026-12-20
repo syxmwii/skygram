@@ -4,6 +4,33 @@ import AsyncDisplayKit
 import Display
 import SwiftSignalKit
 import MapKit
+import LocationResources
+
+private final class NortGramTileOverlay: MKTileOverlay {
+    let provider: NortGramMapProvider
+
+    init(provider: NortGramMapProvider) {
+        self.provider = provider
+        super.init(urlTemplate: nil)
+        self.maximumZ = provider == .openStreetMap ? 19 : 21
+        self.canReplaceMapContent = false
+    }
+
+    override func loadTile(at path: MKTileOverlayPath, result: @escaping @Sendable (Data?, Error?) -> Void) {
+        guard let request = self.provider.tileRequest(x: path.x, y: path.y, zoom: path.z) else {
+            result(nil, URLError(.badURL))
+            return
+        }
+        NortGramMapProvider.tileSession.dataTask(with: request) { data, response, error in
+            guard let data, (response as? HTTPURLResponse)?.statusCode == 200,
+                  response?.mimeType?.hasPrefix("image/") == true else {
+                result(nil, error ?? URLError(.badServerResponse))
+                return
+            }
+            result(data, nil)
+        }.resume()
+    }
+}
 
 private let pinOffset = CGPoint(x: 0.0, y: 33.0)
 
@@ -233,7 +260,20 @@ public final class LocationMapNode: ASDisplayNode, MKMapViewDelegateTarget {
     private weak var userLocationAnnotationView: MKAnnotationView?
     private var headingArrowView: UIImageView?
     private var compassView: MKCompassButton?
-    
+    private var tileOverlay: NortGramTileOverlay?
+
+    func updateMapProvider() {
+        guard self.isNodeLoaded, let map = self.mapView else { return }
+        let provider: NortGramMapProvider = map.mapType == .standard ? .current : .apple
+        guard provider != (self.tileOverlay?.provider ?? .apple) else { return }
+        if let layer = self.tileOverlay { map.removeOverlay(layer) }
+        self.tileOverlay = nil
+        guard provider != .apple else { return }
+        let tiles = NortGramTileOverlay(provider: provider)
+        map.addOverlay(tiles, level: .aboveLabels)
+        self.tileOverlay = tiles
+    }
+
     private weak var defaultUserLocationAnnotation: MKAnnotation?
     
     private let pinDisposable = MetaDisposable()
@@ -375,6 +415,7 @@ public final class LocationMapNode: ASDisplayNode, MKMapViewDelegateTarget {
         
         mapView.delegate = delegateImpl
         mapView.mapType = self.mapMode.mapType
+        self.updateMapProvider()
         mapView.isRotateEnabled = self.isRotateEnabled
         mapView.showsUserLocation = true
         mapView.pointOfInterestFilter = .excludingAll
@@ -414,7 +455,10 @@ public final class LocationMapNode: ASDisplayNode, MKMapViewDelegateTarget {
     
     var mapMode: LocationMapMode = .map {
         didSet {
-            self.mapView?.mapType = self.mapMode.mapType
+            if self.isNodeLoaded, let map = self.mapView {
+                map.mapType = self.mapMode.mapType
+                self.updateMapProvider()
+            }
         }
     }
     
@@ -651,6 +695,7 @@ public final class LocationMapNode: ASDisplayNode, MKMapViewDelegateTarget {
     }
         
     public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+        if let tiles = overlay as? MKTileOverlay { return MKTileOverlayRenderer(tileOverlay: tiles) }
         if let circle = overlay as? MKCircle {
             let renderer = ProximityCircleRenderer(circle: circle)
             renderer.fillColor = .clear

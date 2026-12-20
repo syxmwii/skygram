@@ -1,6 +1,9 @@
 import {guestbook} from "./guestbook.mjs"
 import {services} from "./services.mjs"
-const roles = new Set(["owner", "admin", "developer", "support", "tester", "designer", "premium", "early", "member", "none"])
+import {roles, decode, visible, digest, saveBadge} from "./badges.mjs"
+import {supporterRequest, accountRequest} from "./supporter.mjs"
+import {supporterTerms} from "./terms.mjs"
+export {SupporterAccount} from "./supporter.mjs"
 const reply = (value, status = 200) => Response.json(value, {status, headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})
 const updateManifestKey = "update:custom"
 const updateChannelURL = "https://t.me/NortGram"
@@ -9,24 +12,6 @@ async function authorized(request, env) {
   const hash = value => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
   const [a,b] = await Promise.all([hash(request.headers.get("Authorization") || ""),hash("Bearer " + env.ADMIN_KEY)])
   return crypto.subtle.timingSafeEqual(a,b)
-}
-function decode(raw) {
-  if (roles.has(raw)) return {role:raw}
-  try { return JSON.parse(raw) || {} } catch { return {} }
-}
-const priority = ["owner","admin","developer","support","designer","tester","early","premium","member"]
-function visible(record) {
-  const values = record.grants || {[record.role]:record.until || 0}
-  const grants = {}
-  for (const role of priority) {
-    if (values[role] === 0 || values[role] > Date.now()) grants[role] = values[role]
-  }
-  const role = Object.keys(grants)[0] || "none"
-  return {role, until:grants[role] || 0, grants}
-}
-const digest = async value => {
-  const bytes = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))
-  return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,"0")).join("")
 }
 async function publicDetails(env, id, record) {
   const current = visible(record)
@@ -49,6 +34,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     const path = url.pathname
+    if (path === "/supporter/terms" || path === "/supporter/terms/") return supporterTerms(request, env)
+    if (path === "/supporter" || path.startsWith("/v1/supporter/")) return supporterRequest(request, env)
     if (path.startsWith("/v1/guestbooks/")) return guestbook(request, env, digest)
     if (path === "/v1/updates/custom") {
       if (request.method === "GET") {
@@ -117,26 +104,8 @@ export default {
     if (Number(request.headers.get("content-length") || Infinity) > 256) return reply({},413)
     const {role,until=0,operation="replace"} = await request.json().catch(() => null) || {}
     if (!["replace","add","remove","invite"].includes(operation) || (operation === "invite" && role !== "member") || !roles.has(role) || !Number.isSafeInteger(until) || (until !== 0 && (until <= Date.now() || until > 4102444800000))) return reply({},400)
-    const previous = decode(await env.BADGES.get(key))
-    const grants = operation === "replace" || role === "none" ? {} : visible(previous).grants
-    let profileHash = previous.profileHash
-    let token
-    if (operation === "invite") {
-      token = Array.from(crypto.getRandomValues(new Uint8Array(32)), x => x.toString(16).padStart(2,"0")).join("")
-      profileHash = await digest(token)
-    } else if (role === "none" || (operation === "remove" && role === "member")) {
-      delete grants.member
-      profileHash = undefined
-    } else if (operation === "remove") delete grants[role]
-    else if (role !== "none") grants[role] = until
-    const updated = Date.now()
-    const entry = {role, operation, until:role === "none" || operation === "remove" ? 0 : until, updated}
-    const history = [entry,...(previous.history || [])].slice(0,30)
-    const metadata = {...visible({grants}), updated, profileHash}
-    await env.BADGES.put(key, JSON.stringify({...metadata,history}), {metadata})
-    if (previous.profileHash && previous.profileHash !== profileHash) {
-      await env.BADGES.delete("profile:"+match[1]+":"+previous.profileHash)
-    }
-    return reply({role, grants:metadata.grants, token})
+    const change = {role, operation, until}
+    if (env.SUPPORTERS) return accountRequest(env, match[1], "admin", change)
+    return reply(await saveBadge(env, match[1], decode(await env.BADGES.get(key)), change))
   }
 }

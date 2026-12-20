@@ -112,7 +112,7 @@ public struct SkygramStyleSpec {
             background: colors.background,
             surface: colors.raisedSurface,
             raised: colors.surfaceContainerHigh,
-            border: colors.outline,
+            border: colors.separator,
             foreground: colors.text,
             secondary: colors.secondaryText,
             accent: colors.accent,
@@ -121,12 +121,12 @@ public struct SkygramStyleSpec {
             incomingFill: colors.incomingBubble,
             incomingText: colors.incomingBubbleText,
             chatListBackground: colors.background,
-            chatListRowBackground: colors.background,
+            chatListRowBackground: tokens.style == .nothing ? colors.raisedSurface : colors.background,
             bubbleCorner: tokens.shapes.outgoingBubble.corner,
             bubbleAuxiliaryCorner: tokens.shapes.outgoingBubble.groupedCorner,
             bubbleTails: tokens.shapes.outgoingBubble.hasTail,
             bubbleBorder: tokens.borders.width > 0.0,
-            avatarDiameter: tokens.style == .nothing ? 40.0 : 46.0,
+            avatarDiameter: tokens.style == .nothing ? 44.0 : 48.0,
             titleWeight: titleWeight,
             monospacedTitles: tokens.typography.monospacedMetadata,
             tabIndicator: tokens.style == .nothing ? .underline : (tokens.shapes.tabIndicator > 0.0 ? .capsule : .none),
@@ -207,7 +207,10 @@ public enum SkygramStyledSurface: String, Equatable, Codable {
     private var key: String { "skygram.style.surface." + self.rawValue }
 
     public var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: self.key) as? Bool ?? true }
+        get {
+            if self != .motion && !SkygramDesignPart.enabled { return true }
+            return UserDefaults.standard.object(forKey: self.key) as? Bool ?? true
+        }
         nonmutating set {
             UserDefaults.standard.set(newValue, forKey: self.key)
             NotificationCenter.default.post(name: DesignStyle.didChange, object: nil)
@@ -248,6 +251,7 @@ public func nortGramTabGlyphs(_ item: UITabBarItem) -> (normal: UIImage, selecte
     case AyuGramTabBarLayout.calls: symbol = "phone"
     case AyuGramTabBarLayout.news: symbol = "newspaper"
     case AyuGramTabBarLayout.chats: symbol = style == .iMessage ? "message" : "bubble.left.and.bubble.right"
+    case "ai": symbol = "sparkles"
     case "music": symbol = "music.note"
     default: return nil
     }

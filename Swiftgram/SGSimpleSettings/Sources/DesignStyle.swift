@@ -139,6 +139,9 @@ public enum SkygramDesignPart: String, CaseIterable {
         UserDefaults.standard.removeObject(forKey: "skygram.chatCardRoundness")
         UserDefaults.standard.removeObject(forKey: "skygram.composerRoundness")
         for part in allCases { UserDefaults.standard.removeObject(forKey: part.key) }
+        for surface in ["title", "menu", "reaction", "navigation"] {
+            UserDefaults.standard.removeObject(forKey: "skygram.style.surface." + surface)
+        }
         notify()
     }
 

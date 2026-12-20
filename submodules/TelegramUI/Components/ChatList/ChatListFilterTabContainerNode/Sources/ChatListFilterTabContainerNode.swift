@@ -234,7 +234,9 @@ private final class ItemNode: ASDisplayNode {
         if self.theme !== presentationData.theme {
             self.theme = presentationData.theme
             
-            self.badgeBackgroundActiveNode.image = generateStretchableFilledCircleImage(diameter: 18.0, color: presentationData.theme.list.itemCheckColors.fillColor)
+            let tokens = ThemeTokensProvider.current(dark: presentationData.theme.overallDarkAppearance, part: .chatList)
+            let styled = tokens.style == .materialExpressive || tokens.style == .nothing
+            self.badgeBackgroundActiveNode.image = generateStretchableFilledCircleImage(diameter: tokens.style == .nothing ? 10 : 18, color: styled ? tokens.colors.unreadBadge : presentationData.theme.list.itemCheckColors.fillColor)
             self.badgeBackgroundInactiveNode.image = generateStretchableFilledCircleImage(diameter: 18.0, color: presentationData.theme.chatList.unreadBadgeInactiveBackgroundColor)
             
             themeUpdated = true
@@ -324,17 +326,22 @@ private final class ItemNode: ASDisplayNode {
         if themeUpdated || titleUpdated {
             let tokens = ThemeTokensProvider.current(dark: presentationData.theme.overallDarkAppearance, part: .chatList)
             let tabFont = Font.with(size: tokens.typography.button.font.pointSize, design: tokens.typography.button.isMonospaced ? .monospace : .regular, weight: SkygramFolderTabWeight(tokens.typography.button.weight))
-            let tabColor = presentationData.theme.chat.inputPanel.panelControlColor
+            let styled = tokens.style == .materialExpressive || tokens.style == .nothing
+            let tabColor = styled ? tokens.colors.secondaryText : presentationData.theme.chat.inputPanel.panelControlColor
+            let activeColor = styled ? tokens.colors.onAccentContainer : tabColor
             self.titleNode.attributedText = title.attributedString(font: tabFont, textColor: tabColor)
-            self.titleActiveNode.attributedText = title.attributedString(font: tabFont, textColor: tabColor)
+            self.titleActiveNode.attributedText = title.attributedString(font: tabFont, textColor: activeColor)
             
             self.shortTitleNode.attributedText = shortTitle.attributedString(font: tabFont, textColor: tabColor)
-            self.shortTitleActiveNode.attributedText = shortTitle.attributedString(font: tabFont, textColor: tabColor)
+            self.shortTitleActiveNode.attributedText = shortTitle.attributedString(font: tabFont, textColor: activeColor)
         }
         
         if unreadCount != 0 {
             if themeUpdated || unreadCountUpdated || self.badgeTextNode.attributedText == nil {
-                self.badgeTextNode.attributedText = NSAttributedString(string: "\(unreadCount)", font: Font.regular(14.0), textColor: presentationData.theme.list.itemCheckColors.foregroundColor)
+                let tokens = ThemeTokensProvider.current(dark: presentationData.theme.overallDarkAppearance, part: .chatList)
+                let styled = tokens.style == .materialExpressive || tokens.style == .nothing
+                let font = styled ? Font.with(size: 12, design: tokens.style == .nothing ? .monospace : .regular, weight: .semibold, traits: [.monospacedNumbers]) : Font.regular(14.0)
+                self.badgeTextNode.attributedText = NSAttributedString(string: "\(unreadCount)", font: font, textColor: styled ? tokens.colors.unreadBadgeText : presentationData.theme.list.itemCheckColors.foregroundColor)
             }
             
             let badgeSelectionFraction: CGFloat = unreadHasUnmuted ? 1.0 : selectionFraction
@@ -749,7 +756,8 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
         self.backgroundContainerView.update(size: backgroundSize, isDark: presentationData.theme.overallDarkAppearance, transition: ComponentTransition(transition))
         
         transition.updateFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: backgroundSize))
-        self.backgroundView.update(size: backgroundSize, cornerRadius: backgroundSize.height * 0.5, isDark: presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: ComponentTransition(transition))
+        let folderStyle = SkygramDesignPart.chatList.style
+        self.backgroundView.update(size: backgroundSize, cornerRadius: folderStyle == .nothing ? 14 : backgroundSize.height * 0.5, isDark: presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: ComponentTransition(transition))
         
         var isEditing = isEditing
         if isReordering {
@@ -764,12 +772,12 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
             let tokens = ThemeTokensProvider.current(dark: presentationData.theme.overallDarkAppearance, part: .chatList)
             let selectedColor: UIColor
             switch tokens.style {
-            case .nothing, .iMessage:
+            case .nothing, .iMessage, .materialExpressive:
                 selectedColor = tokens.colors.accentContainer
             default:
                 selectedColor = presentationData.theme.chatList.itemHighlightedBackgroundColor
             }
-            self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 36.0, color: selectedColor)
+            self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: tokens.style == .nothing ? 20 : 36, color: selectedColor)
         }
         
         if isReordering {

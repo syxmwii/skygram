@@ -23,7 +23,18 @@ private func designTitle(_ style: DesignStyle, russian: Bool) -> String {
     }
 }
 
+private func styledSurface(for part: SkygramDesignPart) -> SkygramStyledSurface? {
+    switch part {
+    case .menu: return .menu
+    case .reactions: return .reaction
+    case .navigation: return .navigation
+    case .chatTitle: return .title
+    default: return nil
+    }
+}
+
 private final class StyleArguments {
+    var legacy: ((Bool) -> Void)?
     var menu: ((Int) -> Void)?
     let context: AccountContext
     var choosePart: ((SkygramDesignPart, String) -> Void)?
@@ -51,6 +62,7 @@ private enum StyleEntry: ItemListNodeEntry {
     case motion(Int, SkygramDetail, Int32)
     case menu(Int, String)
     case restoreMotion(String)
+    case treatment(Int, String, Bool)
     case constructor(String, Bool)
     case surface(Int, SkygramDesignPart, String, String)
     case reset(String)
@@ -72,8 +84,8 @@ private enum StyleEntry: ItemListNodeEntry {
         case 1...10: return 1
         case 11...29: return 2
         case 30...49: return 3
-        case 50...69: return 4
-        case 70...79: return 5
+        case 50...68: return 4
+        case 69...79: return 5
         case 80...99: return 6
         default: return Int32(self.stableId / 10)
         }
@@ -83,6 +95,7 @@ private enum StyleEntry: ItemListNodeEntry {
         case let .detail(id, _, _, _), let .motion(id, _, _): return id
         case let .menu(id, _): return id
         case .restoreMotion: return 99
+        case let .treatment(id, _, _): return id
         case .constructor: return 50
         case let .surface(index, _, _, _): return 51 + index
         case .roundnessToggle: return 62
@@ -119,6 +132,18 @@ private enum StyleEntry: ItemListNodeEntry {
             return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: .generic, alignment: .center, sectionId: section, style: .blocks, action: { actions.menu?(id) })
         case let .restoreMotion(title):
             return ItemListActionItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, kind: .generic, alignment: .natural, sectionId: section, style: .blocks, action: { SkygramDetail.resetMotion() })
+        case let .treatment(id, title, enabled):
+            let actions = arguments as! StyleArguments
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: enabled, maximumNumberOfLines: 0, sectionId: section, style: .blocks, updated: { value in
+                switch id {
+                case 41: actions.legacy?(value)
+                case 42: SkygramStyledSurface.motion.enabled = value
+                case 69:
+                    SkygramChatFeature.titlePortrait.enabled = value
+                    NotificationCenter.default.post(name: DesignStyle.didChange, object: nil)
+                default: break
+                }
+            })
         case let .constructor(title, enabled):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: skygramSettingsListStyle, title: title, value: enabled, maximumNumberOfLines: 0, sectionId: section, style: .blocks, updated: { SkygramDesignPart.enabled = $0 })
         case let .surface(_, part, title, label):
@@ -174,9 +199,11 @@ public func skygramVisualStyleController(context: AccountContext, searchID: Int?
     let changes = Signal<Int, NoError> { subscriber in
         subscriber.putNext(0)
         let styleObserver = NotificationCenter.default.addObserver(forName: DesignStyle.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
+        let settingsObserver = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
         let motionObserver = NotificationCenter.default.addObserver(forName: SkygramDetail.motionChanged, object: nil, queue: .main) { _ in subscriber.putNext(0) }
         let accentObserver = NotificationCenter.default.addObserver(forName: SkygramVisualStyle.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
         return ActionDisposable {
+            NotificationCenter.default.removeObserver(settingsObserver)
             NotificationCenter.default.removeObserver(styleObserver)
             NotificationCenter.default.removeObserver(accentObserver)
             NotificationCenter.default.removeObserver(motionObserver)
@@ -242,17 +269,28 @@ public func skygramVisualStyleController(context: AccountContext, searchID: Int?
         ])])
         controller?.present(sheet, in: .window(.root))
     }
+    arguments.legacy = { [weak controller] value in
+        nortGramLegacyStyle(context: context, enabled: value) { [weak controller] in controller?.present($0, in: .window(.root)) }
+    }
     arguments.choosePart = { [weak controller] part, title in
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let russian = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
         let sheet = ActionSheetController(presentationData: data)
         var items: [ActionSheetItem] = [ActionSheetTextItem(title: title)]
+        let surface = styledSurface(for: part)
+        if let surface {
+            items.append(ActionSheetButtonItem(title: (surface.enabled ? "" : "✓ ") + (russian ? "Без оформления" : "Disable styling"), color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                surface.enabled = false
+            }))
+        }
         let choices: [DesignStyle?] = [nil] + DesignStyle.allCases.map { Optional($0) }
         for style in choices {
             let inherited = part == .composer ? (russian ? "Как сообщения" : "Match messages") : (russian ? "Основной стиль" : "Use main style")
             let name = style.map { designTitle($0, russian: russian) } ?? inherited
-            items.append(ActionSheetButtonItem(title: (style == part.selection ? "✓ " : "") + name, color: .accent, action: { [weak sheet] in
+            items.append(ActionSheetButtonItem(title: (surface?.enabled != false && style == part.selection ? "✓ " : "") + name, color: .accent, action: { [weak sheet] in
                 sheet?.dismissAnimated()
+                surface?.enabled = true
                 part.selection = style
             }))
         }
@@ -322,6 +360,10 @@ private func skygramStyleEntries(data: PresentationData, isPreviewDark: Bool) ->
     }
     let overrides = SkygramDesignPart.enabled && SkygramDesignPart.allCases.contains { $0.selection != nil }
     entries.append(.footer(note + (overrides ? (russian ? " Для отдельных элементов действует выбор из конструктора ниже." : " Individual overrides from the style mixer below are active.") : "")))
+    let legacy = AyuGramSettings.shared.extra.disableLiquidGlass
+    let pending = legacy != AyuLegacyUI.isEnabled ? (russian ? " · после перезапуска" : " · after restart") : ""
+    entries.append(.treatment(41, (russian ? "Старый стиль без Liquid Glass" : "Legacy style without Liquid Glass") + pending, legacy))
+    entries.append(.treatment(42, russian ? "Анимации шапки, вкладок и графиков" : "Header, tab and chart animations", SkygramStyledSurface.motion.enabled))
     entries.append(.constructor(russian ? "Конструктор интерфейса" : "Mix interface styles", SkygramDesignPart.enabled))
     if SkygramDesignPart.enabled {
         for (index, part) in SkygramDesignPart.allCases.enumerated() {
@@ -340,14 +382,7 @@ private func skygramStyleEntries(data: PresentationData, isPreviewDark: Bool) ->
             case .player: title = russian ? "Обложки плеера" : "Player artwork"
             }
             let inherited = part == .composer ? (russian ? "Как сообщения" : "Match messages") : (russian ? "Основной стиль" : "Use main style")
-            let surface: SkygramStyledSurface?
-            switch part {
-            case .menu: surface = .menu
-            case .reactions: surface = .reaction
-            case .navigation: surface = .navigation
-            case .chatTitle: surface = .title
-            default: surface = nil
-            }
+            let surface = styledSurface(for: part)
             let choice = part.selection.map { designTitle($0, russian: russian) } ?? inherited
             let label = surface?.enabled == false ? (russian ? "Эффект отключён" : "Effect disabled") : choice
             entries.append(.surface(index, part, title, label))
@@ -357,6 +392,9 @@ private func skygramStyleEntries(data: PresentationData, isPreviewDark: Bool) ->
         entries.append(.cardToggle(russian ? "Своя форма карточек чатов" : "Custom chat cards", SkygramDesignPart.chatCardRoundness != nil))
         if let value = SkygramDesignPart.chatCardRoundness { entries.append(.cardRadius(value)) }
         entries.append(.reset(russian ? "Вернуть основной стиль для всех" : "Reset all to main style"))
+    }
+    if !SkygramDetail.centerPortrait.enabled {
+        entries.append(.treatment(69, russian ? "Аватар по центру в iMessage" : "Centered avatar in iMessage", SkygramChatFeature.titlePortrait.enabled))
     }
     entries.append(.detail(70, .centerPortrait, russian ? "Аватар над именем во всех стилях" : "Avatar above name in every style", SkygramDetail.centerPortrait.enabled))
     entries.append(.detail(71, .hidePresence, russian ? "Скрыть статус в шапке личного чата" : "Hide presence in private chat headers", SkygramDetail.hidePresence.enabled))
@@ -421,7 +459,7 @@ func skygramStyleSearch(data: PresentationData) -> [SkygramSearchRow] {
         let title: String
         let detail = ""
         switch entry {
-        case let .menu(_, name), let .detail(_, _, name, _), let .constructor(name, _), let .roundnessToggle(name, _), let .cardToggle(name, _), let .surface(_, _, name, _), let .option(_, _, name, _),
+        case let .treatment(_, name, _), let .menu(_, name), let .detail(_, _, name, _), let .constructor(name, _), let .roundnessToggle(name, _), let .cardToggle(name, _), let .surface(_, _, name, _), let .option(_, _, name, _),
              let .seed(_, name, _), let .adjustmentLabel(_, name), let .shape(_, _, name, _):
             title = name
         default: return nil

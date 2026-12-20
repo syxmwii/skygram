@@ -28,6 +28,9 @@ final class NortGramTelegramSession {
     private let push: (ViewController) -> Void
     private let present: (UIViewController) -> Void
     private let finished: (String?) -> Void
+    var recentPeer: (() -> EnginePeer.Id?)?
+    var didConfirmPeer: ((EnginePeer.Id) -> Void)?
+    var noTool: (() -> Void)?
     private var ended = false
     private weak var alert: UIAlertController?
     private var ru: Bool { locale.hasPrefix("ru") }
@@ -82,7 +85,7 @@ final class NortGramTelegramSession {
         switch command {
         case .help: finish(ru ? Command.helpRU : Command.helpEN)
         case .unavailable: finish(ru ? "NortGram AI не может удалить аккаунт Telegram." : "NortGram AI cannot delete a Telegram account.")
-        case .invalid: finish(ru ? "Не удалось определить одно действие. Уточните чат и текст. Примеры команд — /tg." : "Specify one action, a chat and the exact text. Type /tg for examples.")
+        case .invalid: finish(ru ? "Не удалось определить одно действие. Уточните чат и текст. Для примеров напишите «Команды Телеграм»." : "Specify one action, a chat and the exact text. Ask for Telegram commands for examples.")
         case let .setting(query, desired):
             let matches = NortGramAssistantSetting.find(query, context: context, togglesOnly: desired != nil)
             guard !matches.isEmpty, matches.count <= 8 else {
@@ -168,6 +171,12 @@ final class NortGramTelegramSession {
             case .camera: controller = ayuGramVideoSettingsController(context: context)
             case .sending: controller = ayuGramSendingSettingsController(context: context)
             case .island: controller = skygramIslandSettingsController(context: context)
+            case .panels: controller = ayuGramPanelsController(context: context)
+            case .swipes: controller = skygramSwipeSettingsController(context: context)
+            case .glass: controller = skygramGlassSettingsController(context: context)
+            case .widgets, .musicSettings, .local, .interface, .maps, .power, .security, .support:
+                guard let destination = nortGramAssistantSettingsPage(page, context: context) else { finish(unavailable); return }
+                controller = destination
             }
             finish(nil)
             push(controller)
@@ -185,6 +194,12 @@ final class NortGramTelegramSession {
             ayuGramAssistantComplete(system: Command.interpreterPrompt, prompt: request, maxTokens: 700, locale: locale) { [weak self] result, error in
                 self?.check { session in
                     guard let result else { session.finish(error ?? session.unavailable); return }
+                    if let fallback = session.noTool, let data = result.data(using: .utf8),
+                       let fields = try? JSONDecoder().decode([String: String].self, from: data), fields.isEmpty {
+                        session.finish(nil)
+                        fallback()
+                        return
+                    }
                     session.route(Command.proposal(result, request: request))
                 }
             }
@@ -218,6 +233,14 @@ final class NortGramTelegramSession {
     }
 
     private func resolve(_ target: String, action: Action) {
+        if Command.isReference(target) {
+            guard let id = recentPeer?() else {
+                finish(ru ? "Какой чат вы имеете в виду? Укажите его название или @username." : "Which chat do you mean? Include its name or @username.")
+                return
+            }
+            preview(action, id: id)
+            return
+        }
         if target == "@me" { preview(action, id: context.account.peerId); return }
         if target.hasPrefix("@") {
             let username = String(target.dropFirst())
@@ -475,6 +498,7 @@ final class NortGramTelegramSession {
                 session.latest(action, peer: fresh) { session, peer, current in
                     guard current.id == message.id, current.stableVersion == message.stableVersion, current.text == message.text,
                           current.author?.id == message.author?.id else { session.changed(); return }
+                    session.didConfirmPeer?(peer.id)
                     session.applyLatest(operation, peer: peer, message: current)
                 }
             }
@@ -600,6 +624,7 @@ final class NortGramTelegramSession {
         confirm(title, details: details, button: button) { [snapshot] session in
             session.load(peer.id, action: action) { session, fresh in
                 guard session.label(fresh) == identity else { session.finish(session.unavailable); return }
+                session.didConfirmPeer?(fresh.id)
                 session.apply(action, peer: fresh, snapshot: snapshot)
             }
         }

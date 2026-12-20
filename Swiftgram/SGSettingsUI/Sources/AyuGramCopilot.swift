@@ -613,6 +613,10 @@ public final class AyuGramCopilotView: UIView, UITextFieldDelegate {
         self.setExpanded(false)
     }
 
+    public func setHeaderMode(_ enabled: Bool) {
+        self.button.isHidden = enabled
+    }
+
     public func setExpanded(_ value: Bool) {
         guard value != self.expanded else {
             return

@@ -1104,6 +1104,9 @@ public final class ChatListNavigationBar: Component {
                 contentHeight += 44.0
                 if component.search != nil {
                     contentHeight += navigationBarSearchContentHeight
+                    if component.searchAccessory != nil {
+                        contentHeight += component.searchAccessoryHeight
+                    }
                 }
             } else {
                 contentHeight += 44.0

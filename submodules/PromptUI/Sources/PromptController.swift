@@ -289,6 +289,10 @@ public func promptController(
 }
 
 public func securePromptController(context: AccountContext, text: String, subtitle: String? = nil, placeholder: String, characterLimit: Int = 128, apply: @escaping (String?) -> Void) -> ViewController {
+    return singleLinePromptController(context: context, text: text, subtitle: subtitle, placeholder: placeholder, characterLimit: characterLimit, secure: true, apply: apply)
+}
+
+public func singleLinePromptController(context: AccountContext, text: String, subtitle: String? = nil, placeholder: String, characterLimit: Int, secure: Bool = false, apply: @escaping (String?) -> Void) -> ViewController {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let input = AlertInputFieldComponent.ExternalState()
     var content: [AnyComponentWithIdentity<AlertComponentEnvironment>] = [
@@ -301,7 +305,7 @@ public func securePromptController(context: AccountContext, text: String, subtit
         context: context,
         placeholder: placeholder,
         characterLimit: characterLimit,
-        isSecureTextEntry: true,
+        isSecureTextEntry: secure,
         autocapitalizationType: .none,
         autocorrectionType: .no,
         isInitiallyFocused: true,

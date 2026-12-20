@@ -345,7 +345,9 @@ public final class NavigationContainer: ASDisplayNode, ASGestureRecognizerDelega
             }
         }, style: style)
         if !AyuGramRenderGate.isSuspended {
-            bottomController.displayNode.recursivelyEnsureDisplaySynchronously(true)
+            // Start the revealed screen's drawing now, but don't wait on every
+            // ASAsyncTransaction on the gesture thread (including at background exit).
+            bottomController.displayNode.recursivelyEnsureDisplaySynchronously(false)
         }
         let transition = TopTransition(type: .pop, previous: Child(value: bottomController, layout: layout), destination: self.state.top ?? Child(value: topController, layout: layout), coordinator: navigationTransitionCoordinator)
         self.state.transition = transition

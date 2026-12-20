@@ -550,7 +550,7 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
             var header: ChatListSearchItemHeader?
             if case .peerType = mode {
             } else {
-                if case .action = appearance, id != skygramFoldersRowId {
+                if case .action = appearance, id != skygramFoldersRowId, id != nortGramAssistantRowId {
                     // TODO: hack, generalize
                     header = ChatListSearchItemHeader(type: .orImportIntoAnExistingGroup, theme: presentationData.theme, strings: presentationData.strings, actionTitle: nil, action: nil)
                 }
@@ -564,7 +564,7 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
                 isSelected: selected,
                 header: header,
                 action: {
-                    if id == skygramFoldersRowId { skygramBrowseFolders(context: context) } else { nodeInteraction.additionalCategorySelected(id) }
+                    if id == nortGramAssistantRowId { ayuGramOpenAssistant?(context) } else if id == skygramFoldersRowId { skygramBrowseFolders(context: context) } else { nodeInteraction.additionalCategorySelected(id) }
                 }
             ), directionHint: entry.directionHint)
         case let .TopPeer(_, topPeer):
@@ -1282,7 +1282,7 @@ private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatL
                 var header: ChatListSearchItemHeader?
                 if case .peerType = mode {
                 } else {
-                    if case .action = appearance, id != skygramFoldersRowId {
+                    if case .action = appearance, id != skygramFoldersRowId, id != nortGramAssistantRowId {
                         // TODO: hack, generalize
                         header = ChatListSearchItemHeader(type: .orImportIntoAnExistingGroup, theme: presentationData.theme, strings: presentationData.strings, actionTitle: nil, action: nil)
                     }
@@ -1296,7 +1296,7 @@ private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatL
                     isSelected: selected,
                     header: header,
                     action: {
-                        if id == skygramFoldersRowId { skygramBrowseFolders(context: context) } else { nodeInteraction.additionalCategorySelected(id) }
+                        if id == nortGramAssistantRowId { ayuGramOpenAssistant?(context) } else if id == skygramFoldersRowId { skygramBrowseFolders(context: context) } else { nodeInteraction.additionalCategorySelected(id) }
                     }
                 ), directionHint: entry.directionHint)
         }
@@ -2555,6 +2555,9 @@ public final class ChatListNode: ListViewImpl {
             var isEmpty = true
             var entries = rawEntries.filter { entry in
                 switch entry {
+                case let .AdditionalCategory(_, id, _, _, _, _, _) where id == nortGramAssistantRowId:
+                    isEmpty = false
+                    return true
                 case let .PeerEntry(peerEntry):
                     let peer = peerEntry.peer
                     
@@ -4709,22 +4712,30 @@ public func skygramPinUpdates(account: Int64) -> Signal<[Int64], NoError> {
                 subscriber.putNext(SkygramChatFeature.localPins.enabled ? SkygramLocalPins.peers(account: account) : [])
             }
         }
+        let assistantObserver = NotificationCenter.default.addObserver(forName: NortGramAssistantPreferences.rowChanged, object: nil, queue: nil) { _ in
+            subscriber.putNext(SkygramChatFeature.localPins.enabled ? SkygramLocalPins.peers(account: account) : [])
+        }
         let foldersObserver = NotificationCenter.default.addObserver(forName: SkygramLocalFolders.didChange, object: nil, queue: nil) { _ in
             subscriber.putNext(SkygramChatFeature.localPins.enabled ? SkygramLocalPins.peers(account: account) : [])
         }
         subscriber.putNext(SkygramChatFeature.localPins.enabled ? SkygramLocalPins.peers(account: account) : [])
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
+            NotificationCenter.default.removeObserver(assistantObserver)
             NotificationCenter.default.removeObserver(foldersObserver)
         }
     }
 }
 
 let skygramFoldersRowId = Int.min
+let nortGramAssistantRowId = Int.min + 1
 
 public func skygramAddFolderShortcut(context: AccountContext, state: ChatListNodeState, entries: inout [ChatListNodeEntry]) {
-    guard !state.editing, !entries.isEmpty, case .HeaderEntry = entries[entries.count - 1],
-          SkygramChatFeature.localFolders.enabled, SkygramLocalFolders.showInChatList else { return }
+    guard !state.editing, !entries.isEmpty, case .HeaderEntry = entries[entries.count - 1] else { return }
+    if NortGramAssistantPreferences.showRow {
+        entries.insert(.AdditionalCategory(index: 1, id: nortGramAssistantRowId, title: "NortGram AI", image: UIImage(systemName: "sparkles"), appearance: .action, selected: false, presentationData: state.presentationData), at: entries.count - 1)
+    }
+    guard SkygramChatFeature.localFolders.enabled, SkygramLocalFolders.showInChatList else { return }
     let count = SkygramLocalFolders.count(account: context.account.id.int64)
     guard count > 0 else { return }
     let ru = state.presentationData.strings.baseLanguageCode.hasPrefix("ru")

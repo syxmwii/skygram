@@ -121,6 +121,39 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
     }
 
+    private var nortGramAssistantTab: ViewController?
+
+    private func appendAssistantTab(to controllers: inout [ViewController]) {
+        guard NortGramAssistantPreferences.showTab else {
+            self.nortGramAssistantTab = nil
+            return
+        }
+        if let current = self.nortGramAssistantTab {
+            controllers.append(current)
+            return
+        }
+        let controller = ayuGramAssistantController(context: self.context)
+        let icon = UIImage(systemName: "sparkles", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium))
+        controller.tabBarItem.title = "AI"
+        controller.tabBarItem.image = icon
+        controller.tabBarItem.selectedImage = icon
+        AyuGramTabBarLayout.tag(controller.tabBarItem, id: "ai")
+        self.nortGramAssistantTab = controller
+        controllers.append(controller)
+    }
+
+    func openAssistantTab(context: AccountContext, query: String? = nil) -> Bool {
+        guard self.context === context, let assistant = self.nortGramAssistantTab, let tabs = self.rootTabController,
+              let index = tabs.controllers.firstIndex(where: { $0 === assistant }) else { return false }
+        if let query {
+            nortGramQueueAssistantDraft(query, on: assistant)
+            self.chatListController?.deactivateSearch(animated: false)
+        }
+        self.popToRoot(animated: false)
+        tabs.selectedIndex = index
+        return true
+    }
+
     private var skygramMusicController: SkygramMusicController?
     private var scheduleTimer: Foundation.Timer?
     private var scheduleObservers: [NSObjectProtocol] = []
@@ -328,6 +361,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             controllers.append(newsController)
         }
         controllers.append(chatListController)
+        self.appendAssistantTab(to: &controllers)
         let musicController = SkygramMusicController(context: self.context)
         if SkygramMusicPreferences.showTab { controllers.append(musicController) }
         AyuGramTabBarLayout.tag(musicController.tabBarItem, id: "music")
@@ -526,7 +560,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             if let id, let index = order.firstIndex(of: id) {
                 return Double(index)
             }
-            // The Music tab is not part of the AyuGram tab layout: keep it right after Chats.
+            if controller === self.nortGramAssistantTab, let index = order.firstIndex(of: AyuGramTabBarLayout.chats) {
+                return Double(index) + 0.25
+            }
             if let music = self.skygramMusicController, controller === music, let chats, let chatsIndex = order.firstIndex(of: AyuGramTabBarLayout.chats), controllers.contains(where: { $0 === chats }) {
                 return Double(chatsIndex) + 0.5
             }
@@ -576,6 +612,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             controllers.append(newsController)
         }
         controllers.append(self.chatListController!)
+        self.appendAssistantTab(to: &controllers)
         if SkygramMusicPreferences.showTab, let musicController = self.skygramMusicController {
             controllers.append(musicController)
         }

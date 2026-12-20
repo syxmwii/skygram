@@ -465,6 +465,10 @@ public func ayuGramCustomBadgeImage(_ badge: AyuGramCustomBadge, size: CGFloat =
 }
 
 public func ayuGramBadgeImage(kind: String?, peerId: Int64) -> UIImage {
+    if let kind, kind.hasPrefix("ng.") {
+        let role = String(kind.dropFirst(3))
+        return ayuGramBundleImageLoader?(NortGramBadges.assetName(for: role)) ?? ayuGramMemberBadgeImage()
+    }
     switch kind {
     case "member":
         return ayuGramMemberBadgeImage()

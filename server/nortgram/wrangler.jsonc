@@ -5,5 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": {"enabled":false},
+  "durable_objects": {"bindings":[{"name":"SUPPORTERS","class_name":"SupporterAccount"}]},
+  "migrations": [{"tag":"supporter-v1","new_sqlite_classes":["SupporterAccount"]}],
   "kv_namespaces": [{"binding":"BADGES", "id":"daa7dfb8ffc649219a5e0ffc5a088b6e"}]
 }

@@ -15,7 +15,7 @@ private enum AyuEffectsSection: Int32 {
 }
 
 private enum AyuEffectsToggle: Equatable {
-    case enabled, aurora, parallax, ripple, glow, glass, glassPhysics, textReveal, avatarRings, profileBubbles
+    case enabled, aurora, parallax, ripple, glow, outline, glass, glassPhysics, textReveal, avatarRings, profileBubbles
 }
 
 private enum AyuEffectsPicker: Equatable {
@@ -188,6 +188,7 @@ private func ayuEffectsEntries(data: PresentationData, effects: AyuGramEffectsSe
 
     entries.append(.header(id: 500, section: .bubbles, text: s("Ayu.Effects.BubblesSection")))
     entries.append(.toggle(id: 510, section: .bubbles, key: .glow, symbol: "light.max", tint: .pink, title: s("Ayu.Effects.BubbleGlow"), subtitle: s("Ayu.Effects.BubbleGlowInfo"), value: effects.bubbleGlow, enabled: on))
+    entries.append(.toggle(id: 515, section: .bubbles, key: .outline, symbol: "bubble.left", tint: .blue, title: locale.hasPrefix("ru") ? "Обводка пузырей" : "Bubble outlines", subtitle: nil, value: effects.bubbleOutline, enabled: on))
     entries.append(.toggle(id: 520, section: .bubbles, key: .glass, symbol: "bubble.left.and.bubble.right.fill", tint: .teal, title: s("Ayu.Effects.GlassBubbles"), subtitle: s("Ayu.Effects.GlassBubblesInfo"), value: effects.glassBubbles, enabled: on))
     if on && effects.glassBubbles {
         entries.append(.picker(id: 522, section: .bubbles, key: .glassStyle, symbol: "circle.lefthalf.filled", tint: .blue, title: s("Ayu.Effects.GlassStyle"), label: s(effects.glassTinted ? "Ayu.Effects.GlassStyle.Tinted" : "Ayu.Effects.GlassStyle.Clear"), enabled: true))
@@ -253,6 +254,7 @@ public func ayuGramEffectsController(context: AccountContext, searchID: Int? = n
             case .parallax: effects.deepParallax = value
             case .ripple: effects.backgroundRipple = value
             case .glow: effects.bubbleGlow = value
+            case .outline: effects.bubbleOutline = value
             case .glass: effects.glassBubbles = value
             case .glassPhysics: effects.glassPhysics = value
             case .textReveal: effects.incomingTextReveal = value

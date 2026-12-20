@@ -353,5 +353,10 @@ private func allOpenInOptions(context: AccountContext, item: OpenInItem) -> [Ope
                 return .openUrl(url: "rizogo://route?end-lat=\(lat)&end-lon=\(lon)")
             }))
     }
+    if case .location = item, UserDefaults.standard.bool(forKey: "nortgram.yandex.maps"),
+       let index = options.firstIndex(where: { $0.identifier == "yandexMaps" }) {
+        let preferred = options.remove(at: index)
+        options.insert(preferred, at: 0)
+    }
     return options
 }

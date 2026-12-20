@@ -39,6 +39,8 @@ private final class SetupActions {
             }).startStandalone()
         case AyuGramTabBarLayout.news:
             AyuGramTabBarLayout.update { $0.hideNews = !visible }
+        case "ai":
+            NortGramAssistantPreferences.showTab = visible
         case "music":
             SkygramMusicPreferences.showTab = visible
         default:
@@ -51,6 +53,7 @@ private struct SetupEntry: ItemListNodeEntry {
     enum Content: Equatable {
         case tabs([AyuGramPanelsPreviewTab], String)
         case toggle(String, String, Bool)
+        case badges(String, Bool)
         case preview(PresentationData, DesignStyle)
         case style(DesignStyle, String, Bool)
         case note(String)
@@ -82,6 +85,13 @@ private struct SetupEntry: ItemListNodeEntry {
         case let .toggle(id, title, enabled):
             let icon = ayuGramRowIcon(ayuPanelsSymbol(id), color: ayuPanelsColor(id))
             return ItemListSwitchItem(presentationData: data, systemStyle: skygramSettingsListStyle, icon: icon, title: title, value: enabled, maximumNumberOfLines: 0, sectionId: section, style: .blocks, updated: { actions.setTab(id, visible: $0) })
+        case let .badges(title, enabled):
+            return ItemListSwitchItem(presentationData: data, systemStyle: skygramSettingsListStyle, icon: ayuGramRowIcon("checkmark.seal", color: .systemBlue), title: title, value: enabled, maximumNumberOfLines: 0, sectionId: section, style: .blocks, updated: { enabled in
+                guard !actions.context.account.testingEnvironment else { return }
+                SkygramChatFeature.nortBadges.enabled = enabled
+                NortGramProfileService.membership(actions.context.account.peerId.id._internalGetInt64Value(), enabled: enabled, force: true)
+                actions.page.set(.guide)
+            })
         case let .preview(presentation, _):
             return AyuGramConversationPreviewItem(context: actions.context, data: data, settings: AyuGramAppearance.shared.effectiveSettings(for: .conversation), sectionId: section, previewData: presentation, previewDark: presentation.theme.overallDarkAppearance)
         case let .style(style, title, checked):
@@ -100,7 +110,7 @@ private struct SetupEntry: ItemListNodeEntry {
     }
 }
 
-private func setupEntries(page: SetupPage, data: PresentationData, calls: CallListSettings) -> [SetupEntry] {
+private func setupEntries(page: SetupPage, data: PresentationData, calls: CallListSettings, testing: Bool) -> [SetupEntry] {
     let locale = data.strings.baseLanguageCode
     let ru = locale.hasPrefix("ru")
     switch page {
@@ -124,14 +134,19 @@ private func setupEntries(page: SetupPage, data: PresentationData, calls: CallLi
         }
         return entries
     case .guide:
-        return [
+        var entries = [
             SetupEntry(40, 4, .note(ru ? "Откройте «Настройки» → NortGram. Поиск вверху поможет найти любую из этих функций." : "Open Settings → NortGram. Use the search button at the top to find these features.")),
-            SetupEntry(41, 5, .tip(i18n("Skygram.Appearance.Title", locale), ru ? "В «Панелях» можно переставить вкладки, а в «Стиле интерфейса» — изменить оформление." : "Reorder tabs in Panels or choose a new look in Interface style.")),
+            SetupEntry(41, 5, .tip(i18n("Skygram.Appearance.Title", locale), ru ? "В «Панелях» можно переставить вкладки, а в «Стиле интерфейса» — настроить цвета и форму сообщений." : "Reorder tabs in Panels or choose a new look in Interface style.")),
             SetupEntry(42, 5, .tip(i18n("NortGram.Menu.Chats", locale), ru ? "Создайте локальную папку или посмотрите итоги общения." : "Create a local folder or review your chat statistics.")),
             SetupEntry(43, 5, .tip(i18n("Ayu.AISection", locale), ru ? "Откройте NortGram AI или выберите своего провайдера." : "Open NortGram AI or select your own provider.")),
             SetupEntry(44, 5, .tip(i18n("Ayu.Page.Privacy", locale), ru ? "Выберите, кому показывать прочтение и набор текста." : "Choose who can see read receipts and typing indicators.")),
-            SetupEntry(45, 6, .finish(ru ? "Открыть чаты" : "Open chats"))
         ]
+        if !testing {
+            entries.append(SetupEntry(45, 6, .badges(ru ? "Показывать бейджи NortGram" : "Show NortGram badges", SkygramChatFeature.nortBadges.enabled)))
+            entries.append(SetupEntry(46, 6, .note(ru ? "Ваш бейдж появится автоматически. Сервисы NortGram получат ID вашего аккаунта и ID открытых чатов и профилей для проверки значков. Отключить можно в разделе «Поддержка и обновления»." : "Your badge appears automatically. NortGram services receive your account ID and IDs of opened chats and profiles for badge lookups. Turn this off in Support.")))
+        }
+        entries.append(SetupEntry(47, 7, .finish(ru ? "Открыть чаты" : "Open chats")))
+        return entries
     }
 }
 
@@ -167,7 +182,7 @@ public func nortGramFirstSetupController(context: AccountContext) -> ViewControl
         })
         let presentation = ItemListPresentationData(data)
         let navigation = ItemListControllerState(presentationData: presentation, title: .textWithSubtitle(title, "NortGram · \(page.rawValue + 1)/3"), leftNavigationButton: left, rightNavigationButton: right, backNavigationButton: nil)
-        let rows = setupEntries(page: page, data: data, calls: calls)
+        let rows = setupEntries(page: page, data: data, calls: calls, testing: context.account.testingEnvironment)
         return (navigation, (ItemListNodeState(presentationData: presentation, entries: rows, style: .blocks, animateChanges: false), actions))
     }
     let controller = ItemListController(context: context, state: state)

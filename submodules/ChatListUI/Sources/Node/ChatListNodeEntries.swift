@@ -507,15 +507,17 @@ public enum ChatListNodeEntry: Comparable, Identifiable {
     }
     
     public static func <(lhs: ChatListNodeEntry, rhs: ChatListNodeEntry) -> Bool {
-        // The local shortcut sits immediately below the header in the reversed list.
-        if case let .AdditionalCategory(_, id, _, _, _, _, _) = lhs, id == skygramFoldersRowId {
-            if case .HeaderEntry = rhs { return true }
-            return false
+        // Reversed list: both local shortcuts precede the header.
+        func shortcutRank(_ entry: ChatListNodeEntry) -> Int {
+            switch entry {
+            case .HeaderEntry: return 3
+            case let .AdditionalCategory(_, id, _, _, _, _, _) where id == skygramFoldersRowId: return 2
+            case let .AdditionalCategory(_, id, _, _, _, _, _) where id == nortGramAssistantRowId: return 1
+            default: return 0
+            }
         }
-        if case let .AdditionalCategory(_, id, _, _, _, _, _) = rhs, id == skygramFoldersRowId {
-            if case .HeaderEntry = lhs { return false }
-            return true
-        }
+        let left = shortcutRank(lhs), right = shortcutRank(rhs)
+        if left == 1 || left == 2 || right == 1 || right == 2 { return left < right }
         return lhs.sortIndex < rhs.sortIndex
     }
     

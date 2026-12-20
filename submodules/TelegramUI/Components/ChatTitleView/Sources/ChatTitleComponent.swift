@@ -92,7 +92,7 @@ func makeChatTitleGlassPillContentWrapper(size: CGSize) -> UIView {
 private func chatTitlePortraitPeer(context: AccountContext, content: ChatTitleContent, leadingIcon: ChatTitleLeadingIcon?) -> EnginePeer? {
     guard (SkygramStyledSurface.title.enabled && SkygramDesignPart.chatTitle.style == .iMessage && SkygramChatFeature.titlePortrait.enabled) || SkygramDetail.centerPortrait.enabled,
           leadingIcon == nil, case let .peer(peerView, nil, _, _, false, _, _, _, _) = content,
-          peerView.peerId.namespace == Namespaces.Peer.CloudUser, peerView.peerId != context.account.peerId,
+          [Namespaces.Peer.CloudUser, Namespaces.Peer.CloudGroup, Namespaces.Peer.CloudChannel].contains(peerView.peerId.namespace), peerView.peerId != context.account.peerId,
           !peerView.peerId.isRepliesOrVerificationCodes, let peer = peerView.peer else { return nil }
     return EnginePeer(peer)
 }
@@ -1307,12 +1307,6 @@ public final class ChatTitleComponent: Component {
             if SkygramDetail.hidePresence.enabled, component.activities?.items.isEmpty != false,
                case let .peer(peerView, nil, _, _, false, _, _, _, _) = component.content,
                peerView.peerId.namespace == Namespaces.Peer.CloudUser {
-                switch component.networkState {
-                case .online, .none: state = .none
-                default: break
-                }
-            }
-            if portraitPeer != nil, component.activities?.items.isEmpty != false {
                 switch component.networkState {
                 case .online, .none: state = .none
                 default: break

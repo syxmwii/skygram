@@ -1,6 +1,8 @@
 // Skygram
 "Skygram.Island.Title" = "Dynamic Island";
-"Skygram.Appearance.Title" = "Appearance";
+"Skygram.Appearance.Title" = "Interface";
+"NortGram.Menu.Local" = "On this device";
+"NortGram.Menu.Proxy" = "Proxy settings";
 "Ayu.SupportSection" = "Support";
 "Ayu.SupportChannel" = "NortGram updates";
 "Ayu.SupportDeveloper" = "Contact the developer";
@@ -827,7 +829,7 @@
 "Ayu.ProfileExtras.Verify.Waiting" = "Waiting for confirmation…";
 "Ayu.ProfileExtras.Verify.Info" = "Before the first change, confirm that this Telegram account is yours, so nobody else can put fake NFTs, usernames or a background on your profile. The NortGram bot opens: tap Start, then Confirm, and come back here. It is needed once per install.";
 "Ayu.ProfileExtras.Verify.WaitingInfo" = "In the bot chat tap Start, then Confirm. The bot shows the code %@. Come back here and editing unlocks by itself. The link works for 10 minutes and only from this account.";
-"Ayu.ProfileExtras.Verify.Prompt" = "To change profile extras, confirm in the NortGram bot that this Telegram account is yours. It takes two taps and is needed once per install.";
+"Ayu.ProfileExtras.Verify.Prompt" = "Connect a NortGram profile code to edit decorations. You can get a code from an administrator.";
 "Ayu.ProfileExtras.Verify.Done" = "Ownership confirmed";
 "Ayu.ProfileExtras.CustomOnly" = "Available in the NortGram Custom build.";
 "Ayu.ProfileExtras.ShowBubbles" = "Show Bubbles on Profiles";

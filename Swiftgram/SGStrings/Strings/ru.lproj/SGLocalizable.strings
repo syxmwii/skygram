@@ -1,6 +1,8 @@
 // Skygram
 "Skygram.Island.Title" = "Dynamic Island";
-"Skygram.Appearance.Title" = "Оформление";
+"Skygram.Appearance.Title" = "Интерфейс";
+"NortGram.Menu.Local" = "Локальное";
+"NortGram.Menu.Proxy" = "Настройки прокси";
 "Ayu.SupportSection" = "Поддержка";
 "Ayu.SupportChannel" = "Обновления NortGram";
 "Ayu.SupportDeveloper" = "Связаться с разработчиком";
@@ -822,7 +824,7 @@
 "Ayu.ProfileExtras.Verify.Waiting" = "Ждём подтверждения…";
 "Ayu.ProfileExtras.Verify.Info" = "Перед первым изменением подтвердите, что этот аккаунт Telegram ваш, чтобы никто другой не мог добавить фейковые NFT, юзернеймы или фон в ваш профиль. Откроется бот NortGram: нажмите «Старт», затем «Подтвердить» и вернитесь сюда. Нужно один раз для этой установки.";
 "Ayu.ProfileExtras.Verify.WaitingInfo" = "В чате с ботом нажмите «Старт», затем «Подтвердить». Бот покажет код %@. Вернитесь сюда, и редактирование откроется само. Ссылка работает 10 минут и только с этого аккаунта.";
-"Ayu.ProfileExtras.Verify.Prompt" = "Чтобы менять украшения профиля, подтвердите в боте NortGram, что этот аккаунт Telegram ваш. Это два нажатия, нужно один раз для этой установки.";
+"Ayu.ProfileExtras.Verify.Prompt" = "Для изменения украшений подключите код профиля NortGram. Код выдаёт администратор.";
 "Ayu.ProfileExtras.Verify.Done" = "Владелец подтверждён";
 "Ayu.ProfileExtras.CustomOnly" = "Доступно в сборке NortGram Custom.";
 "Ayu.ProfileExtras.ShowBubbles" = "Пузыри в профилях";
@@ -1297,7 +1299,7 @@
 "Ayu.Designer.Saved" = "Раскладка профиля сохранена";
 "Ayu.Designer.SaveFailed" = "Не удалось сохранить раскладку";
 "Ayu.Designer.LoadFailed" = "Не удалось загрузить профиль";
-"Ayu.Designer.NeedVerify" = "Сначала подтверди аккаунт в разделе «Доп. профиля».";
+"Ayu.Designer.NeedVerify" = "Сначала введите код профиля в разделе «Украшения профиля».";
 "Ayu.Designer.Element.avatar" = "Аватар";
 "Ayu.Designer.Element.title" = "Имя";
 "Ayu.Designer.Element.status" = "Статус";

@@ -1660,10 +1660,17 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                         navigationController.view.endEditing(true)
                         navigationController.pushViewController(BrowserScreen(context: context, subject: .webPage(url: url)))
                     }
+                    nortGramAskAssistant = { context, query in
+                        guard let navigation = context.sharedContext.mainWindow?.viewController as? NavigationController else { return }
+                        navigation.view.endEditing(true)
+                        if (navigation as? TelegramRootController)?.openAssistantTab(context: context, query: query) == true { return }
+                        navigation.pushViewController(ayuGramAssistantController(context: context, initialQuery: query))
+                    }
                     ayuGramOpenAssistant = { context in
                         guard let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController else {
                             return
                         }
+                        if (navigationController as? TelegramRootController)?.openAssistantTab(context: context) == true { return }
                         navigationController.pushViewController(ayuGramAssistantController(context: context))
                     }
                     ayuGramMakeSpotifyPlayer = { context, navigationController in

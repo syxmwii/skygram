@@ -1003,7 +1003,11 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                     self.activeAccountsValue!.accounts.sort(by: { $0.2 < $1.2 })
                     self.activeAccountsPromise.set(.single(self.activeAccountsValue!))
                     AyuGramClientBadges.shared.setActiveAccount(self.activeAccountsValue!.primary?.account.peerId.toInt64())
-                    AyuGramProfileRelay.shared.setActiveAccount(self.activeAccountsValue!.primary?.account.peerId.id._internalGetInt64Value())
+                    let profileAccount = self.activeAccountsValue!.primary?.account
+                    AyuGramProfileRelay.shared.setActiveAccount(profileAccount?.testingEnvironment == false ? profileAccount?.peerId.id._internalGetInt64Value() : nil)
+                    if let profileAccount, !profileAccount.testingEnvironment {
+                        NortGramProfileService.membership(profileAccount.peerId.id._internalGetInt64Value(), enabled: SkygramChatFeature.nortBadges.enabled)
+                    }
                     
                     self.performAccountSettingsImportIfNecessary()
                 }

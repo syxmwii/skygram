@@ -22,7 +22,7 @@ private enum AyuPanelsSection: Int32 {
 }
 
 private enum AyuPanelsToggle: Equatable {
-    case musicTab, titles, wide, search, hideBar, classicHighlight, preferJoin, liquidGlass, statusMenu, avatarLeading, quickLock, quickNotifications
+    case assistantTab, musicTab, titles, wide, search, hideBar, classicHighlight, preferJoin, liquidGlass, statusMenu, avatarLeading, quickLock, quickNotifications
 }
 
 private enum AyuPanelsSlider: Equatable {
@@ -144,6 +144,8 @@ private enum AyuPanelsEntry: ItemListNodeEntry {
 
 func ayuPanelsSymbol(_ id: String) -> String {
     switch id {
+    case "ai":
+        return "sparkles"
     case "music":
         return "music.note"
     case AyuGramTabBarLayout.contacts:
@@ -161,6 +163,8 @@ func ayuPanelsSymbol(_ id: String) -> String {
 
 func ayuPanelsColor(_ id: String) -> UIColor {
     switch id {
+    case "ai":
+        return AyuGramRowColor.indigo
     case "music":
         return AyuGramRowColor.purple
     case AyuGramTabBarLayout.contacts:
@@ -178,6 +182,8 @@ func ayuPanelsColor(_ id: String) -> UIColor {
 
 private func ayuPanelsDefaultTitle(_ id: String, strings: PresentationStrings) -> String {
     switch id {
+    case "ai":
+        return "NortGram AI"
     case "music":
         return i18n("NortGram.Menu.Music", strings.baseLanguageCode)
     case AyuGramTabBarLayout.contacts:
@@ -199,6 +205,8 @@ private func ayuPanelsNewsShown() -> Bool {
 
 func ayuPanelsIsVisible(_ id: String, calls: CallListSettings) -> Bool {
     switch id {
+    case "ai":
+        return NortGramAssistantPreferences.showTab
     case "music":
         return SkygramMusicPreferences.showTab
     case AyuGramTabBarLayout.contacts:
@@ -214,8 +222,8 @@ func ayuPanelsIsVisible(_ id: String, calls: CallListSettings) -> Bool {
 
 func ayuPanelsPreviewTabs(strings: PresentationStrings) -> [AyuGramPanelsPreviewTab] {
     let layout = AyuGramTabBarLayout.settings
-    // Music follows Chats in TelegramRootController, outside the reorderable list.
-    let order = layout.order.flatMap { $0 == AyuGramTabBarLayout.chats ? [$0, "music"] : [$0] }
+    // AI and Music follow Chats in TelegramRootController, outside the reorderable list.
+    let order = layout.order.flatMap { $0 == AyuGramTabBarLayout.chats ? [$0, "ai", "music"] : [$0] }
     return order.map { id in
         AyuGramPanelsPreviewTab(id: id, title: layout.titles[id] ?? ayuPanelsDefaultTitle(id, strings: strings), symbol: ayuPanelsSymbol(id))
     }
@@ -247,34 +255,35 @@ private func ayuPanelsEntries(data: PresentationData, calls: CallListSettings) -
     entries.append(.footer(id: 19, section: .tabs, text: s("Ayu.Panels.TabsFooter")))
 
     entries.append(.header(id: 20, section: .look, text: s("Ayu.Panels.LookHeader")))
-    entries.append(.toggle(id: 21, key: .musicTab, symbol: "music.note", color: AyuGramRowColor.pink, title: locale.hasPrefix("ru") ? "Вкладка «Музыка»" : "Music tab", subtitle: "", value: SkygramMusicPreferences.showTab, enabled: true))
-    entries.append(.toggle(id: 22, key: .titles, symbol: "textformat", color: AyuGramRowColor.indigo, title: s("Ayu.Panels.Titles"), subtitle: s("Ayu.Panels.TitlesInfo"), value: simple.showTabNames, enabled: !simple.hideTabBar))
-    entries.append(.toggle(id: 23, key: .wide, symbol: "arrow.left.and.right", color: AyuGramRowColor.teal, title: s("Ayu.Panels.Wide"), subtitle: s("Ayu.Panels.WideInfo"), value: simple.wideTabBar, enabled: !simple.hideTabBar))
-    entries.append(.toggle(id: 24, key: .search, symbol: "magnifyingglass", color: AyuGramRowColor.blue, title: s("Ayu.Panels.Search"), subtitle: s("Ayu.Panels.SearchInfo"), value: simple.tabBarSearchEnabled, enabled: !simple.hideTabBar))
+    entries.append(.toggle(id: 21, key: .assistantTab, symbol: "sparkles", color: AyuGramRowColor.indigo, title: locale.hasPrefix("ru") ? "Вкладка ИИ" : "AI tab", subtitle: "", value: NortGramAssistantPreferences.showTab, enabled: true))
+    entries.append(.toggle(id: 22, key: .musicTab, symbol: "music.note", color: AyuGramRowColor.pink, title: locale.hasPrefix("ru") ? "Вкладка «Музыка»" : "Music tab", subtitle: "", value: SkygramMusicPreferences.showTab, enabled: true))
+    entries.append(.toggle(id: 23, key: .titles, symbol: "textformat", color: AyuGramRowColor.indigo, title: s("Ayu.Panels.Titles"), subtitle: s("Ayu.Panels.TitlesInfo"), value: simple.showTabNames, enabled: !simple.hideTabBar))
+    entries.append(.toggle(id: 24, key: .wide, symbol: "arrow.left.and.right", color: AyuGramRowColor.teal, title: s("Ayu.Panels.Wide"), subtitle: s("Ayu.Panels.WideInfo"), value: simple.wideTabBar, enabled: !simple.hideTabBar))
+    entries.append(.toggle(id: 25, key: .search, symbol: "magnifyingglass", color: AyuGramRowColor.blue, title: s("Ayu.Panels.Search"), subtitle: s("Ayu.Panels.SearchInfo"), value: simple.tabBarSearchEnabled, enabled: !simple.hideTabBar))
     let russianPanels = locale.lowercased().hasPrefix("ru")
-    entries.append(.toggle(id: 25, key: .preferJoin, symbol: "plus.circle.fill", color: AyuGramRowColor.blue, title: s("Skygram.Panels.PreferJoin"), subtitle: s("Skygram.Panels.PreferJoinInfo"), value: layout.preferChannelJoin, enabled: true))
-    entries.append(.toggle(id: 26, key: .classicHighlight, symbol: "rectangle.bottomthird.inset.filled", color: AyuGramRowColor.purple, title: russianPanels ? "Выделять активную вкладку" : "Highlight the active tab", subtitle: russianPanels ? "Подложка под выбранной вкладкой в классическом интерфейсе." : "A backdrop under the selected tab in the classic interface.", value: SkygramInterfacePreferences.classicTabHighlight, enabled: !simple.hideTabBar))
-    entries.append(.toggle(id: 27, key: .hideBar, symbol: "eye.slash.fill", color: AyuGramRowColor.red, title: s("Ayu.Panels.HideBar"), subtitle: s("Ayu.Panels.HideBarInfo"), value: simple.hideTabBar, enabled: true))
-    entries.append(.toggle(id: 28, key: .liquidGlass, symbol: "circle.hexagongrid.fill", color: AyuGramRowColor.teal, title: s("Skygram.Panels.LiquidBar"), subtitle: s("Skygram.Panels.LiquidBarInfo"), value: layout.liquidTabBar, enabled: true))
-    entries.append(.toggle(id: 29, key: .statusMenu, symbol: "person.crop.circle", color: AyuGramRowColor.teal, title: russianPanels ? "Панель статусов Kites" : "Kites status bar", subtitle: russianPanels ? "Вместо быстрых действий. Статус виден только вам и не меняет онлайн или уведомления Telegram." : "Replaces quick actions. Only you see this status. Telegram presence and notifications stay unchanged.", value: layout.statusMenu, enabled: layout.liquidTabBar))
+    entries.append(.toggle(id: 26, key: .preferJoin, symbol: "plus.circle.fill", color: AyuGramRowColor.blue, title: s("Skygram.Panels.PreferJoin"), subtitle: s("Skygram.Panels.PreferJoinInfo"), value: layout.preferChannelJoin, enabled: true))
+    entries.append(.toggle(id: 27, key: .classicHighlight, symbol: "rectangle.bottomthird.inset.filled", color: AyuGramRowColor.purple, title: russianPanels ? "Выделять активную вкладку" : "Highlight the active tab", subtitle: russianPanels ? "Подложка под выбранной вкладкой в классическом интерфейсе." : "A backdrop under the selected tab in the classic interface.", value: SkygramInterfacePreferences.classicTabHighlight, enabled: !simple.hideTabBar))
+    entries.append(.toggle(id: 28, key: .hideBar, symbol: "eye.slash.fill", color: AyuGramRowColor.red, title: s("Ayu.Panels.HideBar"), subtitle: s("Ayu.Panels.HideBarInfo"), value: simple.hideTabBar, enabled: true))
+    entries.append(.toggle(id: 29, key: .liquidGlass, symbol: "circle.hexagongrid.fill", color: AyuGramRowColor.teal, title: s("Skygram.Panels.LiquidBar"), subtitle: s("Skygram.Panels.LiquidBarInfo"), value: layout.liquidTabBar, enabled: true))
+    entries.append(.toggle(id: 30, key: .statusMenu, symbol: "person.crop.circle", color: AyuGramRowColor.teal, title: russianPanels ? "Панель статусов Kites" : "Kites status bar", subtitle: russianPanels ? "Вместо быстрых действий. Статус виден только вам и не меняет онлайн или уведомления Telegram." : "Replaces quick actions. Only you see this status. Telegram presence and notifications stay unchanged.", value: layout.statusMenu, enabled: layout.liquidTabBar))
 
     if layout.liquidTabBar {
-        entries.append(.toggle(id: 30, key: .avatarLeading, symbol: "person.crop.circle", color: AyuGramRowColor.blue, title: russianPanels ? "Аватар слева" : "Avatar on the left", subtitle: russianPanels ? "В сжатой панели и возле вкладок Kites." : "In the compact bar and next to Kites tabs.", value: layout.avatarLeading, enabled: true))
+        entries.append(.toggle(id: 31, key: .avatarLeading, symbol: "person.crop.circle", color: AyuGramRowColor.blue, title: russianPanels ? "Аватар слева" : "Avatar on the left", subtitle: russianPanels ? "В сжатой панели и возле вкладок Kites." : "In the compact bar and next to Kites tabs.", value: layout.avatarLeading, enabled: true))
     }
     if layout.liquidTabBar && !layout.statusMenu {
-        entries.append(.toggle(id: 31, key: .quickLock, symbol: "lock", color: AyuGramRowColor.indigo, title: russianPanels ? "Блокировка в быстрых действиях" : "Quick lock shortcut", subtitle: russianPanels ? "Показывать пункт «Заблокировать»." : "Show the Lock app action.", value: layout.showQuickLock, enabled: true))
-        entries.append(.toggle(id: 32, key: .quickNotifications, symbol: "bell", color: AyuGramRowColor.orange, title: russianPanels ? "Уведомления в быстрых действиях" : "Notifications shortcut", subtitle: russianPanels ? "Показывать переход к настройкам звука." : "Show the notification settings action.", value: layout.showQuickNotifications, enabled: true))
+        entries.append(.toggle(id: 32, key: .quickLock, symbol: "lock", color: AyuGramRowColor.indigo, title: russianPanels ? "Блокировка в быстрых действиях" : "Quick lock shortcut", subtitle: russianPanels ? "Показывать пункт «Заблокировать»." : "Show the Lock app action.", value: layout.showQuickLock, enabled: true))
+        entries.append(.toggle(id: 33, key: .quickNotifications, symbol: "bell", color: AyuGramRowColor.orange, title: russianPanels ? "Уведомления в быстрых действиях" : "Notifications shortcut", subtitle: russianPanels ? "Показывать переход к настройкам звука." : "Show the notification settings action.", value: layout.showQuickNotifications, enabled: true))
     }
-    entries.append(.header(id: 33, section: .size, text: s("Ayu.Panels.SizeHeader")))
-    entries.append(.slider(id: 34, key: .height, title: s("Ayu.Panels.Height"), value: layout.heightOffset, range: AyuGramTabBarLayout.heightRange, unit: s("Ayu.Panels.Unit")))
-    entries.append(.slider(id: 35, key: .lift, title: s("Ayu.Panels.Lift"), value: layout.lift, range: AyuGramTabBarLayout.liftRange, unit: s("Ayu.Panels.Unit")))
+    entries.append(.header(id: 34, section: .size, text: s("Ayu.Panels.SizeHeader")))
+    entries.append(.slider(id: 35, key: .height, title: s("Ayu.Panels.Height"), value: layout.heightOffset, range: AyuGramTabBarLayout.heightRange, unit: s("Ayu.Panels.Unit")))
+    entries.append(.slider(id: 36, key: .lift, title: s("Ayu.Panels.Lift"), value: layout.lift, range: AyuGramTabBarLayout.liftRange, unit: s("Ayu.Panels.Unit")))
     if layout.liquidTabBar {
-        entries.append(.slider(id: 36, key: .compactHeight, title: russianPanels ? "Высота капсулы" : "Compact height", value: layout.compactHeight, range: 44 ... 60, unit: s("Ayu.Panels.Unit")))
-        entries.append(.slider(id: 37, key: .glassOpacity, title: russianPanels ? "Плотность стекла" : "Glass opacity", value: layout.glassOpacity, range: 35 ... 100, unit: "%"))
+        entries.append(.slider(id: 37, key: .compactHeight, title: russianPanels ? "Высота капсулы" : "Compact height", value: layout.compactHeight, range: 44 ... 60, unit: s("Ayu.Panels.Unit")))
+        entries.append(.slider(id: 38, key: .glassOpacity, title: russianPanels ? "Плотность стекла" : "Glass opacity", value: layout.glassOpacity, range: 35 ... 100, unit: "%"))
     }
-    entries.append(.footer(id: 38, section: .size, text: s("Ayu.Panels.SizeFooter")))
+    entries.append(.footer(id: 39, section: .size, text: s("Ayu.Panels.SizeFooter")))
 
-    if !layout.isDefault || simple.hideTabBar || simple.wideTabBar || !simple.showTabNames || !calls.showContactsTab || !calls.showTab || !SkygramMusicPreferences.showTab || !simple.tabBarSearchEnabled || !SkygramInterfacePreferences.classicTabHighlight {
+    if NortGramAssistantPreferences.showTab || !layout.isDefault || simple.hideTabBar || simple.wideTabBar || !simple.showTabNames || !calls.showContactsTab || !calls.showTab || !SkygramMusicPreferences.showTab || !simple.tabBarSearchEnabled || !SkygramInterfacePreferences.classicTabHighlight {
         entries.append(.action(id: 41, title: s("Ayu.Panels.Reset")))
     }
     return entries
@@ -338,14 +347,15 @@ public func ayuGramPanelsController(context: AccountContext, searchID: Int? = ni
     let arguments = AyuPanelsArguments(tapTab: { id in
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let locale = data.strings.baseLanguageCode
-        if id == "music" {
+        if id == "ai" || id == "music" {
             let sheet = ActionSheetController(presentationData: data)
             sheet.setItemGroups([
                 ActionSheetItemGroup(items: [
                     ActionSheetTextItem(title: ayuPanelsDefaultTitle(id, strings: data.strings)),
                     ActionSheetButtonItem(title: i18n("Ayu.Panels.HideTab", locale), color: .destructive, action: { [weak sheet] in
                         sheet?.dismissAnimated()
-                        SkygramMusicPreferences.showTab = false
+                        if id == "ai" { NortGramAssistantPreferences.showTab = false }
+                        else { SkygramMusicPreferences.showTab = false }
                     })
                 ]),
                 ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak sheet] in sheet?.dismissAnimated() })])
@@ -413,6 +423,8 @@ public func ayuGramPanelsController(context: AccountContext, searchID: Int? = ni
         presentImpl?(sheet)
     }, toggle: { key, value in
         switch key {
+        case .assistantTab:
+            NortGramAssistantPreferences.showTab = value
         case .musicTab:
             SkygramMusicPreferences.showTab = value
             return
@@ -468,6 +480,7 @@ public func ayuGramPanelsController(context: AccountContext, searchID: Int? = ni
                 SGSimpleSettings.shared.hideTabBar = false
                 SGSimpleSettings.shared.tabBarSearchEnabled = true
                 SkygramInterfacePreferences.classicTabHighlight = true
+                if NortGramAssistantPreferences.showTab { NortGramAssistantPreferences.showTab = false }
                 if !SkygramMusicPreferences.showTab { SkygramMusicPreferences.showTab = true }
                 let layoutWasDefault = AyuGramTabBarLayout.settings.isDefault
                 AyuGramTabBarLayout.reset()

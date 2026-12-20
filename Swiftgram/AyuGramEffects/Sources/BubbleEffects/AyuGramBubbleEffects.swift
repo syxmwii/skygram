@@ -127,6 +127,24 @@ public enum AyuGramBubbleEffects {
         return result
     }
 
+    public static func outline(mask: UIImage, color: UIColor) -> UIImage? {
+        let key = "line:" + colorKey(color)
+        if let image = cache.image(mask: mask, key: key) { return image }
+        guard mask.size.width > 0, mask.size.height > 0 else { return nil }
+        let rect = CGRect(origin: .zero, size: mask.size)
+        let format = renderer(size: mask.size, scale: mask.scale)
+        let inner = erode(mask: mask, rect: rect, radius: 1, format: format)
+        let image = format.image { context in
+            mask.draw(in: rect)
+            inner.draw(in: rect, blendMode: .destinationOut, alpha: 1)
+            context.cgContext.setBlendMode(.sourceIn)
+            context.cgContext.setFillColor(color.cgColor)
+            context.cgContext.fill(rect)
+        }.resizableImage(withCapInsets: mask.capInsets, resizingMode: .stretch)
+        cache.store(mask: mask, key: key, image: image)
+        return image
+    }
+
     public static func glassHighlightImage(mask: UIImage, isDarkWallpaper: Bool) -> UIImage? {
         let key = isDarkWallpaper ? "liquidGlass:dark" : "liquidGlass:light"
         if let cached = cache.image(mask: mask, key: key) {

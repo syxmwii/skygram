@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64" role="img">
+  <title>Саппортер</title>
+  <defs>
+    <linearGradient id="ng-heart" x1="0.25" y1="0" x2="0.65" y2="1">
+      <stop stop-color="#FF8196"/><stop offset=".5" stop-color="#FF3E75"/><stop offset="1" stop-color="#D61A59"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#ng-heart)" d="M32 58C27 55 3 39 3 22A16 16 0 0 1 32 12A16 16 0 0 1 61 22C61 39 37 55 32 58Z"/>
+  <path fill="#fff" d="M42 12Q43 22 53 23Q43 24 42 34Q41 24 31 23Q41 22 42 12Z"/>
+  <path fill="none" stroke="#FFBECC" stroke-width="4" stroke-linecap="round" d="M11 22Q12 14 19 14"/>
+</svg>

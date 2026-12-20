@@ -7,6 +7,24 @@ internal import TelegramApi
 import CryptoUtils
 import EncryptionProvider
 
+// A route change must affect both a login in progress and every authorized account.
+// Never rewrite the saved server when the current network temporarily bypasses it.
+private func effectiveProxySignal(_ manager: AccountManager<TelegramAccountManagerTypes>) -> Signal<ProxyServerSettings?, NoError> {
+    let bypass = Signal<Bool, NoError> { subscriber in
+        let observer = NotificationCenter.default.addObserver(forName: SkygramProxyConditions.didChange, object: nil, queue: .main) { _ in
+            subscriber.putNext(SkygramProxyConditions.shouldBypassProxy)
+        }
+        SkygramProxyConditions.start()
+        subscriber.putNext(SkygramProxyConditions.shouldBypassProxy)
+        return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+    }
+    return combineLatest(manager.sharedData(keys: [SharedDataKeys.proxySettings]), bypass)
+    |> map { data, disabled -> ProxyServerSettings? in
+        return disabled ? nil : data.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self)?.effectiveActiveServer
+    }
+    |> distinctUntilChanged
+}
+
 private let accountRecordToActiveKeychainId = Atomic<[AccountRecordId: Int]>(value: [:])
 
 private func makeExclusiveKeychain(id: AccountRecordId, postbox: Postbox) -> Keychain {
@@ -76,8 +94,6 @@ public class UnauthorizedAccount {
     public let network: Network
     let stateManager: UnauthorizedAccountStateManager
     private let proxySettingsDisposable = MetaDisposable()
-    private var latestActiveProxyServer: ProxyServerSettings?
-    private var proxyConditionsObserver: NSObjectProtocol?
     private let networkEngineStateDisposable = MetaDisposable()
     private let leanSyncCoreKeyDisposable = MetaDisposable()
     
@@ -243,22 +259,10 @@ public class UnauthorizedAccount {
             self.leanSyncCoreKeyDisposable.set(recordLoginLeanSyncCoreKey(accountManager: accountManager, accountId: id, network: network).start())
         }
 
-        SkygramProxyConditions.start()
-        self.proxySettingsDisposable.set((accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
-        |> map { sharedData -> ProxyServerSettings? in
-            return sharedData.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self)?.effectiveActiveServer
-        }
-        |> distinctUntilChanged).start(next: { [weak network, weak self] activeServer in
-            self?.latestActiveProxyServer = activeServer
-            network?.updateProxySettings(SkygramProxyConditions.shouldBypassProxy ? nil : activeServer)
+        self.proxySettingsDisposable.set(effectiveProxySignal(accountManager).start(next: { [weak network] server in
+            network?.updateProxySettings(server)
         }))
-        self.proxyConditionsObserver = NotificationCenter.default.addObserver(forName: SkygramProxyConditions.didChange, object: nil, queue: .main, using: { [weak network, weak self] _ in
-            guard let self else {
-                return
-            }
-            network?.updateProxySettings(SkygramProxyConditions.shouldBypassProxy ? nil : self.latestActiveProxyServer)
-        })
-        
+
         #if os(macOS)
         // A login has no app configuration of its own: the server's kill switch reaches it through the
         // state authorized accounts share. Live switching is macOS only, as for authorized accounts.
@@ -274,9 +278,6 @@ public class UnauthorizedAccount {
     }
 
     deinit {
-        if let proxyConditionsObserver = self.proxyConditionsObserver {
-            NotificationCenter.default.removeObserver(proxyConditionsObserver)
-        }
         self.proxySettingsDisposable.dispose()
         self.networkEngineStateDisposable.dispose()
         self.leanSyncCoreKeyDisposable.dispose()
@@ -1704,16 +1705,8 @@ public class Account {
                 strongSelf._importantTasksRunning.set(value)
             }
         }))
-        self.managedOperationsDisposable.add((accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
-        |> map { sharedData -> ProxyServerSettings? in
-            if let settings = sharedData.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) {
-                return settings.effectiveActiveServer
-            } else {
-                return nil
-            }
-        }
-        |> distinctUntilChanged).start(next: { activeServer in
-            network.updateProxySettings(activeServer)
+        self.managedOperationsDisposable.add(effectiveProxySignal(accountManager).start(next: { [weak network] server in
+            network?.updateProxySettings(server)
         }))
         #if os(macOS)
         // The live kill switch is macOS only. On iOS the engine changes only through the Debug Settings

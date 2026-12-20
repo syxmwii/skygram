@@ -25,7 +25,8 @@ public class MapSnapshotMediaResource {
     public let longitude: Double
     public let width: Int32
     public let height: Int32
-    
+    fileprivate let provider = NortGramMapProvider.current
+
     public init(latitude: Double, longitude: Double, width: Int32, height: Int32) {
         self.latitude = latitude
         self.longitude = longitude
@@ -34,7 +35,7 @@ public class MapSnapshotMediaResource {
     }
     
     public var id: EngineMediaResource.Id {
-        return EngineMediaResource.Id(MapSnapshotMediaResourceId(latitude: self.latitude, longitude: self.longitude, width: self.width, height: self.height).uniqueId)
+        return EngineMediaResource.Id(self.provider.cachePrefix + MapSnapshotMediaResourceId(latitude: self.latitude, longitude: self.longitude, width: self.width, height: self.height).uniqueId)
     }
 }
 
@@ -66,7 +67,95 @@ private func adjustGMapLatitude(_ latitude: Double, offset: Int, zoom: Int) -> D
     return yToLatitude(latitudeToY(latitude) + t)
 }
 
+// Web Mercator matches the projection requested by the V.Music tile proxy.
+// Snapshot requests use tile indices rather than sending exact coordinates.
+private final class NortGramTileSnapshot: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "nortgram.tiles", qos: .utility)
+    private var images: [(UIImage, CGRect)] = []
+    private var tasks: [URLSessionDataTask] = []
+    private var cancelled = false
+
+    func cancel() {
+        self.queue.async {
+            self.cancelled = true
+            self.tasks.forEach { $0.cancel() }
+            self.tasks.removeAll()
+        }
+    }
+
+    func render(_ resource: MapSnapshotMediaResource, completion: @escaping (Data?) -> Void) {
+        queue.async {
+            guard !self.cancelled, resource.latitude.isFinite, resource.longitude.isFinite,
+                  abs(resource.longitude) <= 180, abs(resource.latitude) <= maximumWebMercatorLatitude,
+                  (1...768).contains(resource.width), (1...768).contains(resource.height) else { completion(nil); return }
+            let size = CGSize(width: CGFloat(resource.width) + 1, height: CGFloat(resource.height) + 10)
+            let z = 16
+            let count = 1 << z
+            let world = Double(count * 256)
+            let latitude = adjustGMapLatitude(resource.latitude, offset: -10, zoom: 15)
+            let x = (resource.longitude + 180) / 360 * world - Double(size.width) / 2
+            let y = (1 - asinh(tan(latitude * .pi / 180)) / .pi) * world / 2 - Double(size.height) / 2
+            let columns = Int(floor(x / 256))...Int(floor((x + Double(size.width)) / 256))
+            let rows = Int(floor(y / 256))...Int(floor((y + Double(size.height)) / 256))
+            let group = DispatchGroup()
+            for column in columns {
+                for row in rows where (0..<count).contains(row) {
+                    let tileX = (column + count) % count
+                    guard let request = resource.provider.tileRequest(x: tileX, y: row, zoom: z) else { continue }
+                    let rect = CGRect(x: CGFloat(Double(column * 256) - x), y: CGFloat(Double(row * 256) - y), width: 256, height: 256)
+                    group.enter()
+                    let task = NortGramMapProvider.tileSession.dataTask(with: request) { data, response, _ in
+                        self.queue.async {
+                            defer { group.leave() }
+                            if !self.cancelled, (response as? HTTPURLResponse)?.statusCode == 200,
+                               let data, let image = UIImage(data: data) { self.images.append((image, rect)) }
+                        }
+                    }
+                    self.tasks.append(task)
+                    task.resume()
+                }
+            }
+            group.notify(queue: self.queue) {
+                self.tasks.removeAll()
+                guard !self.cancelled else { return }
+                guard self.images.count == columns.count * rows.count else { completion(nil); return }
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                let result = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                    for (image, rect) in self.images { image.draw(in: rect) }
+                    let credit = resource.provider.credit as NSString
+                    let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11), .backgroundColor: UIColor.white, .foregroundColor: UIColor.black]
+                    let width = max(1, size.width - 16)
+                    let bounds = credit.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, attributes: attributes, context: nil)
+                    credit.draw(in: CGRect(x: 8, y: max(0, size.height - ceil(bounds.height) - 13), width: width, height: ceil(bounds.height)), withAttributes: attributes)
+                }
+                completion(result.jpegData(compressionQuality: 0.9))
+            }
+        }
+    }
+}
+
 private func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Signal<EngineMediaResource.Fetch.Result, EngineMediaResource.Fetch.Error> {
+    guard resource.provider != .apple else { return appleMapSnapshot(resource: resource) }
+    return Signal { subscriber in
+        let tiles = NortGramTileSnapshot()
+        let fallback = MetaDisposable()
+        tiles.render(resource) { data in
+            if let data {
+                let file = EngineTempBox.shared.tempFile(fileName: "image.jpg")
+                if (try? data.write(to: URL(fileURLWithPath: file.path), options: .atomic)) != nil {
+                    subscriber.putNext(.moveTempFile(file: file))
+                    subscriber.putCompletion()
+                    return
+                }
+            }
+            fallback.set(appleMapSnapshot(resource: resource).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
+        }
+        return ActionDisposable { tiles.cancel(); fallback.dispose() }
+    }
+}
+
+private func appleMapSnapshot(resource: MapSnapshotMediaResource) -> Signal<EngineMediaResource.Fetch.Result, EngineMediaResource.Fetch.Error> {
     return Signal { subscriber in
         let disposable = MetaDisposable()
         
@@ -87,9 +176,11 @@ private func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Sig
                         if let _ = try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic) {
                             subscriber.putNext(.moveTempFile(file: tempFile))
                             subscriber.putCompletion()
+                            return
                         }
                     }
                 }
+                subscriber.putError(.generic)
             })
             disposable.set(ActionDisposable {
                 snapshotter.cancel()

@@ -442,6 +442,7 @@ private enum ChatListRecentEntry: Comparable, Identifiable {
 }
 
 public var ayuGramOpenWebSearch: ((AccountContext, String) -> Void)?
+public var nortGramAskAssistant: ((AccountContext, String) -> Void)?
 public var ayuGramOpenAssistant: ((AccountContext) -> Void)?
 
 /// What a peer result says beyond its title where the search asks for it (`ChatListNodePeersFilter.displaySearchPeerDetails`,
@@ -513,7 +514,7 @@ public enum ChatListSearchEntryStableId: Hashable {
     case messagePlaceholder(Int32)
     case emptyMessagesFooter
     case addContact
-    case webSearch
+    case webSearch(assistant: Bool)
 }
 
 public enum ChatListSearchSectionExpandType {
@@ -578,7 +579,7 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
     case messagePlaceholder(Int32, ChatListPresentationData, TelegramSearchPeersScope)
     case emptyMessagesFooter(ChatListPresentationData, TelegramSearchPeersScope, String?)
     case addContact(String, PresentationTheme, PresentationStrings)
-    case webSearch(String, PresentationTheme, PresentationStrings)
+    case webSearch(String, PresentationTheme, PresentationStrings, assistant: Bool)
 
     public var stableId: ChatListSearchEntryStableId {
         switch self {
@@ -600,8 +601,8 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
             return .emptyMessagesFooter
         case .addContact:
             return .addContact
-        case .webSearch:
-            return .webSearch
+        case let .webSearch(_, _, _, assistant):
+            return .webSearch(assistant: assistant)
         }
     }
 
@@ -739,9 +740,9 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
             } else {
                 return false
             }
-        case let .webSearch(lhsQuery, lhsTheme, lhsStrings):
-            if case let .webSearch(rhsQuery, rhsTheme, rhsStrings) = rhs {
-                return lhsQuery == rhsQuery && lhsTheme === rhsTheme && lhsStrings === rhsStrings
+        case let .webSearch(lhsQuery, lhsTheme, lhsStrings, lhsAssistant):
+            if case let .webSearch(rhsQuery, rhsTheme, rhsStrings, rhsAssistant) = rhs {
+                return lhsAssistant == rhsAssistant && lhsQuery == rhsQuery && lhsTheme === rhsTheme && lhsStrings === rhsStrings
             } else {
                 return false
             }
@@ -749,9 +750,9 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
     }
 
     public static func <(lhs: ChatListSearchEntry, rhs: ChatListSearchEntry) -> Bool {
-        if case .webSearch = lhs {
-            if case .webSearch = rhs {
-                return false
+        if case let .webSearch(_, _, _, leftAI) = lhs {
+            if case let .webSearch(_, _, _, rightAI) = rhs {
+                return leftAI && !rightAI
             }
             return true
         }
@@ -1442,7 +1443,14 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
                 return ContactsAddItem(context: context, theme: theme, strings: strings, phoneNumber: phoneNumber, header: ChatListSearchItemHeader(type: .phoneNumber, theme: theme, strings: strings, actionTitle: nil, action: nil), action: {
                     interaction.addContact(phoneNumber)
                 })
-            case let .webSearch(query, theme, _):
+            case let .webSearch(query, theme, strings, assistant):
+                if assistant {
+                    let icon = UIImage(systemName: "sparkles")?.withTintColor(theme.list.itemAccentColor, renderingMode: .alwaysOriginal) ?? UIImage()
+                    let title = strings.baseLanguageCode.hasPrefix("ru") ? "AI · Спросить NortGram" : "AI · Ask NortGram"
+                    return ContactListActionItem(presentationData: ItemListPresentationData(presentationData), title: title, icon: .generic(icon), header: nil, action: {
+                        nortGramAskAssistant?(context, query)
+                    })
+                }
                 let icon = UIImage(systemName: "magnifyingglass")?.withTintColor(theme.list.itemAccentColor, renderingMode: .alwaysOriginal) ?? UIImage()
                 return ContactListActionItem(presentationData: ItemListPresentationData(presentationData), title: AyuGramSearchEngine.current.title + ": " + query, icon: .generic(icon), header: nil, action: {
                     ayuGramOpenWebSearch?(context, query)
@@ -3681,10 +3689,15 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                         }
                     })
                     if !hasPeers {
-                        entries.insert(.webSearch(finalQuery, presentationData.theme, presentationData.strings), at: 0)
+                        entries.insert(.webSearch(finalQuery, presentationData.theme, presentationData.strings, assistant: false), at: 0)
                     }
                 }
 
+                if case .chats = key, case .chatList(.root) = location, communityId == nil, requestPeerType == nil,
+                   !peersFilter.contains(.excludeRecent), !peersFilter.contains(.onlyWriteable), !peersFilter.contains(.onlyLocationResults),
+                   !isViablePhoneNumber(finalQuery), let draft = NortGramAssistantPreferences.searchDraft(finalQuery) {
+                    entries.insert(.webSearch(draft, presentationData.theme, presentationData.strings, assistant: true), at: 0)
+                }
                 return (entries, isSearching, query)
             }
         }

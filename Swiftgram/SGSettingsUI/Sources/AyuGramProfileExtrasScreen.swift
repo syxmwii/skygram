@@ -258,11 +258,7 @@ private final class AyuProfileExtrasModel {
     var number: String?
     var brightness: Double = 0.0
     var style = AyuGramProfileStyle.standard
-    var verified = true
-    var awaitingVerification = false
-    var verificationCode: String?
-    var checkingVerification = false
-    var alive = true
+    var verified = false
     var busy = false
     var mediaStatus: String?
     var gifts: [String: StarGift.UniqueGift] = [:]
@@ -347,10 +343,6 @@ private final class AyuProfileExtrasModel {
         self.saved = own.entry
         self.limits = own.limits
         self.verified = own.verified
-        if own.verified {
-            self.awaitingVerification = false
-            self.verificationCode = nil
-        }
         if !(keepDraft && wasDirty) {
             self.discard()
         }
@@ -371,7 +363,6 @@ private final class AyuProfileExtrasHolder {
     let picker = AyuProfileMediaPicker()
     var pickingSlot: AyuGramProfileMediaSlot = .main
     let model: AyuProfileExtrasModel
-    var foregroundObserver: NSObjectProtocol?
 
     init(model: AyuProfileExtrasModel, disposables: DisposableSet) {
         self.model = model
@@ -379,11 +370,7 @@ private final class AyuProfileExtrasHolder {
     }
 
     deinit {
-        self.model.alive = false
         self.disposables.dispose()
-        if let foregroundObserver = self.foregroundObserver {
-            NotificationCenter.default.removeObserver(foregroundObserver)
-        }
     }
 }
 
@@ -920,18 +907,10 @@ private func ayuProfileExtrasEntries(data: PresentationData, model: AyuProfileEx
     }
     let editable = !model.busy && model.mediaStatus == nil && model.verified
 
-    if !model.verified {
-        entries.append(.header(id: 5, section: .verify, text: s("Ayu.ProfileExtras.Verify.Section")))
-        if model.awaitingVerification {
-            let code = model.verificationCode.flatMap { $0.isEmpty ? nil : $0 } ?? "—"
-            entries.append(.status(id: 6, section: .verify, symbol: "hourglass", title: s("Ayu.ProfileExtras.Verify.Waiting"), label: code))
-            entries.append(.action(id: 7, section: .verify, key: .verify, symbol: "paperplane.fill", title: s("Ayu.ProfileExtras.Verify.Again"), enabled: !model.busy))
-            entries.append(.footer(id: 8, section: .verify, text: i18n("Ayu.ProfileExtras.Verify.WaitingInfo", locale, code)))
-        } else {
-            entries.append(.action(id: 7, section: .verify, key: .verify, symbol: "checkmark.shield.fill", title: s("Ayu.ProfileExtras.Verify.Action"), enabled: !model.busy))
-            entries.append(.footer(id: 8, section: .verify, text: s("Ayu.ProfileExtras.Verify.Info")))
-        }
-    }
+    let ru = locale.hasPrefix("ru")
+    entries.append(.header(id: 5, section: .verify, text: "NortGram · V.Music"))
+    entries.append(.action(id: 7, section: .verify, key: .verify, symbol: "checkmark.shield.fill", title: model.verified ? (ru ? "Отключить на устройстве" : "Disconnect this device") : (ru ? "Ввести код профиля" : "Enter profile code"), enabled: !model.busy))
+    entries.append(.footer(id: 8, section: .verify, text: ru ? "Украшения и дизайн видны пользователям NortGram. Код профиля выдаёт администратор. Отключение удалит код с устройства, но сохранит оформление на сервере." : "Design and decorations are visible in NortGram. Get a profile code from an administrator. Disconnecting removes the local code and keeps server data."))
 
     let reordering = model.reordering && model.nfts.count > 1
     entries.append(.header(id: 100, section: model.nfts.isEmpty ? .nftActions : .nfts, text: s("Ayu.ProfileExtras.NftsSection") + " · \(model.nfts.count)/\(model.limits.nfts)"))
@@ -1097,24 +1076,34 @@ public func ayuGramProfileExtrasController(context: AccountContext) -> ViewContr
     }
 
     func startVerification() {
-        guard !model.busy else {
-            return
-        }
-        model.busy = true
-        changed()
-        AyuGramProfileRelay.shared.startVerification(accountId: accountId, completion: { result in
-            model.busy = false
-            switch result {
-            case let .success(verification):
-                model.awaitingVerification = true
-                model.verificationCode = verification.code
-                changed()
-                ayuGramOpenLink(context: context, url: verification.url.absoluteString)
-            case let .failure(error):
-                changed()
-                showError(error)
+        guard !model.busy, !context.account.testingEnvironment else { return }
+        let ru = locale().hasPrefix("ru")
+        func connect(_ value: String) {
+            model.busy = true
+            changed()
+            NortGramProfileService.connect(accountId, code: value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) { ok in
+                model.busy = false
+                if ok { load() } else {
+                    changed()
+                    showText(ru ? "Не удалось подтвердить профиль. Проверьте код и соединение." : "Could not verify the profile. Check your code and connection.")
+                }
             }
-        })
+        }
+        let prompt: () -> Void = {
+            presentControllerImpl?(securePromptController(context: context, text: ru ? "Подключить профиль" : "Connect profile", subtitle: ru ? "Введите код профиля NortGram. Сервер V.Music проверит код и ваш ID. Код сохранится в связке ключей." : "V.Music will verify your NortGram profile code and ID. The code is saved in Keychain.", placeholder: ru ? "Код профиля" : "Profile code", characterLimit: 64, apply: { value in
+                if let value { connect(value) }
+            }))
+        }
+        if let saved = nortGramSavedProfileCode(context: context) {
+            let data = context.sharedContext.currentPresentationData.with { $0 }
+            presentControllerImpl?(textAlertController(context: context, title: ru ? "Подключить профиль" : "Connect profile", text: ru ? "Использовать сохранённый код профиля NortGram? Для проверки V.Music получит код профиля и ваш ID." : "Use your saved NortGram profile code? V.Music will receive the code and your ID for verification.", actions: [
+                TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
+                TextAlertAction(type: .genericAction, title: ru ? "Другой код" : "Use another code", action: { prompt() }),
+                TextAlertAction(type: .defaultAction, title: ru ? "Подключить" : "Connect", action: { connect(saved) })
+            ]))
+        } else {
+            prompt()
+        }
     }
 
     func askToVerify() {
@@ -1170,6 +1159,11 @@ public func ayuGramProfileExtrasController(context: AccountContext) -> ViewContr
     }))
 
     func load() {
+        guard !context.account.testingEnvironment else {
+            model.loadError = .unverified
+            changed()
+            return
+        }
         model.loadError = nil
         model.busy = true
         changed()
@@ -1183,48 +1177,6 @@ public func ayuGramProfileExtrasController(context: AccountContext) -> ViewContr
                 model.loadError = error
             }
             changed()
-        })
-    }
-
-    func reloadAfterVerification() {
-        model.busy = true
-        changed()
-        AyuGramProfileRelay.shared.loadOwn(accountId: accountId, completion: { result in
-            model.busy = false
-            switch result {
-            case let .success(own):
-                model.apply(own, keepDraft: true)
-                resolveGifts()
-                if own.verified {
-                    let data = context.sharedContext.currentPresentationData.with { $0 }
-                    presentControllerImpl?(UndoOverlayController(presentationData: data, content: .succeed(text: i18n("Ayu.ProfileExtras.Verify.Done", locale()), timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }))
-                }
-            case let .failure(error):
-                showError(error)
-            }
-            changed()
-        })
-    }
-
-    func checkVerification(remaining: Int) {
-        guard model.alive, model.loaded, !model.verified, !model.busy, !model.checkingVerification, remaining > 0 else {
-            return
-        }
-        model.checkingVerification = true
-        AyuGramProfileRelay.shared.verificationStatus(accountId: accountId, completion: { result in
-            model.checkingVerification = false
-            guard model.alive, !model.verified else {
-                return
-            }
-            if case .success(true) = result {
-                reloadAfterVerification()
-                return
-            }
-            if remaining > 1 {
-                Queue.mainQueue().after(2.0, {
-                    checkVerification(remaining: remaining - 1)
-                })
-            }
         })
     }
 
@@ -1602,7 +1554,12 @@ public func ayuGramProfileExtrasController(context: AccountContext) -> ViewContr
         case .retry:
             load()
         case .verify:
-            startVerification()
+            if model.verified {
+                NortGramProfileService.forget(accountId)
+                load()
+            } else {
+                startVerification()
+            }
         case .choosePhoto:
             if AyuGramVariant.isCustom {
                 holder.pickingSlot = .main
@@ -1926,16 +1883,6 @@ public func ayuGramProfileExtrasController(context: AccountContext) -> ViewContr
     controller.didDisappear = { _ in
         let _ = holder
     }
-    controller.didAppear = { firstTime in
-        if !firstTime && model.loaded && model.awaitingVerification && !model.verified {
-            checkVerification(remaining: 5)
-        }
-    }
-    holder.foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main, using: { _ in
-        if model.loaded && model.awaitingVerification && !model.verified {
-            checkVerification(remaining: 5)
-        }
-    })
     controller.attemptNavigation = { proceed in
         guard model.dirty else {
             return true

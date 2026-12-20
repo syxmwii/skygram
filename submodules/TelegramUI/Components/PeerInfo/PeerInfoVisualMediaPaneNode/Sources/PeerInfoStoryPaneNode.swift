@@ -2218,6 +2218,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             let mapNode = LocationMapHeaderNode(
                 presentationData: self.presentationData,
                 glass: true,
+                openAttribution: { [weak self] in self?.context.sharedContext.applicationBindings.openUrl($0) },
                 toggleMapModeSelection: { [weak self] in
                     guard let self else {
                         return

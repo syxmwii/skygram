@@ -21,6 +21,10 @@ import ChatTitleView
 import EmojiStatusComponent
 
 extension ChatControllerImpl {
+    @objc func nortGramOpenCopilot() {
+        if self.isNodeLoaded { self.chatDisplayNode.openHeaderCopilot() }
+    }
+
     @objc func skygramSearchFromHeader() {
         self.beginMessageSearch("")
     }
@@ -75,16 +79,23 @@ extension ChatControllerImpl {
             nortGramExportButton.isEnabled = !selection.selectedIds.isEmpty
             rightBarButtons.insert(nortGramExportButton, at: 0)
         }
-        if let avatar = chatInfoNavigationButton?.buttonItem, secondaryRightNavigationButton?.buttonItem === moreInfoNavigationButton?.buttonItem,
-           moreInfoNavigationButton != nil,
-           case let .peer(peerId) = presentationInterfaceState.chatLocation,
-           peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.account.peerId, !peerId.isRepliesOrVerificationCodes,
-           (SkygramStyledSurface.title.enabled && SkygramDesignPart.chatTitle.style == .iMessage && SkygramChatFeature.titlePortrait.enabled) || SkygramDetail.centerPortrait.enabled {
+        if let avatar = chatInfoNavigationButton?.buttonItem,
+           let title = self.chatTitleView, self.navigationItem.titleView === title, title.portraitHeaderHeight != nil,
+           rightBarButtons.contains(where: { $0 === avatar }) {
             rightBarButtons.removeAll { $0 === avatar }
             if SkygramDetail.headerSearch.enabled, rightBarButtons.count == 1 {
                 skygramHeaderSearchButton.accessibilityLabel = presentationInterfaceState.strings.Common_Search
                 rightBarButtons.append(skygramHeaderSearchButton)
             }
+        }
+        if SkygramStyledSurface.title.enabled, SkygramDesignPart.chatTitle.style == .iMessage,
+           let more = moreInfoNavigationButton?.buttonItem, let index = rightBarButtons.firstIndex(where: { $0 === more }),
+           ChatControllerNode.copilotTarget(for: presentationInterfaceState, context: self.context) != nil {
+            nortGramCopilotButton.accessibilityLabel = "NortGram AI"
+            rightBarButtons.insert(nortGramCopilotButton, at: index + 1)
+        }
+        if self.isNodeLoaded {
+            self.chatDisplayNode.usesHeaderCopilot = rightBarButtons.contains(where: { $0 === nortGramCopilotButton })
         }
         if SkygramDetail.reverseHeaderButtons.enabled, rightBarButtons.count == 2,
            let more = moreInfoNavigationButton?.buttonItem, rightBarButtons.contains(where: { $0 === more }),

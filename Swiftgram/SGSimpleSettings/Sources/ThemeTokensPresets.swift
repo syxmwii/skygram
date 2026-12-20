@@ -104,7 +104,7 @@ enum ThemeTokensPresets {
         // A low-chroma surface ramp keeps the seed visible without tinting body text.
         func surface(_ tone: CGFloat) -> UIColor {
             let value = min(1.0, max(0.0, tone / 100.0))
-            return UIColor(hue: palette.hue, saturation: palette.saturation * (dark ? 0.18 : 0.065), brightness: value, alpha: 1.0)
+            return UIColor(hue: palette.hue, saturation: palette.saturation * (dark ? 0.22 : 0.085), brightness: value, alpha: 1.0)
         }
 
         let primary = dark ? UIColor(hue: palette.hue, saturation: palette.saturation * 0.38, brightness: 0.98, alpha: 1.0) : palette.tone(40)
@@ -153,7 +153,7 @@ enum ThemeTokensPresets {
             success: dark ? UIColor(sgRGB: 0x6DD58C) : UIColor(sgRGB: 0x386A20)
         )
         var shapes = Shapes.materialShapes()
-        shapes.tabIndicator = 20.0
+        shapes.tabIndicator = 24.0
         let typography = Typography.material()
         return ThemeTokens(style: .materialExpressive, isDark: dark, colors: colors, shapes: shapes, typography: typography, spacing: Spacing.standard(), borders: Borders.material(tokens: colors), motion: Motion.material())
     }
@@ -165,7 +165,9 @@ enum ThemeTokensPresets {
         let nGrey = UIColor(sgRGB: 0xDCD7D2)
         let red = dark ? UIColor(sgRGB: 0xFF6875) : UIColor(sgRGB: 0xB91029)
 
-        let background = dark ? black : white
+        let background = dark ? black : UIColor(sgRGB: 0xF1F1EF)
+        let card = dark ? UIColor(sgRGB: 0x161618) : white
+        let inset = dark ? UIColor(sgRGB: 0x262629) : UIColor(sgRGB: 0xE6E6E4)
         let text = dark ? white : black
         let secondary = dark ? windowGrey : UIColor(sgRGB: 0x5A5C5C)
         let separator = dark ? windowGrey.withAlphaComponent(0.28) : nGrey
@@ -175,12 +177,12 @@ enum ThemeTokensPresets {
 
         let colors = DesignColors(
             background: background,
-            secondaryBackground: background,
-            raisedSurface: background,
-            surfaceContainerLow: background,
-            surfaceContainer: background,
-            surfaceContainerHigh: background,
-            surfaceContainerHighest: background,
+            secondaryBackground: card,
+            raisedSurface: card,
+            surfaceContainerLow: card,
+            surfaceContainer: card,
+            surfaceContainerHigh: inset,
+            surfaceContainerHighest: inset,
             text: text,
             secondaryText: secondary,
             tertiaryText: dark ? windowGrey.withAlphaComponent(0.7) : UIColor(sgRGB: 0x8C8E8E),
@@ -331,11 +333,11 @@ private enum Shapes {
     }
 
     static func materialShapes() -> DesignShapes {
-        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 28.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 24.0, groupedCorner: 8.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 24.0, groupedCorner: 8.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), cell: 20.0, card: 24.0, input: 28.0, search: 28.0, avatar: 14.0, avatarShape: .rounded, badge: 8.0, button: 20.0, tabIndicator: 20.0, menu: 20.0, actionSheet: 28.0, modal: 28.0)
+        return DesignShapes(none: 0.0, extraSmall: 4.0, small: 8.0, medium: 12.0, large: 16.0, extraLarge: 28.0, full: 1000.0, incomingBubble: DesignBubbleShape(corner: 22.0, groupedCorner: 5.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), outgoingBubble: DesignBubbleShape(corner: 22.0, groupedCorner: 5.0, tailRadius: 8.0, hasTail: false, isAsymmetric: true), cell: 20.0, card: 24.0, input: 28.0, search: 28.0, avatar: 14.0, avatarShape: .rounded, badge: 8.0, button: 20.0, tabIndicator: 20.0, menu: 20.0, actionSheet: 28.0, modal: 28.0)
     }
 
     static func nothingShapes() -> DesignShapes {
-        return DesignShapes(none: 0.0, extraSmall: 2.0, small: 4.0, medium: 6.0, large: 8.0, extraLarge: 8.0, full: 8.0, incomingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), outgoingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), cell: 0.0, card: 0.0, input: 0.0, search: 0.0, avatar: 0.0, avatarShape: .square, badge: 0.0, button: 0.0, tabIndicator: 0.0, menu: 4.0, actionSheet: 8.0, modal: 8.0)
+        return DesignShapes(none: 0.0, extraSmall: 2.0, small: 4.0, medium: 6.0, large: 8.0, extraLarge: 8.0, full: 8.0, incomingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), outgoingBubble: DesignBubbleShape(corner: 4.0, groupedCorner: 2.0, tailRadius: 0.0, hasTail: false, isAsymmetric: false), cell: 12.0, card: 16.0, input: 18.0, search: 18.0, avatar: 0.0, avatarShape: .square, badge: 8.0, button: 8.0, tabIndicator: 0.0, menu: 12.0, actionSheet: 16.0, modal: 20.0)
     }
 
     static func iMessageShapes() -> DesignShapes {
@@ -353,7 +355,7 @@ private enum Typography {
     }
 
     static func nothing() -> DesignTypography {
-        return DesignTypography(largeTitle: DesignTextStyle(size: 40.0, weight: .heavy, tracking: -0.8, lineHeight: 0.8), screenTitle: DesignTextStyle(size: 24.0, weight: .heavy, tracking: -0.4, lineHeight: 0.9), chatTitle: DesignTextStyle(size: 20.0, weight: .heavy, tracking: -0.3), listName: DesignTextStyle(size: 17.0, weight: .regular, tracking: 0.17, lineHeight: 1.15), listPreview: DesignTextStyle(size: 15.0, weight: .regular, tracking: 0.15, lineHeight: 1.15), messageBody: DesignTextStyle(size: 17.0, weight: .regular, tracking: 0.17, lineHeight: 1.15), metadata: DesignTextStyle(size: 12.0, weight: .regular, tracking: 0.0, lineHeight: 1.4, monospaced: true), footnote: DesignTextStyle(size: 9.0, weight: .regular, tracking: 0.0, lineHeight: 1.1, monospaced: true), button: DesignTextStyle(size: 15.0, weight: .regular, tracking: 0.15, lineHeight: 1.15), emphasizedTitle: DesignTextStyle(size: 34.0, weight: .heavy, tracking: -0.6, lineHeight: 0.85), emphasizedAction: DesignTextStyle(size: 15.0, weight: .regular, tracking: 0.0, lineHeight: 1.1, monospaced: true, isUppercased: true), monospacedMetadata: true)
+        return DesignTypography(largeTitle: DesignTextStyle(size: 40.0, weight: .heavy, tracking: -0.8, lineHeight: 0.8), screenTitle: DesignTextStyle(size: 24.0, weight: .heavy, tracking: -0.4, lineHeight: 0.9), chatTitle: DesignTextStyle(size: 20.0, weight: .heavy, tracking: -0.3), listName: DesignTextStyle(size: 17.0, weight: .regular, tracking: 0.17, lineHeight: 1.15), listPreview: DesignTextStyle(size: 15.0, weight: .regular, tracking: 0.15, lineHeight: 1.15), messageBody: DesignTextStyle(size: 17.0, weight: .regular, tracking: 0.17, lineHeight: 1.15), metadata: DesignTextStyle(size: 12.0, weight: .regular, tracking: 0.0, lineHeight: 1.4, monospaced: true), footnote: DesignTextStyle(size: 12.0, weight: .regular, tracking: 0.0, lineHeight: 1.1, monospaced: true), button: DesignTextStyle(size: 15.0, weight: .regular, tracking: 0.15, lineHeight: 1.15), emphasizedTitle: DesignTextStyle(size: 34.0, weight: .heavy, tracking: -0.6, lineHeight: 0.85), emphasizedAction: DesignTextStyle(size: 15.0, weight: .regular, tracking: 0.0, lineHeight: 1.1, monospaced: true, isUppercased: true), monospacedMetadata: true)
     }
 
     static func iMessage() -> DesignTypography {
