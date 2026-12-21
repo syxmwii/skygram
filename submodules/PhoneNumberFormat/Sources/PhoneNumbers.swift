@@ -53,6 +53,13 @@ private func removePlus(_ text: String?) -> String {
     return result
 }
 
+public func nortGramNumberCountry(_ number: String, context: AccountContext) -> String? {
+    let digits = cleanPhoneNumber(number, removePlus: true)
+    guard digits.count >= 6, !digits.hasPrefix("888"),
+          let (country, _) = lookupCountryIdByNumber(digits, configuration: context.currentCountriesConfiguration.with({ $0 })) else { return nil }
+    return Locale.current.localizedString(forRegionCode: country.id)
+}
+
 public func lookupCountryIdByNumber(_ number: String, configuration: CountriesConfiguration) -> (Country, Country.CountryCode)? {
     let number = removePlus(number)
     var results: [(Country, Country.CountryCode)]? = nil

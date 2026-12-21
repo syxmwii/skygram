@@ -30,6 +30,8 @@ final class NortGramTelegramSession {
     private let finished: (String?) -> Void
     var recentPeer: (() -> EnginePeer.Id?)?
     var didConfirmPeer: ((EnginePeer.Id) -> Void)?
+    var previousAnswer: (() -> String?)?
+    var onCancel: (() -> Void)?
     var noTool: (() -> Void)?
     private var ended = false
     private weak var alert: UIAlertController?
@@ -48,8 +50,10 @@ final class NortGramTelegramSession {
         self.finished = finished
     }
 
-    func cancel() {
+    func cancel(restoreDraft: Bool = true) {
+        guard !ended else { return }
         alert?.dismiss(animated: false)
+        if restoreDraft && isCurrent() { onCancel?() }
         finish(nil)
     }
 
@@ -99,7 +103,7 @@ final class NortGramTelegramSession {
                     self?.check { $0.reviewSetting(setting, desired: desired) }
                 })
             }
-            alert.addAction(UIAlertAction(title: ru ? "Отмена" : "Cancel", style: .cancel) { [weak self] _ in self?.finish(nil) })
+            alert.addAction(UIAlertAction(title: ru ? "Отмена" : "Cancel", style: .cancel) { [weak self] _ in self?.cancel() })
             self.alert = alert
             present(alert)
         case let .search(scope, query):
@@ -180,21 +184,52 @@ final class NortGramTelegramSession {
             }
             finish(nil)
             push(controller)
-        case .unreadCount:
+        case let .sendPrevious(target):
+            guard let text = previousAnswer?(), Command.validText(text) else {
+                finish(ru ? "Нет подходящего ответа для отправки. Выберите текст до 4096 символов." : "No suitable answer to send. Choose up to 4096 characters.")
+                return
+            }
+            resolve(target, action: .send(text))
+        case .localFolders:
+            let names = SkygramLocalFolders.folders(account: context.account.id.int64).filter { !$0.isProtected }.map { "• " + $0.name }
+            finish(names.isEmpty ? (ru ? "Нет доступных локальных папок." : "No accessible local folders.") : names.joined(separator: "\n"))
+        case .unreadList, .unreadCount:
             let _ = (combineLatest(context.engine.messages.unreadChatListPeerIds(groupId: .root, filterPredicate: nil), context.engine.messages.unreadChatListPeerIds(groupId: .archive, filterPredicate: nil))
             |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak self] root, archive in
                 self?.check { session in
                     let hidden = session.excludedIDs()
+                    if command == .unreadList {
+                        let ids = (root + archive).filter { session.allowed($0, hidden: hidden) }
+                        let empty = session.ru ? "Непрочитанных чатов нет." : "No unread chats."
+                        guard !ids.isEmpty else { session.finish(empty); return }
+                        let sample = Array(ids.prefix(20))
+                        let _ = (session.context.engine.data.get(EngineDataMap(sample.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
+                        |> deliverOnMainQueue).startStandalone(next: { [weak session] peers in
+                            session?.check { current in
+                                let excluded = current.excludedIDs()
+                                let lines: [String] = sample.compactMap { id in
+                                    guard current.allowed(id, hidden: excluded), let peer = peers[id] ?? nil, !peer.isDeleted else { return nil }
+                                    return "• " + String(peer.debugDisplayTitle.prefix(64))
+                                }
+                                let header = current.ru ? "Непрочитанные чаты" : "Unread chats"
+                                let suffix = ids.count > 20 ? (current.ru ? " (первые 20)" : " (first 20)") : ""
+                                current.finish(lines.isEmpty ? empty : header + suffix + "\n" + lines.joined(separator: "\n"))
+                            }
+                        })
+                        return
+                    }
                     let count: ([EnginePeer.Id]) -> Int = { ids in ids.filter { session.allowed($0, hidden: hidden) }.count }
                     let normal = count(root), archived = count(archive)
                     session.finish(session.ru ? "Непрочитанные чаты\nВ основном списке — \(normal)\nВ архиве — \(archived)" : "Unread chats\nMain list — \(normal)\nArchive — \(archived)")
                 }
             })
         case let .interpret(request):
-            ayuGramAssistantComplete(system: Command.interpreterPrompt, prompt: request, maxTokens: 700, locale: locale) { [weak self] result, error in
+            let provider = DraftProvider(.current)
+            nortGramInterpretTelegramRequest(request, locale: locale) { [weak self] result, error in
                 self?.check { session in
+                    guard provider == DraftProvider(.current) else { session.changed(); return }
                     guard let result else { session.finish(error ?? session.unavailable); return }
-                    if let fallback = session.noTool, let data = result.data(using: .utf8),
+                    if let fallback = session.noTool, let data = Command.normalizedProposal(result).data(using: .utf8),
                        let fields = try? JSONDecoder().decode([String: String].self, from: data), fields.isEmpty {
                         session.finish(nil)
                         fallback()
@@ -258,21 +293,23 @@ final class NortGramTelegramSession {
         let _ = (context.engine.contacts.searchLocalPeers(query: target) |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak self] results in
             self?.check { session in
                 let hidden = session.excludedIDs()
-                let matches = results.compactMap { $0.peer }.filter { peer in
-                    session.allowed(peer.id, hidden: hidden) && !peer.isDeleted && [peer.debugDisplayTitle, peer.compactDisplayTitle].contains(where: { $0.caseInsensitiveCompare(target) == .orderedSame })
-                }
+                let candidates = results.compactMap { $0.peer }.filter { session.allowed($0.id, hidden: hidden) && !$0.isDeleted }
+                let exact = candidates.filter { $0.debugDisplayTitle.caseInsensitiveCompare(target) == .orderedSame }
+                let matches = exact.isEmpty ? candidates.filter {
+                    $0.debugDisplayTitle.localizedCaseInsensitiveContains(target) || $0.compactDisplayTitle.caseInsensitiveCompare(target) == .orderedSame
+                } : exact
                 guard !matches.isEmpty, matches.count <= 8 else {
                     session.finish(session.ru ? "Не нашёл однозначного совпадения. Укажите точное имя чата или @username." : "Use the exact chat name or @username.")
                     return
                 }
-                if matches.count == 1 { session.preview(action, id: matches[0].id); return }
+                if exact.count == 1 { session.preview(action, id: matches[0].id); return }
                 let alert = UIAlertController(title: session.ru ? "Выберите чат" : "Choose a chat", message: nil, preferredStyle: .alert)
                 for peer in matches {
                     alert.addAction(UIAlertAction(title: session.label(peer), style: .default) { [weak session] _ in
                         session?.preview(action, id: peer.id)
                     })
                 }
-                alert.addAction(UIAlertAction(title: session.ru ? "Отмена" : "Cancel", style: .cancel) { [weak session] _ in session?.finish(nil) })
+                alert.addAction(UIAlertAction(title: session.ru ? "Отмена" : "Cancel", style: .cancel) { [weak session] _ in session?.cancel() })
                 session.alert = alert
                 session.present(alert)
             }
@@ -366,7 +403,7 @@ final class NortGramTelegramSession {
         var ticket = NortGramConfirmation(now: ProcessInfo.processInfo.systemUptime)
         alert.addAction(UIAlertAction(title: ru ? "Отмена" : "Cancel", style: .cancel) { [weak self] _ in
             ticket.cancel()
-            self?.finish(nil)
+            self?.cancel()
         })
         alert.addAction(UIAlertAction(title: button, style: .default) { [weak self] _ in
             guard let self else { return }
@@ -374,6 +411,7 @@ final class NortGramTelegramSession {
                 self.finish(self.ru ? "Подтверждение устарело. Повторите команду." : "Confirmation expired. Repeat the command.")
                 return
             }
+            self.onCancel = nil
             self.check(approved)
         })
         self.alert = alert
@@ -653,8 +691,11 @@ final class NortGramTelegramSession {
                     self.finish(self.unavailable)
                     return
                 }
-                self.finish(nil)
-                self.push(screen)
+                self.check { session in
+                    guard session.allowed(peer.id, hidden: session.excludedIDs()) else { session.finish(session.unavailable); return }
+                    session.finish(nil)
+                    session.push(screen)
+                }
             }
         case .contact:
             finish(nil)

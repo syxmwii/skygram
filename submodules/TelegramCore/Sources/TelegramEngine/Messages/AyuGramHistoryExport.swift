@@ -134,3 +134,33 @@ public extension TelegramEngine {
         }
     }
 }
+
+
+public extension TelegramEngine {
+    /// Snapshot of the local topic only. Never fetch history to match a draft.
+    func nortGramCachedMessages(location: EngineChatLocationInput, count: Int) -> Signal<[EngineMessage], NoError> {
+        return self.account.postbox.aroundMessageHistoryViewForLocation(location, anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: min(1000, max(1, count)), trackHoles: false, ignoreRelatedChats: true, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: Set(), tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .not(Namespaces.Message.allNonRegular), orderStatistics: [])
+        |> take(1)
+        |> map { view, _, _ -> [EngineMessage] in
+            view.entries.compactMap { entry -> EngineMessage? in
+                let message = entry.message
+                guard !message.flags.contains(.AyuLocallyDeleted), message.ayuHistory?.deletedAt == nil,
+                      message.minAutoremoveOrClearTimeout == nil, !message.containsSecretMedia,
+                      !message.attributes.contains(where: { attribute in
+                          (attribute as? TextEntitiesMessageAttribute)?.entities.contains(where: { $0.type == .Spoiler }) == true
+                      }) else { return nil }
+                return EngineMessage(message)
+            }
+        }
+        |> mapToSignal { [account = self.account] messages in
+            return account.postbox.transaction { transaction -> [EngineMessage] in
+                let authors = Set(messages.compactMap { $0.author?.id })
+                let blocked = Set(authors.filter { (transaction.getPeerCachedData(peerId: $0) as? CachedUserData)?.isBlocked == true })
+                return messages.filter { message in
+                    guard let author = message.author else { return true }
+                    return !blocked.contains(author.id)
+                }
+            }
+        }
+    }
+}

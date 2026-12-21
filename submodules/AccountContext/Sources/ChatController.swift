@@ -1335,6 +1335,9 @@ public enum FileMediaResourcePlaybackStatus: Equatable {
 }
 
 public struct FileMediaResourceStatus: Equatable {
+    // Standalone voice previews have no playlist item in the global media manager.
+    public var localPlaybackPosition: Double? = nil
+    public var localPlaybackStart: Double? = nil
     public var mediaStatus: FileMediaResourceMediaStatus
     public var fetchStatus: EngineMediaResource.FetchStatus
     

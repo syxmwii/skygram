@@ -1195,6 +1195,24 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.contentContainerNode.contentNode.addSubnode(self.backgroundNode)
         }
         self.contentContainerNode.contentNode.addSubnode(self.historyNodeContainer)
+
+        // The settings screen, AI toggles and profile imports already post these notifications.
+        for name in [AyuGramSettings.didChange, UIAccessibility.reduceMotionStatusDidChangeNotification,
+                     Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+            self.snowObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.updateSnow()
+            })
+        }
+        self.snowVisibilityDisposable = (combineLatest(
+            context.sharedContext.applicationBindings.applicationInForeground,
+            context.sharedContext.presentationData |> map { $0.reduceMotion }
+        )
+        |> map { foreground, reduceMotion in foreground && !reduceMotion }
+        |> distinctUntilChanged
+        |> deliverOnMainQueue).startStrict(next: { [weak self] allowed in
+            self?.snowMotionAllowed = allowed
+            self?.updateSnow()
+        })
         
         self.contentContainerNode.contentNode.addSubnode(self.messageTransitionNode)
         
@@ -1388,6 +1406,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     deinit {
+        self.snowVisibilityDisposable?.dispose()
+        for token in self.snowObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
         self.botMentionCheck.dispose()
         self.companionSettingsDisposable?.dispose()
         self.interactiveEmojisDisposable?.dispose()
@@ -1510,60 +1532,86 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
     
+    private var snowObservers: [NSObjectProtocol] = []
+    private var snowVisibilityDisposable: Disposable?
+    private var snowMotionAllowed = false
     private var snowLayer: CAEmitterLayer?
+
     private func updateSnow() {
-        let thermal = ProcessInfo.processInfo.thermalState
-        guard thermal != .serious, thermal != .critical, isInFocus, SkygramChatFeature.chatSnow.enabled, SkygramStyledSurface.motion.enabled,
-              !UIAccessibility.isReduceMotionEnabled, !ProcessInfo.processInfo.isLowPowerModeEnabled,
-              !self.context.sharedContext.currentPresentationData.with({ $0.reduceMotion }) else {
+        let bounds = self.historyNodeContainer.bounds
+        let process = ProcessInfo.processInfo
+        guard isInFocus, snowMotionAllowed, !bounds.isEmpty, SkygramChatFeature.chatSnow.enabled,
+              !UIAccessibility.isReduceMotionEnabled,
+              !process.isLowPowerModeEnabled, process.thermalState != .serious, process.thermalState != .critical else {
             snowLayer?.removeFromSuperlayer()
             snowLayer = nil
             return
         }
-        let bounds = backgroundNode.bounds
-        guard bounds.width > 0, bounds.height > 0 else { return }
-        let layer: CAEmitterLayer
-        if let current = snowLayer {
-            layer = current
-        } else {
-            layer = CAEmitterLayer()
-            layer.emitterShape = .line
-            layer.masksToBounds = true
-            // One cached sprite per depth plane. No per-frame CPU work.
-            func flakes(size: CGFloat, speed: CGFloat, rate: Float, opacity: CGFloat, drift: CGFloat) -> CAEmitterCell {
-                let cell = CAEmitterCell()
-                let format = UIGraphicsImageRendererFormat()
-                format.scale = 1
-                cell.contents = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20), format: format).image { renderer in
-                    let colors = [UIColor.white.withAlphaComponent(opacity).cgColor, UIColor.white.withAlphaComponent(opacity * 0.74).cgColor, UIColor.white.withAlphaComponent(0).cgColor]
-                    if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, size > 5 ? 0.25 : 0.56, 1]) {
-                        let center = CGPoint(x: 10, y: 10)
-                        renderer.cgContext.drawRadialGradient(gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: 10, options: [])
-                    }
-                }.cgImage
-                cell.birthRate = rate
-                cell.scale = size / 20
-                cell.scaleRange = cell.scale * 0.34
-                cell.velocity = speed
-                cell.velocityRange = speed * 0.21
-                cell.lifetime = Float(min(40, (bounds.height + 160) / (speed * 0.72)))
-                cell.emissionLongitude = .pi / 2 + drift
-                cell.emissionRange = 0.34
-                cell.xAcceleration = drift * 3
-                cell.yAcceleration = 0.7
-                return cell
-            }
-            layer.emitterCells = [
-                flakes(size: 2.4, speed: 38, rate: 2.2, opacity: 0.52, drift: -0.10),
-                flakes(size: 4.1, speed: 67, rate: 2.8, opacity: 0.87, drift: 0.09),
-                flakes(size: 8.5, speed: 109, rate: 0.8, opacity: 0.58, drift: -0.15)
-            ]
-            backgroundNode.layer.addSublayer(layer)
-            snowLayer = layer
-        }
+        // The wallpaper goes transparent with a custom backdrop. Keep snow behind the
+        // rows in their own container, which also follows the chat into overlay mode.
+        if snowLayer?.frame == bounds { return }
+        snowLayer?.removeFromSuperlayer()
+        let host = self.historyNodeContainer.layer
+        let layer = CAEmitterLayer()
         layer.frame = bounds
         layer.emitterPosition = CGPoint(x: bounds.midX, y: -4)
         layer.emitterSize = CGSize(width: bounds.width + 140, height: 1)
+        // Start partway through the fall so flakes are already below the navigation bar.
+        layer.beginTime = host.convertTime(CACurrentMediaTime(), from: nil) - 8.0
+        layer.emitterShape = .line
+        layer.masksToBounds = true
+        // One cached sprite per depth plane. No per-frame CPU work.
+        func flakes(size: CGFloat, speed: CGFloat, rate: Float, opacity: CGFloat, drift: CGFloat) -> CAEmitterCell {
+            let cell = CAEmitterCell()
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            cell.contents = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20), format: format).image { renderer in
+                // A cool outer edge keeps white flakes visible on light wallpapers.
+                let edge = UIColor(rgb: 0x668eb5)
+                if size > 7 {
+                    let ctx = renderer.cgContext
+                    ctx.translateBy(x: 10, y: 10)
+                    ctx.setLineCap(.round)
+                    ctx.setShadow(offset: .zero, blur: 1.5, color: edge.cgColor)
+                    ctx.setStrokeColor(UIColor.white.withAlphaComponent(opacity).cgColor)
+                    ctx.setLineWidth(1.6)
+                    for _ in 0 ..< 6 {
+                        ctx.move(to: .zero)
+                        ctx.addLine(to: CGPoint(x: 0, y: 9))
+                        ctx.move(to: CGPoint(x: -2.5, y: 7))
+                        ctx.addLine(to: CGPoint(x: 0, y: 4.5))
+                        ctx.addLine(to: CGPoint(x: 2.5, y: 7))
+                        ctx.rotate(by: .pi / 3)
+                    }
+                    ctx.strokePath()
+                    return
+                }
+                let colors = [UIColor.white.withAlphaComponent(opacity).cgColor, UIColor.white.withAlphaComponent(opacity * 0.85).cgColor, edge.withAlphaComponent(opacity * 0.55).cgColor, edge.withAlphaComponent(0).cgColor]
+                if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, size > 5 ? 0.25 : 0.46, 0.68, 1]) {
+                    let center = CGPoint(x: 10, y: 10)
+                    renderer.cgContext.drawRadialGradient(gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: 10, options: [])
+                }
+            }.cgImage
+            cell.birthRate = rate
+            cell.spinRange = size > 7 ? 1.1 : 0
+            cell.scale = size / 20
+            cell.scaleRange = cell.scale * 0.34
+            cell.velocity = speed
+            cell.velocityRange = speed * 0.21
+            cell.lifetime = Float(min(40, (bounds.height + 160) / (speed * 0.72)))
+            cell.emissionLongitude = .pi / 2 + drift
+            cell.emissionRange = 0.34
+            cell.xAcceleration = drift * 3
+            cell.yAcceleration = 0.7
+            return cell
+        }
+        layer.emitterCells = [
+            flakes(size: 2.4, speed: 38, rate: 2.2, opacity: 0.52, drift: -0.10),
+            flakes(size: 4.1, speed: 67, rate: 2.8, opacity: 0.87, drift: 0.09),
+            flakes(size: 8.5, speed: 109, rate: 0.8, opacity: 0.58, drift: -0.15)
+        ]
+        host.insertSublayer(layer, at: 0)
+        snowLayer = layer
     }
 
     private var isInFocus: Bool = false
@@ -2684,10 +2732,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.backgroundNode.updateLayout(size: wallpaperBounds.size, displayMode: displayMode, transition: transition)
         }
         self.ayuGramBackgroundEffects?.updateLayout(size: wallpaperBounds.size)
-        self.updateSnow()
 
         transition.updateBounds(node: self.historyNodeContainer, bounds: contentBounds)
         transition.updatePosition(node: self.historyNodeContainer, position: contentBounds.center)
+        self.updateSnow()
         
         if let pendingSwitchToChatLocation = self.pendingSwitchToChatLocation {
             self.pendingSwitchToChatLocation = nil
@@ -4917,8 +4965,18 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             stateContext: self.inputMediaNodeStateContext,
             displayBottomPanel: self.chatPresentationInterfaceState.focusedPollAddOptionMessageId == nil
         )
+        if let controller = self.controller, self.chatLocation.peerId?.namespace != Namespaces.Peer.SecretChat,
+           self.chatLocation.peerId != nil, self.chatPresentationInterfaceState.subject != .scheduledMessages {
+            inputNode.configureFavoriteVideos(send: { [weak controller] id, view, rect in
+                controller?.sendFavoriteVideoMessage(id, sourceView: view, sourceRect: rect)
+            }, openSource: { [weak controller] id in
+                guard let controller, FavoriteVideoPrivacy.canShow(peer: id.peerId.toInt64(), account: controller.context.account.id.int64) else { return }
+                controller.chatDisplayNode.dismissInput()
+                controller.controllerInteraction?.navigateToMessageStandalone(id)
+            })
+        }
         self.openStickersBeginWithEmoji = false
-        
+
         return inputNode
     }
     
@@ -5905,7 +5963,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
-    func sendCurrentMessage(silentPosting: Bool? = nil, scheduleTime: Int32? = nil, repeatPeriod: Int32? = nil, postpone: Bool = false, messageEffect: ChatSendMessageEffect? = nil, sendWithoutFormatting: Bool = false, botChecked: Bool = false, completion: @escaping () -> Void = {}) {
+    func sendCurrentMessage(silentPosting: Bool? = nil, scheduleTime: Int32? = nil, repeatPeriod: Int32? = nil, postpone: Bool = false, messageEffect: ChatSendMessageEffect? = nil, sendWithoutFormatting: Bool = false, botChecked: Bool = false, cooldownChecked: Bool = false, completion: @escaping () -> Void = {}) {
         guard let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode else {
             return
         }
@@ -5965,6 +6023,15 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 }
             }
         }
+        if draft.editMessage == nil, !cooldownChecked, let controller = self.controller,
+           controller.nortGramInterceptSend({ [weak self, weak textInputPanelNode] in
+               guard let self, let textInputPanelNode, self.inputPanelNode === textInputPanelNode,
+                     textInputPanelNode.inputTextState.content == draft.effectiveInputState.content,
+                     self.chatPresentationInterfaceState.interfaceState.replyMessageSubject == draft.replyMessageSubject,
+                     self.chatPresentationInterfaceState.interfaceState.forwardMessageIds == draft.forwardMessageIds,
+                     self.chatPresentationInterfaceState.interfaceState.editMessage == nil else { return }
+               self.sendCurrentMessage(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, postpone: postpone, messageEffect: messageEffect, sendWithoutFormatting: sendWithoutFormatting, botChecked: true, cooldownChecked: true, completion: completion)
+           }) { return }
         self.historyNode.justSentTextMessage = true
         AyuGramEffectsView.shared?.celebrateIfNeeded(text: ayuOutgoingText)
         if effectivePresentationInterfaceState.interfaceState.editMessage == nil,

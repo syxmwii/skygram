@@ -342,6 +342,20 @@ private final class AyuGramFontView: UIView, UITableViewDataSource, UITableViewD
     private let locale: String
     private let tableView = UITableView(frame: CGRect(), style: .insetGrouped)
     private var sections: [(String, [AyuGramFontOption])] = []
+    private var download: URLSessionDownloadTask?
+    private var russian: Bool { self.locale.hasPrefix("ru") }
+    private static let googleFonts = [
+        ("Comfortaa", "comfortaa/Comfortaa%5Bwght%5D"),
+        ("Inter", "inter/Inter%5Bopsz,wght%5D"),
+        ("Manrope", "manrope/Manrope%5Bwght%5D"),
+        ("Montserrat", "montserrat/Montserrat%5Bwght%5D"),
+        ("Noto Sans", "notosans/NotoSans%5Bwdth,wght%5D"),
+        ("Nunito", "nunito/Nunito%5Bwght%5D"),
+        ("Onest", "onest/Onest%5Bwght%5D"),
+        ("Rubik", "rubik/Rubik%5Bwght%5D")
+    ]
+
+    deinit { self.download?.cancel() }
     var present: ((UIViewController) -> Void)?
 
     init(theme: PresentationTheme, locale: String) {
@@ -375,6 +389,9 @@ private final class AyuGramFontView: UIView, UITableViewDataSource, UITableViewD
             custom.append(AyuGramFontOption(id: "custom", title: settings.customFontFamily))
         }
         custom.append(AyuGramFontOption(id: "import", title: i18n("Ayu.FontImport", self.locale)))
+        custom.append(AyuGramFontOption(id: "google", title: self.download == nil ? "Google Fonts" : "Google Fonts…"))
+        let fallback = settings.fallbackFontFamily.isEmpty ? i18n("Ayu.FontDefault", self.locale) : settings.fallbackFontFamily
+        custom.append(AyuGramFontOption(id: "fallback", title: (self.russian ? "Запасной шрифт" : "Fallback font") + " · " + fallback))
         self.sections = [
             (i18n("Ayu.FontSystem", self.locale), [
                 AyuGramFontOption(id: "", title: i18n("Ayu.FontDefault", self.locale)),
@@ -424,12 +441,13 @@ private final class AyuGramFontView: UIView, UITableViewDataSource, UITableViewD
         let cell = tableView.dequeueReusableCell(withIdentifier: "font") ?? UITableViewCell(style: .subtitle, reuseIdentifier: "font")
         cell.backgroundColor = self.theme.list.itemBlocksBackgroundColor
         cell.textLabel?.text = option.title
-        cell.textLabel?.textColor = option.id == "import" || option.id == "licenses" ? self.theme.list.itemAccentColor : self.theme.list.itemPrimaryTextColor
+        let isAction = ["import", "licenses", "google", "fallback"].contains(option.id)
+        cell.textLabel?.textColor = isAction ? self.theme.list.itemAccentColor : self.theme.list.itemPrimaryTextColor
         cell.detailTextLabel?.textColor = self.theme.list.itemSecondaryTextColor
         cell.tintColor = self.theme.list.itemAccentColor
         cell.accessoryType = .none
         cell.accessoryView = nil
-        if option.id == "import" || option.id == "licenses" {
+        if isAction {
             cell.imageView?.image = nil
             cell.textLabel?.font = ayuUIFont(17.0)
             cell.detailTextLabel?.text = nil
@@ -477,6 +495,32 @@ private final class AyuGramFontView: UIView, UITableViewDataSource, UITableViewD
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let option = self.sections[indexPath.section].1[indexPath.row]
+        if option.id == "google" {
+            let sheet = UIAlertController(title: "Google Fonts", message: self.russian ? "Подборка с кириллицей · SIL Open Font License 1.1" : "Cyrillic collection · SIL Open Font License 1.1", preferredStyle: .alert)
+            if let task = self.download {
+                sheet.addAction(UIAlertAction(title: self.russian ? "Отменить загрузку" : "Cancel download", style: .destructive) { _ in task.cancel() })
+            } else {
+                for (title, path) in Self.googleFonts {
+                    sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in self?.fetchFont(path) })
+                }
+            }
+            sheet.addAction(UIAlertAction(title: self.russian ? "Закрыть" : "Close", style: .cancel))
+            self.present?(sheet)
+            return
+        }
+        if option.id == "fallback" {
+            let sheet = UIAlertController(title: self.russian ? "Запасной шрифт" : "Fallback font", message: self.russian ? "Для символов, которых нет в основном шрифте" : "Used for missing characters", preferredStyle: .alert)
+            for family in ["", "Arial", "Georgia", "Helvetica Neue", "Menlo", "Times New Roman", "Verdana", "PingFang SC", "Hiragino Sans", "Geeza Pro"] where family.isEmpty || !UIFont.fontNames(forFamilyName: family).isEmpty {
+                sheet.addAction(UIAlertAction(title: family.isEmpty ? i18n("Ayu.FontDefault", self.locale) : family, style: .default) { [weak self] _ in
+                    AyuGramPersonalization.shared.update { $0.fallbackFontFamily = family }
+                    self?.rebuild()
+                    self?.showRestart()
+                })
+            }
+            sheet.addAction(UIAlertAction(title: self.russian ? "Отмена" : "Cancel", style: .cancel))
+            self.present?(sheet)
+            return
+        }
         if option.id == "licenses" {
             let controller = UIViewController()
             controller.view.backgroundColor = self.theme.list.blocksBackgroundColor
@@ -519,9 +563,44 @@ private final class AyuGramFontView: UIView, UITableViewDataSource, UITableViewD
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        guard let source = urls.first, let directory = AyuGramPersonalization.fontsDirectory else {
-            return
+        guard let source = urls.first else { return }
+        self.download?.cancel()
+        self.importFont(source)
+    }
+
+    private func fetchFont(_ path: String) {
+        guard self.download == nil, let url = URL(string: "https://raw.githubusercontent.com/google/fonts/main/ofl/" + path + ".ttf") else { return }
+        let target = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ttf")
+        let task = URLSession.shared.downloadTask(with: URLRequest(url: url, timeoutInterval: 30)) { [weak self] url, response, error in
+            var saved = false
+            if let url, let http = response as? HTTPURLResponse, http.statusCode == 200,
+               http.url?.host == "raw.githubusercontent.com", http.url?.scheme == "https",
+               let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, (1024 ... 8_388_608).contains(bytes) {
+                do { try FileManager.default.moveItem(at: url, to: target); saved = true } catch {}
+            }
+            let success = saved
+            DispatchQueue.main.async { [weak self] in
+                defer { try? FileManager.default.removeItem(at: target) }
+                guard let self else { return }
+                self.download = nil
+                self.rebuild()
+                if (error as? URLError)?.code == .cancelled { return }
+                if success { self.importFont(target) } else { self.importFailed() }
+            }
         }
+        self.download = task
+        self.rebuild()
+        task.resume()
+    }
+
+    private func importFailed() {
+        let alert = UIAlertController(title: nil, message: i18n("Ayu.FontImportFailed", self.locale), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
+        self.present?(alert)
+    }
+
+    private func importFont(_ source: URL) {
+        guard let directory = AyuGramPersonalization.fontsDirectory else { self.importFailed(); return }
         let accessing = source.startAccessingSecurityScopedResource()
         defer {
             if accessing {
@@ -540,6 +619,7 @@ private final class AyuGramFontView: UIView, UITableViewDataSource, UITableViewD
         do {
             try FileManager.default.copyItem(at: source, to: target)
         } catch {
+            self.importFailed()
             return
         }
         let old = AyuGramPersonalization.shared.customFontURL

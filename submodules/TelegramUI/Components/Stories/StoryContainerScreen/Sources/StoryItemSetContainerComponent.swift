@@ -2990,7 +2990,7 @@ public final class StoryItemSetContainerComponent: Component {
                 verticalPanFraction = max(0.0, min(1.0, -verticalPanState.fraction))
                 
                 dismissPanOffset = dismissFraction * availableSize.height
-                dismissPanScale = 1.0 * (1.0 - dismissFraction) + 0.6 * dismissFraction
+                dismissPanScale = UIAccessibility.isReduceMotionEnabled ? 1 : 1 - 0.24 * (1 - pow(1 - dismissFraction, 2))
             }
             
             component.externalState.dismissFraction = dismissFraction

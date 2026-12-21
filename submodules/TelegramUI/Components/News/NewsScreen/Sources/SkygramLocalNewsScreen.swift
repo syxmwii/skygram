@@ -28,6 +28,7 @@ public final class SkygramLocalNewsScreen: ViewController {
         if searching { search.activate() } else { newsHeader.activateSearch?() }
     }
 
+    public var switchFeedSource: (() -> Void)?
     private let context: AccountContext
     private let newsHeader = NewsHeaderView()
     private var searching = false
@@ -241,6 +242,9 @@ public final class SkygramLocalNewsScreen: ViewController {
             screen.loadHistory(reload: true)
         }]
         let ru = strings.baseLanguageCode.hasPrefix("ru")
+        if self.switchFeedSource != nil {
+            items.append(menuAction(ru ? "Новости Telegram · Для вас" : "Telegram News · For You", "Channels") { $0.switchFeedSource?() })
+        }
         let folders = SkygramLocalFolders.folders(account: context.account.id.int64).filter { !$0.isProtected }
         if !folders.isEmpty || selectedFolder != nil {
             items.append(.separator)
@@ -262,6 +266,51 @@ public final class SkygramLocalNewsScreen: ViewController {
               first.id.peerId == peer.id, !excludedPeers().contains(peer.id.toInt64()) else { return }
         let strings = data.strings
         var items: [ContextMenuItem] = []
+        let ru = strings.baseLanguageCode.hasPrefix("ru")
+        if let post = messages.first(where: { !$0.text.isEmpty }) {
+            items.append(menuAction(ru ? "Перевести" : "Translate", "Translate") { screen in
+                guard !screen.excludedPeers().contains(peer.id.toInt64()) else { return }
+                let entities = post.attributes.compactMap { ($0 as? TextEntitiesMessageAttribute)?.entities }.first ?? []
+                Task { @MainActor [weak screen] in
+                    guard let screen else { return }
+                    let controller = await screen.context.sharedContext.makeTextProcessingScreen(context: screen.context, theme: nil, mode: .translate(fromLanguage: nil, applyResult: nil), inputText: .plain(text: post.text, entities: entities), copyResult: nil, translateChat: nil)
+                    guard screen.visible, !screen.excludedPeers().contains(peer.id.toInt64()) else { return }
+                    controller.acceptsFocusWhenInOverlay = true
+                    screen.present(controller, in: .window(.root))
+                }
+            })
+        }
+        if let post = messages.first(where: { $0.attributes.contains(where: { ($0 as? ReplyThreadMessageAttribute)?.commentsPeerId != nil }) }) {
+            items.append(menuAction(ru ? "Комментарии" : "Comments", "Reply") { screen in
+                guard !screen.excludedPeers().contains(peer.id.toInt64()) else { return }
+                let _ = (screen.context.engine.messages.fetchChannelReplyThreadMessage(messageId: post.id, atMessageId: nil)
+                |> deliverOnMainQueue).start(next: { [weak screen] thread in
+                    guard let screen, screen.visible, !screen.excludedPeers().contains(peer.id.toInt64()),
+                          let navigation = screen.navigationController as? NavigationController else { return }
+                    screen.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigation, context: screen.context, chatLocation: .replyThread(thread), keepStack: .always))
+                }, error: { [weak screen] _ in screen?.open(peer, post.id) })
+            })
+        }
+        if let reactions = first.attributes.compactMap({ ($0 as? ReactionsMessageAttribute)?.reactions }).first {
+            let choices = reactions.compactMap { entry -> String? in
+                guard case let .builtin(value) = entry.value, !entry.isSelected else { return nil }
+                return value
+            }
+            if !choices.isEmpty {
+                items.append(menuAction(ru ? "Реакция" : "React", "Reactions") { screen in
+                    let sheet = ActionSheetController(presentationData: screen.data)
+                    let buttons: [ActionSheetItem] = choices.prefix(8).map { value in
+                        ActionSheetButtonItem(title: value, color: .accent, action: { [weak sheet, weak screen] in
+                            sheet?.dismissAnimated()
+                            guard let screen, !screen.excludedPeers().contains(peer.id.toInt64()) else { return }
+                            screen.context.engine.messages.addMessageReactions(ids: [first.id], reactions: [.builtin(value)])
+                        })
+                    }
+                    sheet.setItemGroups([ActionSheetItemGroup(items: buttons), ActionSheetItemGroup(items: [ActionSheetButtonItem(title: strings.Common_Cancel, color: .accent, font: .bold, action: { [weak sheet] in sheet?.dismissAnimated() })])])
+                    screen.present(sheet, in: .window(.root))
+                })
+            }
+        }
         if !channel.flags.contains(.copyProtectionEnabled) && !messages.contains(where: { $0._asMessage().isCopyProtected() }) {
             items.append(menuAction(strings.Conversation_ContextMenuShare, "Forward") { screen in
                 guard !screen.excludedPeers().contains(peer.id.toInt64()) else { return }

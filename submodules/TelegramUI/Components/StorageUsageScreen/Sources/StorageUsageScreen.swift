@@ -3761,6 +3761,7 @@ private final class MultiplePeerAvatarsContextItemNode: ASDisplayNode, ContextMe
 
 private class StorageUsageClearProgressOverlayNode: ASDisplayNode {
     private let presentationData: PresentationData
+    private let sweep = NortGramCacheSweep()
     
     private let blurredView: BlurredBackgroundView
     private let animationNode: AnimatedStickerNode
@@ -3794,6 +3795,11 @@ private class StorageUsageClearProgressOverlayNode: ASDisplayNode {
         
         self.view.addSubview(self.blurredView)
         self.addSubnode(self.animationNode)
+        self.view.addSubview(self.sweep)
+        self.sweep.didStart = { [weak self] in
+            self?.animationNode.visibility = false
+            self?.animationNode.alpha = 0
+        }
         self.addSubnode(self.progressBackgroundNode)
         self.addSubnode(self.progressForegroundNode)
     }
@@ -3866,7 +3872,9 @@ private class StorageUsageClearProgressOverlayNode: ASDisplayNode {
         let animationFrame = CGRect(origin: CGPoint(x: floorToScreenPixels((size.width - imageSize.width) / 2.0), y: contentOriginY), size: imageSize)
         self.animationNode.frame = animationFrame
         self.animationNode.updateLayout(size: imageSize)
-        self.animationNode.alpha = displayAnimation ? 1.0 : 0.0
+        self.sweep.frame = CGRect(x: 0, y: max(0, animationFrame.maxY - 240), width: size.width, height: min(240, animationFrame.maxY))
+        self.sweep.isHidden = !displayAnimation || UIAccessibility.isVoiceOverRunning
+        self.animationNode.alpha = displayAnimation && !self.sweep.active ? 1.0 : 0.0
 
         let progressTextFrame = CGRect(origin: CGPoint(x: floorToScreenPixels((size.width - progressTextSize.width) / 2.0), y: contentOriginY + (displayAnimation ? imageSize.height + spacing : 0.0)), size: progressTextSize)
         if let progressTextView = self.progressText.view {
@@ -3947,5 +3955,59 @@ private final class StorageUsageListContextExtractedContentSource: ContextExtrac
     
     func putBack() -> ContextControllerPutBackViewInfo? {
         return ContextControllerPutBackViewInfo(contentAreaInScreenSpace: mainWindowScreenBounds)
+    }
+}
+
+
+/// Optional touch interaction on the real cache progress overlay. No simulated progress.
+private final class NortGramCacheSweep: UIView {
+    var didStart: (() -> Void)?
+    private(set) var active = false
+    private let brush = UIImageView(image: UIImage(systemName: "sparkles"))
+    private var fragments: [UIView] = []
+
+    init() {
+        super.init(frame: .zero)
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(start)))
+        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(sweep(_:))))
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    @objc private func start() {
+        guard !active else { return }
+        active = true
+        didStart?()
+        brush.frame = CGRect(x: bounds.midX - 18, y: bounds.midY - 18, width: 36, height: 36)
+        brush.tintColor = .systemBlue
+        addSubview(brush)
+        scatter()
+    }
+
+    private func scatter() {
+        for i in 0 ..< 20 {
+            let fragment = UIView(frame: CGRect(x: CGFloat.random(in: 12 ... max(12, bounds.width - 26)), y: CGFloat.random(in: 12 ... max(12, bounds.height - 26)), width: 11, height: 7))
+            fragment.backgroundColor = [UIColor.systemOrange, .systemTeal, .systemPink, .systemBlue][i % 4]
+            fragment.layer.cornerRadius = 3
+            fragment.transform = CGAffineTransform(rotationAngle: CGFloat.random(in: 0 ... .pi))
+            insertSubview(fragment, belowSubview: brush)
+            fragments.append(fragment)
+        }
+    }
+
+    @objc private func sweep(_ gesture: UIPanGestureRecognizer) {
+        if gesture.state == .began { start() }
+        guard active, gesture.state == .began || gesture.state == .changed else { return }
+        let point = gesture.location(in: self)
+        brush.center = CGPoint(x: min(bounds.width - 18, max(18, point.x)), y: min(bounds.height - 18, max(18, point.y)))
+        fragments.removeAll { fragment in
+            guard hypot(fragment.center.x - point.x, fragment.center.y - point.y) < 38 else { return false }
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.13, animations: {
+                fragment.alpha = 0
+                fragment.center = point
+            }, completion: { _ in fragment.removeFromSuperview() })
+            return true
+        }
+        if fragments.isEmpty { scatter() }
     }
 }

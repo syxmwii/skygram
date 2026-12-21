@@ -712,37 +712,133 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
     
     open var item: ChatMessageItem?
 
-    private var swipeSlots: [SkygramSwipeAction] = []
-    private var swipeSlot = 0
+    private var swipeSession: ChatSwipeActionsSession?
+    private var swipeMessageId: EngineMessage.Id?
+    private weak var swipeLockedList: ListView?
+    private var replyFeedback: HapticFeedback?
     public private(set) var skygramAnimateSwipe = true
 
-    public func beginSkygramSwipe() {
-        swipeSlot = 0
-        swipeSlots = SkygramSwipeSettings.enabled ? [SkygramSwipeSettings.up, SkygramSwipeSettings.right, SkygramSwipeSettings.down] : [.reply, .reply, .reply]
-        skygramAnimateSwipe = SkygramStyledSurface.motion.enabled && !UIAccessibility.isReduceMotionEnabled && item?.presentationData.disableAnimations != true
+    private func releaseSwipeLock() {
+        swipeLockedList?.scrollEnabled = true
+        swipeLockedList = nil
+        swipeMessageId = nil
+        replyFeedback = nil
     }
 
-    public func updateSkygramSwipe(_ indicator: ChatMessageSwipeToReplyNode, vertical: CGFloat, progress: CGFloat, feedback: HapticFeedback?, triggered: inout Bool) {
-        guard swipeSlots.count == 3 else { return }
-        let previous = swipeSlot
-        swipeSlot = SkygramSwipeSettings.slot(verticalOffset: Double(vertical), previous: previous)
-        let action = swipeSlots[swipeSlot + 1]
-        let changed = action != swipeSlots[previous + 1]
-        indicator.setSwipeSymbol(action == .reply ? nil : action.symbol, direction: swipeSlot - previous, animated: changed && skygramAnimateSwipe)
-        indicator.updateProgress(progress, animateSuccess: skygramAnimateSwipe && action != .none)
-        indicator.alpha = action == .none ? 0.45 : 1
-        if progress >= 1 && !triggered && action != .none {
-            triggered = true
-            feedback?.impact(.heavy)
-        } else if triggered && changed {
-            feedback?.impact(.light)
+    private func cancelSkygramSwipe() {
+        swipeSession?.cancel()
+        swipeSession = nil
+        releaseSwipeLock()
+    }
+
+    override open func didExitHierarchy() {
+        cancelSkygramSwipe()
+        super.didExitHierarchy()
+    }
+
+    public func beginSkygramSwipe() {
+        cancelSkygramSwipe()
+        guard let item else { return }
+        swipeMessageId = item.message.id
+        skygramAnimateSwipe = SkygramStyledSurface.motion.enabled && !UIAccessibility.isReduceMotionEnabled && !item.presentationData.disableAnimations
+        guard SkygramSwipeSettings.enabled else {
+            replyFeedback = HapticFeedback()
+            replyFeedback?.prepareImpact()
+            return
+        }
+        var ancestor = supernode
+        while let node = ancestor {
+            if let list = node as? ListView {
+                if list.scrollEnabled {
+                    swipeLockedList = list
+                    list.scrollEnabled = false
+                }
+                break
+            }
+            ancestor = node.supernode
+        }
+        let message = item.message
+        let protected = item.associatedData.isCopyProtectionEnabled || message.id.peerId.namespace == Namespaces.Peer.SecretChat ||
+            item.content.contains { $0.0.isCopyProtected() || $0.0.containsSecretMedia }
+        let canForward = !message.media.contains { $0 is TelegramMediaAction || $0 is TelegramMediaExpiredContent }
+        var content: ChatSwipeActionsSession.Content = message.text.isEmpty ? .unavailable : .text
+        if case let .group(messages) = item.content, messages.count > 1, messages.allSatisfy({ entry in
+            entry.0.media.contains { media in
+                if let file = media as? TelegramMediaFile { return file.isVideo && !file.isInstantVideo }
+                return media is TelegramMediaImage
+            }
+        }) {
+            content = .album(messages.count)
+        } else {
+            for media in message.media {
+                if let file = media as? TelegramMediaFile {
+                    if file.isSticker || file.isVideoSticker || file.isAnimatedSticker {
+                        content = .sticker
+                    } else if file.isVoice || file.isInstantVideo {
+                        content = .unavailable
+                    } else if file.isVideo {
+                        content = file.isAnimated ? .gif : .video
+                    } else {
+                        content = .file
+                    }
+                    break
+                } else if media is TelegramMediaImage {
+                    content = .photo
+                    break
+                } else if media is TelegramMediaPoll {
+                    content = .unavailable
+                    break
+                }
+            }
+        }
+        let theme = item.presentationData.theme
+        swipeSession = ChatSwipeActionsSession(
+            strings: item.presentationData.strings, theme: theme.theme,
+            labelFill: selectDateFillStaticColor(theme: theme.theme, wallpaper: theme.wallpaper),
+            enableBlur: item.controllerInteraction.enableFullTranslucency,
+            wallpaper: item.controllerInteraction.presentationContext.backgroundNode,
+            animated: skygramAnimateSwipe, content: content, protected: protected, canForward: canForward
+        )
+    }
+
+    public func updateSkygramSwipe(_ indicator: ChatMessageSwipeToReplyNode, translation: CGPoint, threshold: CGFloat) {
+        guard let item, item.message.id == swipeMessageId else {
+            cancelSkygramSwipe()
+            return
+        }
+        if let swipeSession {
+            swipeSession.update(indicator: indicator, translation: translation, threshold: threshold)
+        } else {
+            let progress = abs(translation.x) / threshold
+            indicator.updateProgress(progress, animateSuccess: skygramAnimateSwipe)
+            if progress >= 1 {
+                replyFeedback?.impact(.heavy)
+                replyFeedback = nil
+            }
         }
     }
 
-    public func finishSkygramSwipe(canReply: Bool) {
-        guard let item = self.item, canReply, swipeSlots.count == 3 else { return }
-        switch swipeSlots[swipeSlot + 1] {
+    public func finishSkygramSwipe(ended: Bool, horizontal: CGFloat, threshold: CGFloat, allowBothDirections: Bool) {
+        let session = swipeSession
+        swipeSession = nil
+        let messageId = swipeMessageId
+        releaseSwipeLock()
+        guard let item, item.message.id == messageId else {
+            session?.cancel()
+            return
+        }
+        let selected: SkygramSwipeAction
+        if let session {
+            guard let action = session.finish(ended: ended, horizontal: horizontal, threshold: threshold) else { return }
+            selected = action
+        } else {
+            guard ended, (allowBothDirections ? abs(horizontal) : -horizontal) > threshold else { return }
+            selected = .reply
+        }
+        switch selected {
         case .reply: item.controllerInteraction.setupReply(item.message.id)
+        case .forward: item.controllerInteraction.nortGramSwipe?(item.message, true)
+        case .copyOrSave: item.controllerInteraction.nortGramSwipe?(item.message, false)
         case .select: item.controllerInteraction.toggleMessagesSelection([item.message.id], true)
         case .contextMenu: self.openMessageContextMenu()
         case .quickReaction: item.controllerInteraction.updateMessageReaction(item.message, .reaction(.builtin("❤")), false, nil)

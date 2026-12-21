@@ -247,6 +247,10 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         return (self.title.view as? ChatTitleComponent.View)?.lendExpansionLabels()
     }
 
+    public func setPortraitTransitionHidden(_ hidden: Bool) {
+        (self.title.view as? ChatTitleComponent.View)?.setPortraitTransitionHidden(hidden)
+    }
+
     public func reclaimExpansionLabels() {
         (self.title.view as? ChatTitleComponent.View)?.reclaimExpansionLabels()
     }
@@ -516,6 +520,7 @@ public final class ChatTitleComponent: Component {
         private var backgroundView: GlassBackgroundView?
         private let centeredAvatar = ComponentView<Empty>()
         private let portraitButton = UIButton(type: .custom)
+        private var isPortraitTransitionHidden = false
         private let contentContainer: UIView
         /// While a navigation transition draws the pill, the pill is hidden and what it shows is lent to the transition
         /// (`lendGlassPillContent`); it is taken back when the pill is attached again.
@@ -541,6 +546,19 @@ public final class ChatTitleComponent: Component {
                 return nil
             }
             return backgroundView.frame
+        }
+
+        /// The iMessage header has its own centered avatar. During the chat → profile
+        /// expansion the profile lends another avatar to the transition, so the
+        /// header avatar leaves the hierarchy visually until the transition ends.
+        public func setPortraitTransitionHidden(_ hidden: Bool) {
+            guard self.isPortraitTransitionHidden != hidden else {
+                return
+            }
+            self.isPortraitTransitionHidden = hidden
+            self.portraitButton.layer.removeAllAnimations()
+            self.portraitButton.alpha = hidden ? 0.0 : 1.0
+            self.portraitButton.isUserInteractionEnabled = !hidden
         }
 
         /// What the pill shows (the title, its icons, the status line), live, in a wrapper the transition places and

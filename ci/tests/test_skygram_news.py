@@ -143,8 +143,8 @@ precondition(localNewsPosts(channels: channels, excluded: [3], query: "secret").
     def test_server_and_local_surfaces_are_separate(self):
         root = (UI / "Sources/TelegramRootController.swift").read_text()
         local = LOCAL.read_text()
-        self.assertIn("if serverFeed { return NewsScreen(context: context) }", root)
-        self.assertIn("return SkygramLocalNewsScreen(context: context)", root)
+        self.assertIn("let screen = NewsScreen(context: context)", root)
+        self.assertIn("let screen = SkygramLocalNewsScreen(context: context)", root)
         self.assertEqual(root.count("let ayuShowNews = !AyuGramTabBarLayout.settings.hideNews"), 2)
         self.assertNotIn("showContactsTab && !ayuShowNews", root)
         self.assertNotIn("engine.feed", local)

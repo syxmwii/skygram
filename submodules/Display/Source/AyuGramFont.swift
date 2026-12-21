@@ -19,13 +19,15 @@ public enum AyuGramFontOverride {
         return (settings.fontFamily, tweak)
     }()
 
+    private static let fallback = AyuGramPersonalization.shared.settings.fallbackFontFamily
+
     public static var isActive: Bool {
-        return !self.state.family.isEmpty || !self.state.tweak.isDefault
+        return !self.state.family.isEmpty || !self.state.tweak.isDefault || !self.fallback.isEmpty
     }
 
     public static func font(size: CGFloat, weight: UIFont.Weight, italic: Bool = false) -> UIFont? {
         let state = self.state
-        if state.family.isEmpty && state.tweak.isDefault {
+        if state.family.isEmpty && state.tweak.isDefault && self.fallback.isEmpty {
             return nil
         }
         return self.make(family: state.family, size: size, weight: weight, italic: italic, tweak: state.tweak)
@@ -105,6 +107,10 @@ public enum AyuGramFontOverride {
         }
         if slanted {
             descriptor = descriptor.withMatrix(CGAffineTransform(a: 1.0, b: 0.0, c: 0.2, d: 1.0, tx: 0.0, ty: 0.0))
+        }
+        if !self.fallback.isEmpty, self.fallback != family {
+            let alternative = UIFontDescriptor(fontAttributes: [.family: self.fallback, .traits: traits])
+            descriptor = descriptor.addingAttributes([.cascadeList: [alternative, system]])
         }
         return UIFont(descriptor: descriptor, size: finalSize)
     }

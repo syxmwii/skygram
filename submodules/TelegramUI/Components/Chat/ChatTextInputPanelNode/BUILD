@@ -75,6 +75,7 @@ swift_library(
         "//submodules/TelegramUI/Components/Chat/ChatTextInputAudioRecordingTimeNode",
         "//submodules/TelegramUI/Components/Chat/ChatTextInputAudioRecordingCancelIndicator",
         "//submodules/TelegramUI/Components/Chat/ChatRecordingViewOnceButtonNode",
+        "//submodules/TelegramUI/Components/VoiceEffects",
         "//submodules/TelegramUI/Components/GlassBackgroundComponent",
         "//submodules/TelegramUI/Components/Chat/ChatInputAccessoryPanel",
         "//submodules/TelegramUI/Components/Chat/ChatInputAutocompletePanel",

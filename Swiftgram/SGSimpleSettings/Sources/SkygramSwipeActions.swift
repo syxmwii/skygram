@@ -3,6 +3,7 @@ import Foundation
 /// What a swipe on a message does. The order defines the slots: up, right, down.
 public enum SkygramSwipeAction: String, CaseIterable {
     case reply
+    case forward, copyOrSave
     case select
     case contextMenu
     case quickReaction
@@ -11,6 +12,8 @@ public enum SkygramSwipeAction: String, CaseIterable {
     public var symbol: String {
         switch self {
         case .reply: return "arrowshape.turn.up.left.fill"
+        case .forward: return "arrowshape.turn.up.right.fill"
+        case .copyOrSave: return "doc.on.doc.fill"
         case .select: return "checkmark.circle.fill"
         case .contextMenu: return "ellipsis"
         case .quickReaction: return "heart.fill"
@@ -22,6 +25,8 @@ public enum SkygramSwipeAction: String, CaseIterable {
         switch action {
         case .reply:
             return russian ? "Ответить" : "Reply"
+        case .forward: return russian ? "Переслать" : "Forward"
+        case .copyOrSave: return russian ? "Копировать или сохранить" : "Copy or save"
         case .select:
             return russian ? "Выбрать" : "Select"
         case .contextMenu:
@@ -63,7 +68,7 @@ public enum SkygramSwipeSettings {
     private static let orderKey = "skygram.swipe.order"
 
     public static var up: SkygramSwipeAction {
-        get { SkygramSwipeAction(rawValue: UserDefaults.standard.string(forKey: upKey) ?? "") ?? .select }
+        get { SkygramSwipeAction(rawValue: UserDefaults.standard.string(forKey: upKey) ?? "") ?? .forward }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: upKey); post() }
     }
 
@@ -73,7 +78,7 @@ public enum SkygramSwipeSettings {
     }
 
     public static var down: SkygramSwipeAction {
-        get { SkygramSwipeAction(rawValue: UserDefaults.standard.string(forKey: downKey) ?? "") ?? .contextMenu }
+        get { SkygramSwipeAction(rawValue: UserDefaults.standard.string(forKey: downKey) ?? "") ?? .copyOrSave }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: downKey); post() }
     }
 

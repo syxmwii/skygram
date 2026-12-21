@@ -23,6 +23,7 @@ public struct AyuGramFontTweak: Codable, Equatable {
 
 public struct AyuGramPersonalizationSettings: Codable, Equatable {
     public var fontFamily: String = ""
+    public var fallbackFontFamily: String = ""
     public var customFontFile: String = ""
     public var customFontFamily: String = ""
     public var appBadgeEnabled: Bool = false
@@ -41,6 +42,7 @@ public struct AyuGramPersonalizationSettings: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = AyuGramPersonalizationSettings()
         self.fontFamily = try container.decodeIfPresent(String.self, forKey: .fontFamily) ?? defaults.fontFamily
+        self.fallbackFontFamily = try container.decodeIfPresent(String.self, forKey: .fallbackFontFamily) ?? ""
         self.customFontFile = try container.decodeIfPresent(String.self, forKey: .customFontFile) ?? defaults.customFontFile
         self.customFontFamily = try container.decodeIfPresent(String.self, forKey: .customFontFamily) ?? defaults.customFontFamily
         self.appBadgeEnabled = try container.decodeIfPresent(Bool.self, forKey: .appBadgeEnabled) ?? defaults.appBadgeEnabled

@@ -527,6 +527,11 @@
 "Ayu.AIRename" = "Перейменувати";
 "Ayu.AIDelete" = "Видалити";
 "Ayu.AIBubble" = "Кнопка асистента у списку чатів";
+"NortGram.AIPlacement" = "ШІ у списку чатів";
+"NortGram.AIPlacement.Hidden" = "Приховати";
+"NortGram.AIPlacement.Button" = "Плаваюча кнопка";
+"NortGram.AIPlacement.Row" = "Рядок над чатами";
+"NortGram.AIPlacement.Both" = "Кнопка й рядок";
 "Ayu.Copilot" = "ШІ-аналіз";
 "Ayu.CopilotAsk" = "Запитати про цей чат…";
 "Ayu.CopilotEmpty" = "Поки нічого читати.";

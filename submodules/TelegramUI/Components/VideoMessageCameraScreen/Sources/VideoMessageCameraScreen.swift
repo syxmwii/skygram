@@ -1012,7 +1012,7 @@ private func nortGramZoomStops(minimum: CGFloat, maximum: CGFloat, ultraWide: Bo
     var factors: [CGFloat] = ultraWide ? [0.5, 1] : [1]
     factors += switches.filter { $0 > 1 }
     if threshold > 1 { factors.append(threshold) }
-    if !factors.contains(where: { $0 > 1 && $0 <= maximum }) { factors.append(maximum) }
+    if !factors.contains(where: { $0 > 1 && $0 <= maximum }) { factors.append(min(4, maximum)) }
     return factors.filter { $0.isFinite && $0 >= minimum && $0 <= maximum }.sorted().reduce(into: [CGFloat]()) { values, value in
         if let last = values.last, value - last < 0.05 { return }
         values.append(value)
@@ -1086,7 +1086,7 @@ private final class NortGramRoundZoom: UIView {
         self.device = device
         self.neutral = neutral
         minimum = max(1, device.minAvailableVideoZoomFactor) / neutral
-        maximum = device.maxAvailableVideoZoomFactor / neutral
+        maximum = roundVideoMaximumZoom(device, neutral: neutral) / neutral
         var ultraWide = false
         var switches: [CGFloat] = []
         if #available(iOS 13.0, *), device.isVirtualDevice {
@@ -1139,7 +1139,12 @@ private final class NortGramRoundZoom: UIView {
         if changed {
             setNeedsLayout()
             if animated {
-                UIView.animate(withDuration: 0.16, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut], animations: { self.layoutIfNeeded() })
+                UIView.animate(withDuration: 0.24, delay: 0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                    self.layoutIfNeeded()
+                    for (i, button) in self.buttons.enumerated() {
+                        button.titleLabel?.transform = i == index ? CGAffineTransform(scaleX: 1.12, y: 1.12) : .identity
+                    }
+                })
             }
         }
     }
@@ -1169,11 +1174,11 @@ private final class NortGramRoundZoom: UIView {
     }
 
     @objc private func drag(_ gesture: UIPanGestureRecognizer) {
-        guard let device, let last = stops.last else { return }
+        guard let device, !stops.isEmpty else { return }
         if gesture.state == .began { start = device.videoZoomFactor / neutral; feedback.prepare() }
         guard gesture.state == .began || gesture.state == .changed else { return }
         let delta = gesture.translation(in: self).x / max(1, background.bounds.width)
-        choose?(min(maximum, max(minimum, start * pow(last / minimum, delta))), false)
+        choose?(min(maximum, max(minimum, start * pow(maximum / minimum, delta))), false)
     }
 }
 

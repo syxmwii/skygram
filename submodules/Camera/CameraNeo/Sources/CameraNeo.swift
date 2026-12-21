@@ -589,7 +589,10 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
             self.withLockedDevice(device) { device in
                 let target = self.clampedZoom(zoomLevel * roundVideoNeutralZoomFactor(device: device), device: device)
                 device.cancelVideoZoomRamp()
-                if rate > 0 { device.ramp(toVideoZoomFactor: target, withRate: Float(rate)) }
+                if rate > 0 {
+                    let speed = self.configuration.isRoundVideo ? roundVideoRampRate(from: device.videoZoomFactor, to: target) : Float(rate)
+                    device.ramp(toVideoZoomFactor: target, withRate: speed)
+                }
                 else { device.videoZoomFactor = target }
             }
         }
@@ -1216,7 +1219,7 @@ final class CameraNeo: NSObject, CameraProtocol, RoundVideoCameraInitializationR
 
     private func clampedZoom(_ value: CGFloat, device: AVCaptureDevice) -> CGFloat {
         let minimum = max(1.0, device.minAvailableVideoZoomFactor, roundVideoNeutralZoomFactor(device: device) * 0.5)
-        let maximum = max(minimum, device.maxAvailableVideoZoomFactor)
+        let maximum = self.configuration.isRoundVideo ? roundVideoMaximumZoom(device, neutral: roundVideoNeutralZoomFactor(device: device)) : max(minimum, device.maxAvailableVideoZoomFactor)
         return min(maximum, max(minimum, value))
     }
 

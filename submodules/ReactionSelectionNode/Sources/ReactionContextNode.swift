@@ -439,6 +439,17 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
     private var currentContentHeight: CGFloat = 46.0
     public private(set) var isExpanded: Bool = false
     public private(set) var canBeExpanded: Bool = false
+    private var expandOnLoad = false
+
+    public func expandWhenReady() {
+        expandOnLoad = true
+        guard canBeExpanded else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.expandOnLoad, self.supernode != nil else { return }
+            self.expandOnLoad = false
+            if !self.isExpanded { self.expand() }
+        }
+    }
     private var isCollapsing: Bool = false
     
     private var animateFromExtensionDistance: CGFloat = 0.0
@@ -746,6 +757,7 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
                 strongSelf.emojiContent = emojiContent
                 if !strongSelf.canBeExpanded {
                     strongSelf.canBeExpanded = true
+                    if strongSelf.expandOnLoad { strongSelf.expandWhenReady() }
                     
                     if !strongSelf.isEmojiOnly {
                         let horizontalExpandRecognizer = UIPanGestureRecognizer(target: strongSelf, action: #selector(strongSelf.horizontalExpandGesture(_:)))

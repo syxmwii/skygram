@@ -889,7 +889,7 @@ private final class ChatThemeScreenComponent: Component {
         return true
     }
     
-    final class View: UIView {
+    final class View: UIView, UIGestureRecognizerDelegate {
         private let sheet = ComponentView<(ViewControllerComponentContainer.Environment, SheetComponentEnvironment)>()
         private let sheetAnimateOut = ActionSlot<Action<Void>>()
         
@@ -898,12 +898,43 @@ private final class ChatThemeScreenComponent: Component {
         
         override init(frame: CGRect) {
             super.init(frame: frame)
+            let drag = UIPanGestureRecognizer(target: self, action: #selector(self.dragTheme(_:)))
+            drag.delegate = self
+            drag.maximumNumberOfTouches = 1
+            self.addGestureRecognizer(drag)
         }
-        
+
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let content = self.contentView() else { return false }
+            let point = pan.location(in: content)
+            let velocity = pan.velocity(in: self)
+            return point.y >= 0 && point.y <= 60 && velocity.y > abs(velocity.x)
+        }
+
+        @objc private func dragTheme(_ pan: UIPanGestureRecognizer) {
+            guard let sheet = self.sheet.view, let content = self.contentView() else { return }
+            let dy = max(0, pan.translation(in: self).y)
+            let fraction = min(1, dy / max(1, content.bounds.height))
+            switch pan.state {
+            case .began, .changed:
+                sheet.transform = CGAffineTransform(translationX: 0, y: dy)
+                sheet.alpha = UIAccessibility.isReduceMotionEnabled ? 1 : 1 - 0.35 * fraction
+            case .ended, .failed, .cancelled:
+                let close = pan.state == .ended && dy + pan.velocity(in: self).y * 0.12 > content.bounds.height * 0.28
+                UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut], animations: {
+                    sheet.transform = .identity
+                    sheet.alpha = 1
+                }, completion: { [weak self] finished in
+                    if finished && close { self?.dimTapped() }
+                })
+            default: break
+            }
+        }
+
         required init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
-        
+
         func update(component: ChatThemeScreenComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
             self.component = component
             

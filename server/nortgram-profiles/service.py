@@ -19,6 +19,7 @@ from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Requ
 BASE = 'https://vmusic.space:8444'
 DB = os.path.join(os.environ.get('STATE_DIRECTORY', '.'), 'profiles.sqlite')
 WORKER = 'https://nortgram-badges.skytutorial.workers.dev/v1/market/api/mine'
+BADGES_WORKER = os.environ.get('NORTGRAM_BADGES_WORKER', 'https://nortgram-badges.skytutorial.workers.dev/v1/badges')
 ID = re.compile('[1-9][0-9]{0,15}')
 SLOTS = {'main', 'list', *('s'+str(i) for i in range(6))}
 GIFTS = {'star': ('stars', 25), 'rose': ('stars', 50), 'moon': ('grams', 2), 'planet': ('grams', 5)}
@@ -26,6 +27,7 @@ LIMIT = 12 * 1024 * 1024
 lock = threading.Lock()
 rates = Counter()
 verified = {}
+badge_cache = {}
 minute = 0
 
 
@@ -46,6 +48,45 @@ def fetch(url, headers, limit):
         if response.status != 200 or len(payload) > limit:
             raise Problem(502, 'upstream')
         return payload
+
+
+def badge_details(uid):
+    """Return public badge details through V.Music, without exposing Worker data."""
+    now = time.monotonic()
+    with lock:
+        cached = badge_cache.get(uid)
+        if cached and cached[0] > now:
+            return dict(cached[1])
+    if not ID.fullmatch(uid):
+        raise Problem(400, 'id')
+    try:
+        raw = fetch(BADGES_WORKER.rstrip('/') + '/' + uid + '?details=1',
+                    {'User-Agent': 'NortGram-VMusic/1.0'}, 1024 * 1024)
+        value = json.loads(raw)
+    except (HTTPError, URLError, TimeoutError, ConnectionError, json.JSONDecodeError):
+        raise Problem(502, 'badges_upstream')
+    if not isinstance(value, dict):
+        raise Problem(502, 'badges_upstream')
+    grants = value.get('grants', {})
+    if not isinstance(grants, dict):
+        grants = {}
+    # Keep the public contract small. In particular, never proxy profile hashes
+    # or any future private Worker fields through the music host.
+    result = {
+        'id': uid,
+        'role': value.get('role') if isinstance(value.get('role'), str) else 'none',
+        'until': value.get('until') if isinstance(value.get('until'), int) else 0,
+        'grants': {str(role): int(expiry) for role, expiry in grants.items()
+                   if isinstance(role, str) and isinstance(expiry, int)},
+    }
+    for key in ('emoji', 'expires'):
+        if key in value and (isinstance(value[key], str) if key == 'emoji' else isinstance(value[key], int)):
+            result[key] = value[key]
+    with lock:
+        if len(badge_cache) >= 1024:
+            badge_cache.clear()
+        badge_cache[uid] = (now + 60, result)
+    return dict(result)
 
 
 def authorized(uid, token):
@@ -228,6 +269,14 @@ def dispatch(method, path, headers, payload):
     query = {k:v[0] for k,v in parse_qs(parts.query, max_num_fields=8).items()}
     if method == 'GET' and route == '/health':
         return {'ok':True, 'weather':bool(os.getenv('YANDEX_WEATHER_KEY')), 'maps':bool(os.getenv('YANDEX_MAPS_KEY'))}
+    badge = re.fullmatch(r'/badges/([1-9][0-9]{0,15})', route)
+    if method == 'GET' and badge:
+        return badge_details(badge.group(1))
+    if method == 'GET' and route == '/badges':
+        ids = list(dict.fromkeys(filter(None, query.get('ids', '').split(','))))
+        if not 1 <= len(ids) <= 100 or not all(ID.fullmatch(value) for value in ids):
+            raise Problem(400, 'ids')
+        return {'items': [badge_details(value) for value in ids]}
     if method == 'GET' and route == '/weather':
         return weather(float(query['lat']), float(query['lon']))
     tile = re.fullmatch('/tiles/([0-9]{1,2})/([0-9]{1,8})/([0-9]{1,8})', route)

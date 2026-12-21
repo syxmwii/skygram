@@ -205,7 +205,8 @@ func infoItems(
             if formattedPhone.hasPrefix("+888 ") {
                 label = presentationData.strings.UserInfo_AnonymousNumberLabel
             } else {
-                label = presentationData.strings.ContactInfo_PhoneLabelMobile
+                let country = nortGramNumberCountry(phone, context: context)
+                label = presentationData.strings.ContactInfo_PhoneLabelMobile + (country.map { " · " + $0 } ?? "")
             }
             items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: ItemPhoneNumber, label: label, text: formattedPhone, textColor: .accent, action: { node, progress in
                 interaction.openPhone(phone, node, nil, progress)

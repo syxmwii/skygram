@@ -43,7 +43,6 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
     public var shareButtonNode: ChatMessageShareButton?
     
     public var swipeToReplyNode: ChatMessageSwipeToReplyNode?
-    public var swipeToReplyFeedback: HapticFeedback?
     
     public var appliedParams: ListViewItemLayoutParams?
     public var appliedItem: ChatMessageItem?
@@ -1085,7 +1084,6 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
         }
     }
         
-    private var playedSwipeToReplyHaptic = false
     @objc private func swipeToReplyGesture(_ recognizer: ChatSwipeToReplyRecognizer) {
         var offset: CGFloat = 0.0
         var leftOffset: CGFloat = 0.0
@@ -1102,12 +1100,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
         switch recognizer.state {
             case .began:
                 self.beginSkygramSwipe()
-                self.playedSwipeToReplyHaptic = false
                 self.currentSwipeToReplyTranslation = 0.0
-                if self.swipeToReplyFeedback == nil {
-                    self.swipeToReplyFeedback = HapticFeedback()
-                    self.swipeToReplyFeedback?.prepareImpact()
-                }
                 self.item?.controllerInteraction.cancelInteractiveKeyboardGestures()
             case .changed:
                 func rubberBandingOffset(offset: CGFloat, bandingStart: CGFloat) -> CGFloat {
@@ -1159,32 +1152,27 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                         swipeToReplyNode.updateAbsoluteRect(mappedRect, within: containerSize)
                     }
                     
-                    self.updateSkygramSwipe(swipeToReplyNode, vertical: translation.y, progress: abs(translation.x) / swipeOffset, feedback: self.swipeToReplyFeedback, triggered: &self.playedSwipeToReplyHaptic)
+                    self.updateSkygramSwipe(swipeToReplyNode, translation: recognizer.translation(in: self.view), threshold: swipeOffset)
                 }
             case .cancelled, .failed, .ended:
-                self.swipeToReplyFeedback = nil
-                
-                let translation = recognizer.translation(in: self.view)
-                let gestureRecognized: Bool
-                if recognizer.allowBothDirections {
-                    gestureRecognized = abs(translation.x) > swipeOffset
-                } else {
-                    gestureRecognized = translation.x < -swipeOffset
-                }
-                if case .ended = recognizer.state, gestureRecognized {
-                    self.finishSkygramSwipe(canReply: self.currentSwipeAction == .reply)
-                }
+                self.finishSkygramSwipe(
+                    ended: recognizer.state == .ended && self.currentSwipeAction == .reply,
+                    horizontal: recognizer.translation(in: self.view).x, threshold: swipeOffset,
+                    allowBothDirections: recognizer.allowBothDirections
+                )
                 var bounds = self.bounds
                 let previousBounds = bounds
                 bounds.origin.x = 0.0
                 self.bounds = bounds
-                self.layer.animateBounds(from: previousBounds, to: bounds, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring)
+                if self.skygramAnimateSwipe {
+                    self.layer.animateBounds(from: previousBounds, to: bounds, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring)
+                }
 
-                self.updateAttachedAvatarNodeOffset(offset: 0.0, transition: .animated(duration: 0.3, curve: .spring))
+                self.updateAttachedAvatarNodeOffset(offset: 0.0, transition: self.skygramAnimateSwipe ? .animated(duration: 0.3, curve: .spring) : .immediate)
 
                 if let swipeToReplyNode = self.swipeToReplyNode {
                     self.swipeToReplyNode = nil
-                    if !self.skygramAnimateSwipe {
+                    if !self.skygramAnimateSwipe || swipeToReplyNode.isHidden {
                         swipeToReplyNode.removeFromSupernode()
                         return
                     }

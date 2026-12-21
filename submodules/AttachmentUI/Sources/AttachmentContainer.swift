@@ -495,7 +495,9 @@ final class AttachmentContainer: ASDisplayNode, ASGestureRecognizerDelegate {
                 }
                 bounds.origin.y = min(0.0, bounds.origin.y)
                 self.bounds = bounds
-            
+                self.dismissProgress = min(1, max(0, -bounds.minY / max(1, layout.size.height - topInset)))
+                self.updateDismissProgress?(self.dismissProgress, .immediate)
+
                 self.update(layout: layout, controllers: controllers, coveredByModalTransition: coveredByModalTransition, transition: .immediate)
             case .ended:
                 guard let (currentTopInset, panOffset, scrollView, listNode, content, isFullSize) = self.panGestureArguments else {
@@ -616,6 +618,8 @@ final class AttachmentContainer: ASDisplayNode, ASGestureRecognizerDelegate {
                 }
                 
                 if !dismissing {
+                    self.dismissProgress = 0
+                    self.updateDismissProgress?(0, .animated(duration: 0.3, curve: .easeInOut))
                     var bounds = self.bounds
                     let previousBounds = bounds
                     bounds.origin.y = 0.0
@@ -624,7 +628,9 @@ final class AttachmentContainer: ASDisplayNode, ASGestureRecognizerDelegate {
                         self.layer.animateBounds(from: previousBounds, to: self.bounds, duration: 0.3, timingFunction: CAMediaTimingFunctionName.easeInEaseOut.rawValue)
                     }
                 }
-            case .cancelled:
+            case .cancelled, .failed:
+                self.dismissProgress = 0
+                self.updateDismissProgress?(0, .animated(duration: 0.3, curve: .easeInOut))
                 self.panGestureArguments = nil
                 
                 self.isAnimating = true

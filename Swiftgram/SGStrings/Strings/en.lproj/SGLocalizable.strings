@@ -605,6 +605,11 @@
 "Ayu.AIRename" = "Rename";
 "Ayu.AIDelete" = "Delete";
 "Ayu.AIBubble" = "Assistant button in chat list";
+"NortGram.AIPlacement" = "AI in chat list";
+"NortGram.AIPlacement.Hidden" = "Hidden";
+"NortGram.AIPlacement.Button" = "Floating button";
+"NortGram.AIPlacement.Row" = "Row above chats";
+"NortGram.AIPlacement.Both" = "Button and row";
 "Ayu.Copilot" = "AI analysis";
 "Ayu.CopilotAsk" = "Ask about this chat…";
 "Ayu.CopilotEmpty" = "No messages to read yet.";

@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-// Only explicit composer requests reach this transport. It takes no chat history,
+// The search phrase always comes from the current composer turn. No history,
 // files, cookies, provider headers or executable instructions from the model.
 enum NortGramWebSearch {
     struct Source: Equatable {
@@ -30,6 +30,34 @@ enum NortGramWebSearch {
         let prefix = #"^(?:/web|(?:пожалуйста[ ,]+)?(?:найди|поищи|посмотри|проверь|загугли|ищи|поиск) (?:в (?:интернете|сети|вебе)|онлайн)|загугли|(?:search|check|look up) (?:the web|online|the internet)(?: for)?)(?:[\s:,]+|$)"#
         guard let range = text.range(of: prefix, options: [.regularExpression, .caseInsensitive]) else { return nil }
         return String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static let instruction = """
+    When a factual question needs current information or you cannot confidently identify the subject, return ONLY [[WEB_SEARCH]]. The client can check the original user question online. Do not include a search query, invent sources or claim you searched. Do not request search for conversation, private information, Telegram actions, rewriting, creative work or a request to stay offline.
+    """
+
+    // A provider can ask for verification but cannot supply the query. In particular
+    // it cannot copy another turn, a document, an OCR result or a URL into a search.
+    static func canSuggest(_ input: String) -> Bool {
+        guard (3...350).contains(input.count), input.contains(where: { $0.isLetter }),
+              request(query: input, russian: false) != nil else { return false }
+        let privateOrOffline = #"(?i)[@/\\\r\n]|(?:\+?\d[ ().-]*){7,}|\b(?:не (?:ищи|гугли|проверяй|используй интернет|выходи в интернет)|без (?:интернета|поиска|сети)|оффлайн|offline|do not search|don't (?:browse|search)|no web|without (?:web|search|internet)|password|парол\p{L}*|секрет\p{L}*|код (?:входа|доступа|из смс)|токен\p{L}*|token|api[ _-]?key|ключ api|мой|моя|мо[её]|мои|меня|чат\p{L}*|переписк\p{L}*|сообщени\p{L}*|my|our|chat|messages?)\b|[a-zA-Z0-9_-]{32,}"#
+        return input.range(of: privateOrOffline, options: .regularExpression) == nil
+    }
+
+    static func requiresFreshFacts(_ input: String) -> Bool {
+        guard canSuggest(input) else { return false }
+        let question = #"(?i)^(?:кто|что|где|когда|сколько|како\p{L}*|какая|какие|каков\p{L}*|поч[её]м|чем|почему|курс|цена|погода|последние новости|новости|what|when|who|where|how much|latest|weather|price)\b"#
+        let current = #"(?i)\b(?:сейчас|сегодня|вчера|завтра|ныне|последн\p{L}*|свеж\p{L}*|актуальн\p{L}*|новости|погода|погоду|курс|цена|стоит|расписание|today|yesterday|tomorrow|now|current\p{L}*|latest|weather|price|news)\b"#
+        return input.range(of: question, options: .regularExpression) != nil && input.range(of: current, options: .regularExpression) != nil
+    }
+
+    static func requested(by answer: String) -> Bool {
+        let reply = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        if reply == "[[WEB_SEARCH]]" { return true }
+        guard reply.count <= 900 else { return false }
+        let uncertainty = #"(?i)^(?:к сожалению,? |извините,? |sorry,? )?(?:я (?:не знаю|не уверен|не могу (?:точно |достоверно )?(?:сказать|подтвердить|проверить|найти|определить)|не располагаю)|мне неизвестно|у меня нет (?:точн|доступа|актуальн|свеж|данных|информации)|не удалось найти|i (?:don't know|do not know|cannot verify|can't verify|don't have access|am not sure)|i'm not sure)"#
+        return reply.range(of: uncertainty, options: .regularExpression) != nil
     }
 
     static func request(query: String, russian: Bool) -> URLRequest? {

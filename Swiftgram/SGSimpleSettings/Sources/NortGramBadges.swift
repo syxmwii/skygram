@@ -1,8 +1,14 @@
 import Foundation
+#if canImport(UserNotifications)
+import UserNotifications
+#endif
 
 /// A NortGram community label, independent of Telegram verification and permissions.
 public enum NortGramBadges {
     public static let base = "https://nortgram-badges.skytutorial.workers.dev/v1/"
+    /// Public read-through on V.Music. Administration and marketplace calls
+    /// continue to use `base`, while profile surfaces use this server cache.
+    public static let badgeBase = "https://vmusic.space:8444/"
     public static let roles = ["owner", "admin", "developer", "support", "designer", "tester", "early", "supporter", "premium", "member", "none"]
     private struct Details: Codable {
         let grants: [String: Double]
@@ -23,6 +29,16 @@ public enum NortGramBadges {
     private static let symbols = ["owner":"👑", "admin":"🛡", "developer":"🛠", "support":"🟢", "designer":"🎨", "tester":"🧪", "early":"🌱", "supporter":"💗", "premium":"💎", "member":"🔹"]
     private static var members: [Int64: Date] = [:]
     private static var pending: [Int64: [() -> Void]] = [:]
+    private static var activeAccount: Int64?
+    private static let notificationSnapshotKey = "nortgram.badges.notificationSnapshots"
+    private static var notificationSnapshots: [String: [String]] = {
+        guard let value = UserDefaults.standard.dictionary(forKey: notificationSnapshotKey) else { return [:] }
+        var result: [String: [String]] = [:]
+        for (key, value) in value {
+            if let roles = value as? [String] { result[key] = roles }
+        }
+        return result
+    }()
 
     public static func label(_ role: String, ru: Bool) -> String {
         switch role {
@@ -61,6 +77,12 @@ public enum NortGramBadges {
         members.removeValue(forKey: id)
         cache.removeValue(forKey: id)
         lastSuccess.removeValue(forKey: id)
+    }
+
+    /// The primary account is set by SharedAccountContext. Only this account
+    /// can produce a local badge-change notification.
+    public static func setActiveAccount(_ id: Int64?) {
+        activeAccount = id
     }
 
     /// Active server roles in priority order. UI surfaces can render the
@@ -118,10 +140,61 @@ public enum NortGramBadges {
         cache[id] = (Details(grants: grants), Date().addingTimeInterval(90))
     }
 
+    private static func persistNotificationSnapshots() {
+        UserDefaults.standard.set(notificationSnapshots, forKey: notificationSnapshotKey)
+    }
+
+    private static func notifyBadgeChange(id: Int64, roles: [String]) {
+        guard id == activeAccount else { return }
+        let current = roles.filter { $0 != "member" && $0 != "none" }.sorted()
+        let key = String(id)
+        let previous = notificationSnapshots[key]
+        notificationSnapshots[key] = current
+        persistNotificationSnapshots()
+        // The first successful read establishes a baseline and does not create
+        // a welcome notification. Subsequent server changes do.
+        guard let previous, previous != current else { return }
+        let added = current.filter { !previous.contains($0) }
+        let removed = previous.filter { !current.contains($0) }
+        let ru = Locale.current.languageCode?.hasPrefix("ru") == true
+        let body: String
+        if !added.isEmpty {
+            let names = added.prefix(3).map { label($0, ru: ru) }.joined(separator: ", ")
+            body = ru ? "Вам выдан бейдж «\(names)»" : "You received the badge “\(names)”"
+        } else if !removed.isEmpty {
+            let names = removed.prefix(3).map { label($0, ru: ru) }.joined(separator: ", ")
+            body = ru ? "Бейдж снят: «\(names)»" : "Badge removed: “\(names)”"
+        } else {
+            return
+        }
+#if canImport(UserNotifications)
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "NortGram"
+            content.body = body
+            content.sound = .default
+            content.categoryIdentifier = "nortgram.badge"
+            content.threadIdentifier = "nortgram.badges"
+            content.userInfo = [
+                "nortgramBadge": true,
+                "url": "nortgram://supporter"
+            ]
+            let request = UNNotificationRequest(
+                identifier: "nortgram.badge.\(id).\(UUID().uuidString)",
+                content: content,
+                trigger: nil
+            )
+            center.add(request)
+        }
+#endif
+    }
+
     public static func refresh(_ id: Int64, update: @escaping () -> Void) {
         guard Thread.isMainThread, id > 0, SkygramChatFeature.nortBadges.enabled,
               cache[id].map({ $0.1 <= Date() }) ?? true,
-              let url = URL(string: base + "badges/" + String(id) + "?details=1") else { return }
+              let url = URL(string: badgeBase + "badges/" + String(id) + "?details=1") else { return }
         if pending[id] != nil {
             if (pending[id]?.count ?? 0) < 4 { pending[id]?.append(update) }
             return
@@ -152,6 +225,7 @@ public enum NortGramBadges {
                     if cache.count > 512 { cache.removeAll(); lastSuccess.removeAll() }
                     lastSuccess[id] = Date()
                     cache[id] = (details, Date().addingTimeInterval(90))
+                    notifyBadgeChange(id: id, roles: details.active)
                 } else {
                     let stale = cache[id]?.0
                     cache[id] = (stale ?? Details(grants: [:]), Date().addingTimeInterval(20))

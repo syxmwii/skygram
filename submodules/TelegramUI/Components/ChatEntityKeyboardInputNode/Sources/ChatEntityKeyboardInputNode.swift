@@ -370,6 +370,114 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
     private var stableReorderableGroupOrder: [EntityKeyboardComponent.ReorderCategory: [ItemCollectionId]] = [:]
     private var currentInputData: InputData
     private var inputDataDisposable: Disposable?
+    private var favoriteVideosDisposable: Disposable?
+    private var favoriteLockObservers: [NSObjectProtocol] = []
+    private var favoriteVideos: [Message] = []
+    private var sendFavoriteVideo: ((MessageId, UIView, CGRect) -> Void)?
+    private var openFavoriteVideoSource: ((MessageId) -> Void)?
+
+    public func configureFavoriteVideos(send: @escaping (MessageId, UIView, CGRect) -> Void, openSource: @escaping (MessageId) -> Void) {
+        self.sendFavoriteVideo = send
+        self.openFavoriteVideoSource = openSource
+        if self.favoriteLockObservers.isEmpty {
+            self.favoriteLockObservers = [SkygramChatLock.didChange, SkygramLocalFolders.didChange, AyuGramHiddenChats.didChangeNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    self?.performLayout(transition: .immediate)
+                }
+            }
+        }
+        self.favoriteVideosDisposable?.dispose()
+        self.favoriteVideosDisposable = (FavoriteVideoMessages.messages(self.context.account)
+        |> deliverOnMainQueue).start(next: { [weak self] messages in
+            guard let self else { return }
+            self.favoriteVideos = messages
+            self.performLayout(transition: .immediate)
+        })
+    }
+
+    private lazy var favoriteVideoInteraction = GifPagerContentComponent.InputInteraction(
+        performItemAction: { [weak self] item, view, rect in
+            if let id = item.sourceMessageId {
+                self?.sendFavoriteVideo?(id, view, rect)
+            }
+        },
+        openGifContextMenu: { [weak self] item, view, rect, gesture, _ in
+            self?.openFavoriteVideoMenu(item: item, sourceView: view, sourceRect: rect, gesture: gesture)
+        },
+        loadMore: { _ in },
+        openSearch: {},
+        updateSearchQuery: { _ in },
+        hideBackground: true,
+        hasSearch: false
+    )
+
+    private func favoriteVideoContent(strings: PresentationStrings) -> GifPagerContentComponent {
+        let locked = FavoriteVideoPrivacy.excludedPeers(account: self.context.account.id.int64)
+        let visible = self.favoriteVideos.filter { !locked.contains($0.id.peerId.toInt64()) }
+        return GifPagerContentComponent(
+            context: self.context,
+            inputInteraction: self.favoriteVideoInteraction,
+            subject: .recent,
+            items: visible.compactMap { message in
+                guard let file = FavoriteVideoMessages.file(in: message) else { return nil }
+                return GifPagerContentComponent.Item(file: .message(message: MessageReference(message), media: file), contextResult: nil, sourceMessageId: message.id)
+            },
+            isLoading: false,
+            loadMoreToken: nil,
+            displaySearchWithPlaceholder: nil,
+            searchCategories: nil,
+            searchInitiallyHidden: true,
+            searchState: .empty(hasResults: !visible.isEmpty),
+            hideBackground: true,
+            favoriteVideoEmptyText: FavoriteVideoMessageText.localized(strings, "Здесь будут избранные кружки. Чтобы сохранить кружок, нажмите и удерживайте его в чате.", "Your favorite video notes will appear here. Touch and hold a video note in a chat to save it.")
+        )
+    }
+
+    private func openFavoriteVideoMenu(item: GifPagerContentComponent.Item, sourceView: UIView, sourceRect: CGRect, gesture: ContextGesture) {
+        guard let id = item.sourceMessageId, FavoriteVideoPrivacy.canShow(peer: id.peerId.toInt64(), account: self.context.account.id.int64), let interaction = self.interaction, let window = sourceView.window else {
+            gesture.cancel()
+            return
+        }
+        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        let strings = presentationData.strings
+        let source = FavoriteVideoMenuSource(view: sourceView, rect: sourceRect, screenBounds: window.bounds)
+        let items: [ContextMenuItem] = [
+            .action(ContextMenuActionItem(text: strings.MediaPicker_Send, icon: { theme in
+                generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Resend"), color: theme.actionSheet.primaryTextColor)
+            }, action: { [weak self] _, dismiss in
+                dismiss(.default)
+                self?.sendFavoriteVideo?(id, sourceView, sourceRect)
+            })),
+            .action(ContextMenuActionItem(text: FavoriteVideoMessageText.localized(strings, "Перейти к сообщению", "Go to Message"), icon: { theme in
+                generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/GoToMessage"), color: theme.actionSheet.primaryTextColor)
+            }, action: { [weak self] controller, dismiss in
+                if let controller {
+                    controller.dismiss(completion: { [weak self] in self?.openFavoriteVideoSource?(id) })
+                } else {
+                    dismiss(.default)
+                    self?.openFavoriteVideoSource?(id)
+                }
+            })),
+            .action(ContextMenuActionItem(text: strings.Stickers_RemoveFromFavorites, icon: { theme in
+                generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.actionSheet.primaryTextColor)
+            }, action: { [weak self] _, dismiss in
+                dismiss(.default)
+                guard let self else { return }
+                let account = self.context.account
+                let _ = (FavoriteVideoMessages.set(account, id: id, saved: false)
+                |> deliverOnMainQueue).startStandalone(next: { [weak self] _ in
+                    let text = FavoriteVideoMessageText.localized(strings, "Кружок удалён из избранного", "Video Note Removed from Favorites")
+                    self?.interaction?.presentController(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: 4.0, customUndoText: strings.Undo_Undo), elevatedLayout: false, animateInAsReplacement: false, action: { action in
+                        guard case .undo = action else { return false }
+                        let _ = FavoriteVideoMessages.set(account, id: id, saved: true).startStandalone()
+                        return true
+                    }), nil)
+                })
+            }))
+        ]
+        let controller = makeContextController(presentationData: presentationData, source: .reference(source), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        interaction.presentGlobalOverlayController(controller, nil)
+    }
     private var hasRecentGifsDisposable: Disposable?
     private let opaqueTopPanelBackground: Bool
     private let useOpaqueTheme: Bool
@@ -1744,7 +1852,9 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
     }
 
     deinit {
+        for observer in favoriteLockObservers { NotificationCenter.default.removeObserver(observer) }
         self.inputDataDisposable?.dispose()
+        self.favoriteVideosDisposable?.dispose()
         self.hasRecentGifsDisposable?.dispose()
         self.emojiSearchDisposable.dispose()
         self.stickerSearchDisposable.dispose()
@@ -1890,6 +2000,12 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
         if case .regular = layoutMetrics.widthClass, inputHeight > 0.0 && inputHeight < 100.0 {
             keyboardBottomInset = inputHeight + 15.0
         }
+        let favoriteVideoContent: GifPagerContentComponent?
+        if self.sendFavoriteVideo != nil, self.displayBottomPanel, interfaceState.interfaceState.editMessage == nil {
+            favoriteVideoContent = self.favoriteVideoContent(strings: interfaceState.strings)
+        } else {
+            favoriteVideoContent = nil
+        }
         let entityKeyboardSize = self.entityKeyboardView.update(
             transition: mappedTransition,
             component: AnyComponent(EntityKeyboardComponent(
@@ -1902,6 +2018,7 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
                 stickerContent: stickerContent,
                 maskContent: nil,
                 gifContent: gifContent?.component,
+                favoriteVideoContent: favoriteVideoContent,
                 hasRecentGifs: gifContent?.hasRecentGifs ?? false,
                 availableGifSearchEmojies: self.currentInputData.availableGifSearchEmojies,
                 defaultToEmojiTab: self.defaultToEmojiTab,
@@ -2364,6 +2481,28 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
         if let pagerView = self.entityKeyboardView.view as? EntityKeyboardComponent.View {
             pagerView.scrollToItemGroup(contentId: "emoji", groupId: "peerSpecific", subgroupId: nil)
         }
+    }
+}
+
+private final class FavoriteVideoMenuSource: ContextReferenceContentSource {
+    private weak var view: UIView?
+    private let rect: CGRect
+    private let screenBounds: CGRect
+
+    init(view: UIView, rect: CGRect, screenBounds: CGRect) {
+        self.view = view
+        self.rect = rect
+        self.screenBounds = screenBounds
+    }
+
+    func transitionInfo() -> ContextControllerReferenceViewInfo? {
+        guard let view else { return nil }
+        return ContextControllerReferenceViewInfo(
+            referenceView: view,
+            contentAreaInScreenSpace: self.screenBounds,
+            insets: UIEdgeInsets(top: self.rect.minY - view.bounds.minY, left: self.rect.minX - view.bounds.minX, bottom: view.bounds.maxY - self.rect.maxY, right: view.bounds.maxX - self.rect.maxX),
+            sourcePath: UIBezierPath(ovalIn: self.rect)
+        )
     }
 }
 

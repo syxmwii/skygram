@@ -82,7 +82,7 @@ private enum SGBoolSetting: String {
     case contextShowSaveMedia
     case contextShowMessageReplies
     case contextShowJson
-    case ngmessageCopy, ngmessageForward, ngmessageTranslate, ngmessageSelect, nglistPin, nglistFolders, nglistQuick, nglistStreak, ngchatPin, ngchatQuick, ngchatDesign, ngchatReport, ngchatPhoto, ngchatExport, ngchatDelete, ngchatStreak, ngprofileExport, ngprofileAccount
+    case ngInlineValues, ngMenuGlass, ngmessageCopy, ngmessageForward, ngmessageTranslate, ngmessageSelect, nglistPin, nglistFolders, nglistQuick, nglistStreak, ngchatPin, ngchatQuick, ngchatDesign, ngchatReport, ngchatPhoto, ngchatExport, ngchatDelete, ngchatStreak, ngprofileExport, ngprofileAccount
     case disableScrollToNextChannel
     case disableScrollToNextTopic
     case disableChatSwipeOptions
@@ -136,7 +136,7 @@ private enum SGDisclosureLink: String {
     case contentSettings
     case languageSettings
     case localProfileUsername
-    case interfaceSettings
+    case interfaceSettings, messageMenuSettings
 }
 
 private struct PeerNameColorScreenState: Equatable {
@@ -243,6 +243,10 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     
     entries.append(.header(id: id.count, section: .contextMenu, text: i18n("Settings.ContextMenu", lang), badge: nil))
     entries.append(.notice(id: id.count, section: .contextMenu, text: i18n("Settings.ContextMenu.Notice", lang)))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngInlineValues, value: UserDefaults.standard.object(forKey: "nortgram.inlineValues") as? Bool ?? true, text: lang.hasPrefix("ru") ? "Цены, меры и время" : "Prices, units and times", enabled: true))
+    entries.append(.notice(id: id.count, section: .contextMenu, text: lang.hasPrefix("ru") ? "По нажатию на цену загружается таблица курсов cbr-xml-daily.ru. Текст сообщения остаётся на устройстве." : "Tapping a price downloads rates from cbr-xml-daily.ru. Message text stays on this device."))
+    entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngMenuGlass, value: UserDefaults.standard.bool(forKey: "nortgram.menu.glass"), text: lang.hasPrefix("ru") ? "Стекло" : "Glass", enabled: true))
+    entries.append(.notice(id: id.count, section: .contextMenu, text: lang.hasPrefix("ru") ? "Удерживайте «В Избранное», чтобы сохранить сообщение без имени автора." : "Hold Save to Saved Messages to save without the sender’s name."))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngmessageCopy, value: NortGramMenuOption.messageCopy.visible, text: lang.hasPrefix("ru") ? "Копировать" : "Copy", enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngmessageForward, value: NortGramMenuOption.messageForward.visible, text: lang.hasPrefix("ru") ? "Переслать" : "Forward", enabled: true))
     entries.append(.toggle(id: id.count, section: .contextMenu, settingName: .ngmessageTranslate, value: NortGramMenuOption.messageTranslate.visible, text: lang.hasPrefix("ru") ? "Перевести" : "Translate", enabled: true))
@@ -355,7 +359,7 @@ public func sgInterfaceSettingsController(context: AccountContext) -> ViewContro
     return sgSettingsControllerImpl(context: context, informationOnly: false, interfaceOnly: true)
 }
 
-private func sgSettingsControllerImpl(context: AccountContext, informationOnly: Bool, interfaceOnly: Bool, searchID: Int? = nil) -> ViewController {
+private func sgSettingsControllerImpl(context: AccountContext, informationOnly: Bool, interfaceOnly: Bool, menuOnly: Bool = false, searchID: Int? = nil) -> ViewController {
     var presentControllerImpl: ((ViewController, ViewControllerPresentationArguments?) -> Void)?
     var pushControllerImpl: ((ViewController) -> Void)?
 //    var getRootControllerImpl: (() -> UIViewController?)?
@@ -456,6 +460,8 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
             SGSimpleSettings.shared.hideReactions = value
         case .showRepostToStory:
             SGSimpleSettings.shared.showRepostToStoryV2 = value
+        case .ngInlineValues: UserDefaults.standard.set(value, forKey: "nortgram.inlineValues")
+        case .ngMenuGlass: UserDefaults.standard.set(value, forKey: "nortgram.menu.glass")
         case .ngmessageCopy: NortGramMenuOption.messageCopy.visible = value
         case .ngmessageForward: NortGramMenuOption.messageForward.visible = value
         case .ngmessageTranslate: NortGramMenuOption.messageTranslate.visible = value
@@ -751,6 +757,8 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
                 }), nil)
             case .languageSettings:
                 pushControllerImpl?(context.sharedContext.makeLocalizationListController(context: context))
+            case .messageMenuSettings:
+                pushControllerImpl?(sgSettingsControllerImpl(context: context, informationOnly: false, interfaceOnly: false, menuOnly: true))
             case .interfaceSettings:
                 pushControllerImpl?(sgInterfaceSettingsController(context: context))
             case .contentSettings:
@@ -787,11 +795,17 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
         let allEntries = SGControllerEntries(presentationData: presentationData, callListSettings: callListSettings, experimentalUISettings: experimentalUISettings, appConfiguration: appConfiguration, nameColors: PeerNameColors.with(availableReplyColors: availableReplyColors, availableProfileColors: availableProfileColors), state: state, informationOnly: informationOnly)
         let interfaceSections = [SGControllerSection.tabs.rawValue, SGControllerSection.folders.rawValue, SGControllerSection.chatList.rawValue]
         let entries: [SGControllerEntry]
-        if interfaceOnly {
+        if menuOnly {
+            entries = allEntries.filter { $0.section == SGControllerSection.contextMenu.rawValue }
+        } else if interfaceOnly {
             entries = allEntries.filter { interfaceSections.contains($0.section) }
         } else if !informationOnly && (state.searchQuery ?? "").isEmpty {
             let russian = presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
             entries = allEntries.compactMap { entry in
+                if entry.section == SGControllerSection.contextMenu.rawValue {
+                    guard case let .header(id, _, _, _) = entry else { return nil }
+                    return .disclosure(id: id, section: .contextMenu, link: .messageMenuSettings, text: i18n("Settings.ContextMenu", presentationData.strings.baseLanguageCode))
+                }
                 if case let .header(id, section, _, _) = entry, section == .tabs {
                     return .disclosure(id: id, section: .tabs, link: .interfaceSettings, text: russian ? "Интерфейс и список чатов" : "Interface and chat list")
                 }
@@ -801,7 +815,7 @@ private func sgSettingsControllerImpl(context: AccountContext, informationOnly: 
             entries = allEntries
         }
         
-        let title = interfaceOnly ? (presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Интерфейс и список чатов" : "Interface and chat list") : i18n(informationOnly ? "Settings.Info.Title" : "Skygram.AdditionalSettings", presentationData.strings.baseLanguageCode)
+        let title = menuOnly ? i18n("Settings.ContextMenu", presentationData.strings.baseLanguageCode) : interfaceOnly ? (presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "Интерфейс и список чатов" : "Interface and chat list") : i18n(informationOnly ? "Settings.Info.Title" : "Skygram.AdditionalSettings", presentationData.strings.baseLanguageCode)
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         
         // TODO(swiftgram): focusOnItemTag support
@@ -911,7 +925,7 @@ func skygramAdditionalSearch(context: AccountContext, data: PresentationData) ->
         let id = entry.stableId
         let interfaceOnly = interface.contains(entry.section)
         return SkygramSearchRow(title: title, detail: "") { context in
-            sgSettingsControllerImpl(context: context, informationOnly: false, interfaceOnly: interfaceOnly, searchID: id)
+            sgSettingsControllerImpl(context: context, informationOnly: false, interfaceOnly: interfaceOnly, menuOnly: entry.section == SGControllerSection.contextMenu.rawValue, searchID: id)
         }
     }
 }

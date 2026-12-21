@@ -20,6 +20,7 @@ final class BrowserDocumentContent: UIView, BrowserContent, WKNavigationDelegate
     private var presentationData: PresentationData
     let file: FileMediaReference
     
+    private let isLocalHTML: Bool
     private let webView: WKWebView
         
     let uuid: UUID
@@ -52,8 +53,14 @@ final class BrowserDocumentContent: UIView, BrowserContent, WKNavigationDelegate
         self.file = file
         
         let configuration = WKWebViewConfiguration()
+        let ext = (file.media.fileName as NSString?)?.pathExtension.lowercased()
+        self.isLocalHTML = file.media.mimeType.lowercased().split(separator: ";").first == "text/html" || ext == "html" || ext == "htm"
+        if self.isLocalHTML {
+            configuration.websiteDataStore = .nonPersistent()
+            configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        }
         self.webView = WKWebView(frame: CGRect(), configuration: configuration)
-        self.webView.allowsLinkPreview = true
+        self.webView.allowsLinkPreview = !self.isLocalHTML
         
         if #available(iOS 11.0, *) {
             self.webView.scrollView.contentInsetAdjustmentBehavior = .never
@@ -73,7 +80,23 @@ final class BrowserDocumentContent: UIView, BrowserContent, WKNavigationDelegate
 
             let updatedUrl = URL(fileURLWithPath: updatedPath)
             let request = URLRequest(url: updatedUrl)
-            if updatedPath.lowercased().hasSuffix(".txt"), let data = try? Data(contentsOf: updatedUrl) {
+            if self.isLocalHTML {
+                // Render a static document in an opaque origin, with no filesystem or network access.
+                let view = self.webView
+                DispatchQueue.global(qos: .userInitiated).async { [weak view] in
+                    let policy = #"<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">"#
+                    let html: String
+                    if let size = try? updatedUrl.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 16 * 1024 * 1024,
+                       let text = try? String(contentsOf: updatedUrl, encoding: .utf8) {
+                        html = policy + text
+                    } else {
+                        html = policy + "<p>HTML · UTF-8 · ≤ 16 MB</p>"
+                    }
+                    DispatchQueue.main.async { [weak view] in
+                        view?.loadHTMLString(html, baseURL: nil)
+                    }
+                }
+            } else if updatedPath.lowercased().hasSuffix(".txt"), let data = try? Data(contentsOf: updatedUrl) {
                 self.webView.load(data, mimeType: "text/plain", characterEncodingName: "UTF-8", baseURL: URL(string: "http://localhost")!)
             } else {
                 self.webView.load(request)
@@ -363,6 +386,14 @@ final class BrowserDocumentContent: UIView, BrowserContent, WKNavigationDelegate
         self.updateScrollingOffset(isReset: true, transition: .spring(duration: 0.4))
     }
     
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if self.isLocalHTML, navigationAction.request.url?.scheme != "about" {
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         self.updateFontState(self.currentFontState, force: true)
     }
@@ -376,7 +407,7 @@ final class BrowserDocumentContent: UIView, BrowserContent, WKNavigationDelegate
     }
         
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if navigationAction.targetFrame == nil {
+        if !self.isLocalHTML && navigationAction.targetFrame == nil {
             if let url = navigationAction.request.url?.absoluteString {
                 self.open(url: url, new: true)
             }

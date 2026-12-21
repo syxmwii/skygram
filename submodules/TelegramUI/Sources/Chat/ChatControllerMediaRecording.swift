@@ -39,6 +39,7 @@ import LegacyMediaPickerUI
 import Emoji
 import PeerAvatarGalleryUI
 import PeerInfoUI
+import VoiceEffects
 import RaiseToListen
 import UrlHandling
 import AvatarNode
@@ -175,6 +176,8 @@ extension ChatControllerImpl {
                     isBot = true
                 }
                 
+                self.nortGramVideoApproval = nil
+                let recordingLocation = self.chatLocation
                 let controller = VideoMessageCameraScreen(
                     context: self.context,
                     updatedPresentationData: self.updatedPresentationData,
@@ -183,7 +186,7 @@ extension ChatControllerImpl {
                     inputPanelFrame: (currentInputPanelFrame, self.chatDisplayNode.inputNode != nil),
                     chatNode: self.chatDisplayNode,
                     completion: { [weak self] message, silentPosting, scheduleTime, repeatPeriod in
-                        guard let self, let videoController = self.videoRecorderValue else {
+                        guard let self, self.chatLocation == recordingLocation, let videoController = self.videoRecorderValue else {
                             return
                         }
                         
@@ -233,7 +236,9 @@ extension ChatControllerImpl {
                         let effectiveSilentPosting = silentPosting ?? self.presentationInterfaceState.interfaceState.silentPosting
                         let transformedMessages = self.transformEnqueueMessages(messages, silentPosting: effectiveSilentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod)
                         
-                        self.sendMessages(transformedMessages)
+                        let approval = self.nortGramVideoApproval
+                        self.nortGramVideoApproval = nil
+                        self.sendMessages(transformedMessages, cooldownApproval: approval?.0 == self.chatLocation ? approval?.1 : nil)
                     }
                 )
                 controller.onResume = { [weak self] in
@@ -271,6 +276,11 @@ extension ChatControllerImpl {
             return
         }
         
+        if case .send = action, self.nortGramCoolingDown {
+            // Keep the recording as a draft while the user decides whether to send it.
+            self.dismissMediaRecorder(.preview)
+            return
+        }
         var updatedAction = action
         var isScheduledMessages = false
         if case .scheduledMessages = self.presentationInterfaceState.subject {
@@ -326,9 +336,21 @@ extension ChatControllerImpl {
                                         }
                                     })
                                 } else if let waveform = data.waveform {
+                                    let isRecordingStopped = resource == nil
                                     if resource == nil {
                                         resource = LocalFileMediaResource(fileId: Int64.random(in: Int64.min ... Int64.max), size: Int64(data.compressedData.count))
                                         strongSelf.context.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource!.id), data: data.compressedData)
+                                    }
+                                    // The trim of a reviewed voice message shown with a voice effect: it is the trim of
+                                    // that, which stays (the recording is the original).
+                                    guard let recordedResource = resource else { return }
+                                    if !isRecordingStopped, strongSelf.voiceEffectOriginalDraft != nil, case let .audio(shown)? = strongSelf.presentationInterfaceState.interfaceState.mediaDraftState, shown.resource.id != recordedResource.id {
+                                        strongSelf.updateChatPresentationInterfaceState(animated: true, interactive: true, {
+                                            $0.updatedInterfaceState {
+                                                $0.withUpdatedMediaDraftState(.audio(ChatInterfaceMediaDraftState.Audio(resource: shown.resource, fileSize: shown.fileSize, duration: shown.duration, waveform: shown.waveform, trimRange: data.trimRange, resumeData: shown.resumeData)))
+                                            }
+                                        })
+                                        return
                                     }
                                     
                                     let audioWaveform: AudioWaveform
@@ -342,7 +364,7 @@ extension ChatControllerImpl {
                                         $0.updatedInterfaceState {
                                             $0.withUpdatedMediaDraftState(.audio(
                                                 ChatInterfaceMediaDraftState.Audio(
-                                                    resource: resource!,
+                                                    resource: recordedResource,
                                                     fileSize: Int32(data.compressedData.count),
                                                     duration: data.duration,
                                                     waveform: audioWaveform,
@@ -356,6 +378,10 @@ extension ChatControllerImpl {
                                     })
                                     strongSelf.recorderFeedback = nil
                                     strongSelf.updateDownButtonVisibility()
+                                    if isRecordingStopped {
+                                        // With a voice effect picked, the review gets it.
+                                        strongSelf.voiceDraftRecorded()
+                                    }
                                     
                                     if sendImmediately {
                                         strongSelf.interfaceInteraction?.sendRecordedMedia(false, false)
@@ -366,14 +392,22 @@ extension ChatControllerImpl {
                 )
             case let .send(viewOnce):
                 self.chatDisplayNode.updateRecordedMediaDeleted(false)
+                // Sent with the voice effect picked while recording.
+                let voiceEffect = self.voiceEffect
                 self.recorderDataDisposable.set((audioRecorderValue.takenRecordedData()
-                |> deliverOnMainQueue).startStrict(next: { [weak self] data in
+                |> mapToSignal { data -> Signal<(RecordedAudioData?, Bool), NoError> in
+                    return recordedVoiceWithEffect(data, effect: voiceEffect)
+                }
+                |> deliverOnMainQueue).startStrict(next: { [weak self] result in
+                    let (data, isEffectFailed) = result
                     if let strongSelf = self, let data = data {
                         if data.duration < 0.5 {
                             strongSelf.recorderFeedback?.error()
                             strongSelf.recorderFeedback = nil
                             strongSelf.audioRecorder.set(.single(nil))
                             strongSelf.recorderDataDisposable.set(nil)
+                        } else if isEffectFailed {
+                            strongSelf.reviewRecordedVoiceWithoutEffect(data)
                         } else {
                             let randomId = Int64.random(in: Int64.min ... Int64.max)
                             
@@ -579,6 +613,8 @@ extension ChatControllerImpl {
     }
     
     func deleteMediaRecording() {
+        self.resetVoiceEffect()
+        self.nortGramVideoApproval = nil
         if let _ = self.audioRecorderValue {
             self.audioRecorder.set(.single(nil))
         } else if let _ = self.videoRecorderValue {
@@ -655,7 +691,10 @@ extension ChatControllerImpl {
     private func withAudioRecorder(resuming: Bool, _ f: (ManagedAudioRecorder) -> Void) {
         if let audioRecorder = self.audioRecorderValue {
             f(audioRecorder)
-        } else if let recordedMediaPreview = self.presentationInterfaceState.interfaceState.mediaDraftState, case let .audio(audio) = recordedMediaPreview {
+        } else if let recordedMediaPreview = self.presentationInterfaceState.interfaceState.mediaDraftState, case let .audio(reviewedAudio) = recordedMediaPreview {
+            // A voice effect is made anew when the recording stops again: recording goes on from the original.
+            let audio = self.voiceEffectOriginalDraft ?? reviewedAudio
+            self.voiceEffectOriginalDraft = nil
             self.requestAudioRecorder(beginWithTone: false, existingDraft: audio)
             if let audioRecorder = self.audioRecorderValue {
                 f(audioRecorder)
@@ -696,6 +735,7 @@ extension ChatControllerImpl {
     func updateTrimRange(start: Double, end: Double, updatedEnd: Bool, apply: Bool) {
         if let videoRecorder = self.videoRecorderValue {
             videoRecorder.updateTrimRange(start: start, end: end, updatedEnd: updatedEnd, apply: apply)
+        } else if self.updateVoiceEffectDraftTrim(start: start, end: end) {
         } else {
             self.withAudioRecorder(resuming: false, { audioRecorder in
                 audioRecorder.updateTrimRange(start: start, end: end, updatedEnd: updatedEnd, apply: apply)
@@ -709,8 +749,20 @@ extension ChatControllerImpl {
         repeatPeriod: Int32? = nil,
         viewOnce: Bool = false,
         messageEffect: ChatSendMessageEffect? = nil,
-        postpone: Bool = false
+        postpone: Bool = false,
+        cooldownChecked: Bool = false
     ) {
+        // A reviewed voice message whose voice effect is still being made goes once it is.
+        if self.voiceEffectDefersSend({ [weak self] in
+            self?.sendMediaRecording(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, viewOnce: viewOnce, messageEffect: messageEffect, postpone: postpone)
+        }) {
+            return
+        }
+        let draft = self.presentationInterfaceState.interfaceState.mediaDraftState
+        if !cooldownChecked, self.nortGramInterceptSend({ [weak self] in
+            guard let self, self.presentationInterfaceState.interfaceState.mediaDraftState == draft else { return }
+            self.sendMediaRecording(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, viewOnce: viewOnce, messageEffect: messageEffect, postpone: postpone, cooldownChecked: true)
+        }) { return }
         self.chatDisplayNode.updateRecordedMediaDeleted(false)
         
         guard let recordedMediaPreview = self.presentationInterfaceState.interfaceState.mediaDraftState else {
@@ -778,10 +830,16 @@ extension ChatControllerImpl {
                 return
             }
             
+            let location = self.chatLocation
+            let original = self.presentationInterfaceState.interfaceState.replyMessageSubject?.messageId
+            let preserve = self.nortGramShouldKeepPosition && scheduleTime == nil
             let _ = (enqueueMessages(account: self.context.account, peerId: peerId, messages: transformedMessages)
-            |> deliverOnMainQueue).startStandalone(next: { [weak self] _ in
-                if let strongSelf = self, strongSelf.presentationInterfaceState.subject != .scheduledMessages {
-                    strongSelf.chatDisplayNode.historyNode.scrollToEndOfHistory()
+            |> deliverOnMainQueue).startStandalone(next: { [weak self] ids in
+                guard let self, self.chatLocation == location, self.presentationInterfaceState.subject != .scheduledMessages else { return }
+                if preserve {
+                    if let id = ids.compactMap({ $0 }).first { self.nortGramShowReplyLink(id, correlation: nil, original: original) }
+                } else {
+                    self.chatDisplayNode.historyNode.scrollToEndOfHistory()
                 }
             })
             
@@ -790,6 +848,7 @@ extension ChatControllerImpl {
             guard let videoRecorderValue = self.videoRecorderValue else {
                 return
             }
+            if cooldownChecked, let until = self.nortGramCooldownUntil { self.nortGramVideoApproval = (self.chatLocation, until) }
             videoRecorderValue.sendVideoRecording(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, messageEffect: messageEffect)
         }
     }

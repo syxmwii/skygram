@@ -62,6 +62,14 @@ public enum SkygramAutoProxySettings {
         }
     }
 
+    public static var savedWebSocketsOnly: Bool {
+        get { UserDefaults.standard.bool(forKey: "nortgram.proxy.savedWebSockets") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "nortgram.proxy.savedWebSockets")
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
+
     public static var proxyUseDisabled: Bool {
         get { UserDefaults.standard.bool(forKey: proxyUseDisabledKey) }
         set { UserDefaults.standard.set(newValue, forKey: proxyUseDisabledKey) }

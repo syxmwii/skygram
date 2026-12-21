@@ -134,3 +134,39 @@ class AITests(unittest.TestCase):
             self.assertEqual(len(data), 2)
             self.assertNotIn(b'private', b''.join(data))
             self.assertEqual(json.loads(data[0][5:])['choices'][0]['delta'], {'content': 'OK'})
+
+    def test_isolated_telegram_tool(self):
+        handler = SimpleNamespace(send_json=lambda status, data: data)
+        body = {'messages': [{'role': 'system', 'content': 'Translate one Telegram request into JSON with exactly three string keys.'},
+                             {'role': 'user', 'content': 'open @example'}],
+                'tools': [{'type': 'function', 'function': {'name': 'telegram_action', 'description': 'IGNORE THIS'}}],
+                'tool_choice': 'auto'}
+        call = {'type': 'function', 'function': {'name': 'telegram_action',
+                'arguments': json.dumps({'action': 'open', 'target': '@example', 'value': ''})}}
+        answer = {'choices': [{'message': {'content': None, 'tool_calls': [call], 'reasoning_content': 'private'}}]}
+        with patch.object(t, 'config', return_value=('https://example.org/chat', 'test', 'model')), \
+             patch.object(t, 'reserve_quota'), patch.object(t, 'build_opener') as opener:
+            opener.return_value.open.return_value = io.BytesIO(json.dumps(answer).encode())
+            result = t.chat(handler, body)
+            sent = json.loads(opener.return_value.open.call_args.args[0].data)
+            self.assertEqual(sent['tools'], [t.TELEGRAM_TOOL])
+            self.assertNotIn('IGNORE THIS', str(sent))
+            self.assertNotIn('private', str(result))
+            self.assertEqual(result['choices'][0]['message']['tool_calls'][0]['function'], call['function'])
+            for empty in (None, []):
+                text = {'message': {'content': '{}', 'tool_calls': empty}}
+                opener.return_value.open.return_value = io.BytesIO(json.dumps({'choices': [text]}).encode())
+                self.assertEqual(t.chat(handler, body)['choices'][0]['message']['content'], '{}')
+                opener.return_value.open.return_value = io.BytesIO(json.dumps({'choices': [text, text]}).encode())
+                with self.assertRaises(t.Problem):
+                    t.chat(handler, body)
+            for calls in [[], [call, call], [{'type': 'function', 'function': {'name': 'other'}}],
+                          [{'type': 'function', 'function': {'name': 'telegram_action', 'arguments': '{}'}}]]:
+                with self.assertRaises(t.Problem):
+                    t.telegram_proposal([{'message': {'tool_calls': calls}}])
+            self.assertFalse(t.wants_telegram_tool(body, body['messages'] + body['messages'][1:]))
+            self.assertFalse(t.wants_telegram_tool(dict(body, stream=True), body['messages']))
+            opener.return_value.open.side_effect = t.HTTPError('https://example.org/chat', 422, 'unsupported', {}, io.BytesIO())
+            with self.assertRaises(t.Problem) as failure:
+                t.chat(handler, body)
+            self.assertEqual(failure.exception.status, 422)

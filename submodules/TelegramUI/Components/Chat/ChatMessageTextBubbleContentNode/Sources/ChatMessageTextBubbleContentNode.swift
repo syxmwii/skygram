@@ -686,7 +686,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 
                 let textInsets = UIEdgeInsets(top: 2.0, left: 2.0, bottom: 5.0, right: 2.0)
                 let (textLayout, textApply) = textLayout(InteractiveTextNodeLayoutArguments(
-                    attributedString: attributedText,
+                    attributedString: attributedText.string == rawText ? NortGramInlineValue.decorate(attributedText, color: messageTheme.linkTextColor, entities: entities) : attributedText,
                     backgroundColor: nil,
                     maximumNumberOfLines: maximumNumberOfLines,
                     truncationType: .end,
@@ -1230,6 +1230,15 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         let textNodeFrame = self.textNode.textNode.frame
         let textLocalPoint = CGPoint(x: point.x - textNodeFrame.minX, y: point.y - textNodeFrame.minY)
         if let (index, attributes) = self.textNode.textNode.attributesAtPoint(textLocalPoint) {
+            if case .tap = gesture, let text = attributes[NortGramInlineValue.key] as? String, let item = self.item {
+                let id = item.message.id
+                return ChatMessageBubbleContentTapAction(content: .custom({ [weak self] in
+                    NortGramInlineValue.convert(text, russian: item.presentationData.strings.baseLanguageCode.hasPrefix("ru")) { [weak self] value in
+                        guard let self, self.item?.message.id == id else { return }
+                        item.controllerInteraction.displayMessageTooltip(id, value, false, self, nil)
+                    }
+                }))
+            }
             var rects: [CGRect]?
             let possibleNames: [String] = [
                 TelegramTextAttributes.URL,
@@ -2003,5 +2012,88 @@ extension ChatMessageTextBubbleContentNode: ChatMessageQuoteSourceContentNode {
             return nil
         }
         return EngineMessageReplyQuote(text: trimmedText.string, offset: textSelection.offset, entities: trimmedText.entities, media: nil)
+    }
+}
+
+private enum NortGramInlineValue {
+    static let key = NSAttributedString.Key("NortGram.InlineValue")
+    private static let pattern = try? NSRegularExpression(pattern: #"(?i)(?<![\p{L}\p{N}_.,:/])(?:([01]?\d|2[0-3]):([0-5]\d)\h*(UTC|GMT|МСК|MSK)(?:([+-])([0-9]|1[0-4]))?|([$€£₽])\h*(\d{1,10}(?:[.,]\d{1,3})?)|(-?\d{1,10}(?:[.,]\d{1,3})?)\h*(USD|EUR|GBP|RUB|CNY|₽|€|\$|£|руб\.?|км|km|mi|миль|мили|кг|kg|lbs?|см|cm|in|°C|°F|°С))(?![\p{L}\p{N}_]|[.,:]\d)"#)
+    private static let currencies = ["$": "USD", "€": "EUR", "£": "GBP", "₽": "RUB", "руб": "RUB", "руб.": "RUB", "usd": "USD", "eur": "EUR", "gbp": "GBP", "rub": "RUB", "cny": "CNY"]
+
+    static func decorate(_ source: NSAttributedString, color: UIColor, entities: [MessageTextEntity]?) -> NSAttributedString {
+        guard source.length > 1, source.length <= 16384, let pattern,
+              UserDefaults.standard.object(forKey: "nortgram.inlineValues") as? Bool ?? true else { return source }
+        var result: NSMutableAttributedString?
+        for match in pattern.matches(in: source.string, range: NSRange(location: 0, length: source.length)).prefix(40) {
+            let range = match.range
+            if entities?.contains(where: { $0.range.overlaps(range.location ..< NSMaxRange(range)) }) == true { continue }
+            if result == nil { result = NSMutableAttributedString(attributedString: source) }
+            result?.addAttributes([key: (source.string as NSString).substring(with: range), .foregroundColor: color, .underlineStyle: NSUnderlineStyle.single.rawValue], range: range)
+        }
+        return result ?? source
+    }
+
+    private static func formatted(_ text: String, _ value: Double, _ suffix: String) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 3
+        return text + " ≈ " + (formatter.string(from: NSNumber(value: value)) ?? String(value)) + " " + suffix
+    }
+
+    static func convert(_ text: String, russian: Bool, completion: @escaping (String) -> Void) {
+        let ns = text as NSString
+        guard let match = pattern?.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return }
+        func part(_ index: Int) -> String {
+            let range = match.range(at: index)
+            return range.location == NSNotFound ? "" : ns.substring(with: range)
+        }
+        if let hour = Int(part(1)), let minute = Int(part(2)) {
+            let zone = part(3).lowercased()
+            let hours = (zone == "мск" || zone == "msk" ? 3 : 0) + (part(4) == "-" ? -1 : 1) * (Int(part(5)) ?? 0)
+            guard let tz = TimeZone(secondsFromGMT: hours * 3600) else { return }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = tz
+            guard let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) else { return }
+            let formatter = DateFormatter()
+            formatter.dateFormat = "HH:mm · d MMM (zzz)"
+            completion(text + " → " + formatter.string(from: date))
+            return
+        }
+        guard let n = Double((part(7) + part(8)).replacingOccurrences(of: ",", with: ".")) else { return }
+        let unit = (part(6) + part(9)).lowercased()
+        func show(_ value: Double, _ suffix: String) {
+            completion(formatted(text, value, suffix))
+        }
+        switch unit {
+        case "km", "км": show(n / 1.609344, russian ? "мили" : "mi")
+        case "mi", "миль", "мили": show(n * 1.609344, russian ? "км" : "km")
+        case "kg", "кг": show(n / 0.45359237, "lb")
+        case "lb", "lbs": show(n * 0.45359237, russian ? "кг" : "kg")
+        case "cm", "см": show(n / 2.54, "″")
+        case "in": show(n * 2.54, russian ? "см" : "cm")
+        case "°с", "°c": show(n * 1.8 + 32, "°F")
+        case "°f": show((n - 32) / 1.8, "°C")
+        default:
+            guard let code = currencies[unit], let url = URL(string: "https://www.cbr-xml-daily.ru/daily_json.js") else { return }
+            // Only download the public table. No text, amount or account identifier leaves the device.
+            let request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 8)
+            URLSession.shared.dataTask(with: request) { data, response, _ in
+                struct Table: Decodable {
+                    struct Rate: Decodable { let Value: Double; let Nominal: Double }
+                    let Date: String
+                    let Valute: [String: Rate]
+                }
+                let table = data.flatMap { try? JSONDecoder().decode(Table.self, from: $0) }
+                DispatchQueue.main.async {
+                    guard (response as? HTTPURLResponse)?.statusCode == 200, let table,
+                          let rate = table.Valute[code == "RUB" ? "USD" : code], rate.Value > 0, rate.Nominal > 0 else {
+                        completion(russian ? "Не удалось получить курс валют" : "Exchange rate unavailable")
+                        return
+                    }
+                    let rub = rate.Value / rate.Nominal
+                    completion(formatted(text, code == "RUB" ? n / rub : n * rub, (code == "RUB" ? "USD" : "RUB") + " · " + table.Date.prefix(10)))
+                }
+            }.resume()
+        }
     }
 }

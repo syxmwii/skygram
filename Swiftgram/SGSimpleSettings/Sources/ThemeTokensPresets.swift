@@ -30,30 +30,51 @@ public enum MaterialSeed: Int, CaseIterable {
     }
 }
 
-/// Tones follow the M3 scale (0…100). The colour is interpolated in HSB, an approximation of HCT:
-/// hue and chroma come from the seed, lightness from the tone, so generated ramps stay in the seed's family.
+/// Seeded CIELAB tonal palette. Match perceptual lightness across hues,
+/// reducing chroma near the sRGB boundary rather than clipping channels.
 struct DesignTonalPalette {
-    let hue: CGFloat
-    let saturation: CGFloat
+    private let a: Double
+    private let b: Double
 
     init(seed: UIColor, chroma: CGFloat = 1.0) {
-        var h: CGFloat = 0.0
-        var s: CGFloat = 0.0
-        var b: CGFloat = 0.0
-        var a: CGFloat = 0.0
-        if seed.getHue(&h, saturation: &s, brightness: &b, alpha: &a) {
-            self.hue = h
-            self.saturation = min(0.95, max(0.02, (s * 0.9 + 0.06) * chroma))
-        } else {
-            self.hue = 0.75
-            self.saturation = min(0.95, max(0.02, 0.40 * chroma))
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        seed.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        func linear(_ value: CGFloat) -> Double {
+            let v = Double(value)
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
         }
+        let r = linear(red), g = linear(green), b = linear(blue)
+        func f(_ t: Double) -> Double { t > 0.008856 ? cbrt(t) : 7.787 * t + 16 / 116.0 }
+        let x = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047)
+        let y = f(0.2126729 * r + 0.7151522 * g + 0.0721750 * b)
+        let z = f((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883)
+        self.a = 500 * (x - y) * Double(chroma)
+        self.b = 200 * (y - z) * Double(chroma)
     }
 
-    func tone(_ tone: CGFloat) -> UIColor {
-        let t = max(0.0, min(100.0, tone)) / 100.0
-        let muted = 1.0 - abs(t - 0.5) * 0.55
-        return UIColor(hue: self.hue, saturation: self.saturation * muted, brightness: t, alpha: 1.0)
+    func tone(_ tone: CGFloat, chroma: Double = 1) -> UIColor {
+        let fy = (Double(max(0, min(100, tone))) + 16) / 116
+        func inverse(_ x: Double) -> Double { x > 6 / 29.0 ? x * x * x : (x - 16 / 116.0) / 7.787 }
+        let y = inverse(fy)
+        func rgb(_ scale: Double) -> (Double, Double, Double) {
+            let x = 0.95047 * inverse(fy + a * scale / 500)
+            let z = 1.08883 * inverse(fy - b * scale / 200)
+            return (3.2404542 * x - 1.5371385 * y - 0.4985314 * z,
+                    -0.9692660 * x + 1.8760108 * y + 0.0415560 * z,
+                    0.0556434 * x - 0.2040259 * y + 1.0572252 * z)
+        }
+        var lo = 0.0, hi = chroma
+        for _ in 0 ..< 10 {
+            let mid = (lo + hi) / 2
+            let (r, g, b) = rgb(mid)
+            if min(r, g, b) >= 0 && max(r, g, b) <= 1 { lo = mid } else { hi = mid }
+        }
+        func gamma(_ value: Double) -> CGFloat {
+            let v = min(1, max(0, value))
+            return CGFloat(v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055)
+        }
+        let (r, g, blue) = rgb(lo)
+        return UIColor(red: gamma(r), green: gamma(g), blue: gamma(blue), alpha: 1)
     }
 }
 
@@ -103,14 +124,13 @@ enum ThemeTokensPresets {
         let palette = DesignTonalPalette(seed: seed.color, chroma: chroma)
         // A low-chroma surface ramp keeps the seed visible without tinting body text.
         func surface(_ tone: CGFloat) -> UIColor {
-            let value = min(1.0, max(0.0, tone / 100.0))
-            return UIColor(hue: palette.hue, saturation: palette.saturation * (dark ? 0.22 : 0.085), brightness: value, alpha: 1.0)
+            return palette.tone(tone, chroma: dark ? 0.12 : 0.08)
         }
 
-        let primary = dark ? UIColor(hue: palette.hue, saturation: palette.saturation * 0.38, brightness: 0.98, alpha: 1.0) : palette.tone(40)
-        let onPrimary = dark ? palette.tone(15) : UIColor.white
-        let primaryContainer = dark ? palette.tone(31) : UIColor(hue: palette.hue, saturation: palette.saturation * 0.18, brightness: 0.98, alpha: 1.0)
-        let onPrimaryContainer = dark ? surface(98) : palette.tone(12)
+        let primary = palette.tone(dark ? 80 : 40)
+        let onPrimary = dark ? palette.tone(20) : UIColor.white
+        let primaryContainer = palette.tone(dark ? 30 : 90, chroma: 0.68)
+        let onPrimaryContainer = palette.tone(dark ? 98 : 10)
 
         let background = dark ? surface(6 + lift) : surface(98 + lift)
         let surfaceLow = dark ? surface(10 + lift) : surface(96 + lift)

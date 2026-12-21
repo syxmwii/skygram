@@ -129,10 +129,11 @@ private enum AyuScreenToggle: Equatable, Codable {
     case ignoreProtection, screenshots, ignoreIOSRestrictions, sensitiveContent, nsfwFilter, loudWarning
     case history, premium
     case scheduleInGhost, disableAds, botWarnings, disableLinkWarning, disableGreeting, retainMine, hideDeletedBots, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
-    case anonymousStats, assistantBubble, assistantTab, assistantRow, assistantSearch, webSearch, gigaRecognition, contextualTools, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, telegramControl, aiChatCommand, aiSignature, replyReminder
+    case anonymousStats, assistantBubble, assistantTab, assistantRow, assistantSearch, webSearch, automaticWebSearch, gigaRecognition, contextualTools, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, telegramControl, aiChatCommand, aiSignature, replyReminder
     case musicTab, checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard, powerAll, lowPowerAsHeat
     case yandexWeather
-    case autoProxy, proxyOffWiFi, proxyOffCellular, proxyOffVPN, proxyDNS
+    case alreadyAnswered, holdReaction, stayOnReply, quickStickers, photoPreview
+    case festiveIcons, autoProxy, savedWebSockets, proxyOffWiFi, proxyOffCellular, proxyOffVPN, proxyDNS
     case styledSurface(SkygramStyledSurface)
     case islandAlerts, islandActivities, islandPrivate
     case cancelSendButton
@@ -166,7 +167,7 @@ private struct SkygramFavoriteSettings {
 }
 
 private enum AyuScreenLink: Equatable {
-    case aiAdd, aiRemove, aiDeleteKey, aiTest, aiModels, aiConnections
+    case aiAdd, aiRemove, aiDeleteKey, aiTest, aiModels, aiConnections, assistantPlacement
     case skygramProfiles, wrappedReport, editSchedule, typingStyle, weatherCity
     case history, appearance, effects, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, mapProvider, assistantThreshold, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
     case additionalSettings, upstreamPro, information, camera, glass, interfaceSettings, visualStyle, messageStyle, tapSounds, snippets, refreshProxies
@@ -286,7 +287,7 @@ private enum AyuScreenEntry: ItemListNodeEntry {
             if case .premium = key, let real = ayuGramFittedRowImage(PresentationResourcesSettings.premium) {
                 toggleIcon = real
             } else {
-                toggleIcon = ayuGramRowIcon(symbol, color: tint.color)
+                toggleIcon = ayuGramRowIcon(symbol, color: tint.color, dark: presentationData.theme.overallDarkAppearance)
             }
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: systemStyle, icon: toggleIcon, title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: rowStyle, updated: { value in
                 arguments.toggle(key, value)
@@ -295,7 +296,7 @@ private enum AyuScreenEntry: ItemListNodeEntry {
             })
         case let .link(_, _, link, symbol, tint, title, label):
             if case .expand = link {
-                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: systemStyle, icon: ayuGramRowIcon(symbol, color: tint.color), title: title, label: label, sectionId: self.section, style: rowStyle, disclosureStyle: .none, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: systemStyle, icon: ayuGramRowIcon(symbol, color: tint.color, dark: presentationData.theme.overallDarkAppearance), title: title, label: label, sectionId: self.section, style: rowStyle, disclosureStyle: .none, action: {
                     arguments.open(link)
                 })
             }
@@ -319,18 +320,63 @@ private enum AyuScreenEntry: ItemListNodeEntry {
             default:
                 special = nil
             }
-            let icon = special ?? ayuGramRowIcon(symbol, color: tint.color)
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: systemStyle, icon: icon, title: title, titleFont: visualStyle == .material ? .bold : .regular, label: label, sectionId: self.section, style: rowStyle, action: {
+            let icon = special ?? ayuGramRowIcon(symbol, color: tint.color, dark: presentationData.theme.overallDarkAppearance)
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: systemStyle, icon: icon, title: title, titleFont: visualStyle == .material ? .bold : .regular, label: label, labelStyle: link == .assistantPlacement ? .detailText : .text, sectionId: self.section, style: rowStyle, action: {
                 arguments.open(link)
             })
         case let .rule(_, rule, symbol, tint, title, subtitle, value, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: systemStyle, icon: ayuGramRowIcon(symbol, color: tint.color), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: rowStyle, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: systemStyle, icon: ayuGramRowIcon(symbol, color: tint.color, dark: presentationData.theme.overallDarkAppearance), title: title, text: subtitle, value: value, enabled: enabled, maximumNumberOfLines: 0, sectionId: self.section, style: rowStyle, updated: { value in
                 arguments.rule(rule, value)
             }, longTapAction: {
                 arguments.configureRule(rule)
             })
         case let .footer(_, _, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        }
+    }
+}
+
+// Keep the two stored flags and their existing favorite/automation keys. The menu
+// and its search index expose a single choice for the chat list.
+private enum AssistantListPlacement: CaseIterable {
+    case hidden, button, row, both
+
+    init(button: Bool, row: Bool) {
+        switch (button, row) {
+        case (false, false): self = .hidden
+        case (true, false): self = .button
+        case (false, true): self = .row
+        case (true, true): self = .both
+        }
+    }
+
+    var showsButton: Bool { self == .button || self == .both }
+    var showsRow: Bool { self == .row || self == .both }
+
+    func title(_ locale: String) -> String {
+        switch self {
+        case .hidden: return i18n("NortGram.AIPlacement.Hidden", locale)
+        case .button: return i18n("NortGram.AIPlacement.Button", locale)
+        case .row: return i18n("NortGram.AIPlacement.Row", locale)
+        case .both: return i18n("NortGram.AIPlacement.Both", locale)
+        }
+    }
+}
+
+private func ayuMenuRows(_ rows: [AyuScreenEntry], locale: String) -> [AyuScreenEntry] {
+    let showsRow = rows.contains { row in
+        if case .toggle(_, _, .assistantRow, _, _, _, _, true, _) = row { return true }
+        return false
+    }
+    return rows.compactMap { row in
+        switch row {
+        case let .toggle(id, section, .assistantBubble, _, _, _, _, button, _):
+            let placement = AssistantListPlacement(button: button, row: showsRow)
+            return .link(id: id, section: section, link: .assistantPlacement, symbol: "text.bubble.fill", tint: .blue, title: i18n("NortGram.AIPlacement", locale), label: placement.title(locale))
+        case .toggle(_, _, .assistantRow, _, _, _, _, _, _):
+            return nil
+        default:
+            return row
         }
     }
 }
@@ -367,7 +413,11 @@ private func compactSettingsRows(_ rows: [AyuScreenEntry], expanded: [AyuScreenS
 private func ayuScreenEntries(account: Int64, page: AyuScreenPage, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
     let all = ayuScreenAllEntries(account: account, data: data, privacy: privacy, extra: extra, client: client, hasAppearance: hasAppearance, update: update)
     let sections = Set(page.sections.map { $0.rawValue })
-    var entries = all.filter { sections.contains($0.section) }
+    var entries = ayuMenuRows(all.filter { sections.contains($0.section) }, locale: data.strings.baseLanguageCode)
+    // The full legacy list still needs its section header. The dedicated page already has a title.
+    if case .header(_, .assistant, _)? = entries.first {
+        entries.removeFirst()
+    }
     guard page == .main else { return entries }
     let ru = data.strings.baseLanguageCode.lowercased().hasPrefix("ru")
     let favorites = SkygramFavoriteSettings(account: account)
@@ -415,8 +465,9 @@ private func ayuScreenTarget(for key: AyuScreenToggle, context: AccountContext) 
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let settings = AyuGramSettings.shared
     let all = ayuScreenAllEntries(account: context.account.id.int64, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
+    let targetKey: AyuScreenToggle = key == .assistantRow ? .assistantBubble : key
     for entry in all {
-        guard case let .toggle(id, section, candidate, _, _, _, _, _, _) = entry, candidate == key else { continue }
+        guard case let .toggle(id, section, candidate, _, _, _, _, _, _) = entry, candidate == targetKey else { continue }
         if AyuGramLegacySettingsLayout.isEnabled { return (.main, id) }
         if let page = AyuScreenPage.subpages.first(where: { $0.sections.contains(section) }) {
             return (page, id)
@@ -439,19 +490,20 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
         entries.append(.link(id: 50, section: .update, link: .update, symbol: "arrow.down.circle.fill", tint: .green, title: s("Ayu.UpdateAvailable") + " · " + update.version, label: ""))
     }
 
+    let festive = UserDefaults.standard.bool(forKey: "nortgram.festiveIcons")
     entries.append(.header(id: 60, section: .communication, text: swipeRussian ? "Общение" : "Conversations"))
     entries.append(.link(id: 61, section: .communication, link: .page(.chats), symbol: "folder.fill", tint: .blue, title: s(AyuScreenPage.chats.titleKey), label: ""))
     entries.append(.link(id: 62, section: .communication, link: .page(.messages), symbol: "bubble.left.and.bubble.right.fill", tint: .green, title: s(AyuScreenPage.messages.titleKey), label: ""))
     entries.append(.link(id: 63, section: .communication, link: .page(.ai), symbol: "sparkles", tint: .pink, title: s(AyuScreenPage.ai.titleKey), label: ""))
 
     entries.append(.header(id: 70, section: .interface, text: swipeRussian ? "Персонализация" : "Personalization"))
-    entries.append(.link(id: 71, section: .interface, link: .page(.appearance), symbol: "paintpalette.fill", tint: .purple, title: s(AyuScreenPage.appearance.titleKey), label: ""))
-    entries.append(.link(id: 72, section: .interface, link: .page(.widgets), symbol: "square.grid.2x2.fill", tint: .teal, title: s(AyuScreenPage.widgets.titleKey), label: ""))
+    entries.append(.link(id: 71, section: .interface, link: .page(.appearance), symbol: festive ? "snowflake" : "paintpalette.fill", tint: .purple, title: s(AyuScreenPage.appearance.titleKey), label: ""))
+    entries.append(.link(id: 72, section: .interface, link: .page(.widgets), symbol: festive ? "gift.fill" : "square.grid.2x2.fill", tint: .teal, title: s(AyuScreenPage.widgets.titleKey), label: ""))
     entries.append(.link(id: 73, section: .interface, link: .page(.island), symbol: "capsule.fill", tint: .purple, title: s(AyuScreenPage.island.titleKey), label: ""))
 
     entries.append(.header(id: 80, section: .mediaPages, text: swipeRussian ? "Медиа" : "Media"))
     entries.append(.link(id: 81, section: .mediaPages, link: .page(.media), symbol: "camera.fill", tint: .gray, title: s(AyuScreenPage.media.titleKey), label: ""))
-    entries.append(.link(id: 82, section: .mediaPages, link: .page(.music), symbol: "music.note", tint: .pink, title: s(AyuScreenPage.music.titleKey), label: ""))
+    entries.append(.link(id: 82, section: .mediaPages, link: .page(.music), symbol: festive ? "music.note.house.fill" : "music.note", tint: .pink, title: s(AyuScreenPage.music.titleKey), label: ""))
 
     entries.append(.header(id: 90, section: .protection, text: swipeRussian ? "Конфиденциальность и защита" : "Privacy and Security"))
     entries.append(.link(id: 91, section: .protection, link: .page(.privacy), symbol: "eye.slash.fill", tint: .purple, title: s(AyuScreenPage.privacy.titleKey), label: ""))
@@ -460,7 +512,7 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.header(id: 100, section: .application, text: swipeRussian ? "Приложение" : "App"))
     entries.append(.link(id: 101, section: .application, link: .page(.network), symbol: "network", tint: .teal, title: s(AyuScreenPage.network.titleKey), label: ""))
     entries.append(.link(id: 102, section: .application, link: .page(.client), symbol: "slider.horizontal.3", tint: .blue, title: s(AyuScreenPage.client.titleKey), label: ""))
-    entries.append(.link(id: 103, section: .application, link: .page(.support), symbol: "questionmark.circle.fill", tint: .gray, title: s(AyuScreenPage.support.titleKey), label: ""))
+    entries.append(.link(id: 103, section: .application, link: .page(.support), symbol: festive ? "star.circle.fill" : "questionmark.circle.fill", tint: .gray, title: s(AyuScreenPage.support.titleKey), label: ""))
 
     entries.append(.header(id: 110, section: .folders, text: swipeRussian ? "Список чатов и папки" : "Chat List and Folders"))
     entries.append(.toggle(id: 120, section: .folders, key: .chatFeature(.unifiedChats), symbol: "person.2.fill", tint: .blue, title: swipeRussian ? "Аккаунты вместе" : "All accounts", subtitle: swipeRussian ? "Общий список в меню вкладки «Чаты»." : "Combined list in the Chats tab menu.", value: SkygramChatFeature.unifiedChats.enabled, enabled: true))
@@ -482,6 +534,11 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     entries.append(.toggle(id: 210, section: .chats, key: .replyReminder, symbol: "bell.badge.fill", tint: .orange, title: s("Skygram.ReplyReminder.Title"), subtitle: s("Skygram.ReplyReminder.Info"), value: UserDefaults.standard.bool(forKey: "skygram.replyReminder.enabled"), enabled: true))
     entries.append(.toggle(id: 220, section: .chats, key: .streaks, symbol: "flame.fill", tint: .orange, title: swipeRussian ? "Огоньки переписки" : "Message streaks", subtitle: swipeRussian ? "Считает последовательные дни в личных чатах на этом устройстве." : "Counts consecutive days in private chats on this device.", value: SkygramStreakSettings.enabled, enabled: true))
     entries.append(.toggle(id: 230, section: .chats, key: .chatFeature(.pollPreview), symbol: "chart.bar", tint: .blue, title: swipeRussian ? "Итоги опросов до голосования" : "Preview available poll results", subtitle: swipeRussian ? "Если Telegram уже передал результаты. Скрытые итоги не раскрываются." : "Only when Telegram supplies the counts. Hidden results stay hidden.", value: SkygramChatFeature.pollPreview.enabled, enabled: true))
+    entries.append(.toggle(id: 231, section: .chats, key: .alreadyAnswered, symbol: "text.bubble", tint: .blue, title: swipeRussian ? "Подсказывать готовые ответы" : "Suggest previous answers", subtitle: nil, value: UserDefaults.standard.object(forKey: "nortgram.alreadyAnswered") as? Bool ?? true, enabled: true))
+    entries.append(.toggle(id: 232, section: .chats, key: .holdReaction, symbol: "hand.tap", tint: .blue, title: swipeRussian ? "Удержание второго тапа для реакций" : "Hold second tap to react", subtitle: nil, value: UserDefaults.standard.object(forKey: "nortgram.holdReaction") as? Bool ?? true, enabled: true))
+    entries.append(.toggle(id: 233, section: .chats, key: .stayOnReply, symbol: "arrow.uturn.left", tint: .blue, title: swipeRussian ? "Не прокручивать чат при отправке" : "Keep position when sending", subtitle: nil, value: UserDefaults.standard.object(forKey: "nortgram.stayOnReply") as? Bool ?? true, enabled: true))
+    entries.append(.toggle(id: 234, section: .chats, key: .quickStickers, symbol: "face.smiling", tint: .blue, title: swipeRussian ? "Стикеры по удержанию" : "Hold for quick stickers", subtitle: nil, value: UserDefaults.standard.object(forKey: "nortgram.quickStickers") as? Bool ?? true, enabled: true))
+    entries.append(.toggle(id: 235, section: .chats, key: .photoPreview, symbol: "photo", tint: .blue, title: swipeRussian ? "Предпросмотр быстрых фото" : "Preview quick photos", subtitle: nil, value: UserDefaults.standard.object(forKey: "nortgram.photoPreview") as? Bool ?? true, enabled: true))
     entries.append(.toggle(id: 240, section: .chats, key: .disableAds, symbol: "megaphone.fill", tint: .orange, title: s("Ayu.DisableAds"), subtitle: nil, value: extra.disableAds, enabled: true))
     entries.append(.toggle(id: 250, section: .chats, key: .disableGreeting, symbol: "hand.wave.fill", tint: .green, title: s("Ayu.DisableGreeting"), subtitle: nil, value: extra.disableGreetingSticker, enabled: true))
 
@@ -541,8 +598,11 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
     if NortGramAssistantPreferences.showSearch {
         entries.append(.link(id: 624, section: .assistant, link: .assistantThreshold, symbol: "textformat.size", tint: .blue, title: swipeRussian ? "Показывать ИИ от" : "Show AI starting at", label: String(NortGramAssistantPreferences.threshold) + (swipeRussian ? " симв." : " characters")))
     }
-    entries.append(.toggle(id: 625, section: .assistant, key: .webSearch, symbol: "globe", tint: .blue, title: swipeRussian ? "Интернет в NortGram AI" : "Web search in NortGram AI", subtitle: swipeRussian ? "Напишите «Найди в интернете…» или нажмите скрепку. После подтверждения FreeSerp получит только поисковую фразу." : "Say “Search the web…” or tap the paperclip. Only the confirmed search phrase goes to FreeSerp.", value: NortGramAssistantPreferences.webSearch, enabled: true))
-    entries.append(.toggle(id: 626, section: .assistant, key: .gigaRecognition, symbol: "waveform", tint: .purple, title: swipeRussian ? "Распознавание через GigaChat" : "GigaChat recognition", subtitle: swipeRussian ? "Фото, аудио и записи микрофона отправляются в GigaChat 2 Pro или Max по вашему ключу. Возможна плата. Расшифровку можно проверить перед отправкой." : "Photos, audio files and microphone recordings go to GigaChat 2 Pro or Max using your key. Charges may apply. Review transcripts before sending.", value: NortGramAssistantPreferences.gigaRecognition, enabled: true))
+    entries.append(.toggle(id: 625, section: .assistant, key: .webSearch, symbol: "globe", tint: .blue, title: swipeRussian ? "Интернет в NortGram AI" : "Web search in NortGram AI", subtitle: swipeRussian ? "ИИ предложит поиск, если не уверен в ответе или нужны свежие данные. Можно также написать «Найди в интернете…»." : "Suggest a search for uncertain answers and current information. You can also ask to search the web.", value: NortGramAssistantPreferences.webSearch, enabled: true))
+    if NortGramAssistantPreferences.webSearch {
+        entries.append(.toggle(id: 626, section: .assistant, key: .automaticWebSearch, symbol: "magnifyingglass.circle.fill", tint: .teal, title: swipeRussian ? "Искать без подтверждения" : "Search automatically", subtitle: swipeRussian ? "FreeSerp получит текст текущего вопроса без истории и вложений. Для явного поиска по скрепке подтверждение останется." : "Send the current question to FreeSerp without history or attachments. Explicit searches still require confirmation.", value: NortGramAssistantPreferences.automaticWebSearch, enabled: true))
+    }
+    entries.append(.toggle(id: 627, section: .assistant, key: .gigaRecognition, symbol: "waveform", tint: .purple, title: swipeRussian ? "Распознавание через GigaChat" : "GigaChat recognition", subtitle: swipeRussian ? "Фото, аудио и записи микрофона отправляются в GigaChat 2 Pro или Max по вашему ключу. Возможна плата. Расшифровку можно проверить перед отправкой." : "Photos, audio files and microphone recordings go to GigaChat 2 Pro or Max using your key. Charges may apply. Review transcripts before sending.", value: NortGramAssistantPreferences.gigaRecognition, enabled: true))
     entries.append(.toggle(id: 630, section: .assistant, key: .chatCopilot, symbol: "cloud.fill", tint: .blue, title: s("Ayu.CopilotToggle"), subtitle: nil, value: extra.chatCopilot, enabled: true))
     entries.append(.toggle(id: 640, section: .assistant, key: .chatFeature(.assistantStar), symbol: "sparkles", tint: .purple, title: swipeRussian ? "Полярная звезда вместо призрака" : "North Star instead of ghost", subtitle: swipeRussian ? "Значок ИИ в чате и помощнике" : "AI icon in chats and the assistant", value: SkygramChatFeature.assistantStar.enabled, enabled: true))
     entries.append(.toggle(id: 645, section: .assistant, key: .telegramControl, symbol: "hand.raised.fill", tint: .blue, title: swipeRussian ? "Управление Telegram через ИИ" : "Telegram controls in AI", subtitle: swipeRussian ? "Изменения требуют подтверждения. Для примеров напишите «Команды Телеграм»." : "Changes require confirmation. Ask for “Telegram commands” for examples.", value: NortGramTelegramSession.enabled(account: account), enabled: true))
@@ -619,7 +679,8 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
 
     entries.append(.header(id: 1160, section: .animations, text: swipeRussian ? "Анимации и звуки" : "Animations and Sounds"))
     entries.append(.link(id: 1170, section: .animations, link: .effects, symbol: "sparkles", tint: .purple, title: s("Ayu.Effects.Title"), label: ""))
-    entries.append(.toggle(id: 1180, section: .animations, key: .chatFeature(.chatSnow), symbol: "snowflake", tint: .blue, title: swipeRussian ? "Снег в чатах" : "Snow in chats", subtitle: nil, value: SkygramChatFeature.chatSnow.enabled, enabled: true))
+    entries.append(.toggle(id: 1180, section: .animations, key: .chatFeature(.chatSnow), symbol: "snowflake", tint: .blue, title: swipeRussian ? "Снег в чатах" : "Snow in chats", subtitle: swipeRussian ? "Приостанавливается при энергосбережении, перегреве или уменьшении движения." : "Pauses in Low Power Mode, when the device gets hot or when Reduce Motion is on.", value: SkygramChatFeature.chatSnow.enabled, enabled: true))
+    entries.append(.toggle(id: 1185, section: .animations, key: .festiveIcons, symbol: "gift.fill", tint: .pink, title: swipeRussian ? "Праздничные значки меню" : "Festive menu icons", subtitle: nil, value: UserDefaults.standard.bool(forKey: "nortgram.festiveIcons"), enabled: true))
     entries.append(.toggle(id: 1190, section: .animations, key: .typingAnimation, symbol: "text.cursor", tint: .purple, title: swipeRussian ? "Плавное появление букв" : "Animate typed characters", subtitle: swipeRussian ? "Локальная анимация обычного ввода." : "Local animation for regular text input.", value: SkygramTypingAnimation.enabled, enabled: true))
     if SkygramTypingAnimation.enabled {
         entries.append(.link(id: 1200, section: .animations, link: .typingStyle, symbol: "textformat", tint: .purple, title: swipeRussian ? "Стиль печати" : "Typing style", label: SkygramTypingAnimation.style.title(swipeRussian)))
@@ -729,7 +790,8 @@ private func ayuScreenAllEntries(account: Int64, data: PresentationData, privacy
         entries.append(.link(id: 1949, section: .network, link: .page(.proxy), symbol: "network", tint: .teal, title: s(AyuScreenPage.proxy.titleKey), label: ""))
     }
     entries.append(.header(id: 1950, section: .proxy, text: locale.lowercased().hasPrefix("ru") ? "Прокси и сеть" : "Proxy and network"))
-    entries.append(.toggle(id: 1960, section: .proxy, key: .autoProxy, symbol: "network", tint: .teal, title: locale.lowercased().hasPrefix("ru") ? "Автопрокси · @proxynet" : "Auto proxy · @proxynet", subtitle: locale.lowercased().hasPrefix("ru") ? "Подбирает публичные MTProxy из @proxynet и переключает сервер при потере связи. Ручной прокси имеет приоритет; оператор прокси видит ваш IP." : "Picks public MTProxy servers from @proxynet and switches on connection failure. Manual proxies take priority; the proxy operator can see your IP.", value: SkygramAutoProxySettings.enabled, enabled: true))
+    entries.append(.toggle(id: 1960, section: .proxy, key: .autoProxy, symbol: "network", tint: .teal, title: locale.hasPrefix("ru") ? "Автопрокси" : "Auto proxy", subtitle: SkygramAutoProxySettings.savedWebSocketsOnly ? nil : locale.lowercased().hasPrefix("ru") ? "Подбирает публичные MTProxy из @proxynet и переключает сервер при потере связи. Ручной прокси имеет приоритет; оператор прокси видит ваш IP." : "Picks public MTProxy servers from @proxynet and switches on connection failure. Manual proxies take priority; the proxy operator can see your IP.", value: SkygramAutoProxySettings.enabled, enabled: true))
+    entries.append(.toggle(id: 1962, section: .proxy, key: .savedWebSockets, symbol: "point.3.connected.trianglepath.dotted", tint: .blue, title: locale.hasPrefix("ru") ? "Только свои WebSocket" : "Saved WebSockets only", subtitle: locale.hasPrefix("ru") ? "Добавьте WEB-прокси с адресом wss://сервер/путь и секретом. Нужен ретранслятор TProxy v1 на порту 443. Автопрокси перебирает сохранённые адреса без загрузки публичного списка." : "Add a WEB proxy with a wss://host/path and secret. Requires a TProxy v1 relay on port 443. Auto mode rotates saved relays without fetching public proxies.", value: SkygramAutoProxySettings.savedWebSocketsOnly, enabled: true))
     entries.append(.toggle(id: 1965, section: .proxy, key: .proxyDNS, symbol: "network.badge.shield.half.filled", tint: .blue, title: s("ProxySettings.UseSystemDNS"), subtitle: s("ProxySettings.UseSystemDNS.Notice"), value: SGSimpleSettings.shared.localDNSForProxyHost, enabled: true))
     entries.append(.toggle(id: 1970, section: .proxy, key: .proxyOffVPN, symbol: "lock.shield.fill", tint: .indigo, title: locale.lowercased().hasPrefix("ru") ? "Отключать прокси в VPN" : "Disable proxy on VPN", subtitle: nil, value: SkygramProxyConditions.disableOnVPN, enabled: true))
     entries.append(.toggle(id: 1980, section: .proxy, key: .proxyOffCellular, symbol: "antenna.radiowaves.left.and.right", tint: .green, title: locale.lowercased().hasPrefix("ru") ? "Отключать прокси в мобильной сети" : "Disable proxy on mobile data", subtitle: nil, value: SkygramProxyConditions.disableOnCellular, enabled: true))
@@ -980,6 +1042,13 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         ]))
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .autoProxy: SkygramAutoProxySettings.enabled = value
+    case .savedWebSockets: SkygramAutoProxySettings.savedWebSocketsOnly = value
+    case .alreadyAnswered: UserDefaults.standard.set(value, forKey: "nortgram.alreadyAnswered")
+    case .holdReaction: UserDefaults.standard.set(value, forKey: "nortgram.holdReaction")
+    case .stayOnReply: UserDefaults.standard.set(value, forKey: "nortgram.stayOnReply")
+    case .quickStickers: UserDefaults.standard.set(value, forKey: "nortgram.quickStickers")
+    case .photoPreview: UserDefaults.standard.set(value, forKey: "nortgram.photoPreview")
+    case .festiveIcons: UserDefaults.standard.set(value, forKey: "nortgram.festiveIcons")
     case .proxyOffWiFi: SkygramProxyConditions.disableOnWiFi = value
     case .proxyOffCellular: SkygramProxyConditions.disableOnCellular = value
     case .proxyOffVPN: SkygramProxyConditions.disableOnVPN = value
@@ -1011,6 +1080,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .scriptGuard: AyuGramLinkSafety.scriptGuard = value
     case .sessionGuard: AyuGramLinkSafety.sessionGuard = value
     case .webSearch: NortGramAssistantPreferences.webSearch = value
+    case .automaticWebSearch: NortGramAssistantPreferences.automaticWebSearch = value
     case .gigaRecognition:
         guard !value || AyuGramAssistantConfig.recognition != nil else {
             let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -1542,6 +1612,28 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
             ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])
         ])
         present(sheet)
+    case .assistantPlacement:
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let locale = data.strings.baseLanguageCode
+        let settings = AyuGramSettings.shared
+        let current = AssistantListPlacement(button: settings.extra.assistantBubble, row: NortGramAssistantPreferences.showRow)
+        let sheet = ActionSheetController(presentationData: data)
+        let items: [ActionSheetItem] = AssistantListPlacement.allCases.map { choice in
+            let mark = choice == current ? "✓ " : ""
+            return ActionSheetButtonItem(title: mark + choice.title(locale), color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                if settings.extra.assistantBubble != choice.showsButton {
+                    settings.updateExtra { $0.assistantBubble = choice.showsButton }
+                }
+                if NortGramAssistantPreferences.showRow != choice.showsRow {
+                    NortGramAssistantPreferences.showRow = choice.showsRow
+                }
+            })
+        }
+        sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [
+            ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak sheet] in sheet?.dismissAnimated() })
+        ])])
+        present(sheet)
     case .assistantThreshold:
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let sheet = ActionSheetController(presentationData: data)
@@ -1988,7 +2080,7 @@ private func skygramSearchSettings(context: AccountContext, push: @escaping (Vie
     let entries = ayuScreenAllEntries(account: context.account.id.int64, data: data, privacy: settings.storedSnapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: AyuGramUpdates.shared.availableUpdate)
     var matches: [SkygramListRow] = []
     var headings: [ItemListSectionId: String] = [:]
-    for entry in entries {
+    for entry in ayuMenuRows(entries, locale: locale) {
         if case let .header(_, _, text) = entry {
             headings[entry.section] = text
             continue
@@ -2009,6 +2101,8 @@ private func skygramSearchSettings(context: AccountContext, push: @escaping (Vie
         case let .link(_, _, link, _, _, name, _):
             title = name
             switch link {
+            case .assistantPlacement:
+                searchText = [i18n("Ayu.AIBubble", locale), AssistantListPlacement.button.title(locale), AssistantListPlacement.row.title(locale), "NortGram AI"].joined(separator: " ")
             case .page(.island): searchText = "остров уведомления динамик айленд notifications"
             case .page(.client): searchText = "клиент дополнительные настройки перенос резервная копия client preferences backup"
             case .page(.media), .camera: searchText = "видео кружки фото микрофон video camera microphone"

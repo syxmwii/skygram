@@ -114,12 +114,15 @@ public final class ChatInputMessageAccessoryPanel: Component {
             public let quote: EngineMessageReplyQuote?
             public let innerSubject: EngineMessageReplyInnerSubject?
             public let message: EngineMessage?
+            /// Which photo of its album it is ("Photo 4 of 9"), when the reply is to one photo of an album chosen from the menu of that photo.
+            public let albumPhotoText: String?
 
-            public init(id: EngineMessage.Id, quote: EngineMessageReplyQuote?, innerSubject: EngineMessageReplyInnerSubject?, message: EngineMessage?) {
+            public init(id: EngineMessage.Id, quote: EngineMessageReplyQuote?, innerSubject: EngineMessageReplyInnerSubject?, message: EngineMessage?, albumPhotoText: String? = nil) {
                 self.id = id
                 self.quote = quote
                 self.innerSubject = innerSubject
                 self.message = message
+                self.albumPhotoText = albumPhotoText
             }
 
             public static func ==(lhs: Reply, rhs: Reply) -> Bool {
@@ -130,6 +133,9 @@ public final class ChatInputMessageAccessoryPanel: Component {
                     return false
                 }
                 if lhs.innerSubject != rhs.innerSubject {
+                    return false
+                }
+                if lhs.albumPhotoText != rhs.albumPhotoText {
                     return false
                 }
                 if lhs.message?.id != rhs.message?.id {
@@ -145,14 +151,20 @@ public final class ChatInputMessageAccessoryPanel: Component {
         public final class Edit: Equatable {
             public let id: EngineMessage.Id
             public let message: EngineMessage?
+            /// Which photo of its album it is ("Photo 6 of 7"), when one photo of an album is edited from the menu of that photo.
+            public let albumPhotoText: String?
 
-            public init(id: EngineMessage.Id, message: EngineMessage?) {
+            public init(id: EngineMessage.Id, message: EngineMessage?, albumPhotoText: String? = nil) {
                 self.id = id
                 self.message = message
+                self.albumPhotoText = albumPhotoText
             }
 
             public static func ==(lhs: Edit, rhs: Edit) -> Bool {
                 if lhs.id != rhs.id {
+                    return false
+                }
+                if lhs.albumPhotoText != rhs.albumPhotoText {
                     return false
                 }
                 if lhs.message?.id != rhs.message?.id {
@@ -655,7 +667,7 @@ public final class ChatInputMessageAccessoryPanel: Component {
             
             var titleText: [CompositeTextNode.Component] = []
             switch component.contents {
-            case .edit:
+            case let .edit(edit):
                 let canEditMedia: Bool
                 //TODO:release
                 /*if let message = self.message, !messageMediaEditingOptions(message: message).isEmpty {
@@ -673,7 +685,10 @@ public final class ChatInputMessageAccessoryPanel: Component {
                 } else {
                     titleStringValue = environment.strings.Conversation_EditingMessagePanelTitle
                 }
-                titleText = [.text(NSAttributedString(string: titleStringValue, font: Font.medium(14.0), textColor: environment.theme.chat.inputPanel.panelControlAccentColor))]
+                titleText = [.text(NSAttributedString(string: edit.albumPhotoText != nil ? environment.strings.Conversation_ContextMenuEditPhoto : titleStringValue, font: Font.medium(14.0), textColor: environment.theme.chat.inputPanel.panelControlAccentColor))]
+                if let albumPhotoText = edit.albumPhotoText {
+                    textString = NSAttributedString(string: albumPhotoText, font: Font.regular(14.0), textColor: secondaryTextColor)
+                }
                 textString = renderInstantPagePreviewIcons(textString, font: Font.regular(14.0), textColor: environment.theme.chat.inputPanel.primaryTextColor)
             case let .reply(reply):
                 if let peer = self.messages.first?.peers[reply.id.peerId] as? TelegramChannel, case .broadcast = peer.info {
@@ -763,6 +778,10 @@ public final class ChatInputMessageAccessoryPanel: Component {
                             textString = stringWithAppliedEntities(trimToLineCount(pollOption.text, lineCount: 1), entities: pollOption.entities, baseColor: textColor, linkColor: textColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, underlineLinks: false, message: message._asMessage())
                         }
                     }
+                }
+                if let albumPhotoText = reply.albumPhotoText {
+                    // A reply to one photo of an album: the line under the name says which photo it is.
+                    textString = NSAttributedString(string: albumPhotoText, font: Font.regular(14.0), textColor: secondaryTextColor)
                 }
                 textString = renderInstantPagePreviewIcons(textString, font: Font.regular(14.0), textColor: environment.theme.chat.inputPanel.primaryTextColor)
             case let .forward(forward):

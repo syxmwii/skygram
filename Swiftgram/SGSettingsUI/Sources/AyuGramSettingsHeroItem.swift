@@ -62,6 +62,21 @@ private final class NortGramFavoriteButton: UIControl {
         label.frame = CGRect(x: left, y: 0, width: width, height: 44)
         glyph.frame = CGRect(x: 12, y: 13, width: 18, height: 18)
         glass.frame = bounds.insetBy(dx: 0, dy: 5)
+        let material = DesignStyle.current == .materialExpressive
+        glass.isHidden = material
+        if material {
+            let colors = ThemeTokensProvider.current(dark: theme.overallDarkAppearance).colors
+            let ink = chip.selected ? colors.onAccentContainer : colors.text
+            glyph.tintColor = chip.enabled ? ink : colors.secondaryText
+            label.textColor = glyph.tintColor
+            layer.cornerRadius = chip.selected ? 16 : 12
+            layer.borderWidth = chip.selected ? 0 : 1 / UIScreen.main.scale
+            layer.borderColor = colors.outline.cgColor
+            backgroundColor = chip.selected ? colors.accentContainer : colors.surfaceContainerHigh
+            return
+        }
+        layer.borderWidth = 0
+        backgroundColor = .clear
         let tint: GlassBackgroundView.TintColor = chip.selected ? .init(kind: .custom(style: .default, color: theme.list.itemCheckColors.fillColor)) : .init(kind: .panel)
         glass.update(size: glass.bounds.size, cornerRadius: 17, isDark: theme.overallDarkAppearance, tintColor: tint, transition: changed && !UIAccessibility.isReduceMotionEnabled ? .easeInOut(duration: 0.16) : .immediate)
     }
@@ -81,14 +96,16 @@ func ayuGramFittedRowImage(_ image: UIImage?) -> UIImage? {
     }
 }
 
-func ayuGramRowIcon(_ symbol: String, color: UIColor) -> UIImage {
+func ayuGramRowIcon(_ symbol: String, color: UIColor, dark: Bool = false) -> UIImage {
     let color = AyuGramAdaptiveIcons.resolve(color)
     let size = CGSize(width: 29.0, height: 29.0)
     return UIGraphicsImageRenderer(size: size).image { _ in
         let pack = SkygramDetail.iconPack
         let style: SkygramVisualStyle = pack == 1 ? .classic : pack == 2 ? .material : pack == 3 ? .nothing : SkygramVisualStyle.current
-        (style == .nothing ? UIColor(white: 0.18, alpha: 1.0) : color).setFill()
-        let radius: CGFloat = style == .material ? 14.5 : (style == .nothing ? 3.0 : 7.0)
+        let colors = ThemeTokensProvider.current(dark: dark).colors
+        let fill = style == .material ? colors.accentContainer : (style == .nothing ? UIColor(white: 0.18, alpha: 1.0) : color)
+        fill.setFill()
+        let radius: CGFloat = style == .material ? (symbol.contains("person") || symbol.contains("bubble") ? 14.5 : 10) : (style == .nothing ? 3.0 : 7.0)
         UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: radius).fill()
         let configuration = UIImage.SymbolConfiguration(pointSize: 14.0, weight: style == .nothing ? .light : (style == .material ? .bold : .semibold))
         let outline = symbol.replacingOccurrences(of: ".fill", with: "")
@@ -101,7 +118,7 @@ func ayuGramRowIcon(_ symbol: String, color: UIColor) -> UIImage {
                 preferred = mapped
             }
         }
-        guard let glyph = (custom ?? UIImage(systemName: preferred, withConfiguration: configuration) ?? UIImage(systemName: symbol, withConfiguration: configuration))?.withTintColor(.white, renderingMode: .alwaysOriginal) else {
+        guard let glyph = (custom ?? UIImage(systemName: preferred, withConfiguration: configuration) ?? UIImage(systemName: symbol, withConfiguration: configuration))?.withTintColor(style == .material ? colors.onAccentContainer : .white, renderingMode: .alwaysOriginal) else {
             return
         }
         let fitted = glyph.size.width > 0.0 && glyph.size.height > 0.0 ? min(1.0, min(19.0 / glyph.size.width, 19.0 / glyph.size.height)) : 1.0

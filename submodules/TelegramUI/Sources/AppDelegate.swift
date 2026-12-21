@@ -3725,6 +3725,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                                 let reactionMessageCategory: UNNotificationCategory
                                 let storyCategory: UNNotificationCategory
                                 let storyReactionCategory: UNNotificationCategory
+                                let nortGramBadgeCategory: UNNotificationCategory
                                 
                                 var options: UNNotificationCategoryOptions = []
                                 if includeNames {
@@ -3743,6 +3744,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                                 reactionMessageCategory = UNNotificationCategory(identifier: "t", actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hiddenReactionContentString, options: options)
                                 storyCategory = UNNotificationCategory(identifier: "st", actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hiddenStoryContentString, options: options)
                                 storyReactionCategory = UNNotificationCategory(identifier: "str", actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hiddenStoryReactionContentString, options: options)
+                                nortGramBadgeCategory = UNNotificationCategory(identifier: "nortgram.badge", actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "NortGram", options: options)
                                 // The unlock-video notification is read on the lock screen: its own text stands in while previews
                                 // are hidden.
                                 let callUnlockVideoCategory = UNNotificationCategory(identifier: CallUnlockVideoNotificationState.categoryIdentifier, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: callUnlockVideoString, options: [])
@@ -3757,6 +3759,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                                     groupRepliableMediaMessageCategory,
                                     storyCategory,
                                     storyReactionCategory,
+                                    nortGramBadgeCategory,
                                     callUnlockVideoCategory,
                                     UNNotificationCategory(identifier: "ayu-r", actions: [reply, ayuPicture], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hiddenContentString, options: carPlayOptions),
                                     UNNotificationCategory(identifier: "ayu-gr", actions: [reply, ayuPicture], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hiddenContentString, options: carPlayOptions),
@@ -3778,6 +3781,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         if notification.request.content.userInfo[CallUnlockVideoNotificationState.userInfoKey] != nil {
             completionHandler([])
+            return
+        }
+        // NortGram badge updates use the same UserNotifications pipeline as
+        // Telegram messages. They have no Telegram account payload, so show
+        // them directly instead of waiting for accountIdFromNotification.
+        if notification.request.content.userInfo["nortgramBadge"] != nil {
+            completionHandler([.banner, .list, .sound])
             return
         }
         

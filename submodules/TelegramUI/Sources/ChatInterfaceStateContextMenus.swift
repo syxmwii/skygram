@@ -2196,6 +2196,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     }, action: { _, f in
                         interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "forwardMessagesToCloud")
                         f(.dismissWithoutContent)
+                    }, longPressAction: { _, f in
+                        interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "forwardMessagesToCloudWithNoNames")
+                        f(.dismissWithoutContent)
                     }))
                     if SGSimpleSettings.shared.contextShowSaveToCloud {
                         actions.append(action)

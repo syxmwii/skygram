@@ -314,9 +314,26 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
 
     }
 
+    private var newsSourceKey: String { "NortGram.News.Telegram.\(self.context.account.id.int64)" }
+
+    private func usesServerFeed(_ systemDefault: Bool) -> Bool {
+        return UserDefaults.standard.object(forKey: self.newsSourceKey) as? Bool ?? systemDefault
+    }
+
     private func makeNewsController(serverFeed: Bool) -> ViewController {
-        if serverFeed { return NewsScreen(context: context) }
-        return SkygramLocalNewsScreen(context: context)
+        let toggle: () -> Void = { [weak self] in
+            guard let self else { return }
+            UserDefaults.standard.set(!serverFeed, forKey: self.newsSourceKey)
+            self.ayuRefreshTabBar()
+        }
+        if serverFeed {
+            let screen = NewsScreen(context: context)
+            screen.switchFeedSource = toggle
+            return screen
+        }
+        let screen = SkygramLocalNewsScreen(context: context)
+        screen.switchFeedSource = toggle
+        return screen
     }
 
     public func addRootControllers(hidePhoneInSettings: Bool, showContactsTab: Bool, showCallsTab: Bool, showNewsTab: Bool) {
@@ -340,7 +357,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         let callListController = CallListController(context: self.context, mode: .tab)
         // Created even when hidden, like the calls tab: `updateRootControllers` shows and hides it.
-        let newsController = makeNewsController(serverFeed: showNewsTab)
+        let newsController = makeNewsController(serverFeed: usesServerFeed(showNewsTab))
         
         var controllers: [ViewController] = []
         
@@ -603,8 +620,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             controllers.append(self.callListController!)
         }
         let wasViewingNews = rootTabController.currentController === self.newsController
-        if self.newsController == nil || (self.newsController is NewsScreen) != showNewsTab {
-            let replacement = makeNewsController(serverFeed: showNewsTab)
+        let serverFeed = usesServerFeed(showNewsTab)
+        if self.newsController == nil || (self.newsController is NewsScreen) != serverFeed {
+            let replacement = makeNewsController(serverFeed: serverFeed)
             AyuGramTabBarLayout.tag(replacement.tabBarItem, id: AyuGramTabBarLayout.news)
             self.newsController = replacement
         }

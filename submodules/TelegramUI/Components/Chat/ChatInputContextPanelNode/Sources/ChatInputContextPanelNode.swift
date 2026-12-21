@@ -45,4 +45,16 @@ open class ChatInputContextPanelNode: ASDisplayNode {
     open var topItemFrame: CGRect? {
         return nil
     }
+
+    /// The panel draws its own separate elements over the chat rather than one panel attached to the input field.
+    /// The text input panel then gives it its full width with its side insets as `leftInset`/`rightInset`, does not
+    /// mask it to the field's shape, and passes the distance from the panel's bottom up to the field's top as
+    /// `bottomInset`.
+    open var floatsOverChat: Bool {
+        return false
+    }
+
+    /// For a panel that floats over the chat: the text input field's frame in the panel's coordinates. Set by the text
+    /// input panel before each `updateLayout`.
+    public var inputFieldFrame: CGRect?
 }

@@ -11,6 +11,10 @@ swift_library(
     ],
     deps = [
         "//submodules/Display",
+        "//submodules/ComponentFlow",
+        "//submodules/TelegramUI/Components/GlassBackgroundComponent",
+        "//submodules/TelegramPresentationData",
+        "//Swiftgram/SGSimpleSettings",
         "//submodules/AsyncDisplayKit",
         "//submodules/AppBundle",
         "//submodules/WallpaperBackgroundNode",

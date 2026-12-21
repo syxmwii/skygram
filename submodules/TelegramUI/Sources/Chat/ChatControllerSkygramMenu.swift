@@ -2,6 +2,7 @@ import ActionSheetPeerItem
 import ContextUI
 import PeerInfoCommon
 import Foundation
+import PhoneNumberFormat
 import UIKit
 import Display
 import SwiftSignalKit
@@ -193,6 +194,18 @@ extension ChatControllerImpl {
                 prefs.font = size
             }))
         }
+        if let user = presentationInterfaceState.renderedPeer?.peer as? TelegramUser, user.botInfo == nil, peer != context.account.peerId {
+            let title = self.nortGramCooldownUntil.map { (ru ? "Пауза до " : "Cooldown until ") + DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .short) }
+            items.append(ActionSheetButtonItem(title: title ?? (ru ? "Ночная пауза отправки" : "Night cooldown"), color: .accent, action: { [weak self, weak sheet] in
+                sheet?.dismissAnimated()
+                self?.nortGramChooseCooldown()
+            }))
+        } else if peer.namespace == Namespaces.Peer.CloudGroup || self.nortGramIsGroup {
+            items.append(ActionSheetButtonItem(title: ru ? "Вечеринка" : "Party mode", color: .accent, action: { [weak self, weak sheet] in
+                sheet?.dismissAnimated()
+                self?.nortGramStartParty()
+            }))
+        }
         let media = prefs.manual ? (ru ? "Вернуть автозагрузку из настроек" : "Restore app media settings") : (ru ? "Загружать медиа вручную" : "Load media manually")
         sheet.setItemGroups([ActionSheetItemGroup(items: items), ActionSheetItemGroup(items: [
             ActionSheetButtonItem(title: ru ? "Стиль сообщений" : "Message style", color: .accent, action: { [weak self, weak sheet] in
@@ -249,7 +262,9 @@ extension ChatControllerImpl {
                 self?.showSkygramDialogOptions()
             }
         }
-        add(russian ? "Информация о чате" : "Chat info", "info.circle") { [weak self] in
+        let country = (self.presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser)?.phone.flatMap { nortGramNumberCountry($0, context: self.context) }
+        let info = (russian ? "Информация о чате" : "Chat info") + (country.map { (russian ? " · номер: " : " · number: ") + $0 } ?? "")
+        add(info, "info.circle") { [weak self] in
             guard let self else { return }
             self.navigationButtonAction(.openChatInfo(expandAvatar: false, section: nil))
         }
@@ -283,7 +298,7 @@ extension ChatControllerImpl {
         if NortGramMenuOption.chatDelete.visible {
             add(russian ? "Удалить свои сообщения за период…" : "Delete my messages for a period…", "trash", destructive: true) { [weak self] in
                 guard let self else { return }
-                skygramDeleteOwnMessagesAlert(context: self.context, peerId: peerId, present: { [weak self] controller in
+                skygramDeleteOwnMessagesAlert(context: self.context, peerId: peerId, threadId: self.chatLocation.threadId, present: { [weak self] controller in
                     self?.present(controller, in: .window(.root))
                 })
             }

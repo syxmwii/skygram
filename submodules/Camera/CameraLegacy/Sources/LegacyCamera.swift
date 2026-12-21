@@ -653,9 +653,9 @@ private final class CameraContext {
     func setZoomLevel(_ zoomLevel: CGFloat) {
         if self.initialConfiguration.isRoundVideo {
             if self.positionValue == .front, let additionalDeviceContext = self.additionalDeviceContext {
-                additionalDeviceContext.device.setZoomLevel(zoomLevel)
+                additionalDeviceContext.device.setZoomLevel(zoomLevel, round: true)
             } else {
-                self.mainDeviceContext?.device.setZoomLevel(zoomLevel)
+                self.mainDeviceContext?.device.setZoomLevel(zoomLevel, round: true)
             }
         } else {
             self.mainDeviceContext?.device.setZoomLevel(zoomLevel)
@@ -665,9 +665,9 @@ private final class CameraContext {
     func setZoomDelta(_ zoomDelta: CGFloat) {
         if self.initialConfiguration.isRoundVideo {
             if self.positionValue == .front, let additionalDeviceContext = self.additionalDeviceContext {
-                additionalDeviceContext.device.setZoomDelta(zoomDelta)
+                additionalDeviceContext.device.setZoomDelta(zoomDelta, round: true)
             } else {
-                self.mainDeviceContext?.device.setZoomDelta(zoomDelta)
+                self.mainDeviceContext?.device.setZoomDelta(zoomDelta, round: true)
             }
         } else {
             self.mainDeviceContext?.device.setZoomDelta(zoomDelta)

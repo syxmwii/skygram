@@ -44,7 +44,7 @@ public enum SkygramTabIndicator: Equatable {
 }
 
 /// Everything a NortGram interface style may change on top of the user's Telegram theme.
-/// Each style owns one file and returns its own tokens for the light and the dark appearance.
+/// These tokens feed both native PresentationTheme surfaces and the migrated custom components.
 public struct SkygramStyleSpec {
     public var background: UIColor
     public var surface: UIColor
@@ -166,7 +166,7 @@ public enum SkygramStyleSpecs {
     }
 }
 
-/// The out-of-the-box Telegram look: only the few style-aware surfaces are touched.
+/// The out-of-the-box Telegram look used by the classic rollback option.
 enum SkygramDefaultSpec {
     static func make(dark: Bool, accent: Int) -> SkygramStyleSpec {
         let accentColors: [UInt32] = dark ? [0xff6b61, 0xffffff, 0xffc257] : [0xc52e24, 0x222222, 0x8c5300]

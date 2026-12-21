@@ -420,6 +420,10 @@ public func chatMessageSticker(postbox: Postbox, userLocation: MediaResourceUser
     }
 }
 
+public func chatMessageAnimatedSticker(account: Account, userLocation: MediaResourceUserLocation, file: TelegramMediaFile, small: Bool, size: CGSize, fetched: Bool) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
+    return chatMessageAnimatedSticker(postbox: account.postbox, userLocation: userLocation, file: file, small: small, size: size, fetched: fetched)
+}
+
 public func chatMessageAnimatedSticker(postbox: Postbox, userLocation: MediaResourceUserLocation, file: TelegramMediaFile, small: Bool, size: CGSize, fitzModifier: EmojiFitzModifier? = nil, fetched: Bool = false, onlyFullSize: Bool = false, thumbnail: Bool = false, synchronousLoad: Bool = false) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
     let signal: Signal<Tuple3<Data?, Data?, Bool>, NoError>
     if thumbnail {

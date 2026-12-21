@@ -49,6 +49,8 @@ final class SkygramAutoProxyManager {
         }
         self.observer = NotificationCenter.default.addObserver(forName: SkygramAutoProxySettings.didChange, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
+            self.stopWork()
+            self.failedServers.removeAll()
             if SkygramAutoProxySettings.enabled { self.lastFetch = .distantPast; self.tick() }
             else { self.stopWork() }
         }
@@ -66,7 +68,7 @@ final class SkygramAutoProxyManager {
                 SkygramAutoProxySettings.enabled = false
                 return
             }
-            self.evaluate()
+            self.tick()
         }))
         self.networkDisposable.set((context.account.network.connectionStatus |> deliverOnMainQueue).start(next: { [weak self] status in
             if let self, self.connection != status {
@@ -113,6 +115,10 @@ final class SkygramAutoProxyManager {
 
     private func tick() {
         guard foreground, SkygramAutoProxySettings.enabled else { return }
+        if SkygramAutoProxySettings.savedWebSocketsOnly {
+            self.evaluate()
+            return
+        }
         if Date().timeIntervalSince(lastFetch) >= 900 { fetch() }
         if !candidates.isEmpty && (probe == nil || Date().timeIntervalSince(lastProbe) >= 120) { startProbe() }
         evaluate()
@@ -186,9 +192,14 @@ final class SkygramAutoProxyManager {
         if stuckConnecting, let activeServer = settings.activeServer {
             self.failedServers[activeServer] = Date()
         }
-        guard let next = candidates.first(where: { candidate in
+        let socketsOnly = SkygramAutoProxySettings.savedWebSocketsOnly
+        let pool = socketsOnly ? settings.servers.filter { $0.webProxyAddress?.hasPrefix("wss://") == true } : candidates
+        guard let next = pool.first(where: { candidate in
             if candidate == settings.activeServer { return false }
             if let failedAt = self.failedServers[candidate], Date().timeIntervalSince(failedAt) < 180.0 { return false }
+            // Telegram does not ping WEB relays. The connection watchdog above
+            // rotates only the explicitly saved endpoints on handshake failure.
+            if socketsOnly { return true }
             if case .available = statuses[candidate] { return true }
             return false
         }), let encoded = try? JSONEncoder().encode(next) else { return }
@@ -198,6 +209,8 @@ final class SkygramAutoProxyManager {
         lastChange = Date()
         updateDisposable.set((updateProxySettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
             guard SkygramAutoProxySettings.enabled, !SkygramAutoProxySettings.proxyUseDisabled,
+                  socketsOnly == SkygramAutoProxySettings.savedWebSocketsOnly,
+                  !socketsOnly || current.servers.contains(next),
                   current.enabled == expectedEnabled, current.activeServer == expectedServer,
                   current.activeServer == nil || current.activeServer == Self.owned else { return current }
             var updated = current

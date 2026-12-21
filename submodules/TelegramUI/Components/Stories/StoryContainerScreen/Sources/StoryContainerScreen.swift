@@ -2217,8 +2217,8 @@ private final class StoryContainerScreenComponent: Component {
                 self.visibleItemSetViews.removeValue(forKey: id)
             }
             
-            let dismissAlphaScale = 1.0 * (1.0 - centerDismissFraction) + 0.2 * centerDismissFraction
-            transition.setAlpha(layer: self.backgroundLayer, alpha: max(0.5, min(1.0, dismissAlphaScale)))
+            let dismissAlphaScale = UIAccessibility.isReduceMotionEnabled ? 1 : pow(1 - centerDismissFraction, 2)
+            transition.setAlpha(layer: self.backgroundLayer, alpha: max(0.08, min(1.0, dismissAlphaScale)))
             
             if let controller = environment.controller() {
                 let subLayout = ContainerViewLayout(

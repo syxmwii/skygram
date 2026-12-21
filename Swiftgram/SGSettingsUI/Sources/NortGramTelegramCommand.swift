@@ -18,13 +18,16 @@ enum NortGramTelegramCommand: Equatable {
         case info, media, contact, call(video: Bool), block(Bool), join, rename(String), describe(String), post(String)
         case note(String), folder(String, add: Bool)
     }
-    case help, unavailable, invalid, unreadCount, settings(Page)
+    case help, unavailable, invalid, unreadCount, unreadList, localFolders, sendPrevious(String), settings(Page)
     case setting(String, Bool?), search(Search, String), create(Creation, String), username(String)
     case profile(Field, String), peer(Action, String), interpret(String)
 
     static let helpRU = """
     Напишите в этом чате, например
 
+    • Покажи непрочитанные чаты
+    • Покажи мои локальные папки
+    • Отправь свой последний ответ @username
     • Сколько непрочитанных чатов?
     • Открой настройки оформления
     • Открой чат Работа
@@ -60,6 +63,9 @@ enum NortGramTelegramCommand: Equatable {
     static let helpEN = """
     Try a command in this chat
 
+    • Show unread chats
+    • List local folders
+    • Send your last answer to @username
     • How many unread chats?
     • Open appearance settings
     • Open chat with Anna
@@ -130,6 +136,8 @@ enum NortGramTelegramCommand: Equatable {
         }
         if matches(#"(?:удал\p{L}*|снес\p{L}*|деактив\p{L}*|delete|remove|deactivate)\s+(?:(?:мой|мне|свой|my|the|telegram|телеграм)\s+){0,3}(?:аккаунт|акк\b|уч[её]тн|профиль|account)"#, text) { return .unavailable }
         if contextual && !explicit {
+            _ = strip(#"^(?:(?:ты |а ты |не )?(?:можешь|мог бы|могла бы|сможешь|сможешь ли|можно|could you|would you|can you)(?: ты)?[ ,]+|(?:мне |для меня )?(?:пожалуйста|давай|нужно|надо)[ ,]+){1,3}"#, from: &text)
+            _ = strip(#"^(?:мне |для меня )(?=откр|покаж|най|пришл|скин|отправ|включ|выключ)"#, from: &text)
             let continuation = strip(#"^(?:(?:а |и )?(?:теперь|потом|дальше|ещ[её])|and now|now)[, ]+"#, from: &text)
             if continuation {
                 if let parts = groups(#"^(выключи уведомления|отключи уведомления|заглуши|замуть|mute)((?: на | for ).+)?$"#, text) {
@@ -143,7 +151,10 @@ enum NortGramTelegramCommand: Equatable {
                 guard durationMinutes(text) != nil else { return .invalid }
                 return .interpret(text)
             }
-            if matches(#"^(?:напиши|отправь|передай|скажи|send|tell) (?:ему|ей|им|туда|him|her|them|there|@\w+)[, ]+(?:что |that |без звука |тихо |silently )"#, text) {
+            if matches(#"^(?:напиши|отправь|передай|скажи|send|tell) @\w+[, ]+(?:без звука |тихо |silently )"#, text) {
+                return .interpret(text)
+            }
+            if matches(#"^(?:напиши|отправь|передай|скажи|send|tell) (?:ему|ей|им|туда|him|her|them|there)[, ]+(?:что |that |без звука |тихо |silently )"#, text) {
                 return .interpret(text)
             }
             if matches(#"\s+(?:и затем|а затем|а потом|затем|and then|then)\s+"#, text) { return .invalid }
@@ -161,6 +172,18 @@ enum NortGramTelegramCommand: Equatable {
             if let parts = groups(#"^(?:открой|покажи) (его|е[её]|их) (профиль|медиа)[.!]?$"#, text) {
                 return peer(parts[1].lowercased() == "профиль" ? .info : .media, target: parts[0])
             }
+        }
+        if matches(#"^(?:(?:покажи|выведи|перечисли|открой|список|какие)(?: мне)? (?:список )?(?:у меня )?непрочитанн(?:ые|ых) (?:чаты|чата|чатов|диалоги|диалогов)|(?:show|list)(?: my)? unread chats)[?.!]*$"#, text) { return .unreadList }
+        if matches(#"^(?:(?:покажи|перечисли|выведи)(?: мне)? (?:мои )?локальные папки|(?:show|list)(?: my)? local folders)[?.!]*$"#, text) { return .localFolders }
+        if let target = groups(#"^(?:(?:отправь|перешли|скинь) (?:свой |твой |этот )?(?:последний )?ответ (?:в чат |в |для )?|send (?:your |the )?(?:last |previous )?answer to )([^:\n]{1,100})$"#, text)?.first {
+            guard case let .peer(_, name) = peer(.open, target: target) else { return .invalid }
+            return .sendPrevious(name)
+        }
+        if contextual, let parts = groups(#"^(?:напиши|напиши сообщение|отправь|отправь сообщение|передай|сообщи|скажи|скинь|отправить|написать|send|tell|message) (?:в чат |в |для |to )?(@[a-z0-9_]{1,32})[, ]+(?:что |that )([\s\S]+)$"#, text) {
+            return peer(.send(parts[1]), target: parts[0])
+        }
+        if contextual, let parts = groups(#"^(?:напиши|отправь|скинь|сообщи|передай|send|message)(?: сообщение)? (?:в чат |для |to )?([^\s@:,]+)\s+[«“\"](.+)[»”\"]$"#, text) {
+            return peer(.send(parts[1]), target: parts[0])
         }
         if matches(#"^(?:сколько (?:у меня )?непрочитанных(?: (?:чатов|диалогов))?|покажи (?:число |количество )?непрочитанных чатов|how many unread chats|unread count)[?.!]*$"#, text) { return .unreadCount }
         let pages: [(Page, [String])] = [
@@ -182,7 +205,7 @@ enum NortGramTelegramCommand: Equatable {
             (.stories, ["мои истории", "my stories"]), (.storyArchive, ["архив историй", "story archive"]),
             (.editProfile, ["мой профиль", "редактирование профиля", "my profile"]), (.compose, ["новый чат", "new chat"])
         ]
-        if let page = groups(#"^(?:открой|покажи|open) (.+?)[.!]?$"#, text)?.first,
+        if let page = groups(#"^(?:открой|открыть|покажи|показать|перейди в|open|show) (.+?)[.!?]?$"#, text)?.first,
            let found = pages.first(where: { $0.1.contains(page.lowercased()) }) { return .settings(found.0) }
         if matches(#"^(?:открой избранное|open saved messages)$"#, text) { return .peer(.open, "@me") }
         if let parts = groups(#"^(?:создай|создать|create)(?: a)? (группу|канал|локальную папку|group|channel|local folder)(?:\s*:\s*|\s+)(.+)$"#, text) {
@@ -262,7 +285,7 @@ enum NortGramTelegramCommand: Equatable {
             return peer(.draft(parts[1]), target: parts[0])
         }
         if !explicit && matches(#"^напиши (?:мне|стих|код|пример|текст|рассказ|функцию|письмо|эссе|программу|сочинение)\b"#, text) { return nil }
-        if let parts = groups(#"^(?:отправь|отправить|напиши|написать|пошли|скинь|ответь|передай|send|message)(?: сообщение)?(?: в чат| в| to)?\s+(@[a-z0-9_]{1,32}|[^:\n]{1,100}(?=\s*:))(?:\s*[:,]\s*|\s+)([\s\S]+)$"#, text) {
+        if let parts = groups(#"^(?:отправь|отправить|напиши|написать|пошли|скинь|ответь|передай|сообщи|скажи|send|message|tell)(?: сообщение)?(?: в чат| в| to)?\s+(@[a-z0-9_]{1,32}|[^:\n]{1,100}(?=\s*:))(?:\s*[:,]\s*|\s+)([\s\S]+)$"#, text) {
             return peer(.send(parts[1]), target: parts[0])
         }
         if let parts = groups(#"^(?:отметь|пометь|mark) (?:чат )?(.+?) (?:как )?(непрочитанн(?:ым|ый)|прочитанн(?:ым|ый)|as read|as unread)[.!]?$"#, text) {
@@ -308,7 +331,13 @@ enum NortGramTelegramCommand: Equatable {
            validText(parts[2], limit: 120), hasSetting(parts[2]) {
             return .setting(parts[2], ["включи", "включить", "enable", "turn on"].contains(parts[0].lowercased()))
         }
-        if contextual && !explicit && toolIntent(text) { return .interpret(text) }
+        if contextual && !explicit {
+            let directed = matches(#"^(?:напиши|отправь|передай|скинь|сообщи|написать|отправить|напомни|tell|message|send)\s+\S+\s+\S+"#, text)
+            let feature = matches(#"^(?:включи|выключи|отключи|переключи|измени|поменяй|настрой|enable|disable|turn on|turn off)\s+.*(?:снег|свайп|виджет|дизайн|оформлен|стил|музык|панел|жест|анимац|иконк|остров|расшифровк|glass|swipe|widget|theme|music)"#, text)
+            if toolIntent(text) || ((directed || feature) && validText(text, limit: 1500) && !matches(#"(?:https?://|tg://|[\r\n]|\b(?:не|never|not)\s)"#, text)) {
+                return .interpret(text)
+            }
+        }
         if explicit { return validText(text, limit: 1500) ? .interpret(text) : .invalid }
         return nil
     }
@@ -320,18 +349,43 @@ enum NortGramTelegramCommand: Equatable {
     For these actions copy the exact @username or chat name to target and leave value empty: open, info, media, contact, call, videoCall, block, unblock, join, archive, unarchive, pin, unpin, read, unread, unmute, summarize, pinLast, deleteLast.
     These also need a target and a verbatim value from the request: send, silent, post, draft, replyLast, editLast, reactLast (one emoji), searchChat, analyze, rename, describe, note, addToFolder, removeFromFolder. For mute use an explicit duration in minutes (1-43200) or forever.
     For a follow-up, copy the exact recipient pronoun (e.g. ему, там, them) as target. Never supply an ID. For schedule, copy target and message text, and leave the time in the original request for the client to parse.
-    For unreadCount leave both fields empty. Open a screen with action page.<name> and empty target and value. Allowed names: \(Page.allCases.map(\.rawValue).joined(separator: ", ")).
+    For unreadCount, unreadList (list unread chats) or localFolders (list local folders) leave both fields empty. Open a screen with action page.<name> and empty target and value. Allowed names: \(Page.allCases.map(\.rawValue).joined(separator: ", ")).
     Search via action search.<kind> with empty target and exact query as value. Allowed kinds: \(Search.allCases.map(\.rawValue).joined(separator: ", ")).
     For save, firstName, lastName, bio, username, createGroup, createChannel, createFolder, findSetting, enable, disable, search, leave target empty and copy the exact content, title, setting name or search query to value. Never invent text or recipients.
     """
 
+    // Accept one complete JSON object, optionally wrapped in a single Markdown
+    // fence. Do not scrape commands from prose, chat history or search results.
+    static func normalizedProposal(_ raw: String) -> String {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.utf8.count <= 8300 else { return "" }
+        if let json = groups(#"^\x60{3}(?:json)?\s*(\{[\s\S]*\})\s*\x60{3}$"#, text)?.first { return json }
+        return text
+    }
+
+    static var toolDefinition: [String: Any] {
+        let fields: [String: Any] = ["action": ["type": "string"], "target": ["type": "string"], "value": ["type": "string"]]
+        let schema: [String: Any] = ["type": "object", "properties": fields, "required": ["action", "target", "value"], "additionalProperties": false]
+        return ["type": "function", "function": ["name": "telegram_action", "description": "Propose one Telegram action using the system allowlist. The client validates and asks for confirmation.", "parameters": schema] as [String: Any]]
+    }
+
+    static func arguments(_ message: [String: Any]) -> String? {
+        guard let calls = message["tool_calls"] as? [[String: Any]], calls.count == 1,
+              calls[0]["type"] as? String == "function", let function = calls[0]["function"] as? [String: Any], function["name"] as? String == "telegram_action",
+              let raw = function["arguments"] as? String, raw.utf8.count <= 8192 else { return nil }
+        return raw
+    }
+
     static func proposal(_ output: String, request: String) -> Self {
+        let output = normalizedProposal(output)
         guard validText(request, limit: 1500), output.utf8.count <= 8192, let data = output.data(using: .utf8),
               let fields = try? JSONDecoder().decode([String: String].self, from: data), fields.count == 3,
               let action = fields["action"], let target = fields["target"], let value = fields["value"],
               value.isEmpty || action == "mute" || (validText(value) && request.contains(value)) else { return .invalid }
         if target.isEmpty && value.isEmpty {
             if action == "unreadCount" { return .unreadCount }
+            if action == "unreadList" { return .unreadList }
+            if action == "localFolders" { return .localFolders }
             if action.hasPrefix("page."), let page = Page(rawValue: String(action.dropFirst(5))) { return .settings(page) }
             return .invalid
         }

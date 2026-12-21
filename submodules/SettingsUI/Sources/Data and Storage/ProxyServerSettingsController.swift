@@ -216,7 +216,11 @@ struct ProxyServerSettingsControllerState: Equatable {
         state.mode = mode
         if case .web = mode {
         } else if let separator = state.host.firstIndex(of: "/") {
-            state.host = String(state.host[state.host.startIndex ..< separator])
+            if state.host.lowercased().hasPrefix("wss://") {
+                state.host = canonicalWebProxyAddress(state.host)?.host ?? ""
+            } else {
+                state.host = String(state.host[state.host.startIndex ..< separator])
+            }
         }
         return state
     }
@@ -261,10 +265,10 @@ private func proxyServerSettingsControllerEntries(presentationData: Presentation
     
     entries.append(.modeSocks5(presentationData.theme, presentationData.strings.SocksProxySetup_ProxySocks5, state.mode == .socks5))
     entries.append(.modeMtp(presentationData.theme, presentationData.strings.SocksProxySetup_ProxyTelegram, state.mode == .mtp))
-    entries.append(.modeWeb(presentationData.theme, presentationData.strings.SocksProxySetup_ProxyWeb, state.mode == .web))
+    entries.append(.modeWeb(presentationData.theme, presentationData.strings.SocksProxySetup_ProxyWeb + " / WebSocket", state.mode == .web))
     
     entries.append(.connectionHeader(presentationData.theme, presentationData.strings.SocksProxySetup_Connection.uppercased()))
-    entries.append(.connectionServer(presentationData.theme, presentationData.strings, presentationData.strings.SocksProxySetup_Hostname, state.host))
+    entries.append(.connectionServer(presentationData.theme, presentationData.strings, state.mode == .web ? "host/path · wss://host/path" : presentationData.strings.SocksProxySetup_Hostname, state.host))
     if case .web = state.mode {
         // A WEB relay is always HTTPS on 443; ProxyServerSettings.init pins it.
     } else {

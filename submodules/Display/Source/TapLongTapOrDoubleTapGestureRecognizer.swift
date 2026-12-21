@@ -94,6 +94,9 @@ public final class TapLongTapOrDoubleTapGestureRecognizer: UIGestureRecognizer, 
     /// How far, in points, a touch may move and still be a tap or a long tap. The 2pt default keeps a tap in a scrolling
     /// list (a message bubble) from holding on to what becomes a scroll; a control outside one (the chat title) can allow
     /// a finger's natural drift, as UIKit's own gestures do, or a tap that moves 3pt is lost.
+    public var doubleTapHold: ((CGPoint, TapLongTapOrDoubleTapGestureRecognizer) -> Bool)?
+    private var waitingForSecondRelease = false
+    private var handlingSecondHold = false
     public var maximumTapMovement: CGFloat = 2.0
     public var tapActionAtPoint: ((CGPoint) -> TapLongTapOrDoubleTapGestureRecognizerAction)?
     public var longTap: ((CGPoint, TapLongTapOrDoubleTapGestureRecognizer) -> Void)?
@@ -118,6 +121,9 @@ public final class TapLongTapOrDoubleTapGestureRecognizer: UIGestureRecognizer, 
         self.timer?.invalidate()
         self.timer = nil
         self.touchLocationAndTimestamp = nil
+        if self.handlingSecondHold { self.externalEnded?(nil) }
+        self.handlingSecondHold = false
+        self.waitingForSecondRelease = false
         self.tapCount = 0
         self.touchCount = 0
         self.hapticFeedback = nil
@@ -239,6 +245,23 @@ public final class TapLongTapOrDoubleTapGestureRecognizer: UIGestureRecognizer, 
             if self.tapCount == 2 && self.touchCount == 1 {
                 self.timer?.invalidate()
                 self.timer = nil
+                if self.doubleTapHold != nil && UserDefaults.standard.object(forKey: "nortgram.holdReaction") as? Bool != false {
+                    self.waitingForSecondRelease = true
+                    self.touchLocationAndTimestamp = (touchLocation, CACurrentMediaTime())
+                    let timer = Timer(timeInterval: 0.23, repeats: false) { [weak self] _ in
+                        guard let self, self.state == .possible || self.state == .began, self.waitingForSecondRelease,
+                              self.doubleTapHold?(touchLocation, self) == true else { return }
+                        self.waitingForSecondRelease = false
+                        self.handlingSecondHold = true
+                        self.recognizedLongTap = true
+                        self.lastRecognizedGestureAndLocation = (.longTap, touchLocation)
+                        if self.state == .possible { self.state = .began }
+                        cancelScrollViewGestures(view: self.view?.superview)
+                    }
+                    self.timer = timer
+                    RunLoop.main.add(timer, forMode: .common)
+                    return
+                }
                 self.lastRecognizedGestureAndLocation = (.doubleTap, self.location(in: self.view))
                 self.state = .ended
             } else {
@@ -294,7 +317,8 @@ public final class TapLongTapOrDoubleTapGestureRecognizer: UIGestureRecognizer, 
         if let touch = touches.first, let (touchLocation, _) = self.touchLocationAndTimestamp {
             let location = touch.location(in: self.view)
             let distance = CGPoint(x: location.x - touchLocation.x, y: location.y - touchLocation.y)
-            if distance.x * distance.x + distance.y * distance.y > self.maximumTapMovement * self.maximumTapMovement {
+            let tolerance = self.waitingForSecondRelease ? max(10, self.maximumTapMovement) : self.maximumTapMovement
+            if distance.x * distance.x + distance.y * distance.y > tolerance * tolerance {
                 self.state = .cancelled
             }
         }
@@ -319,6 +343,12 @@ public final class TapLongTapOrDoubleTapGestureRecognizer: UIGestureRecognizer, 
         
         self.timer?.invalidate()
         
+        if self.waitingForSecondRelease {
+            self.waitingForSecondRelease = false
+            self.lastRecognizedGestureAndLocation = (.doubleTap, self.location(in: self.view))
+            self.state = .ended
+            return
+        }
         if let (gesture, location) = self.lastRecognizedGestureAndLocation, case .hold = gesture {
             self.lastRecognizedGestureAndLocation = (.hold, location)
             self.state = .ended
@@ -326,6 +356,7 @@ public final class TapLongTapOrDoubleTapGestureRecognizer: UIGestureRecognizer, 
         }
         
         if let (gesture, location) = self.lastRecognizedGestureAndLocation, case .longTap = gesture, self.recognizedLongTap {
+            self.handlingSecondHold = false
             self.externalEnded?((self.view, location))
             self.state = .cancelled
             return
@@ -377,6 +408,7 @@ public final class TapLongTapOrDoubleTapGestureRecognizer: UIGestureRecognizer, 
             self.highlight?(nil)
         }
         
+        self.handlingSecondHold = false
         self.externalEnded?(nil)
         
         self.state = .cancelled

@@ -1,5 +1,6 @@
 import SGSimpleSettings
 import Foundation
+import VoiceEffects
 import UIKit
 import SwiftSignalKit
 import Display
@@ -909,6 +910,7 @@ extension ChatControllerImpl {
             guard let self else {
                 return
             }
+            let preservePosition = self.nortGramShouldKeepPosition
             self.layoutActionOnViewTransitionAction = f
             self.ayuSendActionToken += 1
             var ayuGhostSchedule = AyuGramSettings.shared.extra.scheduleInGhost && AyuGramSettings.shared.snapshot.ghostMode
@@ -984,7 +986,7 @@ extension ChatControllerImpl {
 
                             if isScheduledMessages, let insertedIndex {
                                 scrollToItem = ListViewScrollToItem(index: insertedIndex, position: .visible, animated: true, curve: listCurve, directionHint: .Down)
-                            } else if transition.historyView.originalView.laterId == nil {
+                            } else if !preservePosition, transition.historyView.originalView.laterId == nil {
                                 scrollToItem = ListViewScrollToItem(index: 0, position: .top(0.0), animated: true, curve: listCurve, directionHint: .Up)
                                 if enableSendAnimationV2, Thread.isMainThread, let strongSelf {
                                     if strongSelf.chatDisplayNode.historyNode.isStrictlyScrolledToPinToEdgeItem() {
@@ -1016,6 +1018,9 @@ extension ChatControllerImpl {
             guard let strongSelf = self else {
                 return false
             }
+            let preservePosition = strongSelf.nortGramShouldKeepPosition && scheduleTime == nil
+            let originalLocation = strongSelf.chatLocation
+            let originalReply = strongSelf.presentationInterfaceState.interfaceState.replyMessageSubject?.messageId
             if scheduleTime == nil, repeatPeriod == nil, messages.count == 1,
                strongSelf.presentationInterfaceState.interfaceState.editMessage == nil,
                case let .message(text, _, _, media, _, _, _, _, _, _) = messages[0], case nil = media,
@@ -1168,8 +1173,15 @@ extension ChatControllerImpl {
                         }
                         if case .scheduledMessages = strongSelf.presentationInterfaceState.subject {
                         } else {
-                            strongSelf.chatDisplayNode.historyNode.scrollToEndOfHistory()
-                            
+                            guard strongSelf.chatLocation == originalLocation else { return }
+                            if preservePosition && !shouldOpenScheduledMessages {
+                                if let id = messageIds.compactMap({ $0 }).first {
+                                    strongSelf.nortGramShowReplyLink(id, correlation: correlationIds.first, original: originalReply)
+                                }
+                            } else {
+                                strongSelf.chatDisplayNode.historyNode.scrollToEndOfHistory()
+                            }
+
                             if shouldOpenScheduledMessages {
                                 if let layoutActionOnViewTransitionAction = strongSelf.layoutActionOnViewTransitionAction {
                                     strongSelf.layoutActionOnViewTransitionAction = nil
@@ -1318,7 +1330,7 @@ extension ChatControllerImpl {
                     strongSelf.presentAttachmentMenu(subject: .edit(mediaOptions: editMediaOptions, mediaReference: originalMediaReference))
                 })
             } else {
-                strongSelf.presentAttachmentMenu(subject: .default)
+                strongSelf.presentAttachmentMenu(subject: .default, showTypeList: SkygramDesignPart.composer.style == .iMessage || SkygramDesignPart.composer.style == .materialExpressive)
             }
         }
         self.chatDisplayNode.paste = { [weak self] data in
@@ -1414,6 +1426,7 @@ extension ChatControllerImpl {
                 return
             }
             
+            self.alreadyAnsweredRestoreSuggestion()
             if case let .customChatContents(contents) = self.presentationInterfaceState.subject, case .hashTagSearch = contents.kind {
                 self.chatDisplayNode.historyNode.scrollToEndOfHistory(startOfTallLastMessage: true)
             } else if let resultsState = self.presentationInterfaceState.search?.resultsState, !resultsState.messageIndices.isEmpty {
@@ -1561,6 +1574,18 @@ extension ChatControllerImpl {
             }
         }
         
+        self.chatDisplayNode.navigateButtons.alreadyAnsweredPressed = { [weak self] in
+            self?.alreadyAnsweredButtonPressed()
+        }
+
+        self.chatDisplayNode.navigateButtons.alreadyAnsweredButton.activated = { [weak self] gesture, _ in
+            guard let self else {
+                gesture.cancel()
+                return
+            }
+            self.alreadyAnsweredButtonActivated(gesture: gesture)
+        }
+
         self.chatDisplayNode.navigateButtons.reactionsButton.activated = { [weak self] gesture, _ in
             guard let strongSelf = self else {
                 gesture.cancel()
@@ -2067,6 +2092,8 @@ extension ChatControllerImpl {
                     switch (mode) {
                         case "forwardMessagesToCloudWithNoNamesAndOpen":
                             strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: true, openCloud: true)
+                        case "forwardMessagesToCloudWithNoNames":
+                            strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: true, openCloud: false)
                         case "forwardMessagesToCloud":
                             strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: false, openCloud: false)
                         case "forwardMessagesWithNoNames":
@@ -2229,6 +2256,14 @@ extension ChatControllerImpl {
                 // message can carry is saved as text, once the user agrees, instead of as a rich message that
                 // leaves the media without its caption.
                 let isMediaCaption = strongSelf.presentationInterfaceState.editMessageState?.mediaReference != nil || message.media.contains(where: { !($0 is TelegramMediaWebpage) })
+                // Keep empty captions and structured edits on Telegram's normal edit path.
+                if !isMediaCaption, content.isEmpty, !message.text.isEmpty,
+                   message.author?.id == strongSelf.context.account.peerId,
+                   strongSelf.presentationInterfaceState.interfaceState.editMessage?.messageId == message.id,
+                   strongSelf.presentationInterfaceState.interfaceState.editMessage?.inputState.content.isEmpty == true {
+                    strongSelf.interfaceInteraction?.deleteMessages([message._asMessage()], nil, { _ in })
+                    return
+                }
                 let editRoute = chatComposerEditRoute(content: content, isMediaCaption: isMediaCaption)
                 if editRoute == .captionNeedsFormattingRemoved {
                     let presentationData = strongSelf.context.sharedContext.currentPresentationData.with { $0 }
@@ -4964,7 +4999,13 @@ extension ChatControllerImpl {
             }
         }, chatController: { [weak self] in
             return self
-        }, statuses: ChatPanelInterfaceInteractionStatuses(editingMessage: self.editingMessage.get(), startingBot: self.startingBot.get(), unblockingPeer: self.unblockingPeer.get(), searching: self.searching.get(), loadingMessage: self.loadingMessage.get(), inlineSearch: self.performingInlineSearch.get()))
+        }, statuses: ChatPanelInterfaceInteractionStatuses(editingMessage: self.editingMessage.get(), startingBot: self.startingBot.get(), unblockingPeer: self.unblockingPeer.get(), searching: self.searching.get(), loadingMessage: self.loadingMessage.get(), inlineSearch: self.performingInlineSearch.get()), alreadyAnsweredAction: { [weak self] action in
+            self?.handleAlreadyAnsweredAction(action)
+        })
+        interfaceInteraction.quickStickerGesture = { [weak self] in self?.nortGramStickerGesture($0) }
+        interfaceInteraction.updateVoiceEffect = { [weak self] rawValue in
+            self?.updateVoiceEffect(VoiceEffect(rawValue: rawValue) ?? .none)
+        }
         
         interfaceInteraction.replaceVoiceDraft = { [weak self] mediaDraft, textState, transition in
             guard let self else {

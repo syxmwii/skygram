@@ -17,6 +17,30 @@ enum ChatHistoryNavigationButtonType {
     case mentions
     case reactions
     case pollVotes
+    case alreadyAnswered
+}
+
+/// "Already answered": the "clock.arrow.circlepath" symbol (asked before), drawn like the reactions button's glyph.
+private func alreadyAnsweredButtonImage() -> UIImage? {
+    return generateImage(CGSize(width: 38.0, height: 38.0), contextGenerator: { size, context in
+        context.clear(CGRect(origin: CGPoint(), size: size))
+        let configuration = UIImage.SymbolConfiguration(pointSize: 19.0, weight: .regular)
+        if let symbol = UIImage(systemName: "clock.arrow.circlepath", withConfiguration: configuration) {
+            // Rasterized first: a symbol image need not have a bitmap of its own.
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = symbol.scale
+            let raster = UIGraphicsImageRenderer(size: symbol.size, format: format).image { _ in
+                symbol.withTintColor(UIColor.white, renderingMode: .alwaysOriginal).draw(at: CGPoint())
+            }
+            guard let image = generateTintedImage(image: raster, color: UIColor.white), let cgImage = image.cgImage else {
+                return
+            }
+            // Optical centring: the arrow's tail weighs the glyph down to the left (its ink sits ~1.2 pt left of the
+            // symbol's box), so it moves right and up a little. The context is y-up here.
+            let opticalOffset = CGPoint(x: 2.0 / 3.0, y: 2.0 / 3.0)
+            context.draw(cgImage, in: CGRect(origin: CGPoint(x: floor((size.width - image.size.width) / 2.0) + opticalOffset.x, y: floor((size.height - image.size.height) / 2.0) + opticalOffset.y), size: image.size))
+        }
+    })?.withRenderingMode(.alwaysTemplate)
 }
 
 class ChatHistoryNavigationButtonNode: ContextControllerSourceNode {
@@ -76,6 +100,8 @@ class ChatHistoryNavigationButtonNode: ContextControllerSourceNode {
             self.imageView.image = PresentationResourcesChat.chatHistoryReactionsButtonImage(theme)
         case .pollVotes:
             self.imageView.image = PresentationResourcesChat.chatHistoryPollVotesButtonImage(theme)
+        case .alreadyAnswered:
+            self.imageView.image = alreadyAnsweredButtonImage()
         }
         
         self.badgeBackgroundView = GlassBackgroundView()
@@ -182,6 +208,8 @@ class ChatHistoryNavigationButtonNode: ContextControllerSourceNode {
                 self.imageView.image = PresentationResourcesChat.chatHistoryReactionsButtonImage(theme)
             case .pollVotes:
                 self.imageView.image = PresentationResourcesChat.chatHistoryPollVotesButtonImage(theme)
+            case .alreadyAnswered:
+                self.imageView.image = alreadyAnsweredButtonImage()
             }
             
             self.badgeBackgroundView.update(size: self.badgeBackgroundView.bounds.size, cornerRadius: self.badgeBackgroundView.bounds.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .custom(style: .default, color: theme.chat.inputPanel.actionControlFillColor)), transition: .immediate)

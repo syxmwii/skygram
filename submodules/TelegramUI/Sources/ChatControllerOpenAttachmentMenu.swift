@@ -48,6 +48,8 @@ import WalletSendScreen
 import ChatMediaEditorScreen
 import ChatMediaSend
 import BrowserUI
+import ContextUI
+import SGSimpleSettings
 
 extension ChatControllerImpl {
     enum AttachMenuSubject {
@@ -58,9 +60,22 @@ extension ChatControllerImpl {
         case edit(mediaOptions: MessageMediaEditingOptions?, mediaReference: AnyMediaReference?)
         case bot(id: EnginePeer.Id, payload: String?, justInstalled: Bool)
         case gift
+        /// The menu of the window that edits an album: what is chosen is not sent, it is given to `added` (for now it only shows that
+        /// it is added to the album).
+        case albumAdd(capacity: Int, added: (AlbumAddition) -> Void)
     }
 
-    func presentAttachmentMenu(subject: AttachMenuSubject, preferredInitialButton: AttachmentButtonType? = nil) {
+    /// What is added to the album that is being edited from its attachment window.
+    enum AlbumAddition {
+        /// More pictures for the album itself.
+        case photos([PHAsset], highQuality: Bool)
+        /// Pictures that were taken with the camera.
+        case images([UIImage])
+        /// An audio file, which is attached under the pictures.
+        case audio([AnyMediaReference])
+    }
+
+    func presentAttachmentMenu(subject: AttachMenuSubject, preferredInitialButton: AttachmentButtonType? = nil, showTypeList: Bool = false) {
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -75,6 +90,15 @@ extension ChatControllerImpl {
                 editingSubject = (mediaOptions, mediaReference)
             }
             let isEditingMessage = editingSubject != nil
+            let albumAdded: ((AlbumAddition) -> Void)?
+            let albumAddCapacity: Int
+            if case let .albumAdd(capacity, added) = subject {
+                albumAdded = added
+                albumAddCapacity = capacity
+            } else {
+                albumAdded = nil
+                albumAddCapacity = 10
+            }
 
             struct RichTextDraft: Codable {
                 enum LoadError: Error {
@@ -184,7 +208,7 @@ extension ChatControllerImpl {
             let context = self.context
             let inputIsActive = self.presentationInterfaceState.inputMode == .text
             
-            self.chatDisplayNode.dismissInput()
+            if !showTypeList { self.chatDisplayNode.dismissInput() }
             
             let canByPassRestrictions = canBypassRestrictions(chatPresentationInterfaceState: self.presentationInterfaceState)
             
@@ -267,6 +291,9 @@ extension ChatControllerImpl {
                 if availableButtons.isEmpty {
                     return
                 }
+            } else if albumAdded != nil {
+                // Only the pictures of the gallery: an album takes nothing else, and the one tab is not shown.
+                availableButtons = [.gallery]
             } else {
                 availableButtons = [.gallery, .file]
                 if banSendText == nil {
@@ -299,7 +326,7 @@ extension ChatControllerImpl {
                 if WalletConfiguration.with(appConfiguration: self.context.currentAppConfiguration.with { $0 }).isAvailable, !isScheduledMessages, banSendText == nil, let user = self.presentationInterfaceState.renderedPeer?.peer as? TelegramUser, user.id != self.context.account.peerId, !user.isDeleted, !isServicePeer(user), user.botInfo == nil, !user.flags.contains(.isSupport), let fileIndex = availableButtons.firstIndex(of: .file) {
                     availableButtons.insert(.money, at: fileIndex + 1)
                 }
-            case .edit, .bot:
+            case .edit, .bot, .albumAdd:
                 break
             }
 
@@ -330,6 +357,8 @@ extension ChatControllerImpl {
             let buttons: Signal<([AttachmentButtonType], [AttachmentButtonType], AttachmentButtonType?), NoError>
             if isEditingMessage {
                 buttons = .single((availableButtons, availableButtons, availableButtons.contains(.gallery) ? .gallery : availableButtons[0]))
+            } else if albumAdded != nil {
+                buttons = .single((availableButtons, availableButtons, .gallery))
             } else if let peer = self.presentationInterfaceState.renderedPeer?.peer, !isScheduledMessages, !peer.isDeleted {
                 buttons = combineLatest(
                     self.context.engine.messages.attachMenuBots(),
@@ -413,33 +442,12 @@ extension ChatControllerImpl {
                 premiumGiftOptions = []
             }
             
-            let _ = combineLatest(queue: Queue.mainQueue(), buttons, dataSettings).startStandalone(next: { [weak self] buttonsAndInitialButton, dataSettings in
-                guard let strongSelf = self else {
-                    return
+            let openPicker: ([AttachmentButtonType], [AttachmentButtonType], AttachmentButtonType?, GeneratedMediaStoreSettings) -> Void = { [weak self] buttons, allButtons, initialButton, dataSettings in
+                guard let strongSelf = self else { return }
+                if showTypeList {
+                    guard strongSelf.chatDisplayNode.view.window != nil, strongSelf.audioRecorderValue == nil, strongSelf.videoRecorderValue == nil else { return }
+                    strongSelf.chatDisplayNode.dismissInput()
                 }
-                
-                var (buttons, allButtons, initialButton) = buttonsAndInitialButton
-                if let preferredInitialButton, buttons.contains(where: { button in
-                    if case .gallery = button, case .gallery = preferredInitialButton {
-                        return true
-                    }
-                    return false
-                }) {
-                    initialButton = preferredInitialButton
-                }
-                if !isEditingMessage {
-                    if !premiumGiftOptions.isEmpty {
-                        buttons.insert(.gift, at: 1)
-                    }
-                    let firstBotIndex = buttons.firstIndex(where: { button in
-                        if case .app = button {
-                            return true
-                        }
-                        return false
-                    }) ?? buttons.endIndex
-                    buttons.insert(.richText, at: firstBotIndex)
-                }
-                
                 guard let initialButton = initialButton else {
                     if case let .bot(botId, botPayload, botJustInstalled) = subject {
                         if let button = allButtons.first(where: { button in
@@ -489,7 +497,7 @@ extension ChatControllerImpl {
                 
                 strongSelf.canReadHistory.set(false)
                 
-                let attachmentController = AttachmentController(context: strongSelf.context, updatedPresentationData: strongSelf.updatedPresentationData, style: .glass, chatLocation: strongSelf.chatLocation, isScheduledMessages: isScheduledMessages, isEditingMessage: isEditingMessage, buttons: buttons, initialButton: initialButton, customEmojiAvailable: strongSelf.presentationInterfaceState.customEmojiAvailable)
+                let attachmentController = AttachmentController(context: strongSelf.context, updatedPresentationData: strongSelf.updatedPresentationData, style: .glass, chatLocation: strongSelf.chatLocation, isScheduledMessages: isScheduledMessages, isEditingMessage: isEditingMessage, isAlbumAdding: albumAdded != nil, buttons: buttons, initialButton: initialButton, customEmojiAvailable: strongSelf.presentationInterfaceState.customEmojiAvailable, forceGlass: showTypeList && SkygramDesignPart.composer.style == .iMessage)
                 attachmentController.attachmentButton = strongSelf.chatDisplayNode.getAttachmentButton()
                 attachmentController.shouldMinimizeOnSwipe = { [weak attachmentController] button in
                     if case .app = button {
@@ -536,9 +544,19 @@ extension ChatControllerImpl {
                                 self?.presentCurrentMediaEditor(mediaReference: currentMediaReference)
                             })
                         }
-                        strongSelf.presentMediaPicker(saveEditedPhotos: dataSettings.storeEditedPhotos, bannedSendPhotos: bannedSendPhotos, bannedSendVideos: bannedSendVideos, enableMultiselection: enableMultiselection, isEditingMessage: isEditingMessage, mainButton: editCurrentMediaButton, present: { controller, mediaPickerContext in
+                        strongSelf.presentMediaPicker(saveEditedPhotos: dataSettings.storeEditedPhotos, bannedSendPhotos: bannedSendPhotos, bannedSendVideos: bannedSendVideos, enableMultiselection: enableMultiselection, isEditingMessage: isEditingMessage, albumAdd: albumAdded.flatMap { added in
+                            return (title: presentationData.strings.Attachment_AddToAlbum, capacity: albumAddCapacity, handler: { [weak attachmentController] assets, highQuality in
+                                added(.photos(assets, highQuality: highQuality))
+                                attachmentController?.dismiss(animated: true)
+                            })
+                        }, albumCameraImages: albumAdded.flatMap { added in
+                            return { [weak attachmentController] images in
+                                added(.images(images))
+                                attachmentController?.dismiss(animated: true)
+                            }
+                        }, mainButton: editCurrentMediaButton, present: { controller, mediaPickerContext in
                             let _ = currentMediaController.swap(controller)
-                            if !inputText.string.isEmpty {
+                            if albumAdded == nil, !inputText.string.isEmpty {
                                 mediaPickerContext?.setCaption(inputText)
                             }
                             if isEditingMessage, let self, self.currentEditMessageMediaCaptionIsAbove() {
@@ -548,7 +566,7 @@ extension ChatControllerImpl {
                         }, updateMediaPickerContext: { [weak attachmentController] mediaPickerContext in
                             attachmentController?.mediaPickerContext = mediaPickerContext
                         }, completion: { [weak self] fromGallery, signals, silentPosting, scheduleTime, parameters, getAnimatedTransitionSource, completion in
-                            if !inputText.string.isEmpty {
+                            if albumAdded == nil, !inputText.string.isEmpty {
                                 self?.clearInputText()
                             }
                             if isEditingMessage {
@@ -690,6 +708,11 @@ extension ChatControllerImpl {
                             self?.presentICloudFileGallery(documentTypes: ["public.mp3", "public.mpeg-4-audio", "public.aac-audio", "org.xiph.flac"])
                         }, presentDocumentScanner: nil, send: { [weak self] mediaReferences, silentPosting, scheduleTime, caption in
                             guard let self else {
+                                return
+                            }
+                            if let albumAdded {
+                                albumAdded(.audio(mediaReferences))
+                                attachmentController?.dismiss(animated: true)
                                 return
                             }
                             var messages: [EnqueueMessage] = []
@@ -1302,10 +1325,102 @@ extension ChatControllerImpl {
                 } else {
                     present()
                 }
+            }
+
+            let _ = combineLatest(queue: Queue.mainQueue(), buttons, dataSettings).startStandalone(next: { [weak self] buttonsAndInitialButton, dataSettings in
+                guard let self else { return }
+                var buttons = buttonsAndInitialButton.0
+                let allButtons = buttonsAndInitialButton.1
+                var initialButton = buttonsAndInitialButton.2
+                if !isEditingMessage && albumAdded == nil {
+                    if !premiumGiftOptions.isEmpty {
+                        buttons.insert(.gift, at: 1)
+                    }
+                    let firstBotIndex = buttons.firstIndex(where: { button in
+                        if case .app = button {
+                            return true
+                        }
+                        return false
+                    }) ?? buttons.endIndex
+                    buttons.insert(.richText, at: firstBotIndex)
+                }
+
+                if showTypeList, let sourceView = self.chatDisplayNode.getAttachmentButton() {
+                    let choices = buttons
+                    self.presentAttachmentTypeList(choices, sourceView: sourceView) { selected in
+                        openPicker(choices, allButtons, selected, dataSettings)
+                    }
+                    return
+                }
+                if let preferredInitialButton, buttons.contains(preferredInitialButton) {
+                    initialButton = preferredInitialButton
+                }
+                openPicker(buttons, allButtons, initialButton, dataSettings)
             })
         }
     }
     
+    // Use the same permission-filtered choices and controllers as Telegram's attachment tabs.
+    private func presentAttachmentTypeList(_ buttons: [AttachmentButtonType], sourceView: UIView, select: @escaping (AttachmentButtonType) -> Void) {
+        let strings = self.presentationData.strings
+        var items: [ContextMenuItem] = []
+        for button in buttons {
+            let title: String
+            let symbol: String
+            switch button {
+            case .gallery: (title, symbol) = (strings.Attachment_Gallery, "photo.on.rectangle")
+            case .file: (title, symbol) = (strings.Attachment_File, "doc")
+            case .location: (title, symbol) = (strings.Attachment_Location, "mappin.and.ellipse")
+            case .contact: (title, symbol) = (strings.Attachment_Contact, "person.crop.circle")
+            case .audio: (title, symbol) = (strings.Attachment_Audio, "music.note")
+            case .poll: (title, symbol) = (strings.Attachment_Poll, "chart.bar")
+            case .todo: (title, symbol) = (strings.Attachment_Todo, "checkmark.circle")
+            case .quickReply: (title, symbol) = (strings.Attachment_Reply, "arrowshape.turn.up.left")
+            case .richText: (title, symbol) = (strings.Attachment_Article, "doc.richtext")
+            case .gift:
+                guard self.context.starsContext != nil else { continue }
+                (title, symbol) = (strings.Attachment_Gift, "gift")
+            case .money:
+                guard self.context.walletContext != nil else { continue }
+                (title, symbol) = (strings.Attachment_Money, "creditcard")
+            case let .app(bot): (title, symbol) = (bot.shortName, "square.grid.2x2")
+            case .sticker, .emoji, .link, .standalone: continue
+            }
+            items.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                if SkygramDesignPart.composer.style == .materialExpressive {
+                    let colors = ThemeTokensProvider.current(dark: theme.overallDarkAppearance, part: .composer).colors
+                    return UIGraphicsImageRenderer(size: CGSize(width: 30, height: 30)).image { _ in
+                        colors.accentContainer.setFill()
+                        UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: 30, height: 30), cornerRadius: 10).fill()
+                        let icon = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))?.withTintColor(colors.onAccentContainer, renderingMode: .alwaysOriginal)
+                        if let icon {
+                            let scale = min(1, 21 / max(icon.size.width, icon.size.height))
+                            let w = icon.size.width * scale, h = icon.size.height * scale
+                            icon.draw(in: CGRect(x: (30 - w) / 2, y: (30 - h) / 2, width: w, height: h))
+                        }
+                    }
+                }
+                return generateTintedImage(image: skygramMenuSymbol(symbol), color: theme.contextMenu.primaryColor)
+            }, iconPosition: .left, action: { [weak self] controller, finish in
+                guard let controller else {
+                    finish(.default)
+                    return
+                }
+                controller.dismiss(completion: { [weak self] in
+                    guard let self else { return }
+                    if button == .todo && !self.context.isPremium {
+                        self.presentTodoPremiumDemo()
+                    } else {
+                        select(button)
+                    }
+                })
+            })))
+        }
+        let source = ChatControllerContextReferenceContentSource(controller: self, sourceView: sourceView, insets: .zero, actionsOnTop: true)
+        let menu = makeContextController(presentationData: self.presentationData, source: .reference(source), items: .single(ContextController.Items(content: .list(items), usesClearGlass: false)))
+        self.presentInGlobalOverlay(menu)
+    }
+
     @available(iOS 13.0, *)
     func presentRichTextAttachmentMenu(request: RichTextAttachmentScreen.MediaRequest, completion: @escaping ([RichTextAttachmentScreen.RichTextAttachment]) -> Void) {
         // The gallery tab is inherently photos/videos only; audio + location are the only tabs that surface
@@ -1464,10 +1579,24 @@ extension ChatControllerImpl {
         guard let window = self.chatDisplayNode.view.window, self.skygramRecentMediaPopup == nil else {
             return
         }
-        var popup: SkygramRecentPhotoPopup!
-        popup = SkygramRecentPhotoPopup(onSend: { [weak self] assets, index in
-            self?.skygramRecentMediaPopup = nil
-            self?.sendRecentPhoto(assets: assets, index: index)
+        let location = self.chatLocation
+        let preview = UserDefaults.standard.object(forKey: "nortgram.photoPreview") as? Bool != false
+        let popup = SkygramRecentPhotoPopup(multiple: preview && presentationInterfaceState.interfaceState.postSuggestionState == nil, previewTitle: presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Просмотр" : "Preview", onSend: { [weak self] assets in
+            guard let self else { return }
+            self.skygramRecentMediaPopup = nil
+            guard self.chatLocation == location, let asset = assets.first else { return }
+            if preview {
+                self.loadAlbumImages(assets) { [weak self] images in
+                    guard let self, self.chatLocation == location, self.view.window != nil else { return }
+                    if images.count == assets.count {
+                        self.displayPasteMenu(images.map { .image($0) })
+                    } else {
+                        self.presentAttachmentMenu(subject: .default, preferredInitialButton: .gallery)
+                    }
+                }
+            } else {
+                self.sendRecentPhoto(asset: asset)
+            }
         }, onClose: { [weak self] in
             self?.skygramRecentMediaPopup = nil
         })
@@ -1496,11 +1625,7 @@ extension ChatControllerImpl {
         }
     }
 
-    private func sendRecentPhoto(assets: [PHAsset], index: Int) {
-        guard assets.indices.contains(index) else {
-            return
-        }
-        let asset = assets[index]
+    private func sendRecentPhoto(asset: PHAsset) {
         var randomId: Int64 = 0
         arc4random_buf(&randomId, 8)
         var pixelWidth = CGFloat(max(1, asset.pixelWidth))
@@ -1660,7 +1785,7 @@ extension ChatControllerImpl {
         })
     }
 
-    func presentMediaPicker(subject: MediaPickerScreenImpl.Subject = .assets(nil, .default), saveEditedPhotos: Bool, bannedSendPhotos: (Int32, Bool)?, bannedSendVideos: (Int32, Bool)?, enableMultiselection: Bool, isEditingMessage: Bool = false, mainButton: (state: AttachmentMainButtonState, action: () -> Void)? = nil, present: @escaping (MediaPickerScreenImpl, AttachmentMediaPickerContext?) -> Void, updateMediaPickerContext: @escaping (AttachmentMediaPickerContext?) -> Void, completion: @escaping (Bool, [Any], Bool, Int32?, ChatSendMessageActionSheetController.SendParameters?, @escaping (String) -> UIView?, @escaping () -> Void) -> Void, preparedCompletion: ((Bool, Signal<[LegacyAssetPickerEnqueueMessage], Void>, Int32, Bool, Int32?, ChatSendMessageActionSheetController.SendParameters?, @escaping (String) -> UIView?, @escaping () -> Void) -> Void)? = nil) {
+    func presentMediaPicker(subject: MediaPickerScreenImpl.Subject = .assets(nil, .default), saveEditedPhotos: Bool, bannedSendPhotos: (Int32, Bool)?, bannedSendVideos: (Int32, Bool)?, enableMultiselection: Bool, isEditingMessage: Bool = false, title: String? = nil, albumAdd: (title: String, capacity: Int, handler: ([PHAsset], Bool) -> Void)? = nil, albumCameraImages: (([UIImage]) -> Void)? = nil, mainButton: (state: AttachmentMainButtonState, action: () -> Void)? = nil, present: @escaping (MediaPickerScreenImpl, AttachmentMediaPickerContext?) -> Void, updateMediaPickerContext: @escaping (AttachmentMediaPickerContext?) -> Void, completion: @escaping (Bool, [Any], Bool, Int32?, ChatSendMessageActionSheetController.SendParameters?, @escaping (String) -> UIView?, @escaping () -> Void) -> Void, preparedCompletion: ((Bool, Signal<[LegacyAssetPickerEnqueueMessage], Void>, Int32, Bool, Int32?, ChatSendMessageActionSheetController.SendParameters?, @escaping (String) -> UIView?, @escaping () -> Void) -> Void)? = nil) {
         var isScheduledMessages = false
         if case .scheduledMessages = self.presentationInterfaceState.subject {
             isScheduledMessages = true
@@ -1685,29 +1810,33 @@ extension ChatControllerImpl {
             canBoostToUnrestrict: (self.presentationInterfaceState.boostsToUnrestrict ?? 0) > 0 && bannedSendPhotos?.1 != true && bannedSendVideos?.1 != true,
             paidMediaAllowed: paidMediaAllowed,
             subject: subject,
+            title: title,
+            albumAddTitle: albumAdd?.title,
+            albumAddCapacity: albumAdd?.capacity,
             sendPaidMessageStars: self.presentationInterfaceState.sendPaidMessageStars?.value,
             saveEditedPhotos: saveEditedPhotos,
             mainButtonState: mainButton?.state,
             mainButtonHidesOnSelection: mainButton != nil,
             mainButtonAction: mainButton?.action
         )
+        controller.albumAddHandler = albumAdd?.handler
         controller.openBoost = { [weak self, weak controller] in
             if let self {
                 controller?.dismiss()
                 self.interfaceInteraction?.openBoostToUnrestrict()
             }
         }
-        if !isEditingMessage && bannedSendVideos == nil, case .assets(_, .default) = subject {
+        if albumAdd == nil && title == nil && !isEditingMessage && bannedSendVideos == nil, case .assets(_, .default) = subject {
             controller.ayuSendAsRoundVideo = self.ayuRoundVideoFromGalleryHandler()
         }
         let mediaPickerContext = controller.mediaPickerContext
-        controller.opensChatCameraWithHolder = true
+        controller.opensChatCameraWithHolder = albumAdd == nil && title == nil
         controller.openCamera = { [weak self] cameraView in
             guard let self else {
                 (cameraView as? CameraHolder)?.restore()
                 return
             }
-            self.openCamera(cameraView: cameraView as? TGAttachmentCameraView, cameraHolder: cameraView as? CameraHolder, entry: cameraView == nil ? .placeholder : .inlineCell, isEditingMessage: isEditingMessage)
+            self.openCamera(cameraView: cameraView as? TGAttachmentCameraView, cameraHolder: cameraView as? CameraHolder, entry: cameraView == nil ? .placeholder : .inlineCell, isEditingMessage: isEditingMessage, albumCameraImages: albumCameraImages)
         }
         controller.presentSchedulePicker = { [weak self] media, done in
             if let strongSelf = self {
@@ -1721,8 +1850,10 @@ extension ChatControllerImpl {
                 })
             }
         }
+        let hasCaptionTimer = albumAdd == nil && title == nil
         controller.getCaptionPanelView = { [weak self] in
-            return self?.getCaptionPanelView(isFile: false)
+            // The pictures added to an album are not sent, so they cannot be made to disappear after they are opened.
+            return self?.getCaptionPanelView(isFile: false, hasTimer: hasCaptionTimer)
         }
         controller.legacyCompletion = { fromGallery, signals, silently, scheduleTime, parameters, getAnimatedTransitionSource, sendCompletion in
             completion(fromGallery, signals, silently, scheduleTime, parameters, getAnimatedTransitionSource, sendCompletion)
@@ -2221,8 +2352,8 @@ extension ChatControllerImpl {
 
     /// `isEditingMessage` comes from the attachment menu that hosts the camera: a capture then replaces
     /// the edited message's media instead of sending a new message.
-    func openCamera(cameraView: TGAttachmentCameraView? = nil, cameraHolder: CameraHolder? = nil, entry: ChatCameraEntry, isEditingMessage: Bool = false) {
-        let opensChatCamera = cameraView == nil && self.context.routesToChatMediaEditorV2(entry.chatMediaV2Entry)
+    func openCamera(cameraView: TGAttachmentCameraView? = nil, cameraHolder: CameraHolder? = nil, entry: ChatCameraEntry, isEditingMessage: Bool = false, albumCameraImages: (([UIImage]) -> Void)? = nil) {
+        let opensChatCamera = albumCameraImages == nil && cameraView == nil && self.context.routesToChatMediaEditorV2(entry.chatMediaV2Entry)
         let _ = (self.context.sharedContext.accountManager.transaction { transaction -> GeneratedMediaStoreSettings in
             let entry = transaction.getSharedData(ApplicationSpecificSharedDataKeys.generatedMediaStoreSettings)?.get(GeneratedMediaStoreSettings.self)
             return entry ?? GeneratedMediaStoreSettings.defaultSettings
@@ -2274,7 +2405,7 @@ extension ChatControllerImpl {
             var hasSchedule = false
             if let peer = strongSelf.presentationInterfaceState.renderedPeer?.peer {
                 storeCapturedMedia = peer.id.namespace != Namespaces.Peer.SecretChat
-                hasSchedule = chatCameraHasSchedule(isScheduledMessages: strongSelf.presentationInterfaceState.subject == .scheduledMessages, isSecretChat: peer.id.namespace == Namespaces.Peer.SecretChat, hasPaidMessageStars: strongSelf.presentationInterfaceState.sendPaidMessageStars != nil, isEditingMessage: isEditingMessage)
+                hasSchedule = albumCameraImages == nil && chatCameraHasSchedule(isScheduledMessages: strongSelf.presentationInterfaceState.subject == .scheduledMessages, isSecretChat: peer.id.namespace == Namespaces.Peer.SecretChat, hasPaidMessageStars: strongSelf.presentationInterfaceState.sendPaidMessageStars != nil, isEditingMessage: isEditingMessage)
             }
             let inputText = strongSelf.presentationInterfaceState.interfaceState.effectiveInputState.inputText
 
@@ -2319,8 +2450,12 @@ extension ChatControllerImpl {
                 return
             }
 
-            presentedLegacyCamera(context: strongSelf.context, peer: cameraPeer, chatLocation: strongSelf.chatLocation, cameraView: cameraView, menuController: nil, parentController: strongSelf, attachmentController: self?.attachmentController, editingMedia: isEditingMessage, saveCapturedPhotos: storeCapturedMedia, mediaGrouping: !isEditingMessage, initialCaption: inputText, hasSchedule: hasSchedule, enablePhoto: enablePhoto, enableVideo: enableVideo, sendPaidMessageStars: strongSelf.presentationInterfaceState.sendPaidMessageStars?.value ?? 0, sendMessagesWithSignals: { [weak self] signals, silentPosting, scheduleTime, parameters in
+            presentedLegacyCamera(context: strongSelf.context, peer: cameraPeer, chatLocation: strongSelf.chatLocation, cameraView: cameraView, menuController: nil, parentController: strongSelf, attachmentController: self?.attachmentController, editingMedia: isEditingMessage || albumCameraImages != nil, saveCapturedPhotos: storeCapturedMedia, mediaGrouping: !isEditingMessage && albumCameraImages == nil, initialCaption: inputText, hasSchedule: hasSchedule, enablePhoto: enablePhoto, enableVideo: enableVideo && albumCameraImages == nil, sendPaidMessageStars: strongSelf.presentationInterfaceState.sendPaidMessageStars?.value ?? 0, sendMessagesWithSignals: { [weak self] signals, silentPosting, scheduleTime, parameters in
                 if let strongSelf = self {
+                    if let albumCameraImages {
+                        if let signals { strongSelf.albumImages(fromLegacySignals: signals, completion: albumCameraImages) }
+                        return
+                    }
                     if isEditingMessage {
                         if let signals {
                             strongSelf.editMessageMediaWithLegacySignals(signals)
@@ -2345,7 +2480,7 @@ extension ChatControllerImpl {
                     })
                 }
             }, getCaptionPanelView: { [weak self] in
-                return self?.getCaptionPanelView(isFile: false)
+                return self?.getCaptionPanelView(isFile: false, hasTimer: albumCameraImages == nil)
             }, photoToolbarView: { [context = strongSelf.context] backButton, doneButton, solidBackground, hasSendStarsButton in
                 return makeMediaPickerPhotoToolbarView(context: context, backButton: backButton, doneButton: doneButton, solidBackground: solidBackground, hasSendStarsButton: hasSendStarsButton)
             }, dismissedWithResult: { [weak self] in
@@ -2660,6 +2795,19 @@ extension ChatControllerImpl {
         )
     }
 
+    private func presentTodoPremiumDemo() {
+        let context = self.context
+        var replaceImpl: ((ViewController) -> Void)?
+        let demoController = context.sharedContext.makePremiumDemoController(context: context, subject: .todo, forceDark: false, action: {
+            let controller = context.sharedContext.makePremiumIntroController(context: context, source: .todo, forceDark: false, dismissed: nil)
+            replaceImpl?(controller)
+        }, dismissed: nil)
+        replaceImpl = { [weak demoController] c in
+            demoController?.replace(with: c)
+        }
+        self.push(demoController)
+    }
+
     func openTodoEditing(messageId: EngineMessage.Id, itemId: Int32?, append: Bool) {
         guard let message = self.chatDisplayNode.historyNode.messageInCurrentHistoryView(messageId)?._asMessage(), let peer = self.presentationInterfaceState.renderedPeer?.peer else {
             return
@@ -2669,16 +2817,7 @@ extension ChatControllerImpl {
         }
 
         guard self.context.isPremium else {
-            let context = self.context
-            var replaceImpl: ((ViewController) -> Void)?
-            let demoController = context.sharedContext.makePremiumDemoController(context: context, subject: .todo, forceDark: false, action: {
-                let controller = context.sharedContext.makePremiumIntroController(context: context, source: .todo, forceDark: false, dismissed: nil)
-                replaceImpl?(controller)
-            }, dismissed: nil)
-            replaceImpl = { [weak demoController] c in
-                demoController?.replace(with: c)
-            }
-            self.push(demoController)
+            self.presentTodoPremiumDemo()
             return
         }
 

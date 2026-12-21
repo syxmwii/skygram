@@ -7,6 +7,8 @@ import TelegramPresentationData
 import PresentationDataUtils
 import SGSimpleSettings
 import SGStrings
+import ChatMessageSwipeToReplyNode
+import ChatSwipeToReplyRecognizer
 
 final class SkygramSwipeSettingsController: ViewController, UITableViewDataSource, UITableViewDelegate {
     private let context: AccountContext
@@ -16,45 +18,71 @@ final class SkygramSwipeSettingsController: ViewController, UITableViewDataSourc
     private var observer: NSObjectProtocol?
 
     private let demo = UIView()
+    private let previewRow = UIView()
     private let bubble = UILabel()
-    private let indicator = UIImageView()
-    private let actionTitle = UILabel()
-    private var activeSlot = 1
-    private var displayedAction: SkygramSwipeAction?
+    private var indicator: ChatMessageSwipeToReplyNode?
+    private var preview: ChatSwipeActionsSession?
     private var isReordering = false
     private var data: PresentationData { context.sharedContext.currentPresentationData.with { $0 } }
+    private var animatePreview: Bool {
+        !data.reduceMotion && SkygramStyledSurface.motion.enabled && !UIAccessibility.isReduceMotionEnabled
+    }
 
-    private func showSlot(_ slot: Int, animated: Bool) {
-        let oldSlot = activeSlot
-        activeSlot = slot
-        let action = SkygramSwipeSettings.enabled ? slotValues[slot].1 : .reply
-        let animate = animated && !data.reduceMotion && SkygramStyledSurface.motion.enabled && !UIAccessibility.isReduceMotionEnabled
-        if animate && displayedAction != action {
-            for target in [indicator, actionTitle] as [UIView] {
-                let swap = CATransition()
-                swap.type = oldSlot == slot ? .fade : .push
-                swap.subtype = slot < oldSlot ? .fromBottom : .fromTop
-                swap.duration = 0.18
-                swap.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                target.layer.add(swap, forKey: "skygram.slot")
-            }
-        }
-        displayedAction = action
-        indicator.image = UIImage(systemName: action.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
-        actionTitle.text = slotValues[slot].0 + " · " + SkygramSwipeAction.title(action, russian: russian)
-        demo.accessibilityValue = actionTitle.text
+    private func resetPreview() {
+        preview?.cancel()
+        preview = nil
+        indicator?.view.removeFromSuperview()
+        indicator = nil
+        previewRow.layer.removeAllAnimations()
+        previewRow.transform = .identity
+        demo.accessibilityValue = SkygramSwipeAction.title(SkygramSwipeSettings.enabled ? SkygramSwipeSettings.right : .reply, russian: russian)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        resetPreview()
     }
 
     @objc private func previewSwipe(_ gesture: UIPanGestureRecognizer) {
         let delta = gesture.translation(in: demo)
-        if gesture.state == .began || gesture.state == .changed {
-            bubble.transform = CGAffineTransform(translationX: max(-36, min(0, delta.x)), y: 0)
-            let slot = SkygramSwipeSettings.enabled ? SkygramSwipeSettings.slot(verticalOffset: Double(delta.y), previous: activeSlot - 1) + 1 : 1
-            if slot != activeSlot { showSlot(slot, animated: true) }
-        } else {
-            showSlot(1, animated: true)
-            let duration = data.reduceMotion || UIAccessibility.isReduceMotionEnabled || !SkygramStyledSurface.motion.enabled ? 0.0 : 0.2
-            UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut], animations: { self.bubble.transform = .identity })
+        let threshold: CGFloat = 60
+        switch gesture.state {
+        case .began:
+            resetPreview()
+            let data = self.data
+            let fill = selectDateFillStaticColor(theme: data.theme, wallpaper: data.chatWallpaper)
+            let foreground = bubbleVariableColor(variableColor: data.theme.chat.message.shareButtonForegroundColor, wallpaper: data.chatWallpaper)
+            let indicator = ChatMessageSwipeToReplyNode(fillColor: fill, enableBlur: !UIAccessibility.isReduceTransparencyEnabled, foregroundColor: foreground, backgroundNode: nil, action: .reply)
+            indicator.bounds = CGRect(x: 0, y: 0, width: 33, height: 33)
+            previewRow.insertSubview(indicator.view, belowSubview: bubble)
+            self.indicator = indicator
+            if SkygramSwipeSettings.enabled {
+                preview = ChatSwipeActionsSession(strings: data.strings, theme: data.theme, labelFill: fill, enableBlur: true, animated: animatePreview)
+            }
+            fallthrough
+        case .changed:
+            guard let indicator else { return }
+            let distance = max(0, -delta.x)
+            let offset = distance <= threshold ? distance : threshold + 100 * (1 - 1 / (1 + (distance - threshold) * 0.004))
+            previewRow.transform = CGAffineTransform(translationX: -offset, y: 0)
+            indicator.position = CGPoint(x: bubble.frame.maxX + 30, y: bubble.center.y)
+            if let preview {
+                preview.update(indicator: indicator, translation: delta, threshold: threshold)
+                demo.accessibilityValue = preview.selectedTitle
+            } else {
+                indicator.updateProgress(distance / threshold, animateSuccess: animatePreview)
+            }
+        case .cancelled, .failed, .ended:
+            _ = preview?.finish(ended: gesture.state == .ended, horizontal: delta.x, threshold: threshold)
+            preview = nil
+            let outgoing = indicator
+            indicator = nil
+            UIView.animate(withDuration: animatePreview ? 0.3 : 0, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                self.previewRow.transform = .identity
+                outgoing?.view.alpha = 0
+            }, completion: { _ in outgoing?.view.removeFromSuperview() })
+        default:
+            break
         }
     }
 
@@ -71,19 +99,13 @@ final class SkygramSwipeSettingsController: ViewController, UITableViewDataSourc
         bubble.backgroundColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.first ?? spec.outgoingFill
         bubble.layer.cornerRadius = min(22, data.chatBubbleCorners.mainRadius)
         bubble.clipsToBounds = true
-        indicator.contentMode = .center
-        indicator.tintColor = theme.list.itemAccentColor
-        indicator.backgroundColor = theme.list.itemBlocksBackgroundColor
-        indicator.layer.cornerRadius = 19
-        actionTitle.font = Font.medium(15)
-        actionTitle.textColor = theme.list.itemPrimaryTextColor
-        actionTitle.textAlignment = .center
-        actionTitle.adjustsFontSizeToFitWidth = true
-        for view in [bubble, indicator, actionTitle] as [UIView] { demo.addSubview(view) }
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(previewSwipe(_:)))
+        demo.addSubview(previewRow)
+        previewRow.addSubview(bubble)
+        let pan = ChatSwipeToReplyRecognizer(target: self, action: #selector(previewSwipe(_:)))
+        pan.allowBothDirections = false
         demo.addGestureRecognizer(pan)
         table.panGestureRecognizer.require(toFail: pan)
-        showSlot(1, animated: false)
+        resetPreview()
     }
 
     init(context: AccountContext) {
@@ -97,7 +119,7 @@ final class SkygramSwipeSettingsController: ViewController, UITableViewDataSourc
             guard let self, !self.isReordering else { return }
             self.order = SkygramSwipeSettings.order
             self.table.reloadData()
-            self.showSlot(1, animated: true)
+            self.resetPreview()
         }
     }
 
@@ -146,18 +168,16 @@ final class SkygramSwipeSettingsController: ViewController, UITableViewDataSourc
         let width = layout.size.width - layout.safeInsets.left - layout.safeInsets.right
         table.frame = CGRect(x: layout.safeInsets.left, y: top, width: width, height: max(0, layout.size.height - top))
         table.contentInset.bottom = layout.intrinsicInsets.bottom
-        demo.frame = CGRect(x: 0, y: 0, width: width, height: 110)
-        let x = floor((width - 210) / 2)
-        bubble.bounds = CGRect(x: 0, y: 0, width: 160, height: 44)
-        bubble.center = CGPoint(x: x + 80, y: 44)
-        indicator.frame = CGRect(x: x + 172, y: 25, width: 38, height: 38)
-        actionTitle.frame = CGRect(x: 12, y: 76, width: width - 24, height: 22)
+        demo.frame = CGRect(x: 0, y: 0, width: width, height: 166)
+        previewRow.bounds = demo.bounds
+        previewRow.center = CGPoint(x: demo.bounds.midX, y: demo.bounds.midY)
+        bubble.bounds = CGRect(x: 0, y: 0, width: max(1, min(160, width - 116)), height: 44)
+        bubble.center = CGPoint(x: width - 20 - bubble.bounds.width / 2, y: demo.bounds.midY)
         if table.tableHeaderView !== demo { table.tableHeaderView = demo }
     }
 
     @objc private func changeQuickActions(_ sender: UISwitch) {
         SkygramSwipeSettings.enabled = sender.isOn
-        self.showSlot(1, animated: false)
         self.table.reloadData()
     }
 
@@ -179,7 +199,7 @@ final class SkygramSwipeSettingsController: ViewController, UITableViewDataSourc
         if !SkygramSwipeSettings.enabled {
             return russian ? "Свои действия выключены. В чате работает обычный ответ. Настройки ниже сохранятся." : "Custom actions are off. Swiping replies as usual. Your choices are saved."
         }
-        return russian ? "Потяните сообщение влево. Не отпуская палец, сдвиньте его вверх или вниз. Верните в центр для среднего действия. Попробуйте на примере сверху." : "Swipe left, then move up or down without lifting your finger. Return to the center for the middle action. Try it above."
+        return russian ? "Потяните сообщение влево. Не отпуская палец, сдвиньте его вверх или вниз. Отпустите палец для выбора или сдвиньте вправо для отмены. Попробуйте на примере сверху." : "Swipe left, then move up or down without lifting your finger. Release to choose or slide back right to cancel. Try it above."
     }
 
     func tableView(_ tableView: UITableView, canMoveRowAt indexPath: IndexPath) -> Bool {
@@ -259,7 +279,6 @@ final class SkygramSwipeSettingsController: ViewController, UITableViewDataSourc
                 default:
                     SkygramSwipeSettings.down = action
                 }
-                self.showSlot(slot, animated: true)
                 if let cell = self.table.cellForRow(at: indexPath), !data.reduceMotion && SkygramStyledSurface.motion.enabled && !UIAccessibility.isReduceMotionEnabled {
                     cell.detailTextLabel?.layer.animateAlpha(from: 0.25, to: 1, duration: 0.2)
                 }

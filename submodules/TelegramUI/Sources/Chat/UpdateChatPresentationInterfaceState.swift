@@ -433,6 +433,8 @@ func updateChatPresentationInterfaceStateImpl(
         }
     }
     
+    updatedChatPresentationInterfaceState = selfController.updateAlreadyAnswered(updatedChatPresentationInterfaceState)
+
     let isEditingMedia: Bool = updatedChatPresentationInterfaceState.editMessageState?.content != .plaintext
     let editingUrlPreviewText: NSAttributedString? = isEditingMedia ? nil : updatedChatPresentationInterfaceState.interfaceState.editMessage?.inputState.inputText
     if let (updatedEditingUrlPreviewState, updatedEditingUrlPreviewSignal) = urlPreviewStateForInputText(editingUrlPreviewText, context: selfController.context, currentQuery: selfController.editingUrlPreviewQueryState?.0, forPeerId: selfController.chatLocation.peerId) {
@@ -566,7 +568,7 @@ func updateChatPresentationInterfaceStateImpl(
     
     selfController.tempHideAccessoryPanels = selfController.presentationInterfaceState.search != nil
     
-    var forceLayout = false
+    var forceLayout = force
     
     if var chatTitleContent = selfController.contentData?.state.chatTitleContent, let chatTitleView = selfController.chatTitleView {
         // With the side list, the header's right avatar gives way to the list's button, so the title carries the chat's

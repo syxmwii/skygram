@@ -142,6 +142,12 @@ public final class ChatSendMessageEffect {
 }
 
 public final class ChatControllerInteraction: ChatControllerInteractionProtocol {
+    /// The edit of an album that is folded away from its window and waits in the place of the input panel. The panel that shows it is in
+    /// the chat module, so the session is kept here without a type.
+    public var nortGramHoldReaction: ((EngineRawMessage, CGPoint, TapLongTapOrDoubleTapGestureRecognizer) -> Bool)?
+    public var nortGramSwipe: ((EngineRawMessage, Bool) -> Void)?
+    public var albumEditSession: AnyObject?
+
     public enum OpenPeerSource {
         case `default`
         case reaction

@@ -967,6 +967,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
     private let playbackRatePromise = ValuePromise<Double>()
     private let videoQualityPromise = ValuePromise<UniversalVideoContentVideoQuality>()
     
+    private let subtitles = NortGramSubtitles()
     private var playerStatusValue: MediaPlayerStatus?
     private let statusDisposable = MetaDisposable()
     
@@ -1258,6 +1259,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         }
         let hadLayout = self.validLayout != nil
         self.validLayout = (layout, navigationBarHeight)
+        self.subtitles.layout(in: CGRect(origin: .zero, size: layout.size))
         
         if !hadLayout {
             self.zoomableContent = zoomableContent
@@ -1382,6 +1384,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
 
     func setupItem(_ item: UniversalVideoGalleryItem) {
         if self.item?.content.id != item.content.id {            
+            self.subtitles.reset()
             var chapters = parseMediaPlayerChapters(item.caption)
             if chapters.isEmpty, let description = item.description {
                 chapters = parseMediaPlayerChapters(description)
@@ -3567,6 +3570,26 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             var items: [ContextMenuItem] = []
             
             if isSettings {
+                let ru = strongSelf.presentationData.strings.baseLanguageCode.hasPrefix("ru")
+                items.append(.action(ContextMenuActionItem(text: ru ? "Субтитры" : "Subtitles", icon: { theme in
+                    generateTintedImage(image: UIImage(systemName: "captions.bubble"), color: theme.contextMenu.primaryColor)
+                }, action: { [weak self] controller, _ in
+                    controller?.dismiss(completion: { [weak self] in
+                        guard let self, self.isCentral == true else { return }
+                        let path = self.contentInfo()?.file.flatMap { self.context.engine.resources.completedResourcePath(id: EngineMediaResource.Id($0.resource.id)) }
+                        self.subtitles.timestamp = { [weak self] in
+                            guard let self, self.isCentral == true, let value = self.playerStatusValue else { return nil }
+                            if case .playing = value.status, value.generationTimestamp > 0 {
+                                return value.timestamp + max(0, CACurrentMediaTime() - value.generationTimestamp) * value.baseRate
+                            }
+                            return value.timestamp
+                        }
+                        self.subtitles.choose(in: self.view, file: path.map { URL(fileURLWithPath: $0) }, russian: ru, present: { [weak self] menu in
+                            guard let self, self.isCentral == true else { return }
+                            self.context.sharedContext.mainWindow?.presentNative(menu)
+                        })
+                    })
+                })))
                 let sliderValuePromise = ValuePromise<Double?>(nil)
                 topItems.append(.custom(SliderContextItem(title: strongSelf.presentationData.strings.Gallery_VideoSettings_SpeedControlTitle, minValue: 0.2, maxValue: 2.5, value: status.baseRate, valueChanged: { [weak self] newValue, _ in
                     guard let strongSelf = self, let videoNode = strongSelf.videoNode else {

@@ -993,7 +993,7 @@ public final class EmojiPagerContentComponent: Component {
                 displaySearch: Bool,
                 isSearchActivated: Bool,
                 customContentHeight: CGFloat,
-                customLayout: CustomLayout?
+                customLayout: CustomLayout?, gridStep: Int
             ) {
                 self.layoutType = layoutType
                 self.width = width
@@ -1012,8 +1012,8 @@ public final class EmojiPagerContentComponent: Component {
                 let itemInsets: UIEdgeInsets
                 switch layoutType {
                 case .compact:
-                    minItemsPerRow = 8
-                    self.nativeItemSize = 40.0
+                    minItemsPerRow = 8 - gridStep * 2
+                    self.nativeItemSize = 40.0 * pow(1.25, CGFloat(gridStep))
                     self.playbackItemSize = 48.0
                     self.verticalSpacing = 9.0
                     
@@ -1030,8 +1030,8 @@ public final class EmojiPagerContentComponent: Component {
                     self.itemDefaultHeaderHeight = 24.0
                     self.itemFeaturedHeaderHeight = self.itemDefaultHeaderHeight
                 case .detailed:
-                    minItemsPerRow = 5
-                    self.nativeItemSize = 70.0
+                    minItemsPerRow = max(1, 5 - gridStep)
+                    self.nativeItemSize = gridStep == 4 ? max(70, width) : 70.0 * pow(1.42, CGFloat(gridStep))
                     self.playbackItemSize = 96.0
                     self.verticalSpacing = 2.0
                     minSpacing = 12.0
@@ -1057,7 +1057,7 @@ public final class EmojiPagerContentComponent: Component {
                     self.itemsPerRow = max(minItemsPerRow, Int((itemHorizontalSpace + minSpacing) / (self.nativeItemSize + minSpacing)))
                     let proposedItemSize = floor((itemHorizontalSpace - minSpacing * (CGFloat(self.itemsPerRow) - 1.0)) / CGFloat(self.itemsPerRow))
                     self.visibleItemSize = proposedItemSize < self.nativeItemSize ? proposedItemSize : self.nativeItemSize
-                    self.horizontalSpacing = floorToScreenPixels((itemHorizontalSpace - self.visibleItemSize * CGFloat(self.itemsPerRow)) / CGFloat(self.itemsPerRow - 1))
+                    self.horizontalSpacing = floorToScreenPixels((itemHorizontalSpace - self.visibleItemSize * CGFloat(self.itemsPerRow)) / CGFloat(max(1, self.itemsPerRow - 1)))
                 }
                 
                 let actualContentWidth = self.visibleItemSize * CGFloat(self.itemsPerRow) + self.horizontalSpacing * CGFloat(self.itemsPerRow - 1)
@@ -1096,7 +1096,7 @@ public final class EmojiPagerContentComponent: Component {
                         itemsPerRow = max(minItemsPerRow, Int((itemHorizontalSpace + minSpacing) / (nativeItemSize + minSpacing)))
                         let proposedItemSize = floor((itemHorizontalSpace - minSpacing * (CGFloat(itemsPerRow) - 1.0)) / CGFloat(itemsPerRow))
                         visibleItemSize = proposedItemSize < nativeItemSize ? proposedItemSize : nativeItemSize
-                        horizontalSpacing = floorToScreenPixels((itemHorizontalSpace - visibleItemSize * CGFloat(itemsPerRow)) / CGFloat(itemsPerRow - 1))
+                        horizontalSpacing = floorToScreenPixels((itemHorizontalSpace - visibleItemSize * CGFloat(itemsPerRow)) / CGFloat(max(1, itemsPerRow - 1)))
                     }
                     
                     var itemTopOffset: CGFloat = 0.0
@@ -1774,6 +1774,7 @@ public final class EmojiPagerContentComponent: Component {
         
         private var fillPlaceholder: (params: FillPlaceholderParams, image: UIImage)?
         
+        private let gridPinch = NortGramGridPinch()
         private var component: EmojiPagerContentComponent?
         private weak var state: EmptyComponentState?
         private var isUpdating: Bool = false
@@ -1825,6 +1826,26 @@ public final class EmojiPagerContentComponent: Component {
             self.placeholdersContainerView = UIView()
             
             super.init(frame: frame)
+            self.gridPinch.attach(to: self.scrollView)
+            self.gridPinch.resolveAnchor = { [weak self] point in
+                guard let self, let layout = self.itemLayout else { return nil }
+                for group in layout.visibleItems(for: CGRect(origin: point, size: CGSize(width: 1, height: 1))) {
+                    guard let range = group.groupItems else { continue }
+                    for index in range {
+                        let rect = layout.frame(groupIndex: group.groupIndex, itemIndex: index)
+                        guard rect.insetBy(dx: -6, dy: -6).contains(point) else { continue }
+                        let fraction = (point.y - rect.minY) / max(1, rect.height)
+                        return { [weak self] in
+                            guard let layout = self?.itemLayout, let groupIndex = layout.itemGroupLayouts.firstIndex(where: { $0.groupId == group.groupId }),
+                                  index < layout.itemGroupLayouts[groupIndex].itemCount else { return nil }
+                            let frame = layout.frame(groupIndex: groupIndex, itemIndex: index)
+                            return frame.minY + fraction * frame.height
+                        }
+                    }
+                }
+                return nil
+            }
+            self.gridPinch.refresh = { [weak self] in self?.state?.updated(transition: .immediate) }
             
             self.scrollView.accessibilityOwner = self
             
@@ -4934,6 +4955,8 @@ public final class EmojiPagerContentComponent: Component {
                 ))
             }
             
+            let customGrid = component.inputInteractionHolder.inputInteraction?.customLayout
+            self.gridPinch.key = customGrid == nil && (component.id == "emoji" || component.id == "stickers") ? (component.itemLayoutType == .compact ? "emoji" : "stickers") : nil
             let extractedExpr = ItemLayout(
                 layoutType: component.itemLayoutType,
                 width: availableSize.width,
@@ -4944,7 +4967,7 @@ public final class EmojiPagerContentComponent: Component {
                 displaySearch: component.displaySearchWithPlaceholder != nil,
                 isSearchActivated: self.isSearchActivated,
                 customContentHeight: customContentHeight,
-                customLayout: component.inputInteractionHolder.inputInteraction?.customLayout
+                customLayout: customGrid, gridStep: self.gridPinch.step
             )
             let itemLayout = extractedExpr
             self.itemLayout = itemLayout
@@ -5010,6 +5033,7 @@ public final class EmojiPagerContentComponent: Component {
             if self.scrollView.contentSize != effectiveContentSize {
                 self.scrollView.contentSize = effectiveContentSize
             }
+            self.gridPinch.restorePosition(in: self.scrollView)
             var scrollIndicatorInsets = pagerEnvironment.containerInsets
             if let inputInteraction = component.inputInteractionHolder.inputInteraction, let customLayout = inputInteraction.customLayout, customLayout.topPanelAlwaysHidden {
                 scrollIndicatorInsets.top += 20.0
@@ -5510,5 +5534,49 @@ public struct StickerPickerInputData: StickerPickerInput, Equatable {
         self.emoji = emoji
         self.stickers = stickers
         self.gifs = gifs
+    }
+}
+
+
+// Change the actual grid, including hit targets, instead of scaling its rendered layer.
+final class NortGramGridPinch: NSObject {
+    var resolveAnchor: ((CGPoint) -> (() -> CGFloat?)?)?
+    private var itemAnchor: (() -> CGFloat?)?
+    private var initial = 0
+    private var anchor: (fraction: CGFloat, y: CGFloat)?
+    var key: String?
+    var refresh: (() -> Void)?
+    var step: Int {
+        guard let key else { return 0 }
+        return max(-2, min(key == "stickers" ? 4 : 2, UserDefaults.standard.integer(forKey: "nortgram.keyboard." + key)))
+    }
+
+    func attach(to scroll: UIScrollView) {
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(self.resize(_:)))
+        scroll.panGestureRecognizer.maximumNumberOfTouches = 1
+        scroll.addGestureRecognizer(pinch)
+    }
+
+    @objc private func resize(_ pinch: UIPinchGestureRecognizer) {
+        guard let scroll = pinch.view as? UIScrollView, let key else { return }
+        if pinch.state == .began { initial = step }
+        guard pinch.state == .began || pinch.state == .changed else { return }
+        let next = max(-2, min(key == "stickers" ? 4 : 2, initial + Int((log2(max(0.1, min(8, pinch.scale))) * 2.5).rounded())))
+        guard next != step else { return }
+        let y = pinch.location(in: scroll).y
+        self.itemAnchor = self.resolveAnchor?(pinch.location(in: scroll))
+        self.anchor = (y / max(1, scroll.contentSize.height), y - scroll.contentOffset.y)
+        UserDefaults.standard.set(next, forKey: "nortgram.keyboard." + key)
+        self.refresh?()
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    func restorePosition(in scroll: UIScrollView) {
+        guard let anchor else { return }
+        self.anchor = nil
+        let next = self.itemAnchor?() ?? (anchor.fraction * scroll.contentSize.height)
+        self.itemAnchor = nil
+        let y = max(0, min(scroll.contentSize.height - scroll.bounds.height, next - anchor.y))
+        scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
     }
 }

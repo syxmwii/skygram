@@ -307,24 +307,25 @@ final class CameraDevice {
         }
     }
     
-    func setZoomLevel(_ zoomLevel: CGFloat) {
+    func setZoomLevel(_ zoomLevel: CGFloat, round: Bool = false) {
         guard let device = self.videoDevice else {
             return
         }
         self.transaction(device) { device in
-            let target = device.neutralZoomFactor + zoomLevel
-            device.videoZoomFactor = self.clampedZoomFactor(target, for: device)
+            if round && device.isRampingVideoZoom { device.cancelVideoZoomRamp() }
+            let target = device.neutralZoomFactor + zoomLevel * (round ? device.neutralZoomFactor : 1)
+            device.videoZoomFactor = self.clampedZoomFactor(target, for: device, round: round)
         }
     }
     
-    func setZoomDelta(_ zoomDelta: CGFloat) {
+    func setZoomDelta(_ zoomDelta: CGFloat, round: Bool = false) {
         guard let device = self.videoDevice else {
             return
         }
         self.transaction(device) { device in
             if device.isRampingVideoZoom { device.cancelVideoZoomRamp() }
             let target = device.videoZoomFactor * zoomDelta
-            device.videoZoomFactor = self.clampedZoomFactor(target, for: device)
+            device.videoZoomFactor = self.clampedZoomFactor(target, for: device, round: round)
         }
     }
     
@@ -371,9 +372,9 @@ final class CameraDevice {
             return
         }
         self.transaction(device) { device in
-            let target = self.clampedZoomFactor(zoomLevel * device.neutralZoomFactor, for: device)
+            let target = self.clampedZoomFactor(zoomLevel * device.neutralZoomFactor, for: device, round: true)
             device.cancelVideoZoomRamp()
-            if rate > 0 { device.ramp(toVideoZoomFactor: target, withRate: Float(rate)) }
+            if rate > 0 { device.ramp(toVideoZoomFactor: target, withRate: roundVideoRampRate(from: device.videoZoomFactor, to: target)) }
             else { device.videoZoomFactor = target }
         }
     }
@@ -388,9 +389,9 @@ final class CameraDevice {
         }
     }
 
-    private func clampedZoomFactor(_ value: CGFloat, for device: AVCaptureDevice) -> CGFloat {
+    private func clampedZoomFactor(_ value: CGFloat, for device: AVCaptureDevice, round: Bool = false) -> CGFloat {
         let minimum = max(1.0, device.minAvailableVideoZoomFactor)
-        let maximum = max(minimum, device.maxAvailableVideoZoomFactor)
+        let maximum = round ? roundVideoMaximumZoom(device, neutral: device.neutralZoomFactor) : max(minimum, device.maxAvailableVideoZoomFactor)
         return min(maximum, max(minimum, value))
     }
 }

@@ -214,7 +214,11 @@ public final class ChatPanelInterfaceInteraction {
     public let openSetPeerAvatar: () -> Void
     public let requestLayout: (ContainedViewLayoutTransition) -> Void
     public let chatController: () -> ViewController?
+    public let alreadyAnsweredAction: (ChatAlreadyAnsweredAction) -> Void
     public let statuses: ChatPanelInterfaceInteractionStatuses?
+    /// The voice effect picked for the voice message being recorded or reviewed (`VoiceEffect.rawValue`).
+    public var quickStickerGesture: ((UILongPressGestureRecognizer) -> Void)?
+    public var updateVoiceEffect: ((Int32) -> Void)?
         
     public init(
         setupReplyMessage: @escaping (EngineMessage.Id?, EngineMessageReplyInnerSubject?, @escaping (ContainedViewLayoutTransition, @escaping () -> Void) -> Void) -> Void,
@@ -349,7 +353,8 @@ public final class ChatPanelInterfaceInteraction {
         updateDisplayHistoryFilterAsList: @escaping (Bool) -> Void,
         requestLayout: @escaping (ContainedViewLayoutTransition) -> Void,
         chatController: @escaping () -> ViewController?,
-        statuses: ChatPanelInterfaceInteractionStatuses?
+        statuses: ChatPanelInterfaceInteractionStatuses?,
+        alreadyAnsweredAction: @escaping (ChatAlreadyAnsweredAction) -> Void = { _ in }
     ) {
         self.setupReplyMessage = setupReplyMessage
         self.setupEditMessage = setupEditMessage
@@ -485,6 +490,7 @@ public final class ChatPanelInterfaceInteraction {
 
         self.chatController = chatController
         self.statuses = statuses
+        self.alreadyAnsweredAction = alreadyAnsweredAction
         
         // MARK: Swiftgram
         self.sgSelectLastWordIfIdle = {

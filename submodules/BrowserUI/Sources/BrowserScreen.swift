@@ -1689,6 +1689,7 @@ public class BrowserScreen: ViewController, MinimizableController {
     private var validLayout: ContainerViewLayout?
     
     public static let supportedDocumentMimeTypes: [String] = [
+        "text/html",
         "text/plain",
         "text/rtf",
         "application/pdf",
@@ -1704,6 +1705,7 @@ public class BrowserScreen: ViewController, MinimizableController {
     ]
     
     public static let supportedDocumentExtensions: [String] = [
+        "html", "htm",
         "txt",
         "rtf",
         "pdf",

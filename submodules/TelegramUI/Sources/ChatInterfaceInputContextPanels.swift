@@ -39,6 +39,25 @@ private func hasBannedInlineContent(chatPresentationInterfaceState: ChatPresenta
 }
 
 func textInputContextPanel(context: AccountContext, chatPresentationInterfaceState: ChatPresentationInterfaceState, controllerInteraction: ChatControllerInteraction?, interfaceInteraction: ChatPanelInterfaceInteraction?, currentPanel: ChatInputContextPanelNode?) -> ChatInputContextPanelNode? {
+    if let panel = queryTextInputContextPanel(context: context, chatPresentationInterfaceState: chatPresentationInterfaceState, controllerInteraction: controllerInteraction, interfaceInteraction: interfaceInteraction, currentPanel: currentPanel) {
+        return panel
+    }
+    // Already answered has the lowest priority: mentions, commands and hashtags in the draft win over it.
+    if let controllerInteraction, let alreadyAnswered = chatPresentationInterfaceState.alreadyAnswered, !alreadyAnswered.answers.isEmpty {
+        if let currentPanel = currentPanel as? AlreadyAnsweredChatInputContextPanelNode {
+            currentPanel.updateResults(alreadyAnswered.answers)
+            return currentPanel
+        } else {
+            let panel = AlreadyAnsweredChatInputContextPanelNode(context: context, theme: chatPresentationInterfaceState.theme, strings: chatPresentationInterfaceState.strings, fontSize: chatPresentationInterfaceState.fontSize, chatPresentationContext: controllerInteraction.presentationContext)
+            panel.interfaceInteraction = interfaceInteraction
+            panel.updateResults(alreadyAnswered.answers)
+            return panel
+        }
+    }
+    return nil
+}
+
+private func queryTextInputContextPanel(context: AccountContext, chatPresentationInterfaceState: ChatPresentationInterfaceState, controllerInteraction: ChatControllerInteraction?, interfaceInteraction: ChatPanelInterfaceInteraction?, currentPanel: ChatInputContextPanelNode?) -> ChatInputContextPanelNode? {
     guard let controllerInteraction else {
         return nil
     }

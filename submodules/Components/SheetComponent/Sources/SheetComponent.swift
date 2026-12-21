@@ -316,6 +316,11 @@ public final class SheetComponent<ChildEnvironmentType: Sendable & Equatable>: C
                 return
             }
             let contentOffset = (scrollView.contentOffset.y + scrollView.contentInset.top - scrollView.contentSize.height) * -1.0
+            guard scrollView.contentSize.height > 0, !self.isAnimatingOut else { return }
+            if !self.isDimHidden, !self.isCentered, self.component?.hasDimView == true {
+                let fraction = min(1, max(0, contentOffset / max(1, min(scrollView.contentSize.height, scrollView.bounds.height))))
+                self.dimView.alpha = UIAccessibility.isReduceMotionEnabled ? 1 : (1 - fraction) * (1 - fraction)
+            }
             if contentOffset >= scrollView.contentSize.height {
                 self.dismiss?(false)
             }

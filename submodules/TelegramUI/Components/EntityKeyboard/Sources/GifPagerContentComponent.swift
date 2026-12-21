@@ -20,6 +20,7 @@ import PhotoResources
 import ShimmerEffect
 import BatchVideoRendering
 import GifVideoLayer
+import EdgeEffect
 
 public final class GifPagerContentComponent: Component {
     public typealias EnvironmentType = (EntityKeyboardChildEnvironment, PagerComponentChildEnvironment)
@@ -61,17 +62,18 @@ public final class GifPagerContentComponent: Component {
     public final class Item: Equatable {
         public let file: FileMediaReference
         public let contextResult: (ChatContextResultCollection, ChatContextResult)?
-        
-        public init(file: FileMediaReference, contextResult: (ChatContextResultCollection, ChatContextResult)?) {
+        public let sourceMessageId: EngineMessage.Id?
+        public init(file: FileMediaReference, contextResult: (ChatContextResultCollection, ChatContextResult)?, sourceMessageId: EngineMessage.Id? = nil) {
             self.file = file
             self.contextResult = contextResult
+            self.sourceMessageId = sourceMessageId
         }
         
         public static func ==(lhs: Item, rhs: Item) -> Bool {
             if lhs === rhs {
                 return true
             }
-            if lhs.file.media.fileId != rhs.file.media.fileId {
+            if lhs.file.media.fileId != rhs.file.media.fileId || lhs.sourceMessageId != rhs.sourceMessageId {
                 return false
             }
             if (lhs.contextResult == nil) != (rhs.contextResult != nil) {
@@ -86,6 +88,7 @@ public final class GifPagerContentComponent: Component {
     public let inputInteraction: InputInteraction
     public let subject: Subject
     public let items: [Item]
+    public let favoriteVideoEmptyText: String?
     public let isLoading: Bool
     public let loadMoreToken: String?
     public let displaySearchWithPlaceholder: String?
@@ -105,12 +108,14 @@ public final class GifPagerContentComponent: Component {
         searchCategories: EmojiSearchCategories?,
         searchInitiallyHidden: Bool,
         searchState: EmojiPagerContentComponent.SearchState,
-        hideBackground: Bool
+        hideBackground: Bool,
+        favoriteVideoEmptyText: String? = nil
     ) {
         self.context = context
         self.inputInteraction = inputInteraction
         self.subject = subject
         self.items = items
+        self.favoriteVideoEmptyText = favoriteVideoEmptyText
         self.isLoading = isLoading
         self.loadMoreToken = loadMoreToken
         self.displaySearchWithPlaceholder = displaySearchWithPlaceholder
@@ -130,7 +135,7 @@ public final class GifPagerContentComponent: Component {
         if lhs.subject != rhs.subject {
             return false
         }
-        if lhs.items != rhs.items {
+        if lhs.items != rhs.items || lhs.favoriteVideoEmptyText != rhs.favoriteVideoEmptyText {
             return false
         }
         if lhs.isLoading != rhs.isLoading {
@@ -183,21 +188,21 @@ public final class GifPagerContentComponent: Component {
             var searchInsets: UIEdgeInsets
             var searchHeight: CGFloat
             
-            init(width: CGFloat, containerInsets: UIEdgeInsets, itemCount: Int) {
+            init(width: CGFloat, containerInsets: UIEdgeInsets, itemCount: Int, gridStep: Int, isFavoriteVideo: Bool) {
                 self.width = width
                 self.containerInsets = containerInsets
                 self.itemCount = itemCount
-                self.horizontalSpacing = 1.0
-                self.verticalSpacing = 1.0
+                self.horizontalSpacing = isFavoriteVideo ? 12.0 : 1.0
+                self.verticalSpacing = isFavoriteVideo ? 12.0 : 1.0
                 
-                self.searchHeight = 54.0
+                self.searchHeight = isFavoriteVideo ? 0.0 : 54.0
                 self.searchInsets = UIEdgeInsets(top: max(0.0, containerInsets.top + 1.0), left: containerInsets.left, bottom: 0.0, right: containerInsets.right)
                 
-                let defaultItemSize: CGFloat = 120.0
+                let defaultItemSize: CGFloat = 120.0 * pow(1.32, CGFloat(gridStep))
                 
                 let itemHorizontalSpace = width - self.containerInsets.left - self.containerInsets.right
                 var itemsPerRow = Int(floor((itemHorizontalSpace) / (defaultItemSize)))
-                itemsPerRow = max(3, itemsPerRow)
+                itemsPerRow = gridStep >= 2 ? 1 : max(3 - gridStep, itemsPerRow)
                 
                 self.itemsPerRow = itemsPerRow
                 
@@ -248,6 +253,7 @@ public final class GifPagerContentComponent: Component {
         
         fileprivate enum ItemKey: Hashable {
             case media(EngineMedia.Id)
+            case message(EngineMessage.Id)
             case placeholder(Int)
         }
         
@@ -470,6 +476,7 @@ public final class GifPagerContentComponent: Component {
         private let mirrorContentScrollView: UIView
         private let scrollView: ContentScrollView
         private let scrollClippingView: UIView
+        private var edgeWarpView: WarpView?
         
         private let placeholdersContainerView: UIView
         private var visibleSearchHeader: EmojiSearchHeaderView?
@@ -479,6 +486,8 @@ public final class GifPagerContentComponent: Component {
         private var visibleItemLayers: [ItemKey: ItemLayer] = [:]
         private var ignoreScrolling: Bool = false
         
+        private weak var state: EmptyComponentState?
+        private let gridPinch = NortGramGridPinch()
         private var component: GifPagerContentComponent?
         private var pagerEnvironment: PagerComponentChildEnvironment?
         private var theme: PresentationTheme?
@@ -511,6 +520,22 @@ public final class GifPagerContentComponent: Component {
             self.scrollClippingView.clipsToBounds = true
             
             super.init(frame: frame)
+            self.gridPinch.attach(to: self.scrollView)
+            self.gridPinch.resolveAnchor = { [weak self] point in
+                guard let layout = self?.itemLayout else { return nil }
+                let stride = max(1, layout.itemSize + layout.verticalSpacing)
+                let search = layout.searchHeight
+                let row = Int(floor((point.y - layout.containerInsets.top - search) / stride))
+                let col = Int(floor((point.x - layout.containerInsets.left) / stride))
+                let index = row * layout.itemsPerRow + col
+                guard row >= 0, col >= 0, col < layout.itemsPerRow, index < layout.itemCount else { return nil }
+                let offset = (point.y - layout.frame(at: index).minY - search) / max(1, layout.itemSize)
+                return { [weak self] in
+                    guard let layout = self?.itemLayout, index < layout.itemCount else { return nil }
+                    return layout.frame(at: index).minY + layout.searchHeight + offset * layout.itemSize
+                }
+            }
+            self.gridPinch.refresh = { [weak self] in self?.state?.updated(transition: .immediate) }
             
             self.addSubview(self.clippingView)
             
@@ -578,12 +603,21 @@ public final class GifPagerContentComponent: Component {
         
         @objc private func tapGesture(_ recognizer: UITapGestureRecognizer) {
             if case .ended = recognizer.state {
-                if let component = self.component, let item = self.item(atPoint: recognizer.location(in: self)), let itemView = self.visibleItemLayers[.media(item.file.media.fileId)] {
+                if let component = self.component, let item = self.item(atPoint: recognizer.location(in: self)), let itemView = self.visibleItemLayers[Self.key(for: item)] {
                     component.inputInteraction.performItemAction(item, self, self.scrollView.convert(itemView.frame, to: self))
                 }
             }
         }
         
+        private let favoriteVideoEmptyLabel = UILabel()
+
+        private static func key(for item: Item) -> ItemKey {
+            if let id = item.sourceMessageId {
+                return .message(id)
+            }
+            return .media(item.file.media.fileId)
+        }
+
         private func item(atPoint point: CGPoint) -> Item? {
             let localPoint = self.convert(point, to: self.scrollView)
             
@@ -736,7 +770,7 @@ public final class GifPagerContentComponent: Component {
                     let itemId: ItemKey
                     if index < component.items.count {
                         item = component.items[index]
-                        itemId = .media(component.items[index].file.media.fileId)
+                        itemId = Self.key(for: component.items[index])
                     } else if component.isLoading || component.loadMoreToken != nil {
                         itemId = .placeholder(index)
                     } else {
@@ -818,6 +852,10 @@ public final class GifPagerContentComponent: Component {
                     
                     //itemTransition.setFrame(layer: itemLayer, frame: itemFrame)
                     itemLayer.bounds = CGRect(origin: CGPoint(), size: itemFrame.size)
+                    if component.favoriteVideoEmptyText != nil {
+                        itemLayer.cornerRadius = itemFrame.width * 0.5
+                        itemLayer.masksToBounds = true
+                    }
                     itemTransition.setPosition(layer: itemLayer, position: itemFrame.center)
                     
                     itemLayer.isVisibleForAnimations = true
@@ -882,6 +920,26 @@ public final class GifPagerContentComponent: Component {
             
             transition.setFrame(view: self.clippingView, frame: CGRect(origin: CGPoint(), size: CGSize(width: backgroundFrame.width, height: max(0.0, backgroundFrame.height - bottomPanelHeight))))
         }
+
+        private func updateEdgeWarp(size: CGSize, isEnabled: Bool, transition: ComponentTransition) {
+            if isEnabled, size.height >= 50.0 {
+                let warpView: WarpView
+                if let current = self.edgeWarpView {
+                    warpView = current
+                } else {
+                    warpView = WarpView(frame: CGRect(origin: .zero, size: size))
+                    self.scrollClippingView.addSubview(warpView)
+                    warpView.contentView.addSubview(self.scrollView)
+                    self.edgeWarpView = warpView
+                }
+                transition.setFrame(view: warpView, frame: CGRect(origin: .zero, size: size))
+                warpView.update(size: size, topInset: 0.0, warpHeight: 50.0, transition: transition)
+            } else if let warpView = self.edgeWarpView {
+                self.scrollClippingView.addSubview(self.scrollView)
+                warpView.removeFromSuperview()
+                self.edgeWarpView = nil
+            }
+        }
         
         func update(component: GifPagerContentComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
             var contentReset = false
@@ -893,6 +951,8 @@ public final class GifPagerContentComponent: Component {
             let keyboardChildEnvironment = environment[EntityKeyboardChildEnvironment.self].value
             
             self.component = component
+            self.state = state
+            self.gridPinch.key = component.favoriteVideoEmptyText == nil ? "gif" : "videos"
             self.theme = keyboardChildEnvironment.theme
             
             let pagerEnvironment = environment[PagerComponentChildEnvironment.self].value
@@ -912,23 +972,43 @@ public final class GifPagerContentComponent: Component {
             let shimmerForegroundColor = keyboardChildEnvironment.theme.list.itemBlocksBackgroundColor.withMultipliedAlpha(0.15)
             self.standaloneShimmerEffect.update(background: shimmerBackgroundColor, foreground: shimmerForegroundColor)
             
+            let isFavoriteVideo = component.favoriteVideoEmptyText != nil
+            let padding: CGFloat = isFavoriteVideo ? 14.0 : 0.0
             let itemLayout = ItemLayout(
                 width: availableSize.width,
-                containerInsets: UIEdgeInsets(top: pagerEnvironment.containerInsets.top, left: pagerEnvironment.containerInsets.left, bottom: pagerEnvironment.containerInsets.bottom, right: pagerEnvironment.containerInsets.right),
-                itemCount: component.items.count
+                containerInsets: UIEdgeInsets(top: pagerEnvironment.containerInsets.top + padding, left: pagerEnvironment.containerInsets.left + padding, bottom: pagerEnvironment.containerInsets.bottom, right: pagerEnvironment.containerInsets.right + padding),
+                itemCount: component.items.count,
+                gridStep: self.gridPinch.step, isFavoriteVideo: isFavoriteVideo
             )
+            if let emptyText = component.favoriteVideoEmptyText, component.items.isEmpty {
+                if self.favoriteVideoEmptyLabel.superview == nil {
+                    self.clippingView.addSubview(self.favoriteVideoEmptyLabel)
+                }
+                self.favoriteVideoEmptyLabel.text = emptyText
+                self.favoriteVideoEmptyLabel.font = UIFont.preferredFont(forTextStyle: .subheadline)
+                self.favoriteVideoEmptyLabel.adjustsFontForContentSizeCategory = true
+                self.favoriteVideoEmptyLabel.textAlignment = .center
+                self.favoriteVideoEmptyLabel.numberOfLines = 0
+                self.favoriteVideoEmptyLabel.textColor = keyboardChildEnvironment.theme.chat.inputPanel.secondaryTextColor
+                let inset = pagerEnvironment.containerInsets
+                self.favoriteVideoEmptyLabel.frame = CGRect(x: inset.left + 24.0, y: inset.top, width: max(0.0, availableSize.width - inset.left - inset.right - 48.0), height: max(0.0, availableSize.height - inset.top - inset.bottom))
+            } else {
+                self.favoriteVideoEmptyLabel.removeFromSuperview()
+            }
             self.itemLayout = itemLayout
             
             self.ignoreScrolling = true
             let scrollOriginY: CGFloat = 0.0
             let scrollSize = CGSize(width: availableSize.width, height: availableSize.height)
             
+            self.updateEdgeWarp(size: scrollSize, isEnabled: isFavoriteVideo && !component.items.isEmpty && !UIAccessibility.isReduceMotionEnabled, transition: transition)
             transition.setPosition(view: self.scrollView, position: CGPoint(x: 0.0, y: scrollOriginY))
             self.scrollView.bounds = CGRect(origin: self.scrollView.bounds.origin, size: scrollSize)
             
             if self.scrollView.contentSize != itemLayout.contentSize {
                 self.scrollView.contentSize = itemLayout.contentSize
             }
+            self.gridPinch.restorePosition(in: self.scrollView)
             if self.scrollView.verticalScrollIndicatorInsets != pagerEnvironment.containerInsets {
                 self.scrollView.verticalScrollIndicatorInsets = pagerEnvironment.containerInsets
             }

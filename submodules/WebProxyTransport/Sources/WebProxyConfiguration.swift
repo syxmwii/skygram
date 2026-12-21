@@ -3,6 +3,21 @@ import Foundation
 
 public struct WebProxyConfiguration: Equatable, Hashable {
     public static let port: UInt16 = 443
+    // Keep the existing WEB record format. Only an explicit wss:// address in
+    // the editor selects a binary TProxy v1 endpoint instead of the web bridge.
+    public static let socketMarker = "nortgram-wss-v1"
+    public static func socketAddress(host: String, path: String) -> String? {
+        guard path == socketMarker || path.hasPrefix(socketMarker + "/") else { return nil }
+        return "wss://" + host + path.dropFirst(socketMarker.count)
+    }
+
+    public static func editorAddress(_ text: String) -> (host: String, path: String)? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.lowercased().hasPrefix("wss://") else { return canonicalAddress(value) }
+        guard let (host, path) = canonicalAddress(String(value.dropFirst(6))),
+              let marked = canonicalPath(path.isEmpty ? socketMarker : socketMarker + "/" + path) else { return nil }
+        return (host, marked)
+    }
     public static let maximumPathLength = 128
 
     public let host: String
@@ -107,6 +122,7 @@ public struct WebProxyConfiguration: Equatable, Hashable {
         guard !trimmed.isEmpty,
               !trimmed.contains("/"),
               !trimmed.contains("@"),
+              !trimmed.contains("?"), !trimmed.contains("#"), !trimmed.contains("%"),
               !trimmed.contains(":"),
               let components = URLComponents(string: "https://\(trimmed)"),
               components.user == nil,

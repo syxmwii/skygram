@@ -88,7 +88,8 @@ func textInputAccessoryPanel(
             context: context,
             contents: .edit(ChatInputMessageAccessoryPanel.Contents.Edit(
                 id: editMessage.messageId,
-                message: nil
+                message: nil,
+                albumPhotoText: AlbumPhotoReplyStore.shared.text(for: editMessage.messageId)
             )),
             chatPeerId: chatPresentationInterfaceState.chatLocation.peerId,
             action: { _ in
@@ -240,7 +241,8 @@ func textInputAccessoryPanel(
                     id: replyMessageSubject.messageId,
                     quote: replyMessageSubject.quote,
                     innerSubject: replyMessageSubject.innerSubject,
-                    message: nil
+                    message: nil,
+                    albumPhotoText: AlbumPhotoReplyStore.shared.text(for: replyMessageSubject.messageId)
                 )),
                 chatPeerId: chatPeerId,
                 action: { sourceView in

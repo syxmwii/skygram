@@ -873,7 +873,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     private var cancelSendButton: HighlightableButtonNode?
     private var cancelSendIds: [MessageId] = []
     private var swipeToReplyNode: ChatMessageSwipeToReplyNode?
-    private var swipeToReplyFeedback: HapticFeedback?
     
     private var nameAvatarNode: AvatarNode?
     private var nameNode: TextNode?
@@ -924,6 +923,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     private var contentContainersWrapperNode: ASDisplayNode
     private var contentContainers: [ContentContainer] = []
+    /// The photo of an album whose menu is open (the message it belongs to), when there is one.
+    private var contextFocusedPhotoStableId: UInt32?
+    /// The glass layers over the photos of the album while the menu of one photo of it is open.
+    private var albumPhotoOverlays: [UInt32: AlbumPhotoGlassOverlay] = [:]
+    /// While the actions of the whole album are shown, every photo of it is active.
+    private var contextAlbumAllActive: Bool = false
     public private(set) var contentNodes: [ChatMessageBubbleContentNode] = [] {
         didSet {
             for case let contentNode as ChatMessageTransferBubbleContentNode in oldValue {
@@ -1138,6 +1143,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                             }
                         }
                     }
+                    // The photo of an album that the menu is about; the other photos of the album are dimmed while the menu is open.
+                    if !openContextMenu.selectAll, case let .group(messages) = item.content, messages.count > 1, tapMessage.groupingKey != nil, tapMessage.effectiveMedia.contains(where: { $0 is TelegramMediaImage }) {
+                        strongSelf.contextFocusedPhotoStableId = tapMessage.stableId
+                    } else {
+                        strongSelf.contextFocusedPhotoStableId = nil
+                    }
                     item.controllerInteraction.openMessageContextMenu(tapMessage, openContextMenu.selectAll, strongSelf, openContextMenu.subFrame, gesture, nil)
                 }
             }
@@ -1180,6 +1191,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             guard let self, let item = self.item else {
                 return
             }
+            self.updateAlbumPhotoFocus(isExtractedToContextPreview: isExtractedToContextPreview, transition: transition)
             for contentNode in self.contentNodes {
                 contentNode.willUpdateIsExtractedToContextPreview(isExtractedToContextPreview)
             }
@@ -1205,6 +1217,20 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
             
             if !isExtractedToContextPreview {
+                // The menu is gone: nothing is dimmed any more, whatever happened to the animation.
+                self.contextFocusedPhotoStableId = nil
+                self.contextAlbumAllActive = false
+                for contentNode in self.contentNodes where contentNode is ChatMessageMediaBubbleContentNode {
+                    contentNode.alpha = 1.0
+                    contentNode.layer.sublayerTransform = CATransform3DIdentity
+                    contentNode.layer.cornerRadius = 0.0
+                    contentNode.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+                    contentNode.clipsToBounds = false
+                }
+                for overlay in self.albumPhotoOverlays.values {
+                    overlay.removeFromSuperview()
+                }
+                self.albumPhotoOverlays.removeAll()
                 if let item = self.item {
                     item.controllerInteraction.forceUpdateWarpContents()
                 }
@@ -1515,6 +1541,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         self.view.addGestureRecognizer(ayuGlassRecognizer)
         
         let recognizer = TapLongTapOrDoubleTapGestureRecognizer(target: self, action: #selector(self.tapLongTapOrDoubleTapGesture(_:)))
+        recognizer.doubleTapHold = { [weak self] point, recognizer in
+            guard let self, let item = self.item, !item.content.isInSelection, self.contentFrame().contains(point) else { return false }
+            return item.controllerInteraction.nortGramHoldReaction?(item.message, point, recognizer) ?? false
+        }
         recognizer.tapActionAtPoint = { [weak self] point in
             if let strongSelf = self {
                 if let item = strongSelf.item, let subject = item.associatedData.subject, case let .messageOptions(_, _, info) = subject {
@@ -8543,7 +8573,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         item.controllerInteraction.openRankInfo(EnginePeer(peer), role, rank)
     }
     
-    private var playedSwipeToReplyHaptic = false
     /// A secondary click at `point`: the bubble's own recognizer's, or one a content node took itself
     /// (`ChatMessageBubbleContentNode.secondaryTap`).
     private func secondaryTapped(at point: CGPoint, recognizer: TapLongTapOrDoubleTapGestureRecognizer?) {
@@ -8578,12 +8607,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         switch recognizer.state {
             case .began:
                 self.beginSkygramSwipe()
-                self.playedSwipeToReplyHaptic = false
                 self.currentSwipeToReplyTranslation = 0.0
-                if self.swipeToReplyFeedback == nil {
-                    self.swipeToReplyFeedback = HapticFeedback()
-                    self.swipeToReplyFeedback?.prepareImpact()
-                }
                 self.item?.controllerInteraction.cancelInteractiveKeyboardGestures()
                 // The swipe takes the touch from the long press, as a scroll does (`willBeginDragging` cancels the
                 // rows' context gestures): the reply beginning does not fail the context gesture, which otherwise opens
@@ -8642,21 +8666,14 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                         swipeToReplyNode.updateAbsoluteRect(mappedRect, within: containerSize)
                     }
                     
-                    self.updateSkygramSwipe(swipeToReplyNode, vertical: translation.y, progress: abs(translation.x) / swipeOffset, feedback: self.swipeToReplyFeedback, triggered: &self.playedSwipeToReplyHaptic)
+                    self.updateSkygramSwipe(swipeToReplyNode, translation: recognizer.translation(in: self.view), threshold: swipeOffset)
                 }
             case .cancelled, .failed, .ended:
-                self.swipeToReplyFeedback = nil
-                
-                let translation = recognizer.translation(in: self.view)
-                let gestureRecognized: Bool
-                if recognizer.allowBothDirections {
-                    gestureRecognized = abs(translation.x) > swipeOffset
-                } else {
-                    gestureRecognized = translation.x < -swipeOffset
-                }
-                if case .ended = recognizer.state, gestureRecognized {
-                    self.finishSkygramSwipe(canReply: self.currentSwipeAction == .reply)
-                }
+                self.finishSkygramSwipe(
+                    ended: recognizer.state == .ended && self.currentSwipeAction == .reply,
+                    horizontal: recognizer.translation(in: self.view).x, threshold: swipeOffset,
+                    allowBothDirections: recognizer.allowBothDirections
+                )
                 var bounds = self.bounds
                 let previousBounds = bounds
                 bounds.origin.x = 0.0
@@ -8665,14 +8682,18 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 let previousShadowBounds = shadowBounds
                 shadowBounds.origin.x = 0.0
                 self.shadowNode.bounds = shadowBounds
-                self.layer.animateBounds(from: previousBounds, to: bounds, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring)
+                if self.skygramAnimateSwipe {
+                    self.layer.animateBounds(from: previousBounds, to: bounds, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring)
+                }
 
-                self.updateAttachedAvatarNodeOffset(offset: 0.0, transition: .animated(duration: 0.3, curve: .spring))
+                self.updateAttachedAvatarNodeOffset(offset: 0.0, transition: self.skygramAnimateSwipe ? .animated(duration: 0.3, curve: .spring) : .immediate)
 
-                self.shadowNode.layer.animateBounds(from: previousShadowBounds, to: shadowBounds, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring)
+                if self.skygramAnimateSwipe {
+                    self.shadowNode.layer.animateBounds(from: previousShadowBounds, to: shadowBounds, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring)
+                }
                 if let swipeToReplyNode = self.swipeToReplyNode {
                     self.swipeToReplyNode = nil
-                    if !self.skygramAnimateSwipe {
+                    if !self.skygramAnimateSwipe || swipeToReplyNode.isHidden {
                         swipeToReplyNode.removeFromSupernode()
                         return
                     }
@@ -9004,6 +9025,126 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
     }
     
+    /// The photo of this album that is under a point (in window coordinates), when there is one; the album may be lifted out of the chat
+    /// by a context menu at the time, and the point is where the finger is.
+    public func albumPhotoMessage(atWindowPoint point: CGPoint) -> Message? {
+        for contentNode in self.contentNodes where contentNode is ChatMessageMediaBubbleContentNode {
+            guard let message = contentNode.item?.message, message.effectiveMedia.contains(where: { $0 is TelegramMediaImage }) else {
+                continue
+            }
+            if contentNode.view.convert(contentNode.bounds, to: nil).contains(point) {
+                // Not when something else (the menu) is over that part of the photo.
+                if let window = self.view.window, let hitView = window.hitTest(point, with: nil) {
+                    var currentView: UIView? = hitView
+                    while let view = currentView {
+                        if view.asyncdisplaykit_node is ContextControllerActionsStackNode {
+                            return nil
+                        }
+                        currentView = view.superview
+                    }
+                }
+                return message
+            }
+        }
+        return nil
+    }
+
+    /// Makes every photo of the album active (the actions of the whole album are shown), or the open one alone again.
+    public func setAlbumPhotosAllActive(_ active: Bool) {
+        guard self.contextFocusedPhotoStableId != nil, self.contextAlbumAllActive != active else {
+            return
+        }
+        self.contextAlbumAllActive = active
+        self.updateAlbumPhotoFocus(isExtractedToContextPreview: true, transition: .animated(duration: 0.3, curve: .easeInOut))
+    }
+
+    /// The views of the photos of this album, so that a touch on one of them can be watched where it lands.
+    public func albumPhotoTileViews() -> [UIView] {
+        return self.contentNodes.filter { $0 is ChatMessageMediaBubbleContentNode }.map { $0.view }
+    }
+
+    /// Moves the highlight of an open menu to another photo of the album.
+    public func focusAlbumPhoto(stableId: UInt32) {
+        self.contextFocusedPhotoStableId = stableId
+        self.updateAlbumPhotoFocus(isExtractedToContextPreview: true, transition: .animated(duration: 0.2, curve: .easeInOut))
+    }
+
+    /// While the menu of one photo of an album is open, the other photos of the album are a little transparent, so the photo it is about
+    /// stands out.
+    private func updateAlbumPhotoFocus(isExtractedToContextPreview: Bool, transition: ContainedViewLayoutTransition) {
+        guard let focusedStableId = self.contextFocusedPhotoStableId else {
+            return
+        }
+        // Where the photos are, to give the veil over each the same rounded corners as the album has: only the corners of the album itself.
+        var albumFrame = CGRect.null
+        for contentNode in self.contentNodes where contentNode is ChatMessageMediaBubbleContentNode {
+            albumFrame = albumFrame.union(contentNode.view.convert(contentNode.bounds, to: self.mainContextSourceNode.contentNode.view))
+        }
+        let hasContentBelow = self.contentNodes.contains(where: { !($0 is ChatMessageMediaBubbleContentNode) })
+        let cornerRadius: CGFloat = self.item?.presentationData.chatBubbleCorners.mainRadius ?? 16.0
+
+        for contentNode in self.contentNodes where contentNode is ChatMessageMediaBubbleContentNode {
+            guard let stableId = contentNode.item?.message.stableId else {
+                continue
+            }
+            let isFocused = isExtractedToContextPreview && stableId == focusedStableId
+            let fadeTransition: ContainedViewLayoutTransition = transition.isAnimated ? .animated(duration: isExtractedToContextPreview ? 0.3 : 0.2, curve: .easeInOut) : .immediate
+
+            // The photos that are not open are under a veil of glass.
+            let overlay: AlbumPhotoGlassOverlay
+            if let current = self.albumPhotoOverlays[stableId] {
+                overlay = current
+            } else {
+                overlay = AlbumPhotoGlassOverlay()
+                contentNode.view.addSubview(overlay)
+                self.albumPhotoOverlays[stableId] = overlay
+            }
+            overlay.frame = contentNode.bounds
+            let tileFrame = contentNode.view.convert(contentNode.bounds, to: self.mainContextSourceNode.contentNode.view)
+            var maskedCorners: CACornerMask = []
+            let tolerance: CGFloat = 1.0
+            let atLeft = abs(tileFrame.minX - albumFrame.minX) < tolerance
+            let atRight = abs(tileFrame.maxX - albumFrame.maxX) < tolerance
+            let atTop = abs(tileFrame.minY - albumFrame.minY) < tolerance
+            let atBottom = abs(tileFrame.maxY - albumFrame.maxY) < tolerance && !hasContentBelow
+            if atLeft && atTop {
+                maskedCorners.insert(.layerMinXMinYCorner)
+            }
+            if atRight && atTop {
+                maskedCorners.insert(.layerMaxXMinYCorner)
+            }
+            if atLeft && atBottom {
+                maskedCorners.insert(.layerMinXMaxYCorner)
+            }
+            if atRight && atBottom {
+                maskedCorners.insert(.layerMaxXMaxYCorner)
+            }
+            overlay.update(cornerRadius: cornerRadius, maskedCorners: maskedCorners)
+            fadeTransition.updateAlpha(layer: overlay.veil.layer, alpha: isExtractedToContextPreview && !isFocused && !self.contextAlbumAllActive ? 1.0 : 0.0, beginWithCurrentState: true)
+
+            // The open photo is zoomed a little inside its own frame. The photo is cut off at the frame, with the corners the album has,
+            // so the grid and the outline of the album do not change; and it goes back the same way, from wherever it is when the
+            // finger moves on, so that nothing jumps.
+            if isExtractedToContextPreview {
+                contentNode.clipsToBounds = true
+                contentNode.layer.cornerRadius = maskedCorners.isEmpty ? 0.0 : cornerRadius
+                contentNode.layer.maskedCorners = maskedCorners.isEmpty ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner] : maskedCorners
+            }
+            let zoomTransition: ContainedViewLayoutTransition = transition.isAnimated ? .animated(duration: 0.45, curve: .spring) : .immediate
+            zoomTransition.updateSublayerTransformScale(node: contentNode, scale: isFocused && !self.contextAlbumAllActive ? 1.06 : 1.0, beginWithCurrentState: true)
+        }
+    }
+
+    /// The view and the rectangle of one photo of this album, which the card of that photo opens from and returns to.
+    public func albumPhotoSource(stableId: UInt32) -> (UIView, CGRect)? {
+        for contentNode in self.contentNodes where contentNode is ChatMessageMediaBubbleContentNode {
+            if contentNode.item?.message.stableId == stableId {
+                return (contentNode.view, contentNode.bounds)
+            }
+        }
+        return nil
+    }
+
     override public func getMessageContextSourceNode(stableId: UInt32?) -> ContextExtractedContentContainingNode? {
         if self.contentContainers.count > 1 {
             return self.contentContainers.first(where: { $0.contentMessageStableId == stableId })?.sourceNode ?? self.mainContextSourceNode
@@ -9761,4 +9902,38 @@ private func bubblelessPanePath(size: CGSize, radii: ChatMessageBubblelessCorner
     path.addArc(tangent1End: CGPoint(x: 0.0, y: 0.0), tangent2End: CGPoint(x: topLeft, y: 0.0), radius: topLeft)
     path.closeSubpath()
     return path
+}
+
+/// The glass over one photo of an album: a light veil when the photo is not the open one.
+private final class AlbumPhotoGlassOverlay: UIView {
+    let veil = UIView()
+
+    init() {
+        super.init(frame: CGRect())
+        self.isUserInteractionEnabled = false
+        self.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+
+        self.veil.isUserInteractionEnabled = false
+        self.veil.backgroundColor = UIColor(white: 1.0, alpha: 0.45)
+        self.veil.layer.borderWidth = 0.5
+        self.veil.layer.borderColor = UIColor(white: 1.0, alpha: 0.5).cgColor
+        self.veil.alpha = 0.0
+        self.veil.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        self.addSubview(self.veil)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        self.veil.frame = self.bounds
+    }
+
+    func update(cornerRadius: CGFloat, maskedCorners: CACornerMask) {
+        self.veil.layer.cornerRadius = maskedCorners.isEmpty ? 0.0 : cornerRadius
+        self.veil.layer.maskedCorners = maskedCorners
+        self.veil.clipsToBounds = true
+    }
 }

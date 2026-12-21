@@ -28,6 +28,48 @@ class ChatFeatures(unittest.TestCase):
             path.write_text(text)
             subprocess.run([swift, str(path)], check=True, timeout=30)
 
+    def test_swipe_rail_thresholds_and_motion(self):
+        rail = source("submodules/TelegramUI/Components/Chat/ChatMessageSwipeToReplyNode/Sources/ChatSwipeSelection.swift")
+        self.run_swift(rail + """
+for threshold: CGFloat in [45, 60] {
+    var gesture = ChatSwipeSelection()
+    func move(_ distance: CGFloat, _ y: CGFloat) {
+        gesture.update(translation: CGPoint(x: -distance, y: y), threshold: threshold)
+    }
+    move(threshold - 1, -70)
+    precondition(!gesture.isOpen)
+    precondition(gesture.releasedIndex(ended: true, horizontal: 100, threshold: threshold) == nil)
+    move(threshold, 40)
+    precondition(gesture.isOpen && gesture.offset == 0)
+    for (dy, expected) in [(13, 0), (14, 1), (8, 1), (7, 0), (-14, -1), (-8, -1), (-7, 0), (-20, -1), (20, 1)] {
+        move(threshold + 10, 40 + CGFloat(dy))
+        precondition(gesture.offset == expected)
+        precondition(gesture.releasedIndex(ended: true, horizontal: -threshold, threshold: threshold) == expected + 1)
+    }
+    precondition(gesture.releasedIndex(ended: false, horizontal: -100, threshold: threshold) == nil)
+    precondition(gesture.releasedIndex(ended: true, horizontal: -threshold + 7, threshold: threshold) == nil)
+    move(threshold - 6, 60)
+    precondition(gesture.isOpen && gesture.offset == 1)
+    move(threshold - 7, 60)
+    precondition(!gesture.isOpen && gesture.offset == 0)
+    move(threshold, -90)
+    precondition(gesture.isOpen && gesture.offset == 0)
+}
+precondition(ChatSwipeMotion.growth(at: 0) == .zero)
+precondition(ChatSwipeMotion.growth(at: 0.26).height > 1)
+precondition(ChatSwipeMotion.growth(at: 1) == CGSize(width: 1, height: 1))
+precondition(ChatSwipeMotion.pulse(at: 0.6) == 0)
+for hz in [60, 120] {
+    var previousWidth: CGFloat = 0
+    for frame in 0...hz {
+        let sample = ChatSwipeMotion.growth(at: Double(frame) / Double(hz))
+        precondition(sample.width >= previousWidth && sample.width <= 1)
+        precondition(sample.height >= 0 && sample.height < 1.13)
+        previousWidth = sample.width
+    }
+}
+""")
+
     def test_native_wall_panes(self):
         base = "submodules/TelegramUI/Components/PeerInfo/PeerInfoPaneNode/Sources/"
         panes = source(base + "PeerInfoPaneNode.swift")
@@ -334,6 +376,94 @@ for (frame, top, panel) in cases {
     if panel == 756 { precondition(layout.preview == frame) }
 }
 precondition(videoMessageCameraZoomLayout(preview: CGRect(x: 0, y: 0, width: 300, height: 300), topY: 24, panelTop: 140) == nil)
+""")
+
+    def test_round_zoom_hardware_limit_and_ramp(self):
+        src = source("submodules/Camera/Sources/RoundVideoZoom.swift")
+        code = src[src.index("public func roundVideoZoomLimit"):src.index("public func roundVideoMaximumZoom")]
+        code += src[src.index("public func roundVideoRampRate"):]
+        self.run_swift("import Foundation\n" + code + """
+precondition(roundVideoZoomLimit(available: 61, threshold: 1, lenses: []) == 3)
+precondition(roundVideoZoomLimit(available: 61, threshold: 2, lenses: [1, 5]) == 5)
+precondition(roundVideoZoomLimit(available: 1.8, threshold: 6, lenses: [3]) == 1.8)
+precondition(roundVideoZoomLimit(available: 61, threshold: 60, lenses: [1, 3]) == 5)
+precondition(roundVideoRampRate(from: 1, to: 2) == roundVideoRampRate(from: 2, to: 1))
+precondition(roundVideoRampRate(from: 1, to: 5) > roundVideoRampRate(from: 1, to: 2))
+""")
+
+    def test_subtitle_files_and_seek(self):
+        src = source("submodules/GalleryUI/Sources/Items/NortGramSubtitles.swift")
+        code = src[src.index("struct NortGramCue"):src.index("final class NortGramSubtitles")]
+        self.run_swift("import Foundation\n" + code + r'''
+let cues = NortGramCue.parse("WEBVTT\r\n\r\n00:03.200 --> 00:04.000 align:start\r\nB\r\n\r\n1\r\n00:00:01,000 --> 00:00:02,300\r\n<b>А</b>\r\nЕщё\r\n\r\n00:99.000 --> 01:02.000\r\nBad")
+precondition(cues.count == 2)
+precondition(NortGramCue.active(cues, at: 0.99) == nil)
+precondition(NortGramCue.active(cues, at: 3.2) == "B")
+precondition(NortGramCue.active(cues, at: 1.0) == "А\nЕщё")
+precondition(NortGramCue.active(cues, at: 2.3) == nil)
+precondition(NortGramCue.active([], at: 100) == nil)
+''')
+
+    def test_inline_values_and_entity_exclusions(self):
+        src = source("submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift")
+        code = src[src.index("private enum NortGramInlineValue"):]
+        self.run_swift("""
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+struct MessageTextEntity { let range: Range<Int> }
+typealias UIColor = String
+extension NSAttributedString.Key {
+    static let foregroundColor = Self("color")
+    static let underlineStyle = Self("underline")
+}
+enum NSUnderlineStyle: Int { case single = 1 }
+""" + code + """
+func result(_ text: String) -> String {
+    var output = ""
+    NortGramInlineValue.convert(text, russian: true) { output = $0 }
+    return output
+}
+precondition(result("10 km").contains("мили"))
+precondition(result("32 °F").contains("0 °C"))
+precondition(result("12:30 МСК").contains("→"))
+precondition(result("25:10 UTC").isEmpty)
+let key = NortGramInlineValue.key
+let input = NSAttributedString(string: "12 кг · 40 EUR · $15")
+let out = NortGramInlineValue.decorate(input, color: "red", entities: [MessageTextEntity(range: 0..<5)])
+precondition(out.attribute(key, at: 1, effectiveRange: nil) == nil)
+precondition(out.attribute(key, at: 8, effectiveRange: nil) as? String == "40 EUR")
+precondition(out.attribute(key, at: 18, effectiveRange: nil) as? String == "$15")
+""")
+
+    def test_material_tones(self):
+        src = source("Swiftgram/SGSimpleSettings/Sources/ThemeTokensPresets.swift")
+        code = src[src.index("struct DesignTonalPalette"):src.index("enum ThemeTokensPresets")]
+        self.run_swift("""
+import Foundation
+struct UIColor {
+    let red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat
+    func getRed(_ r: inout CGFloat, green g: inout CGFloat, blue b: inout CGFloat, alpha a: inout CGFloat) {
+        r = red; g = green; b = blue; a = alpha
+    }
+    var luminance: Double {
+        func linear(_ v: CGFloat) -> Double { v < 0.04045 ? Double(v / 12.92) : pow(Double((v + 0.055) / 1.055), 2.4) }
+        return linear(red) * 0.2126 + linear(green) * 0.7152 + linear(blue) * 0.0722
+    }
+}
+""" + code + """
+for seed in [UIColor(red: 0.1, green: 0.4, blue: 1, alpha: 1), UIColor(red: 0.8, green: 0.9, blue: 0.1, alpha: 1)] {
+    let p = DesignTonalPalette(seed: seed, chroma: 1.7)
+    var prev = -1.0
+    for i in 0...100 {
+        let l = p.tone(CGFloat(i)).luminance
+        precondition(l > prev)
+        prev = l
+    }
+    precondition(1.05 / (p.tone(40).luminance + 0.05) > 4.5)
+    precondition((p.tone(80).luminance + 0.05) / (p.tone(20).luminance + 0.05) > 4.5)
+}
 """)
 
     def test_nortgram_zoom(self):
@@ -709,6 +839,74 @@ precondition(Message(author: bot, ayuHistory: History(deletedAt: 1)).isDeletedBo
         precondition(summary(["reasoning_summary": String(repeating: "a", count: 1500)])?.count == 1200)
         """)
 
+    def test_assistant_web_suggestion_policy(self):
+        self.run_swift(source("Swiftgram/SGSettingsUI/Sources/NortGramWebSearch.swift") + r"""
+typealias Web = NortGramWebSearch
+for query in ["Какая погода завтра в Москве?", "Кто сейчас президент Франции?", "Какие последние новости науки?", "What is the current price of gold?"] {
+    precondition(Web.requiresFreshFacts(query), query)
+}
+for query in ["Как решить уравнение?", "Напиши рассказ про завтра", "Что в моих сообщениях сегодня?", "Погода в Калининграде без интернета", "Кто сейчас @anna?", "What's my current balance?"] {
+    precondition(!Web.requiresFreshFacts(query), query)
+}
+for input in ["user@example.org", "Сколько денег на карте 4111111111111111?", "API_KEY=secret", "пароль: test", "Кто я?\nсекрет", "What is https://example.org", "Без поиска скажи курс доллара"] {
+    precondition(!Web.canSuggest(input), input)
+}
+precondition(Web.canSuggest("Что такое фермион?"))
+precondition(Web.requested(by: "  [[WEB_SEARCH]]\n"))
+precondition(Web.requested(by: "Я не уверен, что эта информация ещё актуальна."))
+precondition(Web.requested(by: "I don't know how recently that changed."))
+precondition(!Web.requested(by: "Ответ из примера [[WEB_SEARCH]]"))
+precondition(!Web.requested(by: "[[WEB_SEARCH: ask something else]]"))
+precondition(!Web.requested(by: "Земля вращается вокруг Солнца."))
+""")
+
+    def test_telegram_structured_tools(self):
+        self.run_swift(source("Swiftgram/SGSettingsUI/Sources/NortGramTelegramCommand.swift") + r"""
+typealias C = NortGramTelegramCommand
+func route(_ text: String) -> C? { C.parse(text, contextual: true) }
+precondition(route("Покажи мне непрочитанные чаты") == .unreadList)
+precondition(route("Можешь показать настройки оформления?") == .settings(.appearance))
+precondition(route("Покажи мои локальные папки") == .localFolders)
+precondition(route("Отправь свой последний ответ @friend") == .sendPrevious("@friend"))
+precondition(route("Отправь свой последний ответ в Избранное") == .sendPrevious("@me"))
+precondition(route("Скажи @friend, что уже еду") == .peer(.send("уже еду"), "@friend"))
+precondition(route("Не отправляй свой ответ @friend") == nil)
+precondition(route("Отправь свой ответ @friend и @other") == .invalid)
+precondition(route("Удали мой аккаунт Telegram") == .unavailable)
+let args = #"{"action":"send","target":"@friend","value":"ОК"}"#
+let call: [String: Any] = ["type": "function", "function": ["name": "telegram_action", "arguments": args]]
+precondition(JSONSerialization.isValidJSONObject(C.toolDefinition))
+precondition(C.arguments(["tool_calls":[call]]) == args)
+precondition(C.arguments(["tool_calls":[call,call]]) == nil)
+precondition(C.arguments(["tool_calls":[["function":["name":"other","arguments":args]]]]) == nil)
+precondition(C.arguments(["content":args]) == nil)
+let fence = String(repeating: String(UnicodeScalar(96)!), count: 3)
+let wrapped = fence + "json\n" + args + "\n" + fence
+precondition(C.proposal(wrapped, request: "Отправь @friend: ОК") == .peer(.send("ОК"), "@friend"))
+precondition(C.proposal("Готово! " + wrapped, request: "Отправь @friend: ОК") == .invalid)
+precondition(C.proposal(args, request: "Отправь @other: ОК") == .invalid)
+precondition(C.proposal(args, request: "Отправь @friend: НЕТ") == .invalid)
+precondition(C.proposal(#"{"action":"sendPrevious","target":"@friend","value":""}"#, request: "Напиши @friend") == .invalid)
+""")
+
+    def test_assistant_scoped_tools_and_rendering(self):
+        ai = source("Swiftgram/SGSettingsUI/Sources/AyuGramAssistant.swift")
+        action = ai.split("func nortGramInterpretTelegramRequest(", 1)[1].split("enum AyuGramAssistantPreferences", 1)[0]
+        self.assertIn('body["tools"]', action)
+        self.assertNotIn("chat.messages", action)
+        self.assertIn("!$0.failed && !$0.localOnly", ai)
+        self.assertIn("chat.messages.filter({ !$0.localOnly })", ai)
+        self.assertIn("makeAssistantMessageItem(", ai)
+        self.assertIn("makeMediaPickerScreen(", ai)
+        self.assertIn("ChatInputDictationModels.makeMessageTranscriber", ai)
+        self.assertIn("TelegramMediaFileAttribute.Audio(isVoice: true", ai)
+        self.assertIn("self.photoSelection == selection", ai)
+        continuation = ai.split("private func runWebSearch(", 1)[1].split("private func runImage(", 1)[0]
+        start = continuation.split("if !continued {", 1)[1].split("self.requestStatus", 1)[0]
+        self.assertIn("self.field.text =", start)
+        self.assertIn("outgoing: true", start)
+        self.assertEqual(continuation.count("outgoing: true"), 1)
+
     def test_web_search_scope_and_sources(self):
         folder = "Swiftgram/SGSettingsUI/Sources/"
         self.run_swift(source(folder + "NortGramWebSearch.swift") + r"""
@@ -828,6 +1026,40 @@ precondition(!answer.contains("tg://") && answer.contains("[1 · example.com](ht
         for _ in 0..<100 where MockGigaChat.deletions < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
         precondition(MockGigaChat.authorizations == 1 && MockGigaChat.deletions == 2)
         """)
+
+    def test_single_ai_chat_list_setting(self):
+        screen = source("Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift")
+        sections = screen[screen.index("private enum AyuScreenSection"):screen.index("private enum AyuScreenPage")]
+        entries = screen[screen.index("private struct NortGramFavoriteChip"):screen.index("    static func <(lhs: AyuScreenEntry")]
+        menu = screen[screen.index("private enum AssistantListPlacement"):screen.index("private extension AyuScreenSection")]
+        self.assertEqual(screen.count("link: .page(.ai)"), 1)
+        self.assertIn("for entry in ayuMenuRows(entries, locale: locale)", screen)
+        self.assertIn("if case .header(_, .assistant, _)? = entries.first", screen)
+        self.run_swift(sections + """
+private typealias ItemListSectionId = Int32
+private enum AyuScreenToggle { case assistantBubble, assistantRow, assistantTab }
+private typealias AyuGramPowerRule = String
+private enum AyuScreenLink { case assistantPlacement }
+private enum AyuScreenTint { case blue }
+private func i18n(_ key: String, _ locale: String) -> String { key }
+""" + entries.replace(": ItemListNodeEntry", "") + "}\n" + menu + """
+private func toggle(_ id: Int, _ key: AyuScreenToggle, _ on: Bool) -> AyuScreenEntry {
+    .toggle(id: id, section: .assistant, key: key, symbol: "", tint: .blue, title: "", subtitle: nil, value: on, enabled: true)
+}
+precondition(AssistantListPlacement.allCases.count == 4)
+for choice in AssistantListPlacement.allCases {
+    let rows = ayuMenuRows([toggle(620, .assistantBubble, choice.showsButton),
+                            toggle(621, .assistantRow, choice.showsRow),
+                            toggle(622, .assistantTab, true)], locale: "ru")
+    precondition(rows.map { $0.stableId } == [620, 622])
+    guard case let .link(_, _, .assistantPlacement, _, _, _, label) = rows[0] else { fatalError() }
+    precondition(label == choice.title("ru"))
+}
+""")
+        for lang in ("ru", "en", "uk"):
+            strings = source(f"Swiftgram/SGStrings/Strings/{lang}.lproj/SGLocalizable.strings")
+            for suffix in ("", ".Hidden", ".Button", ".Row", ".Both"):
+                self.assertEqual(strings.count(f'"NortGram.AIPlacement{suffix}" = '), 1)
 
     def test_ai_settings_navigation(self):
         folder = "Swiftgram/SGSettingsUI/Sources/"
@@ -993,6 +1225,9 @@ enum AyuGramTabBarLayout { static func notifyChanged() {} }
 """ + (prefs + maps).replace("UserDefaults.standard", "storage") + r"""
 typealias P = NortGramAssistantPreferences
 precondition(!P.showRow && !P.showTab && P.showSearch && P.threshold == 16)
+precondition(P.webSearch && !P.automaticWebSearch)
+P.automaticWebSearch = true
+precondition(P.automaticWebSearch)
 precondition(P.searchDraft("  AI: привет! ") == "привет!")
 precondition(P.searchDraft("ии вопрос") == "вопрос")
 precondition(P.searchDraft("ai") == "")
@@ -1073,6 +1308,18 @@ struct UIImage {}
 func ayuGramProtectPrivateFile(_ file: URL) {}
 """ + model + """
 private let store = AyuGramAssistantStore.shared
+private let temporary = store.current
+store.append(AyuGramAssistantMessage(outgoing: true, text: "private command", failed: false, localOnly: true), to: temporary)
+precondition(temporary.title.isEmpty)
+store.delete(temporary)
+private let voiceChat = store.current
+for i in 1...14 {
+    let v = AyuGramAssistantMessage.Voice(bytes: Data([1]), seconds: i, waveform: Data([1]))
+    store.append(AyuGramAssistantMessage(outgoing: true, text: "voice", failed: false, voice: v), to: voiceChat)
+}
+precondition(voiceChat.messages.count == 14 && voiceChat.messages.compactMap { $0.voice }.count == 12)
+precondition(voiceChat.messages.first?.voice == nil && voiceChat.messages.last?.voice?.seconds == 14)
+store.delete(voiceChat)
 private let first = store.current
 first.remember(account: 1, peer: 42, now: 100)
 precondition(first.recentRecipient(account: 1, now: 699) == 42)
@@ -1403,4 +1650,51 @@ report.finishChat("C", messages: 0)
 precondition(report.activeChats == 2 && report.days.count == 2)
 precondition(report.name == "A" && report.busiest == 3)
 precondition(report.sent == 2 && report.received == 2)
+""")
+
+    def test_voice_effect_trimming(self):
+        controller = source("submodules/TelegramUI/Sources/Chat/ChatControllerVoiceEffects.swift")
+        mapping = controller[controller.index("func mappedVoiceTrimRange"):]
+        self.run_swift("import Foundation\n" + mapping + """
+precondition(mappedVoiceTrimRange(nil, from: 4, to: 5) == nil)
+precondition(mappedVoiceTrimRange(1..<4, from: 4, to: 5) == 1..<5)
+precondition(mappedVoiceTrimRange(1..<3, from: 4, to: 5) == 1..<3)
+precondition(mappedVoiceTrimRange(3..<4, from: 4, to: 2) == 1.5..<2)
+precondition(mappedVoiceTrimRange(0..<4, from: 4, to: 0) == nil)
+""")
+
+    def test_quick_album_changes(self):
+        session = source("submodules/TelegramUI/Sources/AlbumEditSession.swift")
+        session = session[session.index("final class AlbumEditSession"):session.index("    /// The first three")]
+        self.run_swift("""
+import Foundation
+typealias EngineRawMessage = Int
+enum MediaPickerScreenImpl { enum Subject { struct Media { let albumEditIdentifier: String } } }
+""" + session + """
+}
+let caption = NSMutableAttributedString(string: "text")
+let session = AlbumEditSession(messages: [1,2,3], media: ["a","b","c"].map { .init(albumEditIdentifier: $0) }, caption: caption, isCaptionAbove: false)
+precondition(session.changeCount == 0)
+session.order.removeLast()
+precondition(session.changeCount == 1)
+session.order = ["b","a","c"]
+precondition(session.changeCount == 2)
+session.order = ["a","b","c"]
+caption.addAttribute(.init("bold"), value: 1, range: NSRange(location: 0, length: 1))
+precondition(session.changeCount == 1)
+""")
+
+    def test_websocket_address_roundtrip(self):
+        config = source("submodules/WebProxyTransport/Sources/WebProxyConfiguration.swift")
+        config = config[config.index("extension Data"):] + config[config.index("import Foundation"):config.index("    public func bridgeCapability")]
+        self.run_swift(config + """
+}
+typealias Relay = WebProxyConfiguration
+let socket = Relay.editorAddress(" WSS://Relay.Example/chat/v1/ ")!
+precondition(Relay.socketAddress(host: socket.host, path: socket.path) == "wss://relay.example/chat/v1")
+let web = Relay.editorAddress("relay.example/chat/v1")!
+precondition(Relay.socketAddress(host: web.host, path: web.path) == nil)
+for bad in ["ws://relay.example", "wss://user@relay.example", "wss://relay.example?x=1", "wss://relay.example#name", "wss://relay.example/b/../a", "wss://relay.example:80"] {
+    precondition(Relay.editorAddress(bad) == nil)
+}
 """)

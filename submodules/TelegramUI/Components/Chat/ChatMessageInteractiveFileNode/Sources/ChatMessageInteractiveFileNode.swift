@@ -810,6 +810,15 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                         
                         if let forcedResourceStatus = arguments.forcedResourceStatus, statusUpdated {
                             updatedStatusSignal = .single((forcedResourceStatus, nil))
+                            if voice, let position = forcedResourceStatus.localPlaybackPosition,
+                               let start = forcedResourceStatus.localPlaybackStart,
+                               case let .playbackStatus(state) = forcedResourceStatus.mediaStatus {
+                                updatedPlaybackStatusSignal = .single(MediaPlayerStatus(
+                                    generationTimestamp: start, duration: Double(duration), dimensions: .zero,
+                                    timestamp: position, baseRate: 1.0, seekId: 0,
+                                    status: state == .playing ? .playing : .paused, soundEnabled: true
+                                ))
+                            }
                         } else if let currentUpdatedStatusSignal = updatedStatusSignal {
                             updatedStatusSignal = currentUpdatedStatusSignal
                             |> map { status, _ in

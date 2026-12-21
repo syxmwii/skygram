@@ -144,6 +144,57 @@ def reserve_quota():
             raise Problem(429, 'rate')
 
 
+# Only the assistant's isolated intent request may ask for a proposal.
+# The server has no Telegram credentials and never carries out a proposal.
+TELEGRAM_TOOL = {
+    'type': 'function',
+    'function': {
+        'name': 'telegram_action',
+        'description': 'Propose one Telegram action from the system allowlist for client-side review.',
+        'parameters': {
+            'type': 'object',
+            'properties': {key: {'type': 'string'} for key in ('action', 'target', 'value')},
+            'required': ['action', 'target', 'value'],
+            'additionalProperties': False,
+        },
+    },
+}
+
+
+def wants_telegram_tool(data, messages):
+    tools = data.get('tools')
+    return (not data.get('stream') and data.get('tool_choice') == 'auto'
+            and len(messages) == 2 and messages[0]['role'] == 'system' and messages[1]['role'] == 'user'
+            and messages[0]['content'].startswith('Translate one Telegram request into JSON')
+            and len(messages[1]['content']) <= 1500
+            and isinstance(tools, list) and len(tools) == 1 and isinstance(tools[0], dict)
+            and tools[0].get('type') == 'function' and isinstance(tools[0].get('function'), dict)
+            and tools[0]['function'].get('name') == 'telegram_action')
+
+
+def telegram_proposal(choices):
+    if not isinstance(choices, list) or len(choices) != 1:
+        raise Problem(502, 'tool_calls')
+    calls = choices[0]['message']['tool_calls']
+    if not isinstance(calls, list) or len(calls) != 1 or not isinstance(calls[0], dict):
+        raise Problem(502, 'tool_calls')
+    function = calls[0].get('function')
+    if (calls[0].get('type') != 'function' or not isinstance(function, dict)
+            or function.get('name') != 'telegram_action'):
+        raise Problem(502, 'tool_calls')
+    raw = function.get('arguments')
+    if not isinstance(raw, str) or len(raw.encode('utf-8')) > 8192:
+        raise Problem(502, 'tool_arguments')
+    try:
+        args = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise Problem(502, 'tool_arguments') from None
+    if not isinstance(args, dict) or set(args) != {'action', 'target', 'value'} or not all(isinstance(v, str) for v in args.values()):
+        raise Problem(502, 'tool_arguments')
+    return {'type': 'function', 'id': 'telegram_action_1',
+            'function': {'name': 'telegram_action', 'arguments': json.dumps(args, ensure_ascii=False)}}
+
+
 def chat(handler, data):
     url, key, model = config()
     requested = data.get('model')
@@ -167,6 +218,7 @@ def chat(handler, data):
     if type(limit) is not int or limit <= 0:
         raise Problem(400, 'tokens')
     local = url == LOCAL_ENDPOINT
+    use_tools = not local and wants_telegram_tool(data, safe)
     if local or is_internal_endpoint(url):
         safe = nortgram_context(safe)
     if local:
@@ -175,6 +227,8 @@ def chat(handler, data):
     body = {'messages': safe, 'model': model, 'stream': stream, 'max_tokens': min(limit, 2048)}
     if local:
         body['temperature'] = 0.2
+    if use_tools:
+        body.update(tools=[TELEGRAM_TOOL], tool_choice='auto')
     reserve_quota()
     headers = {
         'Content-Type': 'application/json',
@@ -186,6 +240,9 @@ def chat(handler, data):
     try:
         response_context = build_opener(ProxyHandler({}), NoRedirect).open(req, timeout=150 if local else 60)
     except HTTPError as error:
+        # Let the app retry once with the same two messages and plain JSON.
+        if use_tools and error.code in (400, 422):
+            raise Problem(error.code, 'tools_unsupported') from None
         if local and error.code in (400, 413):
             raise Problem(413, 'large') from None
         if local and error.code == 503:
@@ -196,11 +253,19 @@ def chat(handler, data):
     with response_context as response:
         if not stream:
             result = json.loads(response.read(1_000_000))
-            content = result['choices'][0]['message']['content']
-            if not isinstance(content, str):
+            answer = result['choices'][0]['message']
+            if not isinstance(answer, dict):
                 raise Problem(502, 'provider')
-            message = {'role': 'assistant', 'content': content}
-            summary = result['choices'][0]['message'].get('reasoning_summary')
+            content = answer.get('content')
+            if use_tools and len(result['choices']) != 1:
+                raise Problem(502, 'tool_calls')
+            if use_tools and answer.get('tool_calls') not in (None, []):
+                message = {'role': 'assistant', 'content': None, 'tool_calls': [telegram_proposal(result['choices'])]}
+            elif isinstance(content, str):
+                message = {'role': 'assistant', 'content': content}
+            else:
+                raise Problem(502, 'provider')
+            summary = answer.get('reasoning_summary')
             if isinstance(summary, str) and summary.strip():
                 message['reasoning_summary'] = summary[:1200]
             served = result.get('model')

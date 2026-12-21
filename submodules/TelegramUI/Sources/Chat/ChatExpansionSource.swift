@@ -32,7 +32,15 @@ final class ChatExpansionSource: NavigationExpansionSourceProviding {
     }
 
     func lendExpansionSource(in screenView: UIView) -> NavigationExpansionSourceLoan? {
-        guard let titleView = self.titleView, let pillFrame = titleView.glassPillFrame, let labels = titleView.lendExpansionLabels() else {
+        guard let titleView = self.titleView, let pillFrame = titleView.glassPillFrame else {
+            return nil
+        }
+        // iMessage keeps a centered avatar in the title view. The profile also
+        // lends its avatar to this transition. Hide the title copy before the
+        // first transition frame so the two images never overlap.
+        titleView.setPortraitTransitionHidden(true)
+        guard let labels = titleView.lendExpansionLabels() else {
+            titleView.setPortraitTransitionHidden(false)
             return nil
         }
         let origin = titleView.convert(pillFrame, to: screenView)
@@ -78,5 +86,6 @@ final class ChatExpansionSource: NavigationExpansionSourceProviding {
 
     func returnExpansionSource() {
         self.titleView?.reclaimExpansionLabels()
+        self.titleView?.setPortraitTransitionHidden(false)
     }
 }

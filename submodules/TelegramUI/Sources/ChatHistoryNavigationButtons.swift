@@ -33,6 +33,8 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
     
     let reactionsButton: ChatHistoryNavigationButtonNode
     let pollVotesButton: ChatHistoryNavigationButtonNode
+    /// "Already answered": the answers to the draft's question that are left to view.
+    let alreadyAnsweredButton: ChatHistoryNavigationButtonNode
     let mentionsButton: ChatHistoryNavigationButtonNode
     let downButton: ChatHistoryNavigationButtonNode
     let upButton: ChatHistoryNavigationButtonNode
@@ -51,6 +53,7 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
     
     var reactionsPressed: (() -> Void)?
     var pollVotesPressed: (() -> Void)?
+    var alreadyAnsweredPressed: (() -> Void)?
     var mentionsPressed: (() -> Void)?
     
     var directionButtonState: DirectionState = DirectionState(up: nil, down: nil) {
@@ -118,6 +121,20 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
         }
     }
     
+    var alreadyAnsweredCount: Int32 = 0 {
+        didSet {
+            if self.alreadyAnsweredCount != 0 {
+                self.alreadyAnsweredButton.badge = compactNumericCountString(Int(self.alreadyAnsweredCount), decimalSeparator: self.dateTimeFormat.decimalSeparator)
+            } else {
+                self.alreadyAnsweredButton.badge = ""
+            }
+
+            if (oldValue != 0) != (self.alreadyAnsweredCount != 0) {
+                let _ = self.updateLayout(transition: .animated(duration: 0.3, curve: .spring))
+            }
+        }
+    }
+
     init(theme: PresentationTheme, strings: PresentationStrings, preferClearGlass: Bool, dateTimeFormat: PresentationDateTimeFormat, backgroundNode: WallpaperBackgroundNode, isChatRotated: Bool) {
         self.isChatRotated = isChatRotated
         self.theme = theme
@@ -137,6 +154,10 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
         self.pollVotesButton.alpha = 0.0
         self.pollVotesButton.isHidden = true
         
+        self.alreadyAnsweredButton = ChatHistoryNavigationButtonNode(theme: theme, preferClearGlass: preferClearGlass, backgroundNode: backgroundNode, type: .alreadyAnswered)
+        self.alreadyAnsweredButton.alpha = 0.0
+        self.alreadyAnsweredButton.isHidden = true
+
         self.downButton = ChatHistoryNavigationButtonNode(theme: theme, preferClearGlass: preferClearGlass, backgroundNode: backgroundNode, type: isChatRotated ? .down : .up)
         self.downButton.alpha = 0.0
         self.downButton.isHidden = true
@@ -149,6 +170,7 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
         
         self.addSubnode(self.reactionsButton)
         self.addSubnode(self.pollVotesButton)
+        self.addSubnode(self.alreadyAnsweredButton)
         self.addSubnode(self.mentionsButton)
         self.addSubnode(self.downButton)
         self.addSubnode(self.upButton)
@@ -165,6 +187,10 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
             self?.mentionsPressed?()
         }
         
+        self.alreadyAnsweredButton.tapped = { [weak self] in
+            self?.alreadyAnsweredPressed?()
+        }
+
         self.downButton.isGestureEnabled = false
         self.upButton.isGestureEnabled = false
         
@@ -184,6 +210,7 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
         
         self.reactionsButton.updateTheme(theme: theme, preferClearGlass: preferClearGlass, backgroundNode: backgroundNode)
         self.pollVotesButton.updateTheme(theme: theme, preferClearGlass: preferClearGlass, backgroundNode: backgroundNode)
+        self.alreadyAnsweredButton.updateTheme(theme: theme, preferClearGlass: preferClearGlass, backgroundNode: backgroundNode)
         self.mentionsButton.updateTheme(theme: theme, preferClearGlass: preferClearGlass, backgroundNode: backgroundNode)
         self.downButton.updateTheme(theme: theme, preferClearGlass: preferClearGlass, backgroundNode: backgroundNode)
         self.upButton.updateTheme(theme: theme, preferClearGlass: preferClearGlass, backgroundNode: backgroundNode)
@@ -225,6 +252,11 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
         pollVotesFrame.origin.y += rect.minY
         self.pollVotesButton.update(rect: pollVotesFrame, within: containerSize, transition: transition)
         
+        var alreadyAnsweredFrame = self.alreadyAnsweredButton.frame
+        alreadyAnsweredFrame.origin.x += rect.minX
+        alreadyAnsweredFrame.origin.y += rect.minY
+        self.alreadyAnsweredButton.update(rect: alreadyAnsweredFrame, within: containerSize, transition: transition)
+
         var mentionsFrame = self.mentionsButton.frame
         mentionsFrame.origin.x += rect.minX
         mentionsFrame.origin.y += rect.minY
@@ -256,6 +288,7 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
         var mentionsOffset: CGFloat = 0.0
         var reactionsOffset: CGFloat = 0.0
         var pollVotesOffset: CGFloat = 0.0
+        var alreadyAnsweredOffset: CGFloat = 0.0
         
         if let down = self.directionButtonState.down {
             self.downButton.imageView.alpha = down.isEnabled ? 1.0 : 0.5
@@ -328,6 +361,7 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
         }
         
         if self.pollVotesCount != 0 {
+            alreadyAnsweredOffset += buttonSize.height + 12.0
             self.pollVotesButton.isHidden = false
             transition.updateAlpha(node: self.pollVotesButton, alpha: 1.0)
             transition.updateTransformScale(node: self.pollVotesButton, scale: 1.0)
@@ -341,18 +375,34 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
             transition.updateTransformScale(node: self.pollVotesButton, scale: 0.2)
         }
         
+        if self.alreadyAnsweredCount != 0 {
+            self.alreadyAnsweredButton.isHidden = false
+            transition.updateAlpha(node: self.alreadyAnsweredButton, alpha: 1.0)
+            transition.updateTransformScale(node: self.alreadyAnsweredButton, scale: 1.0)
+        } else {
+            transition.updateAlpha(node: self.alreadyAnsweredButton, alpha: 0.0, completion: { [weak self] completed in
+                guard let strongSelf = self, completed else {
+                    return
+                }
+                strongSelf.alreadyAnsweredButton.isHidden = true
+            })
+            transition.updateTransformScale(node: self.alreadyAnsweredButton, scale: 0.2)
+        }
+
         if self.isChatRotated {
             transition.updatePosition(node: self.downButton, position: CGRect(origin: CGPoint(x: 0.0, y: completeSize.height - buttonSize.height), size: buttonSize).center)
             transition.updatePosition(node: self.upButton, position: CGRect(origin: CGPoint(x: 0.0, y: completeSize.height - buttonSize.height - upOffset), size: buttonSize).center)
             transition.updatePosition(node: self.mentionsButton, position: CGRect(origin: CGPoint(x: 0.0, y: completeSize.height - buttonSize.height - mentionsOffset), size: buttonSize).center)
             transition.updatePosition(node: self.reactionsButton, position: CGRect(origin: CGPoint(x: 0.0, y: completeSize.height - buttonSize.height - mentionsOffset - reactionsOffset), size: buttonSize).center)
             transition.updatePosition(node: self.pollVotesButton, position: CGRect(origin: CGPoint(x: 0.0, y: completeSize.height - buttonSize.height - mentionsOffset - reactionsOffset - pollVotesOffset), size: buttonSize).center)
+            transition.updatePosition(node: self.alreadyAnsweredButton, position: CGRect(origin: CGPoint(x: 0.0, y: completeSize.height - buttonSize.height - mentionsOffset - reactionsOffset - pollVotesOffset - alreadyAnsweredOffset), size: buttonSize).center)
         } else {
             transition.updatePosition(node: self.downButton, position: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: buttonSize).center)
             transition.updatePosition(node: self.upButton, position: CGRect(origin: CGPoint(x: 0.0, y: upOffset), size: buttonSize).center)
             transition.updatePosition(node: self.mentionsButton, position: CGRect(origin: CGPoint(x: 0.0, y: mentionsOffset), size: buttonSize).center)
             transition.updatePosition(node: self.reactionsButton, position: CGRect(origin: CGPoint(x: 0.0, y: mentionsOffset + reactionsOffset), size: buttonSize).center)
             transition.updatePosition(node: self.pollVotesButton, position: CGRect(origin: CGPoint(x: 0.0, y: mentionsOffset + reactionsOffset + pollVotesOffset), size: buttonSize).center)
+            transition.updatePosition(node: self.alreadyAnsweredButton, position: CGRect(origin: CGPoint(x: 0.0, y: mentionsOffset + reactionsOffset + pollVotesOffset + alreadyAnsweredOffset), size: buttonSize).center)
         }
         
         if let (rect, containerSize) = self.absoluteRect {

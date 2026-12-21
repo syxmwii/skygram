@@ -43,6 +43,7 @@ extension ProxyServerSettings {
         guard case let .web(_, path) = self.connection else {
             return nil
         }
+        if let socket = WebProxyConfiguration.socketAddress(host: self.host, path: path) { return socket }
         return path.isEmpty ? self.host : "\(self.host)/\(path)"
     }
 }
@@ -52,7 +53,7 @@ public func canonicalWebProxyHost(_ value: String) -> String? {
 }
 
 public func canonicalWebProxyAddress(_ value: String) -> (host: String, path: String)? {
-    return WebProxyConfiguration.canonicalAddress(value)
+    return WebProxyConfiguration.editorAddress(value)
 }
 
 public func parseWebProxySecret(_ value: String) -> Data? {

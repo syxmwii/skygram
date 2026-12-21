@@ -177,6 +177,47 @@ public func dictFromLocalization(_ value: Localization) -> [String: String] {
     return dict
 }
 
+// These keys are local to the fork and are absent from Telegram's language packs.
+private func nortGramLocalizedStrings(_ localization: Localization, languageCode: String) -> [String: String] {
+    var values = dictFromLocalization(localization)
+    guard languageCode.lowercased().hasPrefix("ru") else { return values }
+    let additions = [
+        "VoiceEffect.Title": "Эффект голоса",
+        "VoiceEffect.None": "Без эффекта",
+        "VoiceEffect.Chipmunk": "Бурундук",
+        "VoiceEffect.Robot": "Робот",
+        "VoiceEffect.Echo": "Эхо",
+        "VoiceEffect.Giant": "Великан",
+        "VoiceEffect.WalkieTalkie": "Рация",
+        "VoiceEffect.Cave": "Пещера",
+        "Chat.AlreadyAnswered.Title": "Уже отвечали",
+        "Chat.AlreadyAnswered.Pinned": "Закреплённое сообщение",
+        "Chat.AlreadyAnswered.Clear": "Очистить",
+        "Chat.AlreadyAnswered.AccessibilityHint": "Открывает сообщение с ответом",
+        "Attachment.AddToAlbum": "Добавить в альбом",
+        "Attachment.AddInHighQuality": "Добавить в высоком качестве",
+        "Attachment.AlbumLimit": "Слишком много фото для альбома",
+        "Conversation.AlbumEdit.DiscardAlertText": "Сбросить все изменения в альбоме?",
+        "Conversation.AlbumEdit.DiscardAlertDiscard": "Сбросить",
+        "Conversation.ContextMenuCopyPhoto": "Скопировать фото",
+        "Conversation.ContextMenuSaveToPhotos": "Сохранить в Фото",
+        "Conversation.ContextMenuDrawOnPhoto": "Рисовать на фото",
+        "Conversation.ContextMenuAlbumActions": "Весь альбом",
+        "Conversation.ContextMenuEditPhoto": "Изменить фото",
+        "Conversation.ContextMenuAddToSaved": "Добавить в Избранное",
+        "Conversation.ContextMenuEditAlbum": "Изменить альбом",
+        "Conversation.ContextMenuPhotoIndex": "Фото %1$@ из %2$@",
+        "Conversation.ReplyPanelPhoto": "Ответ на фото %@"
+    ]
+    values.merge(additions, uniquingKeysWith: { current, _ in current })
+    for suffix in ["0", "zero", "1", "2", "3_10", "many", "any"] {
+        values["Conversation.AlbumEdit.UnsavedChanges_" + suffix] = "Несохранённые изменения — %@"
+        values["Attachment.AlbumSlotsFull_" + suffix] = "Лимит фото — %@. Удалите фото для замены"
+        values["Attachment.AlbumSlotsFree_" + suffix] = "Можно добавить ещё %@ фото"
+    }
+    return values
+}
+
 private func currentDateTimeFormat() -> PresentationDateTimeFormat {
     let locale = Locale.current
     let dateFormatter = DateFormatter()
@@ -447,7 +488,7 @@ public func currentPresentationDataAndSettings(accountManager: AccountManager<Te
         let dateTimeFormat = currentDateTimeFormat()
         let stringsValue: PresentationStrings
         if let localizationSettings = localizationSettings {
-            stringsValue = PresentationStrings(primaryComponent: PresentationStrings.Component(languageCode: localizationSettings.primaryComponent.languageCode, localizedName: localizationSettings.primaryComponent.localizedName, pluralizationRulesCode: localizationSettings.primaryComponent.customPluralizationCode, dict: dictFromLocalization(localizationSettings.primaryComponent.localization)), secondaryComponent: localizationSettings.secondaryComponent.flatMap({ PresentationStrings.Component(languageCode: $0.languageCode, localizedName: $0.localizedName, pluralizationRulesCode: $0.customPluralizationCode, dict: dictFromLocalization($0.localization)) }), groupingSeparator: dateTimeFormat.groupingSeparator)
+            stringsValue = PresentationStrings(primaryComponent: PresentationStrings.Component(languageCode: localizationSettings.primaryComponent.languageCode, localizedName: localizationSettings.primaryComponent.localizedName, pluralizationRulesCode: localizationSettings.primaryComponent.customPluralizationCode, dict: nortGramLocalizedStrings(localizationSettings.primaryComponent.localization, languageCode: localizationSettings.primaryComponent.languageCode)), secondaryComponent: localizationSettings.secondaryComponent.flatMap({ PresentationStrings.Component(languageCode: $0.languageCode, localizedName: $0.localizedName, pluralizationRulesCode: $0.customPluralizationCode, dict: dictFromLocalization($0.localization)) }), groupingSeparator: dateTimeFormat.groupingSeparator)
         } else {
             stringsValue = defaultPresentationStrings
         }
@@ -921,7 +962,7 @@ public func updatedPresentationData(accountManager: AccountManager<TelegramAccou
                         let dateTimeFormat = currentDateTimeFormat()
                         let stringsValue: PresentationStrings
                         if let localizationSettings = localizationSettings {
-                            stringsValue = PresentationStrings(primaryComponent: PresentationStrings.Component(languageCode: localizationSettings.primaryComponent.languageCode, localizedName: localizationSettings.primaryComponent.localizedName, pluralizationRulesCode: localizationSettings.primaryComponent.customPluralizationCode, dict: dictFromLocalization(localizationSettings.primaryComponent.localization)), secondaryComponent: localizationSettings.secondaryComponent.flatMap({ PresentationStrings.Component(languageCode: $0.languageCode, localizedName: $0.localizedName, pluralizationRulesCode: $0.customPluralizationCode, dict: dictFromLocalization($0.localization)) }), groupingSeparator: dateTimeFormat.groupingSeparator)
+                            stringsValue = PresentationStrings(primaryComponent: PresentationStrings.Component(languageCode: localizationSettings.primaryComponent.languageCode, localizedName: localizationSettings.primaryComponent.localizedName, pluralizationRulesCode: localizationSettings.primaryComponent.customPluralizationCode, dict: nortGramLocalizedStrings(localizationSettings.primaryComponent.localization, languageCode: localizationSettings.primaryComponent.languageCode)), secondaryComponent: localizationSettings.secondaryComponent.flatMap({ PresentationStrings.Component(languageCode: $0.languageCode, localizedName: $0.localizedName, pluralizationRulesCode: $0.customPluralizationCode, dict: dictFromLocalization($0.localization)) }), groupingSeparator: dateTimeFormat.groupingSeparator)
                         } else {
                             stringsValue = defaultPresentationStrings
                         }
@@ -950,7 +991,7 @@ private func bubblelessPresentationData(mediaBox: MediaBox, themeSettings: Prese
     let dateTimeFormat = currentDateTimeFormat()
     let stringsValue: PresentationStrings
     if let localizationSettings = localizationSettings {
-        stringsValue = PresentationStrings(primaryComponent: PresentationStrings.Component(languageCode: localizationSettings.primaryComponent.languageCode, localizedName: localizationSettings.primaryComponent.localizedName, pluralizationRulesCode: localizationSettings.primaryComponent.customPluralizationCode, dict: dictFromLocalization(localizationSettings.primaryComponent.localization)), secondaryComponent: localizationSettings.secondaryComponent.flatMap({ PresentationStrings.Component(languageCode: $0.languageCode, localizedName: $0.localizedName, pluralizationRulesCode: $0.customPluralizationCode, dict: dictFromLocalization($0.localization)) }), groupingSeparator: dateTimeFormat.groupingSeparator)
+        stringsValue = PresentationStrings(primaryComponent: PresentationStrings.Component(languageCode: localizationSettings.primaryComponent.languageCode, localizedName: localizationSettings.primaryComponent.localizedName, pluralizationRulesCode: localizationSettings.primaryComponent.customPluralizationCode, dict: nortGramLocalizedStrings(localizationSettings.primaryComponent.localization, languageCode: localizationSettings.primaryComponent.languageCode)), secondaryComponent: localizationSettings.secondaryComponent.flatMap({ PresentationStrings.Component(languageCode: $0.languageCode, localizedName: $0.localizedName, pluralizationRulesCode: $0.customPluralizationCode, dict: dictFromLocalization($0.localization)) }), groupingSeparator: dateTimeFormat.groupingSeparator)
     } else {
         stringsValue = defaultPresentationStrings
     }

@@ -48,6 +48,9 @@ public final class WebProxyTransport: WebProxyCarrier {
     /// Main-queue confined; never touched from `self.queue`.
     private let viewAttachment = WebProxyViewAttachment()
     private var carrier: WebProxyWebViewCarrier?
+    private var socket: URLSessionWebSocketTask?
+    private var socketSession: URLSession?
+    private var socketBytes = 0
     private var carrierState: CarrierState = .inactive
     private var generation: UInt64 = 0
     private var nextStreamId: UInt32 = 1
@@ -254,6 +257,19 @@ public final class WebProxyTransport: WebProxyCarrier {
         }
         self.handshakeTimeoutWorkItem = timeoutWorkItem
         self.queue.asyncAfter(deadline: .now() + 25.0, execute: timeoutWorkItem)
+        if let address = WebProxyConfiguration.socketAddress(host: configuration.host, path: configuration.path) {
+            guard let url = URL(string: address) else { self.failCarrier(.construction); return }
+            let session = URLSession(configuration: .ephemeral, delegate: NortGramSocketDelegate(), delegateQueue: nil)
+            let socket = session.webSocketTask(with: url)
+            socket.maximumMessageSize = 4 * 1024 * 1024
+            self.socketSession = session
+            self.socket = socket
+            self.carrierState = .waitingForWelcome
+            socket.resume()
+            self.receiveSocket(generation: generation)
+            self.send(frame: WebProxyFrame(type: .hello, streamId: 0, payload: Data([1])))
+            return
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             guard let carrier = WebProxyWebViewCarrier(
@@ -290,7 +306,26 @@ public final class WebProxyTransport: WebProxyCarrier {
         }
     }
 
+    private func receiveSocket(generation: UInt64) {
+        self.socket?.receive { [weak self] result in
+            self?.queue.async { [weak self] in
+                guard let self, self.generation == generation else { return }
+                guard case let .success(.data(data)) = result, !data.isEmpty else {
+                    self.failCarrier(.remoteClose)
+                    return
+                }
+                self.receive(message: .binary(data), generation: generation)
+                if self.generation == generation { self.receiveSocket(generation: generation) }
+            }
+        }
+    }
+
     private func stopCarrier(reportInactive: Bool) {
+        self.socket?.cancel(with: .goingAway, reason: nil)
+        self.socketSession?.invalidateAndCancel()
+        self.socketSession = nil
+        self.socket = nil
+        self.socketBytes = 0
         self.retryWorkItem?.cancel()
         self.retryWorkItem = nil
         self.handshakeTimeoutWorkItem?.cancel()
@@ -540,7 +575,24 @@ public final class WebProxyTransport: WebProxyCarrier {
             testPage(frame)
             return
         }
-        guard let data = try? WebProxyFrameEncoder.encode(frame), let carrier = self.carrier else {
+        guard let data = try? WebProxyFrameEncoder.encode(frame) else {
+            self.failCarrier(.protocolViolation)
+            return
+        }
+        if let socket = self.socket {
+            guard self.socketBytes + data.count <= 8 * 1024 * 1024 else { self.failCarrier(.protocolViolation); return }
+            let generation = self.generation
+            self.socketBytes += data.count
+            socket.send(.data(data)) { [weak self] error in
+                self?.queue.async { [weak self] in
+                    guard let self, self.generation == generation else { return }
+                    self.socketBytes -= data.count
+                    if error != nil { self.failCarrier(.remoteClose) }
+                }
+            }
+            return
+        }
+        guard let carrier = self.carrier else {
             self.failCarrier(.protocolViolation)
             return
         }
@@ -764,5 +816,12 @@ public final class WebProxyConnectionInterface: NSObject, MTTcpConnectionInterfa
         self.delegateQueue.async { [weak delegate] in
             delegate?.connectionInterfaceDidDisconnectWithError(error)
         }
+    }
+}
+
+
+private final class NortGramSocketDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }

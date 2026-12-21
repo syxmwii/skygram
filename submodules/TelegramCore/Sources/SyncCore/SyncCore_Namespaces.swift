@@ -82,6 +82,7 @@ public struct Namespaces {
         public static let CloudFeaturedStickerPacks: Int32 = 4
         public static let CloudArchivedStickerPacks: Int32 = 5
         public static let CloudWallpapers: Int32 = 6
+        public static let LocalFavoriteVideoMessages: Int32 = 100008
         public static let NortGramLocalFavorites: Int32 = 100007
         public static let CloudSavedStickers: Int32 = 7
         public static let RecentlyUsedHashtags: Int32 = 8

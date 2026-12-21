@@ -219,6 +219,208 @@ private func styledMediaPanel(_ panel: PresentationThemeInputMediaPanel, surface
     )
 }
 
+/// Applies the same semantic roles to the PresentationTheme surfaces that are not part of a
+/// chat or list. Keeping this at the PresentationTheme boundary means native Telegram screens
+/// such as passcode, charts, expanded notifications and free-form list fields receive the active
+/// NortGram interface style without replacing their controllers.
+private func skygramApplyGlobalSurfaces(_ theme: PresentationTheme, background: UIColor, surface: UIColor, raised: UIColor, text: UIColor, secondary: UIColor, accent: UIColor, border: UIColor, destructive: UIColor, dark: Bool) -> PresentationTheme {
+    let intro = theme.intro.withUpdated(
+        statusBarStyle: dark ? .white : .black,
+        primaryTextColor: text,
+        accentTextColor: accent,
+        disabledTextColor: secondary.withAlphaComponent(0.65),
+        startButtonColor: accent,
+        dotColor: accent
+    )
+    let passcode = theme.passcode.withUpdated(
+        backgroundColors: PresentationThemeGradientColors(topColor: background, bottomColor: surface),
+        buttonColor: accent
+    )
+
+    let inputField = theme.list.itemInputField.withUpdated(
+        backgroundColor: raised,
+        strokeColor: border,
+        placeholderColor: secondary,
+        primaryColor: text,
+        controlColor: accent
+    )
+    let freeInputField = theme.list.freeInputField.withUpdated(
+        backgroundColor: raised,
+        strokeColor: border,
+        placeholderColor: secondary,
+        primaryColor: text,
+        controlColor: accent
+    )
+    let freePlainInputField = theme.list.freePlainInputField.withUpdated(
+        backgroundColor: surface,
+        strokeColor: border,
+        placeholderColor: secondary,
+        primaryColor: text,
+        controlColor: accent
+    )
+    let disclosure = theme.list.itemDisclosureActions.withUpdated(
+        neutral1: PresentationThemeFillForeground(fillColor: raised, foregroundColor: text),
+        neutral2: PresentationThemeFillForeground(fillColor: surface, foregroundColor: text),
+        destructive: PresentationThemeFillForeground(fillColor: destructive, foregroundColor: skygramMaterialContrast(on: destructive)),
+        constructive: PresentationThemeFillForeground(fillColor: accent, foregroundColor: skygramMaterialContrast(on: accent)),
+        accent: PresentationThemeFillForeground(fillColor: accent, foregroundColor: skygramMaterialContrast(on: accent)),
+        warning: PresentationThemeFillForeground(fillColor: accent.withAlphaComponent(0.18), foregroundColor: accent),
+        inactive: PresentationThemeFillForeground(fillColor: border, foregroundColor: secondary)
+    )
+    let list = theme.list.withUpdated(
+        freeTextColor: text,
+        freeTextErrorColor: destructive,
+        freeTextSuccessColor: accent,
+        freeMonoIconColor: secondary,
+        itemDisclosureActions: disclosure,
+        freeInputField: freeInputField,
+        freePlainInputField: freePlainInputField,
+        scrollIndicatorColor: secondary.withAlphaComponent(0.55),
+        pageIndicatorInactiveColor: secondary.withAlphaComponent(0.45),
+        inputClearButtonColor: secondary,
+        itemBarChart: theme.list.itemBarChart.withUpdated(color1: accent, color2: accent.withAlphaComponent(0.72), color3: secondary),
+        itemInputField: inputField
+    )
+    let accentGradient = PresentationThemeGradientColors(topColor: accent, bottomColor: accent.withAlphaComponent(0.72))
+    let chatList = theme.chatList.withUpdated(
+        secretTitleColor: text,
+        dateTextColor: secondary,
+        messageHighlightedTextColor: text,
+        messageDraftTextColor: destructive,
+        pendingIndicatorColor: accent,
+        failedFillColor: destructive,
+        failedForegroundColor: skygramMaterialContrast(on: destructive),
+        muteIconColor: secondary,
+        unreadBadgeInactiveBackgroundColor: border,
+        unreadBadgeInactiveTextColor: secondary,
+        reactionBadgeActiveBackgroundColor: accent,
+        pinnedBadgeColor: accent,
+        pinnedSearchBarColor: accent.withAlphaComponent(0.14),
+        regularSearchBarColor: raised,
+        sectionHeaderFillColor: surface,
+        sectionHeaderTextColor: secondary,
+        verifiedIconFillColor: accent,
+        verifiedIconForegroundColor: skygramMaterialContrast(on: accent),
+        secretIconColor: accent,
+        pinnedArchiveAvatarColor: theme.chatList.pinnedArchiveAvatarColor.withUpdated(backgroundColors: accentGradient, foregroundColor: skygramMaterialContrast(on: accent)),
+        unpinnedArchiveAvatarColor: theme.chatList.unpinnedArchiveAvatarColor.withUpdated(backgroundColors: PresentationThemeGradientColors(topColor: raised, bottomColor: surface), foregroundColor: secondary),
+        onlineDotColor: accent,
+        storyUnseenColors: accentGradient,
+        storyUnseenPrivateColors: PresentationThemeGradientColors(topColor: accent, bottomColor: secondary),
+        storySeenColors: PresentationThemeGradientColors(topColor: border, bottomColor: secondary)
+    )
+
+    let serviceDefault = theme.chat.serviceMessage.components.withDefaultWallpaper.withUpdated(
+        fill: surface.withAlphaComponent(0.92),
+        primaryText: secondary,
+        linkHighlight: accent.withAlphaComponent(0.18),
+        scam: destructive,
+        dateFillStatic: raised,
+        dateFillFloating: raised
+    )
+    let serviceCustom = theme.chat.serviceMessage.components.withCustomWallpaper.withUpdated(
+        fill: surface.withAlphaComponent(0.92),
+        primaryText: secondary,
+        linkHighlight: accent.withAlphaComponent(0.18),
+        scam: destructive,
+        dateFillStatic: raised,
+        dateFillFloating: raised
+    )
+    let serviceMessage = theme.chat.serviceMessage.withUpdated(
+        components: theme.chat.serviceMessage.components.withUpdated(withDefaultWallpaper: serviceDefault, withCustomWallpaper: serviceCustom),
+        unreadBarFillColor: accent,
+        unreadBarStrokeColor: border,
+        unreadBarTextColor: skygramMaterialContrast(on: accent),
+        dateTextColor: PresentationThemeVariableColor(withWallpaper: secondary, withoutWallpaper: secondary)
+    )
+    let freeform = theme.chat.message.freeform.withUpdated(
+        withWallpaper: theme.chat.message.freeform.withWallpaper.withUpdated(fill: [surface], highlightedFill: raised, stroke: border),
+        withoutWallpaper: theme.chat.message.freeform.withoutWallpaper.withUpdated(fill: [surface], highlightedFill: raised, stroke: border)
+    )
+    let chatMessage = theme.chat.message.withUpdated(
+        freeform: freeform,
+        infoPrimaryTextColor: text,
+        infoLinkTextColor: accent,
+        mediaDateAndStatusFillColor: raised,
+        mediaDateAndStatusTextColor: text,
+        shareButtonFillColor: PresentationThemeVariableColor(withWallpaper: raised, withoutWallpaper: raised),
+        shareButtonStrokeColor: PresentationThemeVariableColor(withWallpaper: border, withoutWallpaper: border),
+        shareButtonForegroundColor: PresentationThemeVariableColor(withWallpaper: accent, withoutWallpaper: accent),
+        mediaOverlayControlColors: PresentationThemeFillForeground(fillColor: raised, foregroundColor: text),
+        selectionControlColors: PresentationThemeFillStrokeForeground(fillColor: accent, strokeColor: border, foregroundColor: skygramMaterialContrast(on: accent)),
+        deliveryFailedColors: PresentationThemeFillForeground(fillColor: destructive, foregroundColor: skygramMaterialContrast(on: destructive)),
+        mediaHighlightOverlayColor: accent.withAlphaComponent(0.18),
+        stickerPlaceholderColor: PresentationThemeVariableColor(withWallpaper: raised, withoutWallpaper: raised),
+        stickerPlaceholderShimmerColor: PresentationThemeVariableColor(withWallpaper: border, withoutWallpaper: border)
+    )
+    let chat = theme.chat.withUpdated(message: chatMessage, serviceMessage: serviceMessage)
+
+    let expandedNavigation = theme.inAppNotification.expandedNotification.navigationBar.withUpdated(
+        backgroundColor: surface,
+        primaryTextColor: text,
+        controlColor: accent,
+        separatorColor: border
+    )
+    let expandedNotification = theme.inAppNotification.expandedNotification.withUpdated(
+        backgroundType: dark ? .dark : .light,
+        navigationBar: expandedNavigation
+    )
+    let notification = theme.inAppNotification.withUpdated(
+        fillColor: raised,
+        primaryTextColor: text,
+        expandedNotification: expandedNotification
+    )
+    let chart = theme.chart.withUpdated(
+        labelsColor: secondary,
+        helperLinesColor: border.withAlphaComponent(0.7),
+        strongLinesColor: border,
+        barStrongLinesColor: accent,
+        detailsTextColor: text,
+        detailsArrowColor: accent,
+        detailsViewColor: raised,
+        rangeViewFrameColor: border,
+        rangeViewMarkerColor: accent
+    )
+
+    let actionSheet = theme.actionSheet.withUpdated(
+        dimColor: UIColor.black.withAlphaComponent(dark ? 0.55 : 0.30),
+        destructiveActionTextColor: destructive,
+        disabledActionTextColor: secondary.withAlphaComponent(0.55),
+        inputHollowBackgroundColor: surface,
+        inputBorderColor: border,
+        inputClearButtonColor: secondary
+    )
+    let contextMenu = theme.contextMenu.withUpdated(
+        destructiveColor: destructive
+    )
+    let rootController = theme.rootController.withUpdated(
+        statusBarStyle: dark ? .white : .black,
+        keyboardColor: dark ? .dark : .light
+    )
+
+    let result = PresentationTheme(
+        name: theme.name,
+        index: theme.index,
+        referenceTheme: theme.referenceTheme,
+        overallDarkAppearance: dark,
+        intro: intro,
+        passcode: passcode,
+        rootController: rootController,
+        list: list,
+        chatList: chatList,
+        chat: chat,
+        actionSheet: actionSheet,
+        contextMenu: contextMenu,
+        inAppNotification: notification,
+        chart: chart,
+        preview: theme.preview
+    )
+    result.forceSync = theme.forceSync
+    result.starGift = theme.starGift
+    result.skygramMusicTheme = theme.skygramMusicTheme
+    return result
+}
+
 private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: SkygramStyleSpec) -> PresentationTheme {
     let t = SkygramMaterialTokens(spec: spec, dark: dark)
 
@@ -259,12 +461,13 @@ private func skygramMaterialTheme(_ theme: PresentationTheme, dark: Bool, spec: 
     let result = PresentationTheme(name: theme.name, index: theme.index, referenceTheme: theme.referenceTheme, overallDarkAppearance: dark, intro: theme.intro, passcode: theme.passcode, rootController: root, list: list, chatList: chatList, chat: chat, actionSheet: actions, contextMenu: menu, inAppNotification: notification, chart: theme.chart, preview: theme.preview)
     result.forceSync = theme.forceSync
     result.starGift = theme.starGift
-    return result
+    return skygramApplyGlobalSurfaces(result, background: t.surfaceContainerLowest, surface: t.surface, raised: t.surfaceContainerHigh, text: t.onSurface, secondary: t.onSurfaceVariant, accent: t.primary, border: t.outlineVariant, destructive: dark ? UIColor(rgb: 0xF2B8B5) : UIColor(rgb: 0xB3261E), dark: dark)
 }
 
 /// A palette over the user's light or dark Telegram theme. Layouts that use their own renderer keep their existing appearance.
 func skygramVisualTheme(_ theme: PresentationTheme, bubbleless: Bool = false) -> PresentationTheme {
-    // Plain messages keep Telegram’s contrast, but should not disable the rest of the interface style.
+    // Bubbleless messages keep Telegram's native layout while the rest of the interface still uses
+    // the selected NortGram palette.
     let global = DesignStyle.current
     let base = skygramPalette(theme, design: global)
     guard SkygramDesignPart.enabled || bubbleless else { return base }
@@ -377,5 +580,5 @@ private func skygramPalette(_ theme: PresentationTheme, design: DesignStyle) -> 
     let result = PresentationTheme(name: theme.name, index: theme.index, referenceTheme: theme.referenceTheme, overallDarkAppearance: dark, intro: theme.intro, passcode: theme.passcode, rootController: root, list: list, chatList: chatList, chat: chat, actionSheet: actions, contextMenu: menu, inAppNotification: theme.inAppNotification, chart: theme.chart, preview: theme.preview)
     result.forceSync = theme.forceSync
     result.starGift = theme.starGift
-    return result
+    return skygramApplyGlobalSurfaces(result, background: spec.background, surface: spec.surface, raised: spec.raised, text: spec.foreground, secondary: spec.secondary, accent: spec.accent, border: spec.border, destructive: theme.list.itemDestructiveColor, dark: dark)
 }

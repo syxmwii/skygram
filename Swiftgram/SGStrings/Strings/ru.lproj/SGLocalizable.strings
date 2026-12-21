@@ -600,6 +600,11 @@
 "Ayu.AIRename" = "Переименовать";
 "Ayu.AIDelete" = "Удалить";
 "Ayu.AIBubble" = "Кнопка ассистента в списке чатов";
+"NortGram.AIPlacement" = "ИИ в списке чатов";
+"NortGram.AIPlacement.Hidden" = "Скрыть";
+"NortGram.AIPlacement.Button" = "Плавающая кнопка";
+"NortGram.AIPlacement.Row" = "Строка над чатами";
+"NortGram.AIPlacement.Both" = "Кнопка и строка";
 "Ayu.Copilot" = "ИИ-анализ";
 "Ayu.CopilotAsk" = "Спросить про этот чат…";
 "Ayu.CopilotEmpty" = "Пока нечего читать.";

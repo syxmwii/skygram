@@ -55,3 +55,25 @@ func _internal_saveStickerWithResult(postbox: Postbox, network: Network, account
     |> castError(AddSavedStickerError.self)
     |> switchToLatest
 }
+
+public extension TelegramEngine {
+    func nortGramQuickStickers() -> Signal<[TelegramMediaFile], NoError> {
+        return self.account.postbox.transaction { transaction in
+            var result: [TelegramMediaFile] = []
+            for collection in [Namespaces.OrderedItemList.CloudRecentStickers, Namespaces.OrderedItemList.CloudSavedStickers] {
+                for entry in transaction.getOrderedListItems(collectionId: collection).prefix(24) {
+                    let file: TelegramMediaFile?
+                    if collection == Namespaces.OrderedItemList.CloudRecentStickers {
+                        file = entry.contents.get(RecentMediaItem.self)?.media._parse()
+                    } else {
+                        file = entry.contents.get(SavedStickerItem.self)?.file._parse()
+                    }
+                    guard let file, !file.isPremiumSticker, !result.contains(where: { $0.fileId == file.fileId }) else { continue }
+                    result.append(file)
+                    if result.count == 4 { return result }
+                }
+            }
+            return result
+        }
+    }
+}

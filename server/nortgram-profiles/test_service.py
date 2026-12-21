@@ -13,6 +13,7 @@ class ProfileTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         api.DB = tmp.name + '/test.sqlite'
         api.init()
+        api.badge_cache.clear()
         self.headers={'X-NortGram-Account':'10','Authorization':'Bearer '+'a'*64}
         auth=patch.object(api,'fetch',return_value=b'{"verified":true}')
         auth.start()
@@ -99,3 +100,26 @@ class ProfileTests(unittest.TestCase):
             self.assertFalse(self.call('/health')['maps'])
             self.assertRaises(api.Problem,self.call,'/tiles/1/1/0')
             self.assertRaises(api.Problem,self.call,'/weather?lat=20&lon=10')
+
+    def test_badges_are_read_through_vmusic_without_private_fields(self):
+        payload = json.dumps({
+            'role': 'developer', 'until': 0,
+            'grants': {'developer': 0, 'member': 0},
+            'emoji': '123456789', 'expires': 0,
+            'profileHash': 'must-not-leak'
+        }).encode()
+        with patch.object(api, 'fetch', return_value=payload) as upstream:
+            item = api.dispatch('GET', '/badges/10', self.headers, b'')
+            self.assertEqual(item['id'], '10')
+            self.assertEqual(item['role'], 'developer')
+            self.assertEqual(item['grants'], {'developer': 0, 'member': 0})
+            self.assertNotIn('profileHash', item)
+            # The second read is served by the short in-memory cache.
+            self.assertEqual(api.dispatch('GET', '/badges/10', self.headers, b''), item)
+            upstream.assert_called_once()
+            batch = api.dispatch('GET', '/badges?ids=10,11', self.headers, b'')
+            self.assertEqual([x['id'] for x in batch['items']], ['10', '11'])
+            self.assertEqual(upstream.call_count, 2)
+        with self.assertRaises(api.Problem) as failure:
+            api.dispatch('GET', '/badges?ids=0', self.headers, b'')
+        self.assertEqual(failure.exception.status, 400)

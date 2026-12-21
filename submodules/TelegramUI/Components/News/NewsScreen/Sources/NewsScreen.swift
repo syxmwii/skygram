@@ -18,6 +18,7 @@ import NewsFeedComponents
 
 /// The News tab: For you and Added feeds under the chat list's header and search.
 public final class NewsScreen: ViewController {
+    public var switchFeedSource: (() -> Void)?
     private let context: AccountContext
     private var presentationData: PresentationData
     private var presentationDataDisposable: Disposable?
@@ -458,6 +459,14 @@ public final class NewsScreen: ViewController {
             })),
             .separator
         ]
+        if let switchFeedSource = self.switchFeedSource {
+            items.insert(.action(ContextMenuActionItem(text: strings.baseLanguageCode.hasPrefix("ru") ? "Лента своих подписок" : "Local subscriptions", icon: { theme in
+                generateTintedImage(image: UIImage(systemName: "newspaper"), color: theme.contextMenu.primaryColor)
+            }, action: { _, finish in
+                finish(.default)
+                Queue.mainQueue().after(0.25, switchFeedSource)
+            })), at: 1)
+        }
         // Compact or expanded posts: the size icon on the left (`iconPosition: .left`), the current one checked on the
         // right, where the item draws its `additionalLeftIcon` despite the name (the rich-text editor's list items).
         for (mode, title, iconName) in [(NewsFeedDisplayMode.compact, strings.News_Display_Compact, "Chat/Context Menu/MediaSizeCollapse"), (NewsFeedDisplayMode.expanded, strings.News_Display_Expanded, "Chat/Context Menu/MediaSizeExpand")] {

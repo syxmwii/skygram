@@ -31,6 +31,12 @@ public enum NortGramAssistantPreferences {
         set { update(newValue, "web") }
     }
 
+    // Default to a preview. Automatic disclosure to the search provider is opt-in.
+    public static var automaticWebSearch: Bool {
+        get { defaults.bool(forKey: "nortgram.assistant.autoWeb") }
+        set { update(newValue, "autoWeb") }
+    }
+
     public static var gigaRecognition: Bool {
         get { defaults.bool(forKey: "nortgram.assistant.gigaRecognition") }
         set { update(newValue, "gigaRecognition") }

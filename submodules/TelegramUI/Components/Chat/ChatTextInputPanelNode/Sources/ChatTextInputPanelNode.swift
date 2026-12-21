@@ -66,6 +66,7 @@ import ChatTextInputActionButtonsNode
 import ChatTextInputAudioRecordingTimeNode
 import ChatTextInputAudioRecordingCancelIndicator
 import ChatRecordingViewOnceButtonNode
+import VoiceEffects
 import ChatRecordingPreviewInputPanelNode
 import ChatInputContextPanelNode
 import RasterizedCompositionComponent
@@ -288,6 +289,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     public var viewOnce = false
     public let viewOnceButton: ChatRecordingViewOnceButtonNode
     public let recordMoreButton: ChatRecordingViewOnceButtonNode
+
+    /// The voice effect of the voice message being recorded or reviewed, picked with the button above "view once".
+    public private(set) var voiceEffect: VoiceEffect = .none
+    public let voiceEffectButton: VoiceEffectButtonNode
+    private var voiceEffectButtonIsVisible = false
+    private var voiceEffectPanel: VoiceEffectsPanelView?
     
     private var accessoryPanel: (component: AnyComponentWithIdentity<ChatInputAccessoryPanelEnvironment>, view: ComponentView<ChatInputAccessoryPanelEnvironment>)?
     private var accessoryPanelStack = ChatTextInputAccessoryPanelStack()
@@ -649,6 +656,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     if itemAndButton == nil {
                         let button = AccessoryItemIconButton(item: item, theme: currentState.theme, strings: currentState.strings)
                         button.addTarget(self, action: #selector(self.accessoryItemButtonPressed(_:)), for: .touchUpInside)
+                        if case .input = item, UserDefaults.standard.object(forKey: "nortgram.quickStickers") as? Bool != false {
+                            let hold = UILongPressGestureRecognizer(target: self, action: #selector(self.quickStickerHold(_:)))
+                            hold.minimumPressDuration = 0.32
+                            button.addGestureRecognizer(hold)
+                        }
                         itemAndButton = (item, button)
                     }
                     updatedButtons.append(itemAndButton!)
@@ -932,6 +944,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         
         self.viewOnceButton = ChatRecordingViewOnceButtonNode(icon: .viewOnce)
         self.recordMoreButton = ChatRecordingViewOnceButtonNode(icon: .recordMore)
+        self.voiceEffectButton = VoiceEffectButtonNode()
+        self.voiceEffectButton.alpha = 0.0
         
         super.init()
         
@@ -1120,6 +1134,10 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     // Sent as voice or thrown away: the live card goes with it.
                     strongSelf.dictationStorage?.liveRecordingWillFinish()
                     if sendMedia {
+                        if strongSelf.voiceEffect != .none {
+                            strongSelf.voiceEffectButton.isUserInteractionEnabled = false
+                            strongSelf.voiceEffectButton.animateApplying()
+                        }
                         interfaceInteraction.finishMediaRecording(.send(viewOnce: strongSelf.viewOnce))
                     } else {
                         strongSelf.audioRecordingRemoveAnimationState = .recordingToAttachButton
@@ -1300,12 +1318,14 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         
         self.viewOnceButton.addTarget(self, action: #selector(self.viewOncePressed), forControlEvents: [.touchUpInside])
+        self.voiceEffectButton.addTarget(self, action: #selector(self.voiceEffectPressed), forControlEvents: [.touchUpInside])
         self.recordMoreButton.addTarget(self, action: #selector(self.recordMorePressed), forControlEvents: [.touchUpInside])
         
         self.view.addSubview(self.recordMoreButton.view)
         
         if let viewForOverlayContent = self.viewForOverlayContent {
             viewForOverlayContent.addSubnode(self.viewOnceButton)
+            viewForOverlayContent.addSubnode(self.voiceEffectButton)
         }
         self.ayuStopButton.layer.cornerRadius = 14.0
         self.ayuStopButton.clipsToBounds = true
@@ -2148,6 +2168,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             defaultGlassTintWithInnerColor = .init(kind: .panel, innerColor: interfaceState.theme.list.itemCheckColors.fillColor)
         }
         
+        // A floating context panel lines up with the chat's messages, not with the input field: it gets the chat's side
+        // insets, without the input panel's own compact inset that depends on the keyboard.
+        let floatingContextPanelLeftInset = leftInset
+        let floatingContextPanelRightInset = rightInset
+
         var leftInset = leftInset
         var rightInset = rightInset
         
@@ -2299,7 +2324,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let inputHasActualText = !isRecording && !(self.richTextInputNode?.inputContentIsEmpty ?? true)
         // While dictating the field is a text field with its send button, before any word has come in too.
         let isDictating = self.dictationStorage?.isDictating ?? false
-        let inputHasText = !isRecording && (inputHasActualText || isDictating)
+        let inputHasText = !isRecording && (inputHasActualText || isDictating || interfaceState.interfaceState.editMessage != nil)
         
         // A drag from the microphone up and to the left turns a voice recording into dictation.
         let couldDictate = !sendingTextDisabled && self.dictation.canDictate(interfaceState: interfaceState)
@@ -2981,6 +3006,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 if itemAndButton == nil {
                     let button = AccessoryItemIconButton(item: item, theme: interfaceState.theme, strings: interfaceState.strings)
                     button.addTarget(self, action: #selector(self.accessoryItemButtonPressed(_:)), for: .touchUpInside)
+                    if case .input = item, UserDefaults.standard.object(forKey: "nortgram.quickStickers") as? Bool != false {
+                        let hold = UILongPressGestureRecognizer(target: self, action: #selector(self.quickStickerHold(_:)))
+                        hold.minimumPressDuration = 0.32
+                        button.addGestureRecognizer(hold)
+                    }
                     itemAndButton = (item, button)
                 }
                 updatedButtons.append(itemAndButton!)
@@ -4659,12 +4689,86 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         transition.updateAlpha(node: self.recordMoreButton, alpha: recordMoreIsVisible ? 1.0 : 0.0)
         transition.updateTransformScale(node: self.recordMoreButton, scale: recordMoreIsVisible ? 1.0 : 0.01)
         
+        // The voice effects: above "view once" (in its place where there is none) while a voice message is recorded
+        // locked or reviewed, and through the moment between the two.
+        var voiceEffectIsVisible = false
+        var isRecordingVoice = false
+        if let recordingState = interfaceState.inputTextPanelState.mediaRecordingState {
+            switch recordingState {
+            case let .audio(_, isLocked):
+                voiceEffectIsVisible = isLocked
+                isRecordingVoice = isLocked
+            case .waitingForPreview:
+                voiceEffectIsVisible = self.voiceEffectButtonIsVisible
+            case .video:
+                break
+            }
+        }
+        if let mediaDraftState = interfaceState.interfaceState.mediaDraftState, case .audio = mediaDraftState.contentType {
+            voiceEffectIsVisible = true
+        }
+        let voiceEffectSize = self.voiceEffectButton.update(theme: interfaceState.theme, strings: interfaceState.strings)
+        var voiceEffectButtonY = viewOnceButtonY
+        if !self.viewOnceButton.isHidden && viewOnceIsVisible {
+            voiceEffectButtonY -= 50.0
+        }
+        let voiceEffectButtonFrame = CGRect(origin: CGPoint(x: width - rightInset - 50.0 - UIScreenPixel, y: voiceEffectButtonY), size: voiceEffectSize)
+        self.voiceEffectButton.bounds = CGRect(origin: CGPoint(), size: voiceEffectButtonFrame.size)
+        if voiceEffectIsVisible {
+            if self.voiceEffectButtonIsVisible {
+                transition.updatePosition(node: self.voiceEffectButton, position: voiceEffectButtonFrame.center)
+            } else {
+                self.voiceEffectButton.position = voiceEffectButtonFrame.center
+            }
+        }
+        // Leaving, it stays where it was.
+        if voiceEffectIsVisible != self.voiceEffectButtonIsVisible {
+            self.voiceEffectButtonIsVisible = voiceEffectIsVisible
+            self.voiceEffectButton.isUserInteractionEnabled = voiceEffectIsVisible
+            if voiceEffectIsVisible {
+                // After the lock has turned into the stop button and "view once" has come in.
+                self.voiceEffectButton.animateIn(delay: 0.12)
+            } else {
+                self.voiceEffectPanel?.dismissQuickly()
+                self.voiceEffectButton.animateOut(completion: { [weak self] in
+                    guard let self, !self.voiceEffectButtonIsVisible else {
+                        return
+                    }
+                    // A new voice message starts with no effect.
+                    self.voiceEffect = .none
+                    self.voiceEffectButton.update(effect: .none, animated: false)
+                })
+                if self.voiceEffect != .none {
+                    self.interfaceInteraction?.updateVoiceEffect?(VoiceEffect.none.rawValue)
+                }
+            }
+        }
+        self.voiceEffectButton.updateIsRecording(isRecordingVoice && self.voiceEffectPanel == nil)
+        if voiceEffectIsVisible, case .audio? = interfaceState.interfaceState.mediaDraftState?.contentType {
+            // A send that became a review (slow mode, paid messages, an effect that could not be made): the effect can be
+            // changed again.
+            self.voiceEffectButton.isUserInteractionEnabled = true
+        }
+
         let contextPanelMaskInset: CGFloat = 32.0
         let contextPanelBottomInset = floor(minimalInputHeight * 0.5)
-        let contextPanelFrame = CGRect(origin: CGPoint(x: textInputContainerBackgroundFrame.minX, y: contentHeight - maxOverlayHeight), size: CGSize(width: textInputContainerBackgroundFrame.width, height: max(0.0, maxOverlayHeight - contentHeight + contextPanelBottomInset)))
+        let defaultContextPanelFrame = CGRect(origin: CGPoint(x: textInputContainerBackgroundFrame.minX, y: contentHeight - maxOverlayHeight), size: CGSize(width: textInputContainerBackgroundFrame.width, height: max(0.0, maxOverlayHeight - contentHeight + contextPanelBottomInset)))
+        // A floating panel spans the input panel's full width and is told where the field's top is.
+        let floatingContextPanelFrame = CGRect(origin: CGPoint(x: 0.0, y: defaultContextPanelFrame.minY), size: CGSize(width: width, height: defaultContextPanelFrame.height))
+        let floatingContextPanelBottomInset = max(0.0, floatingContextPanelFrame.maxY - textInputContainerBackgroundFrame.minY)
+        func contextPanelLayout(_ panel: ChatInputContextPanelNode) -> (frame: CGRect, leftInset: CGFloat, rightInset: CGFloat, bottomInset: CGFloat) {
+            if panel.floatsOverChat {
+                panel.inputFieldFrame = textInputContainerBackgroundFrame.offsetBy(dx: -floatingContextPanelFrame.minX, dy: -floatingContextPanelFrame.minY)
+                return (floatingContextPanelFrame, floatingContextPanelLeftInset, floatingContextPanelRightInset, floatingContextPanelBottomInset)
+            } else {
+                return (defaultContextPanelFrame, 0.0, 0.0, contextPanelBottomInset)
+            }
+        }
         
         if contextPanelNode !== previousContextPanel?.panel, let previousContextPanel {
             let panelContainer = previousContextPanel.container
+            let previousLayout = contextPanelLayout(previousContextPanel.panel)
+            let contextPanelFrame = previousLayout.frame
             
             transition.updateFrame(view: previousContextPanel.container, frame: contextPanelFrame)
             transition.updateFrame(view: previousContextPanel.panel.view, frame: CGRect(origin: CGPoint(), size: contextPanelFrame.size))
@@ -4672,9 +4776,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             
             previousContextPanel.panel.updateLayout(
                 size: contextPanelFrame.size,
-                leftInset: 0.0,
-                rightInset: 0.0,
-                bottomInset: contextPanelBottomInset,
+                leftInset: previousLayout.leftInset,
+                rightInset: previousLayout.rightInset,
+                bottomInset: previousLayout.bottomInset,
                 transition: transition,
                 interfaceState: interfaceState
             )
@@ -4691,12 +4795,19 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         
         if let contextPanel = self.contextPanel {
-            let previousContextPanelFrame = CGRect(origin: CGPoint(x: previousTextInputContainerBackgroundFrame.minX, y: contentHeight - maxOverlayHeight), size: CGSize(width: previousTextInputContainerBackgroundFrame.width, height: max(0.0, maxOverlayHeight - contentHeight + contextPanelBottomInset)))
+            let panelLayout = contextPanelLayout(contextPanel.panel)
+            let contextPanelFrame = panelLayout.frame
+            var previousContextPanelFrame = CGRect(origin: CGPoint(x: previousTextInputContainerBackgroundFrame.minX, y: contentHeight - maxOverlayHeight), size: CGSize(width: previousTextInputContainerBackgroundFrame.width, height: max(0.0, maxOverlayHeight - contentHeight + contextPanelBottomInset)))
+            if contextPanel.panel.floatsOverChat {
+                previousContextPanelFrame = contextPanelFrame
+            }
             
             if contextPanel.container.superview == nil {
                 self.view.insertSubview(contextPanel.container, at: 0)
                 contextPanel.container.addSubview(contextPanel.panel.view)
-                contextPanel.container.mask = contextPanel.mask
+                if !contextPanel.panel.floatsOverChat {
+                    contextPanel.container.mask = contextPanel.mask
+                }
                 let maskSize = floor(minimalInputHeight)
                 contextPanel.mask.image = generateImage(CGSize(width: maskSize + contextPanelMaskInset * 2.0, height: maskSize + contextPanelMaskInset * 2.0), rotatedContext: { size, context in
                     context.setFillColor(UIColor.black.cgColor)
@@ -4713,9 +4824,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 
                 contextPanel.panel.updateLayout(
                     size: previousContextPanelFrame.size,
-                    leftInset: 0.0,
-                    rightInset: 0.0,
-                    bottomInset: contextPanelBottomInset,
+                    leftInset: panelLayout.leftInset,
+                    rightInset: panelLayout.rightInset,
+                    bottomInset: panelLayout.bottomInset,
                     transition: .immediate,
                     interfaceState: interfaceState
                 )
@@ -4727,9 +4838,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             
             contextPanel.panel.updateLayout(
                 size: contextPanelFrame.size,
-                leftInset: 0.0,
-                rightInset: 0.0,
-                bottomInset: contextPanelBottomInset,
+                leftInset: panelLayout.leftInset,
+                rightInset: panelLayout.rightInset,
+                bottomInset: panelLayout.bottomInset,
                 transition: transition,
                 interfaceState: interfaceState
             )
@@ -4892,6 +5003,79 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
     }
     
+    /// Back to no effect at once, with the panel closed (the chat has changed, or the effect could not be made).
+    public func resetVoiceEffect() {
+        self.voiceEffectPanel?.dismissQuickly()
+        self.voiceEffect = .none
+        self.voiceEffectButton.update(effect: .none, animated: self.voiceEffectButtonIsVisible)
+    }
+
+    /// The voice effects grow out of the button; the picked one flies back into it.
+    @objc private func voiceEffectPressed() {
+        guard let interfaceState = self.presentationInterfaceState, let overlayView = self.viewForOverlayContent, self.voiceEffectPanel == nil, self.voiceEffectButtonIsVisible else {
+            return
+        }
+        self.hapticFeedback.impact(.light)
+        self.tooltipController?.dismiss()
+
+        let button = self.voiceEffectButton
+        let coverHeight: CGFloat = 3000.0
+        let panelFrame = CGRect(x: 0.0, y: -coverHeight, width: overlayView.bounds.width, height: coverHeight + overlayView.bounds.height)
+        let glassSize = CGSize(width: 40.0, height: 40.0)
+        let glassFrame = button.view.convert(CGRect(origin: CGPoint(x: (button.bounds.width - glassSize.width) * 0.5, y: (button.bounds.height - glassSize.height) * 0.5), size: glassSize), to: overlayView).offsetBy(dx: 0.0, dy: coverHeight)
+        // The panel stays below the status bar (a phone in landscape has little room above the button).
+        var minY: CGFloat = 0.0
+        if let window = overlayView.window {
+            minY = overlayView.convert(CGPoint(x: 0.0, y: window.safeAreaInsets.top + 8.0), from: window).y + coverHeight
+        }
+        let panel = VoiceEffectsPanelView(frame: panelFrame, sourceFrame: glassFrame, minY: minY, theme: interfaceState.theme, strings: interfaceState.strings, selectedEffect: self.voiceEffect)
+        let previousEffect = self.voiceEffect
+        panel.effectSelected = { [weak self] effect in
+            guard let self else {
+                return
+            }
+            self.voiceEffect = effect
+            self.interfaceInteraction?.updateVoiceEffect?(effect.rawValue)
+            if effect != .none {
+                // The button waits, empty, for the badge.
+                button.prepareForIncomingBadge()
+            }
+        }
+        panel.badgeTarget = { [weak panel] in
+            guard let panel else {
+                return nil
+            }
+            return (button.view.convert(button.fillCenter, to: panel), VoiceEffectButtonNode.fillSize.width / VoiceEffectsPanelView.badgeSize)
+        }
+        panel.badgeLanded = { effect in
+            button.update(effect: effect, animated: true, fromPanel: true)
+        }
+        panel.dismissed = { [weak self, weak panel] in
+            guard let self else {
+                return
+            }
+            if self.voiceEffectPanel === panel {
+                self.voiceEffectPanel = nil
+            }
+            if self.voiceEffectButtonIsVisible {
+                button.alpha = 1.0
+                button.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.12)
+                if self.voiceEffect == .none && previousEffect != .none {
+                    button.update(effect: .none, animated: true)
+                }
+            }
+            if let interfaceState = self.presentationInterfaceState, case let .audio(_, isLocked)? = interfaceState.inputTextPanelState.mediaRecordingState {
+                button.updateIsRecording(isLocked)
+            }
+        }
+        self.voiceEffectPanel = panel
+        overlayView.addSubview(panel)
+        // The button turns into the panel.
+        button.updateIsRecording(false)
+        button.alpha = 0.0
+        panel.animateIn()
+    }
+
     @objc private func recordMorePressed() {
         self.interfaceInteraction?.resumeMediaRecording()
     }
@@ -5633,7 +5817,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 }
             }
             
-            if presentationInterfaceState.interfaceState.mediaDraftState != nil {
+            if presentationInterfaceState.interfaceState.mediaDraftState != nil || presentationInterfaceState.interfaceState.editMessage != nil {
                 keepSendButtonEnabled = true
             }
             if let editMessageState = presentationInterfaceState.editMessageState {
@@ -7639,6 +7823,18 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         self.interfaceInteraction?.stopIncomingStreamingMessage()
     }
     
+    @objc private func quickStickerHold(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .began {
+            guard let button = gesture.view, let item = self.accessoryItemButtons.first(where: { $0.1 === button })?.0,
+                  case let .input(true, mode) = item else { return }
+            switch mode {
+            case .stickers, .emoji: break
+            default: return
+            }
+        }
+        self.interfaceInteraction?.quickStickerGesture?(gesture)
+    }
+
     @objc func accessoryItemButtonPressed(_ button: UIView) {
         for (item, currentButton) in self.accessoryItemButtons {
             if currentButton === button {
