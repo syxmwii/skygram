@@ -156,7 +156,12 @@ public enum NortGramBadges {
         guard let previous, previous != current else { return }
         let added = current.filter { !previous.contains($0) }
         let removed = previous.filter { !current.contains($0) }
-        let ru = Locale.current.languageCode?.hasPrefix("ru") == true
+        let ru: Bool
+        if #available(iOS 16.0, macOS 13.0, watchOS 9.0, tvOS 16.0, *) {
+            ru = Locale.current.language.languageCode?.identifier == "ru"
+        } else {
+            ru = Locale.current.languageCode == "ru"
+        }
         let body: String
         if !added.isEmpty {
             let names = added.prefix(3).map { label($0, ru: ru) }.joined(separator: ", ")

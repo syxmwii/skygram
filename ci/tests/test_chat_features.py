@@ -30,7 +30,7 @@ class ChatFeatures(unittest.TestCase):
 
     def test_swipe_rail_thresholds_and_motion(self):
         rail = source("submodules/TelegramUI/Components/Chat/ChatMessageSwipeToReplyNode/Sources/ChatSwipeSelection.swift")
-        self.run_swift(rail + """
+        self.run_swift(SWIFT_GEOMETRY_IMPORTS + rail + """
 for threshold: CGFloat in [45, 60] {
     var gesture = ChatSwipeSelection()
     func move(_ distance: CGFloat, _ y: CGFloat) {
@@ -55,9 +55,11 @@ for threshold: CGFloat in [45, 60] {
     move(threshold, -90)
     precondition(gesture.isOpen && gesture.offset == 0)
 }
-precondition(ChatSwipeMotion.growth(at: 0) == .zero)
+let initialSize = ChatSwipeMotion.growth(at: 0)
+precondition(initialSize.width == 0 && initialSize.height == 0)
 precondition(ChatSwipeMotion.growth(at: 0.26).height > 1)
-precondition(ChatSwipeMotion.growth(at: 1) == CGSize(width: 1, height: 1))
+let finalSize = ChatSwipeMotion.growth(at: 1)
+precondition(finalSize.width == 1 && finalSize.height == 1)
 precondition(ChatSwipeMotion.pulse(at: 0.6) == 0)
 for hz in [60, 120] {
     var previousWidth: CGFloat = 0
