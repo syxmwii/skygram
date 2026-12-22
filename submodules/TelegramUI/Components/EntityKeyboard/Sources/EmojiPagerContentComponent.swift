@@ -4956,7 +4956,12 @@ public final class EmojiPagerContentComponent: Component {
             }
             
             let customGrid = component.inputInteractionHolder.inputInteraction?.customLayout
-            self.gridPinch.key = customGrid == nil && (component.id == "emoji" || component.id == "stickers") ? (component.itemLayoutType == .compact ? "emoji" : "stickers") : nil
+            if customGrid == nil, let componentId = component.id as? String,
+               componentId == "emoji" || componentId == "stickers" {
+                self.gridPinch.key = component.itemLayoutType == .compact ? "emoji" : "stickers"
+            } else {
+                self.gridPinch.key = nil
+            }
             let extractedExpr = ItemLayout(
                 layoutType: component.itemLayoutType,
                 width: availableSize.width,
