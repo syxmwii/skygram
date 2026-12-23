@@ -3325,6 +3325,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
         guard !self.loading, self.recorder == nil, !text.isEmpty || self.hasAttachment else {
             return
         }
+        let chat = AyuGramAssistantStore.shared.current
         if allowTools, attachment == nil, document == nil, self.targetChatPeer == nil, let query = NortGramWebSearch.query(text) {
             self.reviewWebSearch(query: query, original: text, voice: voice)
             return
@@ -3390,7 +3391,6 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
             self.showInfo(failure)
             return
         }
-        let chat = AyuGramAssistantStore.shared.current
         let canSearch = allowWeb && allowTools && attachment == nil && document == nil && self.targetChatPeer == nil
             && NortGramAssistantPreferences.webSearch && NortGramWebSearch.canSuggest(text) && !ayuGramWantsImage(text)
         if canSearch, NortGramWebSearch.requiresFreshFacts(text) {
