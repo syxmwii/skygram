@@ -28,6 +28,9 @@ lock = threading.Lock()
 rates = Counter()
 verified = {}
 badge_cache = {}
+badge_slots = threading.BoundedSemaphore(4)
+BADGE_ROLES = ('owner', 'admin', 'developer', 'support', 'designer', 'tester',
+               'early', 'supporter', 'premium', 'member')
 minute = 0
 
 
@@ -50,43 +53,51 @@ def fetch(url, headers, limit):
         return payload
 
 
+def public_badges(uid, value):
+    # Recompute priority even on cache hits, so a temporary grant cannot
+    # outlive its expiry. Never pass through arbitrary Worker fields.
+    now = int(time.time() * 1000)
+    grants = {k: value['grants'][k] for k in BADGE_ROLES
+              if k in value['grants'] and (value['grants'][k] == 0 or value['grants'][k] > now)}
+    role = next(iter(grants), 'none')
+    result = dict(id=uid, role=role, until=grants.get(role, 0), grants=grants)
+    emoji, expires = value.get('emoji'), value.get('expires', 0)
+    if ('premium' in grants and isinstance(emoji, str) and re.fullmatch('[1-9][0-9]{0,18}', emoji)
+            and int(emoji) < 2**63 and type(expires) is int and (expires == 0 or expires > now)):
+        result.update(emoji=emoji, expires=expires)
+    return result
+
+
 def badge_details(uid):
-    """Return public badge details through V.Music, without exposing Worker data."""
-    now = time.monotonic()
-    with lock:
-        cached = badge_cache.get(uid)
-        if cached and cached[0] > now:
-            return dict(cached[1])
     if not ID.fullmatch(uid):
         raise Problem(400, 'id')
+    with lock:
+        cached = badge_cache.get(uid)
+    if cached and cached[0] > time.monotonic():
+        return public_badges(uid, cached[1])
+    # Reserve capacity for profiles, gifts and membership during upstream stalls.
+    if not badge_slots.acquire(False):
+        raise Problem(503, 'badges_busy')
     try:
         raw = fetch(BADGES_WORKER.rstrip('/') + '/' + uid + '?details=1',
-                    {'User-Agent': 'NortGram-VMusic/1.0'}, 1024 * 1024)
+                    {'User-Agent': 'NortGram-VMusic/1.0'}, 16384)
         value = json.loads(raw)
-    except (HTTPError, URLError, TimeoutError, ConnectionError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):
         raise Problem(502, 'badges_upstream')
-    if not isinstance(value, dict):
+    finally:
+        badge_slots.release()
+    # A missing or malformed grants object is not a revocation.
+    grants = value.get('grants') if isinstance(value, dict) else None
+    if (not isinstance(grants, dict) or
+            any(type(v) is not int or not 0 <= v <= 4102444800000 for v in grants.values()) or
+            value.get('role') != next((k for k in BADGE_ROLES if k in grants), 'none')):
         raise Problem(502, 'badges_upstream')
-    grants = value.get('grants', {})
-    if not isinstance(grants, dict):
-        grants = {}
-    # Keep the public contract small. In particular, never proxy profile hashes
-    # or any future private Worker fields through the music host.
-    result = {
-        'id': uid,
-        'role': value.get('role') if isinstance(value.get('role'), str) else 'none',
-        'until': value.get('until') if isinstance(value.get('until'), int) else 0,
-        'grants': {str(role): int(expiry) for role, expiry in grants.items()
-                   if isinstance(role, str) and isinstance(expiry, int)},
-    }
-    for key in ('emoji', 'expires'):
-        if key in value and (isinstance(value[key], str) if key == 'emoji' else isinstance(value[key], int)):
-            result[key] = value[key]
+    result = public_badges(uid, value)
     with lock:
         if len(badge_cache) >= 1024:
             badge_cache.clear()
-        badge_cache[uid] = (now + 60, result)
-    return dict(result)
+        badge_cache[uid] = (time.monotonic() + 60, result)
+    return result
 
 
 def authorized(uid, token):
@@ -276,7 +287,13 @@ def dispatch(method, path, headers, payload):
         ids = list(dict.fromkeys(filter(None, query.get('ids', '').split(','))))
         if not 1 <= len(ids) <= 100 or not all(ID.fullmatch(value) for value in ids):
             raise Problem(400, 'ids')
-        return {'items': [badge_details(value) for value in ids]}
+        deadline = time.monotonic() + 8
+        items = []
+        for value in ids:
+            if time.monotonic() > deadline:
+                raise Problem(504, 'badges_timeout')
+            items.append(badge_details(value))
+        return {'items': items}
     if method == 'GET' and route == '/weather':
         return weather(float(query['lat']), float(query['lon']))
     tile = re.fullmatch('/tiles/([0-9]{1,2})/([0-9]{1,8})/([0-9]{1,8})', route)
@@ -398,7 +415,11 @@ class Handler(BaseHTTPRequestHandler):
                     rates.clear()
                 group = 'read' if self.command=='GET' else 'write'
                 key=(self.client_address[0],group)
-                rates[key]+=1
+                cost = 1
+                if self.path.startswith('/badges?'):
+                    ids = parse_qs(urlsplit(self.path).query, max_num_fields=8).get('ids', [''])[0]
+                    cost = min(100, 1 + ids.count(','))
+                rates[key] += cost
                 if rates[key]>(480 if group=='read' else 40):
                     raise Problem(429,'limit')
             size=int(self.headers.get('Content-Length',0))

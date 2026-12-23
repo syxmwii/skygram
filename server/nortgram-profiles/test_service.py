@@ -123,3 +123,39 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(api.Problem) as failure:
             api.dispatch('GET', '/badges?ids=0', self.headers, b'')
         self.assertEqual(failure.exception.status, 400)
+
+    def test_badges_invalid_response_is_not_a_revocation(self):
+        for raw in [b'{}', b'null', b'bad json', b'{"role":"none","grants":[]}',
+                    b'{"role":"owner","grants":{}}', b'{"role":"admin","grants":{"admin":false}}']:
+            with patch.object(api, 'fetch', return_value=raw), self.assertRaises(api.Problem) as failure:
+                self.call('/badges/10')
+            self.assertEqual(failure.exception.status, 502)
+            self.assertNotIn('10', api.badge_cache)
+        with patch.object(api, 'fetch', return_value=b'{"role":"none","grants":{}}'):
+            self.assertEqual(self.call('/badges/10')['grants'], {})
+
+    def test_badges_cache_respects_expiry_and_priority(self):
+        data = dict(role='admin', grants=dict(admin=1001000, premium=0, member=0),
+                    emoji='123456789', expires=1002000)
+        with patch.object(api, 'fetch', return_value=json.dumps(data).encode()) as upstream:
+            with patch.object(api.time, 'time', return_value=1000):
+                self.assertEqual(self.call('/badges/10')['role'], 'admin')
+            with patch.object(api.time, 'time', return_value=1001):
+                item = self.call('/badges/10')
+                self.assertEqual(item['role'], 'premium')
+                self.assertEqual(item['emoji'], data['emoji'])
+            with patch.object(api.time, 'time', return_value=1002):
+                self.assertNotIn('emoji', self.call('/badges/10'))
+            upstream.assert_called_once()
+
+    def test_badges_load_shedding(self):
+        with patch.object(api, 'badge_slots', api.threading.BoundedSemaphore(0)):
+            with self.assertRaises(api.Problem) as failure:
+                self.call('/badges/10')
+            self.assertEqual(failure.exception.status, 503)
+            self.assertTrue(self.call('/health')['ok'])
+        with patch.object(api.time, 'monotonic', side_effect=[100, 101, 109]), \
+                patch.object(api, 'badge_details', return_value={}) as lookup, self.assertRaises(api.Problem) as failure:
+            self.call('/badges?ids=10,11')
+        self.assertEqual(failure.exception.status, 504)
+        lookup.assert_called_once_with('10')

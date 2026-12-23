@@ -2526,8 +2526,7 @@ public class AttachmentTextInputPanelNode: ASDisplayNode, TGCaptionPanelView, AS
                 content: LottieComponent.AppBundleContent(name: self.currentIsCaptionAbove ? "message_preview_sort_below" : "message_preview_sort_above"),
                 color: interfaceState.theme.chat.inputPanel.inputControlColor,
                 startingPosition: .end,
-                loop: false,
-                lottieSettings: self.context.lottieRenderingSettings
+                loop: false
             )),
             environment: {},
             containerSize: CGSize(width: 24.0, height: 24.0)

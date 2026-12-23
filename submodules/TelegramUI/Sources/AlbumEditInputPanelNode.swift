@@ -368,8 +368,7 @@ final class AlbumEditInputPanelNode: ChatInputPanelNode, UITextViewDelegate {
                 content: LottieComponent.AppBundleContent(name: "input_anim_smileToKey"),
                 color: theme.chat.inputPanel.inputControlColor,
                 startingPosition: .begin,
-                loop: false,
-                lottieSettings: self.context?.lottieRenderingSettings ?? .noAccountFallback
+                loop: false
             )),
             environment: {},
             containerSize: emojiSize
