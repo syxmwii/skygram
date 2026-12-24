@@ -139,7 +139,7 @@ private func skygramRunOwnMessageDeletion(context: AccountContext, peerId: Engin
         SkygramOwnMessageDeletionRegistry.current = nil
     }))
     present(progress)
-    var deleting: OverlayStatusController?
+    var deleting: ViewController?
     let deleter = SkygramOwnMessageDeleter(context: context, peerId: peerId, threadId: threadId, period: period, mediaOnly: mediaOnly) { count in
         guard let job = SkygramOwnMessageDeletionRegistry.current else { return }
         SkygramOwnMessageDeletionRegistry.current = nil
